@@ -3949,7 +3949,7 @@ window.ITEMS=[
     "preview": "assets/2118300737252053410/preview.webm",
     "gif_local": null,
     "full_video_local": null,
-    "duration_s": 12,
+    "duration_s": 10,
     "has_animation": true,
     "code_status": "ai_recreated",
     "code": "effects/azure-springs-waterpark/code/index.html",
