@@ -5,7 +5,7 @@
 - 状态：ai_recreated
 - 原文：https://x.com/stackedlol/status/2119144080403783692
 - 素材 ID：2119144080403783692
-- 版本：1.0.1
+- 版本：1.0.2
 
 ## 复刻说明
 
@@ -18,3 +18,5 @@
 原帖只有一句 “messing around with order placing animations...”，没有代码，也没有许可证声明。站点目录这条没有 license 字段。页面不嵌原视频、截图或商标。
 
 系统开启减少动态效果时，转圈不旋转，确认条直接出现。步进、主按钮和「再看一次」都能用键盘与触控。
+
+`preview.webm` 是打开 `code/index.html` 后按页面自己的步进、下单和再看一次操作录的屏（1280×720、vp9、25fps、226 帧、实测 9.04 秒），不是原片 `preview.mp4` 的重编码，`duration_s` 四舍五入记为 9。
