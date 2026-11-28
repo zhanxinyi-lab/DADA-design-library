@@ -8296,5 +8296,223 @@ window.ITEMS=[
     "platform": "x",
     "title": "瑞士手表站 Prägen Hätlen：加载时先画出表的线稿，再切到修表实拍",
     "cindy_job": "cindy-jobs/2126240633761259972"
+  },
+  {
+    "id": "2126578077408837829",
+    "url": "https://x.com/codrops/status/2126578077408837829",
+    "author": "codrops",
+    "author_name": "Codrops",
+    "created_at": "2026-11-28T07:24:58.000Z",
+    "lang": "en",
+    "text": "What's it like to build a landing page when the client is you?\n\n@stabondar and Oleksandr Burdin made the site for Loopsii, Stas's own app for freelancers, with tiles that slide like a puzzle, a sticky-note price that flies off in the wind and a clock whose hands sweep through a pile of shapes.\n\n See how it all works: \n\n #gsap #webgpu #webgl",
+    "sources": [
+      "hotscan-1600",
+      "bookmark"
+    ],
+    "category": "品牌 · 网页交互",
+    "tags": [
+      "开场",
+      "滚动",
+      "悬停",
+      "官网",
+      "拼图"
+    ],
+    "metrics": {
+      "bookmark_count": 10,
+      "impression_count": 2310,
+      "like_count": 19,
+      "quote_count": 1,
+      "reply_count": 3,
+      "repost_count": 0
+    },
+    "links": [
+      "https://tympanus.net/codrops/?p=127164",
+      "https://loopsii.com/",
+      "https://tympanus.net/codrops/2026/11/28/loopsii/"
+    ],
+    "code_links": [],
+    "code_snippets": [],
+    "images": [
+      "assets/2126578077408837829/poster0.jpg",
+      "assets/2126578077408837829/img1.jpg",
+      "assets/2126578077408837829/img2.jpg",
+      "assets/2126578077408837829/img3.jpg",
+      "assets/2126578077408837829/img4.jpg"
+    ],
+    "poster": "assets/2126578077408837829/poster0.jpg",
+    "video": "assets/2126578077408837829/preview.mp4",
+    "preview": "assets/2126578077408837829/preview.webm",
+    "gif_local": "assets/2126578077408837829/preview.gif",
+    "full_video_local": "assets/2126578077408837829/video.mp4",
+    "duration_s": 20,
+    "has_animation": true,
+    "code_status": "pending_cindy",
+    "code": null,
+    "added_at": "2026-11-28T23:06:19+08:00",
+    "effect_zh": "Loopsii 是给自由职业者用的产品官网：首页像一块会自己滑动的拼图，色块围着标志挪来挪去；价格页像一张被风掀起一角的荧光便签；时钟指针会扫过一堆彩色小形状。做产品官网、想把滚动和悬停做成一套完整故事时，很值得看。站点 loopsii.com，Codrops 有制作过程。",
+    "platform": "x",
+    "title": "Loopsii 自由职业工具官网：首页色块像拼图一样自己滑动，价格像被风吹走的便签",
+    "cindy_job": "cindy-jobs/2126578077408837829"
+  },
+  {
+    "id": "2126556785117147435",
+    "url": "https://x.com/Kubai087/status/2126556785117147435",
+    "author": "Kubai087",
+    "author_name": "枯白 Kubai",
+    "created_at": "2026-11-28T06:00:21.000Z",
+    "lang": "zh",
+    "text": "近期有了新的想法，打算启动我的 App Icon Gallery\n\n和 Carbon 讨论了一下，这次想做点不一样的首屏\n\n一个可以按的 Icon Stream Deck",
+    "sources": [
+      "hotscan-1600",
+      "bookmark"
+    ],
+    "category": "品牌 · 网页交互",
+    "tags": [
+      "按钮",
+      "悬停",
+      "三维",
+      "交互"
+    ],
+    "metrics": {
+      "bookmark_count": 6,
+      "impression_count": 2360,
+      "like_count": 40,
+      "quote_count": 1,
+      "reply_count": 6,
+      "repost_count": 1
+    },
+    "links": [],
+    "code_links": [],
+    "code_snippets": [],
+    "images": [
+      "assets/2126556785117147435/poster0.jpg",
+      "assets/2126556785117147435/img1.jpg",
+      "assets/2126556785117147435/img2.jpg",
+      "assets/2126556785117147435/img3.jpg"
+    ],
+    "poster": "assets/2126556785117147435/poster0.jpg",
+    "video": "assets/2126556785117147435/preview.mp4",
+    "preview": "assets/2126556785117147435/preview.webm",
+    "gif_local": "assets/2126556785117147435/preview.gif",
+    "full_video_local": "assets/2126556785117147435/video.mp4",
+    "duration_s": 8,
+    "has_animation": true,
+    "code_status": "pending_cindy",
+    "code": null,
+    "added_at": "2026-11-28T23:06:19+08:00",
+    "effect_zh": "枯白做的 App 图标展示首屏：一整面像直播推流台那样的金属按键墙，按下会往里陷、亮起来，点中的图标会翻出来变大，还能看到「玩」和「分享」。做图标库、应用墙，或想把一排按钮做得能按、有回馈时，可以看这种办法。原帖录屏带开发者工具，入库预览已裁成干净的按键墙画面。",
+    "platform": "x",
+    "title": "App 图标库首屏：一整面像推流台的按键，按下会往里陷并亮起来，点中的图标会翻出来",
+    "cindy_job": "cindy-jobs/2126556785117147435"
+  },
+  {
+    "id": "2126603032624267651",
+    "url": "https://x.com/awwwards/status/2126603032624267651",
+    "author": "awwwards",
+    "author_name": "awwwards.",
+    "created_at": "2026-11-28T09:04:08.000Z",
+    "lang": "en",
+    "text": "Today’s #SOTD goes to @gladeye for \"Where Opportunity Takes Root\".\n\n\n\nGladeye transformed Gallup's Where Opportunity Takes Root research into an experience that reveals its insights piece by piece.\n\nCongratulations!",
+    "sources": [
+      "hotscan-2200",
+      "bookmark"
+    ],
+    "category": "品牌 · 网页交互",
+    "tags": [
+      "开场",
+      "排版",
+      "滚动",
+      "官网"
+    ],
+    "metrics": {
+      "bookmark_count": 4,
+      "impression_count": 1335,
+      "like_count": 10,
+      "quote_count": 0,
+      "reply_count": 1,
+      "repost_count": 0
+    },
+    "links": [
+      "https://www.awwwards.com/sites/where-opportunity-takes-root",
+      "https://opportunity.waltonfamilyfoundation.org/"
+    ],
+    "code_links": [],
+    "code_snippets": [],
+    "images": [
+      "assets/2126603032624267651/poster0.jpg",
+      "assets/2126603032624267651/img1.jpg",
+      "assets/2126603032624267651/img2.jpg",
+      "assets/2126603032624267651/img3.jpg"
+    ],
+    "poster": "assets/2126603032624267651/poster0.jpg",
+    "video": "assets/2126603032624267651/preview.mp4",
+    "preview": "assets/2126603032624267651/preview.webm",
+    "gif_local": "assets/2126603032624267651/preview.gif",
+    "full_video_local": "assets/2126603032624267651/video.mp4",
+    "duration_s": 5,
+    "has_animation": true,
+    "code_status": "pending_cindy",
+    "code": null,
+    "added_at": "2026-11-28T23:06:19+08:00",
+    "effect_zh": "Gladeye 把 Gallup 的研究报告做成了一座会慢慢揭开的网站。标题一个字一个字显现，纪实照片再飞进字缝里，读报告的感觉变成了自己去发现。做叙事型官网、想把滚动和排版做成一层层揭开的体验时，很值得看。站点 opportunity.waltonfamilyfoundation.org。Awwwards 2026-11-28 Site of the Day。",
+    "platform": "x",
+    "title": "Where Opportunity Takes Root：标题一个字一个字显现，纪实照片再飞进字缝里",
+    "cindy_job": "cindy-jobs/2126603032624267651"
+  },
+  {
+    "id": "2126671392661717144",
+    "url": "https://x.com/greensock/status/2126671392661717144",
+    "author": "greensock",
+    "author_name": "GSAP",
+    "created_at": "2026-11-28T13:35:46.000Z",
+    "lang": "en",
+    "text": "💚 Site of the Day - Adrien Quéchon 2026 Website\n\nOkey Studio — @StudioOkey \n\n⚙️ ScrollTrigger, SplitText, ScrambleText, ScrollTo\n🛠️ Reduced Motion, Three.js, WebGL\n\nsite → \nshowcase →",
+    "sources": [
+      "hotscan-2200",
+      "bookmark"
+    ],
+    "category": "品牌 · 网页交互",
+    "tags": [
+      "光标",
+      "流体",
+      "三维",
+      "作品集",
+      "官网"
+    ],
+    "metrics": {
+      "bookmark_count": 4,
+      "impression_count": 605,
+      "like_count": 10,
+      "quote_count": 0,
+      "reply_count": 0,
+      "repost_count": 0
+    },
+    "links": [
+      "https://adrienquechon.com/",
+      "https://gsap.com/showcase",
+      "https://www.adrienquechon.com/"
+    ],
+    "code_links": [],
+    "code_snippets": [],
+    "images": [
+      "assets/2126671392661717144/poster0.jpg",
+      "assets/2126671392661717144/img1.jpg",
+      "assets/2126671392661717144/img2.jpg",
+      "assets/2126671392661717144/img3.jpg"
+    ],
+    "poster": "assets/2126671392661717144/poster0.jpg",
+    "video": "assets/2126671392661717144/preview.mp4",
+    "preview": "assets/2126671392661717144/preview.webm",
+    "gif_local": "assets/2126671392661717144/preview.gif",
+    "full_video_local": "assets/2126671392661717144/video.mp4",
+    "duration_s": 13,
+    "has_animation": true,
+    "code_status": "pending_cindy",
+    "code": null,
+    "added_at": "2026-11-28T23:06:19+08:00",
+    "effect_zh": "法国开发者 Adrien Quéchon 的 2026 个人站：首页是一组很有笔锋的衬线标题「CREATIVE WEB DEVELOPER」，一块带着彩虹边缘的深色流体跟着鼠标走，像一滴墨在玻璃后面游。做开发者或工作室作品集、想把光标交互做成记忆点时，可以参考。站点 adrienquechon.com。用了 GSAP、Three.js 和 WebGL。GSAP Site of the Day。",
+    "platform": "x",
+    "title": "Adrien Quéchon 个人站：衬线大标题前，一块带彩虹边缘的深色流体跟着鼠标走",
+    "cindy_job": "cindy-jobs/2126671392661717144"
   }
 ];
