@@ -3568,7 +3568,7 @@ window.ITEMS=[
     ],
     "poster": "assets/2118435466769060227/poster0.jpg",
     "video": "assets/2118435466769060227/preview.mp4",
-    "preview": null,
+    "preview": "assets/2118435466769060227/preview.webm",
     "gif_local": null,
     "full_video_local": null,
     "duration_s": 20,
