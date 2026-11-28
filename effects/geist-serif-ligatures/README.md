@@ -7,7 +7,7 @@
 - 状态：has_code
 - 原文：https://x.com/vikingmute/status/2116499499548045336
 - 素材 ID：2116499499548045336
-- 版本：1.0.0
+- 版本：1.0.1
 
 ## 说明
 
@@ -17,6 +17,8 @@
 - 连字对照使用同一字体家族的 `GeistSans.woff2`。它的 GSUB `liga` 特性含有 `f+i`、`f+l` 和 `f+f` 替代规则；页面将开关打开与关闭的相同文本并排展示。
 
 随附 Geist Serif 文件的 GSUB 不含标准 `liga` 特性；因此页面不声称 fi/fl 连字属于 Serif 字体，而是把实际连字清楚标为 Geist Sans。两份 Vercel 官方 WOFF2 字体以原始字节内嵌在 `code/index.html`，使素材保持单页、自包含；本 README 与单页内可展开的“字体许可”区域均附有完整 SIL Open Font License 1.1。来源：https://github.com/vercel/geist-font。该页展示静态字形与字体特性，不推断或声称复刻原帖动画。
+
+`preview.webm` 是打开 `code/index.html` 后等页面加载完、视口稳住，再按页面自己的滑块拖动，并滚过替代字形和连字对照录下的：1280×720、vp9、25fps、258 帧、实测 10.32 秒。开头就是满幅样例页。滑块从尖齿拖过方头、三角，直到心形；中途滚到 ss01 和 fi/fl/ff 对照，再回到滑块。末尾数字和滑块仍在动，没有停成静止尾段。不是把原片 `preview.mp4` 重编码。`duration_s` 按这段时长四舍五入记为 10。
 
 ## 字体来源与核验
 
