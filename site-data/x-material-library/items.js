@@ -6838,6 +6838,8 @@ window.ITEMS=[
     "images": [],
     "poster": null,
     "video": null,
+    "preview": "assets/tlg-fluted-glass/preview.webm",
+    "duration_s": 8,
     "has_animation": true,
     "created_at": "",
     "added_at": "",
