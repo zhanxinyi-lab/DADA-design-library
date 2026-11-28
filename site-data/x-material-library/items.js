@@ -6636,7 +6636,7 @@ window.ITEMS=[
     "preview": "assets/2115135307129778683/preview.webm",
     "gif_local": null,
     "full_video_local": null,
-    "duration_s": 5,
+    "duration_s": 7,
     "has_animation": false,
     "code_status": "ai_recreated",
     "code": "effects/raenest-card-select/code/index.html",
