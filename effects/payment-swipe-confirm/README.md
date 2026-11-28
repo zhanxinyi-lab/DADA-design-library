@@ -5,7 +5,7 @@
 - 状态：ai_recreated
 - 原文：https://x.com/stackedlol/status/2118411290079011323
 - 素材 ID：2118411290079011323
-- 版本：1.0.0
+- 版本：1.0.1
 
 ## 复刻说明
 
@@ -23,3 +23,5 @@
 币种图标只用圆标里的字符，不描摹 ETH、USDC 或 Solana 的商标。上半部的转圈和完成勾是这块区域确实在动的简化，不是逐帧描图。`View position` 在原片里没有再打开新页面，这里也不另做一屏。
 
 系统开启减少动态效果时停在当前一步，用「下一步」切换，不做自动滑动。
+
+`preview.webm` 是打开 `code/index.html` 后按页面自己的滑动操作录的屏（1280×720、vp9、25fps、145 帧、实测 5.80 秒）：先停在 Review payment，把 Swipe to pay 滑到头，再进入 Confirming payment，最后停在 Payment confirmed。不是原片 `preview.mp4` 的重编码。`duration_s` 按这段时长四舍五入记为 6。
