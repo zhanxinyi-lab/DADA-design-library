@@ -816,52 +816,6 @@ window.ITEMS=[
     "cindy_job": "cindy-jobs/2120873281226146285"
   },
   {
-    "id": "2120809570344050705",
-    "url": "https://x.com/mxvdl/status/2120809570344050705",
-    "author": "mxvdl",
-    "author_name": "Max Vedel",
-    "created_at": "2026-11-12T09:22:58.000Z",
-    "lang": "en",
-    "text": "For the people interested by the @threejs ligthweight brush stroke shader and overal animation I posted yesterday, here's a complete breakdown.\n\nStill fully made with Fable 5.2 @claudeai \n\n(Yes you can also create these easily)",
-    "sources": [
-      "hotscan",
-      "bookmark"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "Three.js",
-      "笔触shader",
-      "NPR",
-      "hotscan"
-    ],
-    "metrics": {
-      "bookmark_count": 130,
-      "impression_count": 5756,
-      "like_count": 127,
-      "quote_count": 1,
-      "reply_count": 8,
-      "repost_count": 5
-    },
-    "links": [],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [
-      "assets/2120809570344050705/poster0.jpg",
-      "assets/2120809570344050705/img1.jpg"
-    ],
-    "poster": "assets/2120809570344050705/poster0.jpg",
-    "video": "assets/2120809570344050705/preview.mp4",
-    "preview": "assets/2120809570344050705/preview.webm",
-    "duration_s": 100,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-12T23:00:38+08:00",
-    "effect_zh": "mxvdl：three.js 轻量笔刷 shader 巴黎街景拆解，草图→3D 网格→笔触 shader→特效，鱼眼街景、半调投影、颠球小人，每帧浏览器实时手绘",
-    "platform": "x",
-    "cindy_job": "cindy-jobs/2120809570344050705"
-  },
-  {
     "id": "2120805352417472527",
     "url": "https://x.com/awwwards/status/2120805352417472527",
     "author": "awwwards",
@@ -1234,56 +1188,6 @@ window.ITEMS=[
     "title": "预测看板从云层后面升起，柱子和说明卡再依次长出来"
   },
   {
-    "id": "2120345620116308381",
-    "url": "https://x.com/golan/status/2120345620116308381",
-    "author": "golan",
-    "author_name": "Golan Levin",
-    "created_at": "2026-11-11T02:39:24.000Z",
-    "lang": "en",
-    "text": "For anyone interested, I have ported @jamesonhodge's Chimera vocal synth to @p5xjs on @openprocessing, and have also added a puppeteering option via MediaPipe:",
-    "sources": [
-      "brief"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "p5.js",
-      "创意编程",
-      "MediaPipe",
-      "design-brief"
-    ],
-    "metrics": {
-      "bookmark_count": 153,
-      "impression_count": 10713,
-      "like_count": 316,
-      "quote_count": 1,
-      "reply_count": 7,
-      "repost_count": 35
-    },
-    "links": [
-      "https://openprocessing.org/@golan/3059937",
-      "https://twitter.com/jamesonhodge/status/2118733265372860826"
-    ],
-    "code_links": [
-      "https://openprocessing.org/@golan/3059937"
-    ],
-    "code_snippets": [],
-    "images": [
-      "assets/2120345620116308381/poster0.jpg",
-      "assets/2120345620116308381/img1.jpg"
-    ],
-    "poster": "assets/2120345620116308381/poster0.jpg",
-    "video": "assets/2120345620116308381/preview.mp4",
-    "preview": "assets/2120345620116308381/preview.webm",
-    "duration_s": 4,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-12T23:00:38+08:00",
-    "effect_zh": "golan：把 Jameson Hodge 的 Chimera 浏览器人声合成器移植到 p5.js / OpenProcessing，加 MediaPipe 面部捕捉，点头张嘴带动线框头部和口型，音高/气息/颤音可调",
-    "platform": "x",
-    "cindy_job": "cindy-jobs/2120345620116308381"
-  },
-  {
     "id": "2120320609255043510",
     "url": "https://x.com/Kubai087/status/2120320609255043510",
     "author": "Kubai087",
@@ -1328,98 +1232,6 @@ window.ITEMS=[
     "platform": "x",
     "title": "点一行，行标题放大成页面标题，原标题缩成返回，滚动再收进顶栏",
     "cindy_job": "cindy-jobs/2120320609255043510"
-  },
-  {
-    "id": "2120257536557482292",
-    "url": "https://x.com/ayushsoni_io/status/2120257536557482292",
-    "author": "ayushsoni_io",
-    "author_name": "Ayush Soni",
-    "created_at": "2026-11-10T20:49:23.000Z",
-    "lang": "en",
-    "text": "rejected brand identity for indent",
-    "sources": [
-      "hotscan",
-      "bookmark"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "视觉识别",
-      "图形系统",
-      "hotscan"
-    ],
-    "metrics": {
-      "bookmark_count": 92,
-      "impression_count": 5001,
-      "like_count": 168,
-      "quote_count": 0,
-      "reply_count": 6,
-      "repost_count": 3
-    },
-    "links": [],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [
-      "assets/2120257536557482292/poster0.jpg",
-      "assets/2120257536557482292/img1.jpg"
-    ],
-    "poster": "assets/2120257536557482292/poster0.jpg",
-    "video": "assets/2120257536557482292/preview.mp4",
-    "preview": "assets/2120257536557482292/preview.webm",
-    "duration_s": 10,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-11T23:07:38+08:00",
-    "effect_zh": "ayushsoni_io：Indent 未被采用的识别系统，四瓣胶囊小花衍生出图标、能力卡片和日志窗口，一套零件贯穿全套界面",
-    "platform": "x",
-    "cindy_job": "cindy-jobs/2120257536557482292"
-  },
-  {
-    "id": "2120245624931250501",
-    "url": "https://x.com/AmirMushich/status/2120245624931250501",
-    "author": "AmirMushich",
-    "author_name": "AmirMušić",
-    "created_at": "2026-11-10T20:02:03.000Z",
-    "lang": "en",
-    "text": "Web design is cracked..\n\nI built this hero in Codex using LTX API: LTX-2.5 for animation and AlphaGen for the foreground mask\n\nYou can use it in Claude Code, ComfyUI, Hermes &amp; other agents/platforms",
-    "sources": [
-      "brief"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "落地页",
-      "Hero",
-      "LTX",
-      "design-brief"
-    ],
-    "metrics": {
-      "bookmark_count": 81,
-      "impression_count": 5838,
-      "like_count": 99,
-      "quote_count": 2,
-      "reply_count": 19,
-      "repost_count": 7
-    },
-    "links": [
-      "https://twitter.com/ltx_io/status/2120239255989502220"
-    ],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [
-      "assets/2120245624931250501/poster0.jpg",
-      "assets/2120245624931250501/img1.jpg"
-    ],
-    "poster": "assets/2120245624931250501/poster0.jpg",
-    "video": "assets/2120245624931250501/preview.mp4",
-    "preview": "assets/2120245624931250501/preview.webm",
-    "duration_s": 14,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-11T23:07:38+08:00",
-    "effect_zh": "AmirMushich：用 LTX-2.5 做动画、AlphaGen 抠前景搭出的落地页 Hero，生成素材嵌进完整首屏结构",
-    "platform": "x",
-    "cindy_job": "cindy-jobs/2120245624931250501"
   },
   {
     "id": "2120243978679321060",
@@ -1561,50 +1373,6 @@ window.ITEMS=[
     "cindy_job": "cindy-jobs/2120174721757004041"
   },
   {
-    "id": "2120171692467339741",
-    "url": "https://x.com/AmenaiSabuwala/status/2120171692467339741",
-    "author": "AmenaiSabuwala",
-    "author_name": "Amena",
-    "created_at": "2026-11-10T15:08:17.000Z",
-    "lang": "en",
-    "text": "Recent landing page design ✨",
-    "sources": [
-      "brief"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "落地页",
-      "SaaS",
-      "design-brief"
-    ],
-    "metrics": {
-      "bookmark_count": 85,
-      "impression_count": 4270,
-      "like_count": 177,
-      "quote_count": 1,
-      "reply_count": 17,
-      "repost_count": 6
-    },
-    "links": [],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [
-      "assets/2120171692467339741/img0.jpg"
-    ],
-    "poster": "assets/2120171692467339741/img0.jpg",
-    "video": null,
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": null,
-    "has_animation": false,
-    "code_status": "needs_recreation",
-    "code": null,
-    "added_at": "2026-11-11T23:07:38+08:00",
-    "effect_zh": "AmenaiSabuwala：Wow Keywords 落地页，深色底、渐变光和等距产品插图，从关键词表格到定价、FAQ 一整页铺完",
-    "platform": "x"
-  },
-  {
     "id": "2120161062721052942",
     "url": "https://x.com/AdelineAstraOS/status/2120161062721052942",
     "author": "AdelineAstraOS",
@@ -1653,51 +1421,6 @@ window.ITEMS=[
     "platform": "x",
     "title": "半调点阵心脏：指针改视角，心率改跳动",
     "cindy_job": "cindy-jobs/2120161062721052942"
-  },
-  {
-    "id": "2120149565672178096",
-    "url": "https://x.com/uiuxjosh/status/2120149565672178096",
-    "author": "uiuxjosh",
-    "author_name": "uiuxjosh♦️♦️♦️",
-    "created_at": "2026-11-10T13:40:21.000Z",
-    "lang": "und",
-    "text": "/x",
-    "sources": [
-      "bookmark"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "UI",
-      "概念界面",
-      "侧栏"
-    ],
-    "metrics": {
-      "bookmark_count": 672,
-      "impression_count": 83006,
-      "like_count": 1067,
-      "quote_count": 1,
-      "reply_count": 15,
-      "repost_count": 25
-    },
-    "links": [],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [
-      "assets/2120149565672178096/img0.jpg",
-      "assets/2120149565672178096/img1.jpg"
-    ],
-    "poster": "assets/2120149565672178096/img0.jpg",
-    "video": null,
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": null,
-    "has_animation": false,
-    "code_status": "needs_recreation",
-    "code": null,
-    "added_at": "2026-11-11T23:07:38+08:00",
-    "effect_zh": "uiuxjosh：彩色操作系统用量环侧栏，配毛玻璃文件夹卡片，高质量系统 UI 概念静帧",
-    "platform": "x"
   },
   {
     "id": "2120144786460205501",
@@ -1884,50 +1607,6 @@ window.ITEMS=[
     "effect_zh": "soyposmoderno：浏览器里的定格动画工作室，拖人偶手脚摆姿势，下面是复古硬件风控制台（存姿势、镜像、时间轴）",
     "platform": "x",
     "cindy_job": "cindy-jobs/2119989643697606763"
-  },
-  {
-    "id": "2119946891106394518",
-    "url": "https://x.com/techartist_/status/2119946891106394518",
-    "author": "techartist_",
-    "author_name": "Techartist",
-    "created_at": "2026-11-10T00:15:00.000Z",
-    "lang": "en",
-    "text": "You need a proving ground for video game machines, so I am testing 4 concept ones for VFX, mechanics and physics.\n\nBuilt with Claude Fable 5.2 using Three.js and Blender.",
-    "sources": [
-      "brief"
-    ],
-    "category": "3D",
-    "tags": [
-      "Fable",
-      "游戏机器",
-      "Three.js",
-      "design-brief"
-    ],
-    "metrics": {
-      "bookmark_count": 37,
-      "impression_count": 5412,
-      "like_count": 120,
-      "quote_count": 3,
-      "reply_count": 13,
-      "repost_count": 9
-    },
-    "links": [],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [
-      "assets/2119946891106394518/poster0.jpg",
-      "assets/2119946891106394518/img1.jpg"
-    ],
-    "poster": "assets/2119946891106394518/poster0.jpg",
-    "video": "assets/2119946891106394518/preview.mp4",
-    "preview": "assets/2119946891106394518/preview.webm",
-    "duration_s": 20,
-    "has_animation": true,
-    "code_status": "needs_recreation",
-    "code": null,
-    "added_at": "2026-11-10T23:07:21+08:00",
-    "effect_zh": "techartist_：用 Fable 5.2 测 4 台游戏机器概念（Three.js + Blender，测 VFX、机械与物理）",
-    "platform": "x"
   },
   {
     "id": "2119867622108066283",
@@ -2959,47 +2638,6 @@ window.ITEMS=[
     "platform": "x"
   },
   {
-    "id": "2118940937317495229",
-    "url": "https://x.com/bekhovsgun/status/2118940937317495229",
-    "author": "bekhovsgun",
-    "author_name": "rebekah farr",
-    "created_at": "2026-11-07T05:37:42.000Z",
-    "lang": "en",
-    "text": "can gaussian splats be used to render interfaces?\n\nI've seen a lot of incredible spatial demos coming out of the labs (@theworldlabs has been blowing my mind ~weekly), but they've mainly been focused on static 3D environments. I woke up today wondering: are splats any good for UI or other interactive objects, and can AI work with them?\n\nit looks like the answer is yes and yes. I prototyped an imagen -> SHARP -> spark -> popmelt pipeline that gets decently far on the first try and really far with a few rounds of art direction + interaction tuning. Smooth animation, dynamic lighting, realistic geometry... all doable, with freely available tech\n\nI haven't pushed into full scenes yet, but this experiment already felt somewhere between the detailed magic of generative video UI I've shared before and the stable dependability of textured 3D models (throwback). Plus LLMs like Astra are very good at working with splats, which makes fine tuning them way more fun/efficient\n\nnext: I'm weighing whether to lean into interactive spatial design (just to see how far I can get with off the shelf tools) OR see how well this workflow handles typical responsive UI design (decidedly not what splats are for, which feels interesting). thoughts?",
-    "sources": [
-      "brief"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "UI/交互",
-      "高斯溅射",
-      "3D",
-      "design-brief"
-    ],
-    "metrics": {
-      "bookmark_count": 968,
-      "impression_count": 68702,
-      "like_count": 1228,
-      "quote_count": 17,
-      "reply_count": 60,
-      "repost_count": 102
-    },
-    "links": [],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [],
-    "poster": null,
-    "video": null,
-    "preview": null,
-    "duration_s": 21,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-09T22:56:59+08:00",
-    "effect_zh": "用高斯溅射（Gaussian splats）渲染可交互界面的空间 UI 实验（imagen → SHARP → spark → popmelt）",
-    "platform": "x"
-  },
-  {
     "id": "2118936303215730910",
     "url": "https://x.com/WebGL_WebGPU/status/2118936303215730910",
     "author": "WebGL_WebGPU",
@@ -3042,135 +2680,6 @@ window.ITEMS=[
     "added_at": "2026-11-09T22:56:59+08:00",
     "effect_zh": "Bricelab 进站动画：按住进入，线框蓝图逐步长成混凝土中庭（Three.js + WebGPU + TSL 材质、烘焙光、GPU 粒子）",
     "platform": "x"
-  },
-  {
-    "id": "2118801440256975114",
-    "url": "https://x.com/jh3yy/status/2118801440256975114",
-    "author": "jh3yy",
-    "author_name": "jhey ʕ•ᴥ•ʔ",
-    "created_at": "2026-11-06T20:23:23.000Z",
-    "lang": "en",
-    "text": "love building little details for those who spot them ✨\n\nstickers change every visit\ngem refracts what's behind it 💎\n\nthere's something else hidden too 👀",
-    "sources": [
-      "brief"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "AI网页动效",
-      "动效",
-      "design-brief"
-    ],
-    "metrics": {
-      "bookmark_count": 16,
-      "impression_count": 5496,
-      "like_count": 94,
-      "quote_count": 0,
-      "reply_count": 12,
-      "repost_count": 0
-    },
-    "links": [],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [],
-    "poster": null,
-    "video": null,
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": 25,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-07T22:57:23+08:00",
-    "effect_zh": "jh3yy：每次访问换贴纸 + 宝石折射背后景色",
-    "platform": "x",
-    "cindy_job": "cindy-jobs/2118801440256975114"
-  },
-  {
-    "id": "2118765249524535620",
-    "url": "https://x.com/sonia_axion/status/2118765249524535620",
-    "author": "sonia_axion",
-    "author_name": "Sonia Tkachuk",
-    "created_at": "2026-11-06T17:59:34.000Z",
-    "lang": "en",
-    "text": "Before: ai slop\nAfter: a premium website \n\ndrop your site link in the comments, we'll fix it in 48h ⏳",
-    "sources": [
-      "brief"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "AI网页动效",
-      "动效",
-      "design-brief"
-    ],
-    "metrics": {
-      "bookmark_count": 6,
-      "impression_count": 904,
-      "like_count": 24,
-      "quote_count": 0,
-      "reply_count": 1,
-      "repost_count": 0
-    },
-    "links": [],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [],
-    "poster": null,
-    "video": null,
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": 17,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-07T22:57:23+08:00",
-    "effect_zh": "Sonia：AI 糊站 → 精品站的前后对比",
-    "platform": "x",
-    "cindy_job": "cindy-jobs/2118765249524535620"
-  },
-  {
-    "id": "2118757539957633115",
-    "url": "https://x.com/neilsonks/status/2118757539957633115",
-    "author": "neilsonks",
-    "author_name": "neilson",
-    "created_at": "2026-11-06T17:28:56.000Z",
-    "lang": "zxx",
-    "text": "",
-    "sources": [
-      "brief"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "UI",
-      "交互",
-      "design-brief"
-    ],
-    "metrics": {
-      "bookmark_count": 1917,
-      "impression_count": 210381,
-      "like_count": 6160,
-      "quote_count": 18,
-      "reply_count": 87,
-      "repost_count": 290
-    },
-    "links": [],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [],
-    "poster": null,
-    "video": null,
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": 8,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-07T22:57:23+08:00",
-    "effect_zh": "neilson：磨砂玻璃 WebGL 全屏交互（three.js 转推爆了）",
-    "platform": "x",
-    "cindy_job": "cindy-jobs/2118757539957633115"
   },
   {
     "id": "2118749725902184703",
@@ -3217,51 +2726,6 @@ window.ITEMS=[
     "cindy_job": "cindy-jobs/2118749725902184703"
   },
   {
-    "id": "2118730161407553865",
-    "url": "https://x.com/simranrambles/status/2118730161407553865",
-    "author": "simranrambles",
-    "author_name": "simran sachdeva",
-    "created_at": "2026-11-06T15:40:09.000Z",
-    "lang": "en",
-    "text": "tried recreating @garments__ 's vid from scratch in three.js with claude code to learn perspective illusion\n\ntelephoto lens squashes the street flat, then it widens and the depth appears. ink lines are a glsl shader. side by side below\n\nand after some iterations i've now turned this into a claude skill 😺",
-    "sources": [
-      "brief"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "AI网页动效",
-      "动效",
-      "design-brief"
-    ],
-    "metrics": {
-      "bookmark_count": 23,
-      "impression_count": 4000,
-      "like_count": 45,
-      "quote_count": 1,
-      "reply_count": 5,
-      "repost_count": 0
-    },
-    "links": [
-      "https://twitter.com/garments__/status/2118313545939243322"
-    ],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [],
-    "poster": null,
-    "video": null,
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": 21,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-07T22:57:23+08:00",
-    "effect_zh": "Claude Code 复刻透视幻觉：three.js + GLSL 墨线",
-    "platform": "x",
-    "cindy_job": "cindy-jobs/2118730161407553865"
-  },
-  {
     "id": "2118693005355790702",
     "url": "https://x.com/greensock/status/2118693005355790702",
     "author": "greensock",
@@ -3306,97 +2770,6 @@ window.ITEMS=[
     "effect_zh": "GSAP SOTD：HOLM — Reduced Motion + three.js/WebGL",
     "platform": "x",
     "cindy_job": "cindy-jobs/2118693005355790702"
-  },
-  {
-    "id": "2118668079441789296",
-    "url": "https://x.com/kaolti/status/2118668079441789296",
-    "author": "kaolti",
-    "author_name": "Zsolt Kacso",
-    "created_at": "2026-11-06T11:33:27.000Z",
-    "lang": "en",
-    "text": "A few detail shots from this.",
-    "sources": [
-      "brief"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "UI",
-      "交互",
-      "design-brief"
-    ],
-    "metrics": {
-      "bookmark_count": 34,
-      "impression_count": 2176,
-      "like_count": 87,
-      "quote_count": 0,
-      "reply_count": 7,
-      "repost_count": 0
-    },
-    "links": [
-      "https://twitter.com/kaolti/status/2118471400943952260"
-    ],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [],
-    "poster": null,
-    "video": null,
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": 6,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-07T22:57:23+08:00",
-    "effect_zh": "kaolti：作品细节分镜四连",
-    "platform": "x",
-    "extra_videos_local": [],
-    "cindy_job": "cindy-jobs/2118668079441789296"
-  },
-  {
-    "id": "2118643322004603007",
-    "url": "https://x.com/kaolti/status/2118643322004603007",
-    "author": "kaolti",
-    "author_name": "Zsolt Kacso",
-    "created_at": "2026-11-06T09:55:05.000Z",
-    "lang": "en",
-    "text": "Liquid brand style experiment.",
-    "sources": [
-      "brief"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "品牌",
-      "平面",
-      "design-brief"
-    ],
-    "metrics": {
-      "bookmark_count": 4,
-      "impression_count": 875,
-      "like_count": 18,
-      "quote_count": 0,
-      "reply_count": 2,
-      "repost_count": 0
-    },
-    "links": [],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [
-      "assets/2118643322004603007/poster0.jpg"
-    ],
-    "poster": "assets/2118643322004603007/poster0.jpg",
-    "video": "assets/2118643322004603007/preview.mp4",
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": 16,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-07T22:57:23+08:00",
-    "effect_zh": "kaolti：液态品牌风格实验",
-    "platform": "x",
-    "cindy_job": "cindy-jobs/2118643322004603007"
   },
   {
     "id": "2118488118257172710",
@@ -3493,48 +2866,6 @@ window.ITEMS=[
     "cindy_job": "cindy-jobs/2118468855303647707"
   },
   {
-    "id": "2118436186565845426",
-    "url": "https://x.com/seanaiux/status/2118436186565845426",
-    "author": "seanaiux",
-    "author_name": "Sean Galt",
-    "created_at": "2026-11-05T20:12:00.000Z",
-    "lang": "en",
-    "text": "Who said agent swarms can't build 3D websites?",
-    "sources": [
-      "bookmark"
-    ],
-    "category": "3D",
-    "tags": [
-      "3D",
-      "网站",
-      "Agent"
-    ],
-    "metrics": {
-      "bookmark_count": 684,
-      "impression_count": 65517,
-      "like_count": 1085,
-      "quote_count": 13,
-      "reply_count": 56,
-      "repost_count": 46
-    },
-    "links": [],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [],
-    "poster": null,
-    "video": null,
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": 18,
-    "has_animation": true,
-    "code_status": "needs_recreation",
-    "code": null,
-    "added_at": "2026-11-06T23:05:34+08:00",
-    "effect_zh": "Agent swarm 搭建的 3D 网站演示，AI 协作三维站点方向参考。",
-    "platform": "x"
-  },
-  {
     "id": "2118435466769060227",
     "url": "https://x.com/stackedlol/status/2118435466769060227",
     "author": "stackedlol",
@@ -3628,51 +2959,6 @@ window.ITEMS=[
     "effect_zh": "支付确认态短演示，金融/电商结账微交互节奏参考。",
     "platform": "x",
     "cindy_job": "cindy-jobs/2118411290079011323"
-  },
-  {
-    "id": "2118400568121250037",
-    "url": "https://x.com/jh3yy/status/2118400568121250037",
-    "author": "jh3yy",
-    "author_name": "jhey ʕ•ᴥ•ʔ",
-    "created_at": "2026-11-05T17:50:28.000Z",
-    "lang": "en",
-    "text": "designing the motion was one thing\nfiguring out how to ship it was another 🚀\n\na little look at the figma motion pipeline we built for the latest shopify editions ↓",
-    "sources": [
-      "brief",
-      "dada"
-    ],
-    "category": "AI工具/工作流",
-    "tags": [
-      "AI工具",
-      "Figma Motion",
-      "Shopify"
-    ],
-    "metrics": {
-      "bookmark_count": 197,
-      "impression_count": 11800,
-      "like_count": 263,
-      "quote_count": 0,
-      "reply_count": 10,
-      "repost_count": 15
-    },
-    "links": [
-      "https://twitter.com/Danetag/status/2118002349226577939"
-    ],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [],
-    "poster": null,
-    "video": null,
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": 11,
-    "has_animation": true,
-    "code_status": "needs_recreation",
-    "code": null,
-    "added_at": "2026-11-06T23:05:34+08:00",
-    "effect_zh": "jh3yy：Shopify Editions 的 Figma Motion 设计→工程交付流水线参考。",
-    "platform": "x"
   },
   {
     "id": "2118358010447757619",
@@ -3817,52 +3103,6 @@ window.ITEMS=[
     "cindy_job": "cindy-jobs/2118342724076392845"
   },
   {
-    "id": "2118329063412830459",
-    "url": "https://x.com/uixhassan/status/2118329063412830459",
-    "author": "uixhassan",
-    "author_name": "Hassan",
-    "created_at": "2026-11-05T13:06:20.000Z",
-    "lang": "en",
-    "text": "A footer section you'll remember forever",
-    "sources": [
-      "bookmark"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "品牌",
-      "页脚",
-      "网页"
-    ],
-    "metrics": {
-      "bookmark_count": 225,
-      "impression_count": 12672,
-      "like_count": 474,
-      "quote_count": 1,
-      "reply_count": 17,
-      "repost_count": 14
-    },
-    "links": [
-      "https://twitter.com/uixhassan/status/2116863277116404053"
-    ],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [
-      "assets/2118329063412830459/img0.jpg"
-    ],
-    "poster": "assets/2118329063412830459/img0.jpg",
-    "video": null,
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": null,
-    "has_animation": false,
-    "code_status": "needs_recreation",
-    "code": null,
-    "added_at": "2026-11-06T23:05:34+08:00",
-    "effect_zh": "令人难忘的页脚区块设计，品牌站收尾区排版与层次参考。",
-    "platform": "x"
-  },
-  {
     "id": "2118324966269587610",
     "url": "https://x.com/greensock/status/2118324966269587610",
     "author": "greensock",
@@ -3956,53 +3196,6 @@ window.ITEMS=[
     "added_at": "2026-11-05T23:08:33+08:00",
     "effect_zh": "浮空岛水上乐园 Azure Springs：滑道/造浪池/漂流河/昼夜切换，低多边形网页 3D，换主题色当品牌互动展厅。",
     "platform": "x"
-  },
-  {
-    "id": "2118292102790656153",
-    "url": "https://x.com/javiiarchive/status/2118292102790656153",
-    "author": "javiiarchive",
-    "author_name": "javi",
-    "created_at": "2026-11-05T10:39:27.000Z",
-    "lang": "en",
-    "text": "quick tutorial on how I created this liquid glass effect 👀",
-    "sources": [
-      "bookmark"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "液态玻璃",
-      "教程",
-      "动效"
-    ],
-    "metrics": {
-      "bookmark_count": 509,
-      "impression_count": 23056,
-      "like_count": 700,
-      "quote_count": 3,
-      "reply_count": 5,
-      "repost_count": 54
-    },
-    "links": [
-      "https://twitter.com/javiiarchive/status/2117221267074068576"
-    ],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [
-      "assets/2118292102790656153/poster0.jpg"
-    ],
-    "poster": "assets/2118292102790656153/poster0.jpg",
-    "video": "assets/2118292102790656153/preview.mp4",
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": 11,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-06T23:05:34+08:00",
-    "effect_zh": "Liquid glass 液态玻璃效果制作教程成片，品牌 UI 材质感可复用。",
-    "platform": "x",
-    "cindy_job": "cindy-jobs/2118292102790656153"
   },
   {
     "id": "2118261578827190749",
@@ -4435,51 +3628,6 @@ window.ITEMS=[
     "cindy_job": "cindy-jobs/2118027698023129445"
   },
   {
-    "id": "2118026559953289236",
-    "url": "https://x.com/framer/status/2118026559953289236",
-    "author": "framer",
-    "author_name": "Framer",
-    "created_at": "2026-11-04T17:04:17.000Z",
-    "lang": "en",
-    "text": "Through partnerships with brands like Apple and Beats, @RED funds global health programs. They rebuilt their site in Framer in a month, importing nearly 500 CMS items in minutes with the Framer agent.",
-    "sources": [
-      "brief",
-      "dada"
-    ],
-    "category": "AI工具/工作流",
-    "tags": [
-      "AI工具",
-      "Framer",
-      "Agent"
-    ],
-    "metrics": {
-      "bookmark_count": 6,
-      "impression_count": 5503,
-      "like_count": 63,
-      "quote_count": 0,
-      "reply_count": 10,
-      "repost_count": 4
-    },
-    "links": [],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [
-      "assets/2118026559953289236/poster0.jpg"
-    ],
-    "poster": "assets/2118026559953289236/poster0.jpg",
-    "video": "assets/2118026559953289236/preview.mp4",
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": 21,
-    "has_animation": true,
-    "code_status": "needs_recreation",
-    "code": null,
-    "added_at": "2026-11-05T23:08:33+08:00",
-    "effect_zh": "Framer 案例：(RED) 用 Framer Agent 一个月重建官网，近 500 条 CMS 几分钟导入——「品牌站点 + Agent 建站」产品级工作流示范。",
-    "platform": "x"
-  },
-  {
     "id": "2118021927348346987",
     "url": "https://x.com/CynthiiaUgwu/status/2118021927348346987",
     "author": "CynthiiaUgwu",
@@ -4524,51 +3672,6 @@ window.ITEMS=[
     "effect_zh": "滑板 Board Builder：Blender 3D + Claude Opus + Figma UI，可实时预览的 3D 定制页，产品定制类落地页完整成片参考。",
     "platform": "x",
     "cindy_job": "cindy-jobs/2118021927348346987"
-  },
-  {
-    "id": "2118017625167114343",
-    "url": "https://x.com/negativespaceca/status/2118017625167114343",
-    "author": "negativespaceca",
-    "author_name": "Tom Lowry",
-    "created_at": "2026-11-04T16:28:47.000Z",
-    "lang": "en",
-    "text": "It feels so good to explore different variations of interactive ideas with Code layers on the same canvas as my other visual explorations in @figma.\n\nHere is a small blog filter interaction I have been playing around with. A few more thoughts in the next post 🧵.",
-    "sources": [
-      "brief",
-      "dada"
-    ],
-    "category": "AI工具/工作流",
-    "tags": [
-      "AI工具",
-      "Figma",
-      "Code Layers"
-    ],
-    "metrics": {
-      "bookmark_count": 46,
-      "impression_count": 4090,
-      "like_count": 70,
-      "quote_count": 0,
-      "reply_count": 4,
-      "repost_count": 10
-    },
-    "links": [],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [
-      "assets/2118017625167114343/poster0.jpg"
-    ],
-    "poster": "assets/2118017625167114343/poster0.jpg",
-    "video": "assets/2118017625167114343/preview.mp4",
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": 23,
-    "has_animation": true,
-    "code_status": "needs_recreation",
-    "code": null,
-    "added_at": "2026-11-05T23:08:33+08:00",
-    "effect_zh": "Figma Code Layers 开源 beta 实操：同一画布上真实可运行代码层与视觉稿并排迭代博客筛选交互，设计工具与可交互原型合流的清晰示范。",
-    "platform": "x"
   },
   {
     "id": "2117889962393891311",
@@ -4714,52 +3817,6 @@ window.ITEMS=[
     "platform": "x",
     "cindy_job": "cindy-jobs/2117859983371165947",
     "title": "拖动画布看散落的产品，点开后左右分屏，色点会改颜色"
-  },
-  {
-    "id": "2117847004827017415",
-    "url": "https://x.com/itsjamik/status/2117847004827017415",
-    "author": "itsjamik",
-    "author_name": "Jamik",
-    "created_at": "2026-11-04T05:10:48.000Z",
-    "lang": "en",
-    "text": "just launched MoleUI\na SaaS design system for Paper. dashboards, AI chat, CRM, marketing pages, all in one file",
-    "sources": [
-      "brief",
-      "dada"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "UI",
-      "设计系统",
-      "SaaS"
-    ],
-    "metrics": {
-      "bookmark_count": 42,
-      "impression_count": 3533,
-      "like_count": 52,
-      "quote_count": 0,
-      "reply_count": 24,
-      "repost_count": 5
-    },
-    "links": [],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [
-      "assets/2117847004827017415/img0.jpg",
-      "assets/2117847004827017415/img1.jpg"
-    ],
-    "poster": "assets/2117847004827017415/img0.jpg",
-    "video": null,
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": null,
-    "has_animation": false,
-    "code_status": "needs_recreation",
-    "code": null,
-    "added_at": "2026-11-05T23:08:33+08:00",
-    "effect_zh": "MoleUI：面向 Paper 的 SaaS 设计系统，仪表盘/AI 聊天/CRM/营销页气质统一，产品界面系统参考。",
-    "platform": "x"
   },
   {
     "id": "2117798997406429582",
@@ -4995,51 +4052,6 @@ window.ITEMS=[
     "cindy_job": "cindy-jobs/2117620605142937883"
   },
   {
-    "id": "2117620108709294216",
-    "url": "https://x.com/sonia_axion/status/2117620108709294216",
-    "author": "sonia_axion",
-    "author_name": "Sonia Tkachuk",
-    "created_at": "2026-11-03T14:09:12.000Z",
-    "lang": "en",
-    "text": "This is what happens when founders trust us with their website",
-    "sources": [
-      "brief",
-      "dada"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "AI网页动效",
-      "品牌/平面"
-    ],
-    "metrics": {
-      "bookmark_count": 26,
-      "impression_count": 3055,
-      "like_count": 84,
-      "quote_count": 1,
-      "reply_count": 14,
-      "repost_count": 3
-    },
-    "links": [],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [
-      "assets/2117620108709294216/poster0.jpg"
-    ],
-    "poster": "assets/2117620108709294216/poster0.jpg",
-    "video": "assets/2117620108709294216/preview.mp4",
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": 20,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-04T23:04:00+08:00",
-    "effect_zh": "Sonia（dada 参考账号）展示定制建站成片：高完成度网页动效与品牌站点视觉，适合对照「真人定制 vs AI 模板」的品质标杆。",
-    "platform": "x",
-    "cindy_job": "cindy-jobs/2117620108709294216"
-  },
-  {
     "id": "2117600197610242498",
     "url": "https://x.com/designcodeio/status/2117600197610242498",
     "author": "designcodeio",
@@ -5214,48 +4226,6 @@ window.ITEMS=[
     "added_at": "2026-11-04T23:04:00+08:00",
     "effect_zh": "教 AI 写高级网页背景：直接点名 Mesh Gradient、Aurora Background、Noise、Dot Grid、Spotlight、Animated Gradient。视频演示各类背景效果，和 dada 的极光背景配方高度相关，可直接当 prompt 词汇表用。",
     "platform": "x"
-  },
-  {
-    "id": "2117535537565425749",
-    "url": "https://x.com/dihuang111/status/2117535537565425749",
-    "author": "dihuang111",
-    "author_name": "Di Huang",
-    "created_at": "2026-11-03T08:33:08.000Z",
-    "lang": "zh",
-    "text": "我们刚刚重构了OhMyGame的视觉UI！🔥🚀\n\nOhMyGame Beta 5.1 已经正式上线  >> \n\n1. 全新的UI 系统，我们重新设计了OhMyGame整个应用界面。在保留整体简洁、干净、清爽的界面同时，让UI更具有现代软件的美感，交互逻辑更加符合用户直觉。\n\n2. 插件系统升级到版本2了。新版本的插件可以同时支持skills、tools、MCPs，甚至可以通过插件修改OhMyGame 的界面样式。\n\n3. 更多的实用工具已经上线。比如游戏录制、Token 用量统计等！\n\n来Github 上玩！",
-    "sources": [
-      "brief",
-      "dada"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "UI/交互"
-    ],
-    "metrics": {
-      "bookmark_count": 34,
-      "impression_count": 4097,
-      "like_count": 36,
-      "quote_count": 2,
-      "reply_count": 4,
-      "repost_count": 3
-    },
-    "links": [],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [],
-    "poster": null,
-    "video": null,
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": 33,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-04T23:04:00+08:00",
-    "effect_zh": "OhMyGame Beta 5.1 整站 UI 重构演示：更现代的界面系统、插件可改样式、录制与用量工具。视频完整走查产品界面，适合游戏工具类 UI 气质参考。",
-    "platform": "x",
-    "cindy_job": "cindy-jobs/2117535537565425749"
   },
   {
     "id": "2117493899023565257",
@@ -5536,51 +4506,6 @@ window.ITEMS=[
     "cindy_job": "cindy-jobs/2117308523227001337"
   },
   {
-    "id": "2117276156147765728",
-    "url": "https://x.com/sonia_axion/status/2117276156147765728",
-    "author": "sonia_axion",
-    "author_name": "Sonia Tkachuk",
-    "created_at": "2026-11-02T15:22:27.000Z",
-    "lang": "en",
-    "text": "Left: AI slop\nRight: our redesign in 48 hours ⏳\n\nDrop your site below, we'll fix it👇",
-    "sources": [
-      "brief",
-      "dada"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "品牌/平面",
-      "AI网页动效"
-    ],
-    "metrics": {
-      "bookmark_count": 25,
-      "impression_count": 2371,
-      "like_count": 49,
-      "quote_count": 0,
-      "reply_count": 2,
-      "repost_count": 0
-    },
-    "links": [],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [
-      "assets/2117276156147765728/poster0.jpg"
-    ],
-    "poster": "assets/2117276156147765728/poster0.jpg",
-    "video": "assets/2117276156147765728/preview.mp4",
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": 25,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-03T23:04:32+08:00",
-    "effect_zh": "Sonia 48h 品牌重设计对比：从 AI 糊片到成稿的视觉升级，品牌改版参考。",
-    "platform": "x",
-    "cindy_job": "cindy-jobs/2117276156147765728"
-  },
-  {
     "id": "2117124409869668583",
     "url": "https://x.com/motionimo/status/2117124409869668583",
     "author": "motionimo",
@@ -5672,51 +4597,6 @@ window.ITEMS=[
     "cindy_job": "cindy-jobs/2117075909115084862"
   },
   {
-    "id": "2117057483181363611",
-    "url": "https://x.com/bei351009016/status/2117057483181363611",
-    "author": "bei351009016",
-    "author_name": "傲慢",
-    "created_at": "2026-11-02T00:53:31.000Z",
-    "lang": "zh",
-    "text": "Fable 5.5做的three.js 3D 车模太逼真了，\n\n车漆反光、地面倒影都很真实，\n\n难道它也懂光线追踪？\n\n其实 three.js 网页里一般不跑真光追，这种效果大多是 PBR 材质加环境贴图和镜面反射模拟出来的，\n\n感觉它是真的懂艺术的。",
-    "sources": [
-      "dada"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "AI网页动效",
-      "3D"
-    ],
-    "metrics": {
-      "bookmark_count": 6,
-      "impression_count": 885,
-      "like_count": 14,
-      "quote_count": 0,
-      "reply_count": 6,
-      "repost_count": 0
-    },
-    "links": [
-      "https://x.com/chetaslua/status/2116975056014430419"
-    ],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [
-      "assets/2117057483181363611/poster0.jpg"
-    ],
-    "poster": "assets/2117057483181363611/poster0.jpg",
-    "video": "assets/2117057483181363611/preview.mp4",
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": 17,
-    "has_animation": true,
-    "code_status": "needs_recreation",
-    "code": null,
-    "added_at": "2026-11-02T11:43:43+08:00",
-    "effect_zh": "Fable 5.5 生成的 three.js 网页 3D 车模：PBR 材质 + 环境贴图模拟车漆反光，镜面反射做地面倒影（非真光追），镜头环绕展示。",
-    "platform": "x"
-  },
-  {
     "id": "2116612471880610054",
     "url": "https://x.com/kloss_xyz/status/2116612471880610054",
     "author": "kloss_xyz",
@@ -5760,48 +4640,6 @@ window.ITEMS=[
     "reusable_as": "液态玻璃字 / 泡泡成字转场",
     "exemplar": true,
     "code_src": "<!DOCTYPE html>\n<html lang=\"en\">\n<!-- AI 复刻：@kloss_xyz Y3K 液态玻璃字 — 液面冒出透明泡泡 → 悬浮 → 分裂成水珠 → 融成玻璃字 → 定版；改顶部 BRAND 即可换字和配色 -->\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Liquid Glass Type</title>\n<style>\n  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}\n  html,body{height:100%;background:#020304;overflow:hidden;color:#fff;font-family:Inter,Helvetica,Arial,system-ui,sans-serif}\n  #gl{position:fixed;inset:0;width:100%;height:100%;display:block}\n  #replay{position:fixed;right:16px;bottom:14px;z-index:2;background:rgba(255,255,255,.08);color:#fff;\n    border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:7px 14px;font:12px/1 inherit;letter-spacing:.12em;cursor:pointer;opacity:.0;transition:opacity .3s}\n  body:hover #replay{opacity:.85}\n  #replay:focus-visible{opacity:.95;outline:2px solid #fff;outline-offset:3px}\n</style>\n</head>\n<body>\n<canvas id=\"gl\"></canvas>\n<button id=\"replay\">REPLAY</button>\n<script>\n// ===== 改这里 =====\nconst BRAND = {\n  word: 'DADA',                 // 最后成形的字\n  font: '900 300px \"Arial Black\", Inter, Helvetica, sans-serif',\n  rim:  [0.70, 1.00, 0.90],       // 边缘虹彩往这个颜色收（0~1）\n  glowA:[0.10, 0.55, 0.45],       // 背景两团柔光的颜色\n  glowB:[0.20, 0.35, 0.75],\n  loop: true                      // 播完自动重播\n};\n// ==================\n(function(){\n'use strict';\nconst W = 1920, H = 1080, CX = 960, CY = 520, LINEY = 640, BR = 120;\nconst T = { line:[0.2,0.9], emerge:[1.4,3.0], float:[3.0,6.9], split:[7.0,7.9], morph:[7.6,8.6], end:9.0 };\nconst clamp=(v,a,b)=>Math.max(a,Math.min(b,v));\nconst ss=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};\nconst seg=(r,x)=>clamp((x-r[0])/(r[1]-r[0]),0,1);\nconst eOut=t=>1-Math.pow(1-t,3), eIO=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;\n\nconst cv = document.getElementById('gl');\nconst gl = cv.getContext('webgl', {alpha:false, antialias:true});\nfunction fit(){ const d=Math.min(devicePixelRatio||1,2); const w=Math.round(innerWidth*d), h=Math.round(innerHeight*d);\n  if (cv.width!==w||cv.height!==h){ cv.width=w; cv.height=h; } }\naddEventListener('resize', fit); fit();\n\n// 字形场：画布上写字 → 模糊，R 通道 = 清晰字形场，G 通道 = 膨胀后的“胖字”\nfunction wordField(){\n  const c=document.createElement('canvas'); c.width=1024; c.height=576; const x=c.getContext('2d');\n  const k=1024/W; x.fillStyle='#000'; x.fillRect(0,0,1024,576);\n  x.save(); x.scale(k,k); x.font=BRAND.font; x.textAlign='center'; x.textBaseline='middle';\n  let size=parseFloat(BRAND.font.match(/(\\d+)px/)[1]); let wd=x.measureText(BRAND.word).width;\n  let fontStr=BRAND.font; if (wd>W*.78){ size*= W*.78/wd; fontStr=BRAND.font.replace(/\\d+px/, Math.round(size)+'px'); }\n  // 自己做盒式模糊（3 次 ≈ 高斯），不依赖 ctx.filter\n  const blurA=(src,r)=>{ const w=1024,h=576; let a=Float32Array.from(src), t=new Float32Array(w*h);\n    for (let pass=0;pass<3;pass++){\n      for (let y=0;y<h;y++){ let acc=0; for (let x=-r;x<=r;x++) acc+=a[y*w+Math.min(w-1,Math.max(0,x))];\n        for (let x=0;x<w;x++){ t[y*w+x]=acc/(2*r+1); acc+=a[y*w+Math.min(w-1,x+r+1)]-a[y*w+Math.max(0,x-r)]; } }\n      for (let x=0;x<w;x++){ let acc=0; for (let y=-r;y<=r;y++) acc+=t[Math.min(h-1,Math.max(0,y))*w+x];\n        for (let y=0;y<h;y++){ a[y*w+x]=acc/(2*r+1); acc+=t[Math.min(h-1,y+r+1)*w+x]-t[Math.max(0,y-r)*w+x]; } } }\n    return a; };\n  const draw=(blur,grow)=>{ const o=document.createElement('canvas'); o.width=1024; o.height=576; const y=o.getContext('2d');\n    y.fillStyle='#000'; y.fillRect(0,0,1024,576); y.scale(k,k); y.font=fontStr; y.textAlign='center'; y.textBaseline='middle';\n    y.fillStyle='#fff'; y.strokeStyle='#fff'; y.lineWidth=grow; y.lineJoin='round';\n    if (grow>0) y.strokeText(BRAND.word,CX,CY); y.fillText(BRAND.word,CX,CY);\n    const d=y.getImageData(0,0,1024,576).data, g=new Float32Array(1024*576);\n    for (let i=0;i<g.length;i++) g[i]=d[i*4];\n    return blurA(g, blur); };\n  x.restore();\n  const a=draw(2,0), b=draw(5,8), out=x.getImageData(0,0,1024,576);\n  for (let i=0,j=0;i<out.data.length;i+=4,j++){ out.data[i]=a[j]; out.data[i+1]=b[j]; out.data[i+2]=0; out.data[i+3]=255; }\n  x.putImageData(out,0,0); return c;\n}\n// 字形内部取 12 个落点给水珠\nfunction beadTargets(fc){\n  const d=fc.getContext('2d').getImageData(0,0,1024,576).data, pts=[];\n  for (let i=0;i<12;i++){ let best=null;\n    const gx=Math.round((W*.14 + (W*.72)*(i+.5)/12)*1024/W);\n    for (let dx=0;dx<60&&!best;dx+=3) for (const sg of [1,-1]){ const xx=gx+sg*dx; let ys=[];\n      for (let y=0;y<576;y++) if (d[(y*1024+xx)*4]>200) ys.push(y);\n      if (ys.length){ best=[xx*W/1024, ys[[ys.length>>1, (ys.length*.25)|0, (ys.length*.75)|0][i%3]]*H/576]; break; } }\n    pts.push(best||[W*.14+(W*.72)*(i+.5)/12, CY]); }\n  return pts;\n}\n\nconst VS='attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';\nconst FS=`precision highp float;\nuniform vec2 uRes; uniform float uTime; uniform sampler2D uField;\nuniform vec4 uB[16]; uniform float uMorph; uniform float uLine; uniform float uClip;\nuniform vec3 uRim; uniform vec3 uGA; uniform vec3 uGB;\nconst vec2 BOARD=vec2(${W}.,${H}.); const vec2 C=vec2(${CX}.,${CY}.); const float LINEY=${LINEY}.;\nvec3 backdrop(vec2 b){\n  vec2 u=b/BOARD; vec3 c=vec3(.008,.012,.014);\n  c+=uGA*.22*exp(-dot((u-vec2(.28,.62))*vec2(1.6,2.2),(u-vec2(.28,.62))*vec2(1.6,2.2)));\n  c+=uGB*.20*exp(-dot((u-vec2(.74,.38))*vec2(1.6,2.2),(u-vec2(.74,.38))*vec2(1.6,2.2)));\n  vec2 g=abs(fract(b/96.)-.5); c+=vec3(.025)*smoothstep(.49,.5,max(g.x,g.y));   // 很淡的网格，折射时能看出扭曲\n  return c;\n}\nfloat blobs(vec2 b){ float fb=0.;\n  for(int i=0;i<16;i++){ vec4 d=uB[i]; if(d.z>0.){ vec2 q=b-d.xy;\n    if(d.w>0.){ float th=atan(q.y,q.x); q/=1.+d.w*(.045*sin(3.*th+uTime*3.1)+.028*sin(5.*th-uTime*2.3)+.025*sin(2.*th+uTime*1.7)); }\n    else if(d.w<0.){ q*=vec2(.22,1.7); }\n    fb+=d.z*d.z/(dot(q,q)+1.); } }\n  return fb; }\nfloat field(vec2 b){\n  float fb=blobs(b); vec4 tx=texture2D(uField,b/BOARD); float fm=tx.r*2., fmB=tx.g*2.;\n  float letters=mix(fmB,fm,smoothstep(.45,1.,uMorph))*(.3+.7*smoothstep(0.,.5,uMorph));\n  return min(max(fb*(1.-smoothstep(.35,.85,uMorph)),letters),3.); }\nvoid main(){\n  vec2 f=gl_FragCoord.xy; f.y=uRes.y-f.y;\n  float s=min(uRes.x/BOARD.x,uRes.y/BOARD.y); vec2 b=(f-uRes*.5)/s+BOARD*.5;\n  vec3 col=backdrop(b);\n  float lw=smoothstep(0.,1.,uLine)*(1.-smoothstep(0.,1.,abs(b.x-C.x)/(700.*uLine+1.)));\n  col+=vec3(.85,1.,.95)*exp(-pow((b.y-LINEY)/1.4,2.))*lw*.9 + vec3(.4,.9,.75)*exp(-pow((b.y-LINEY)/12.,2.))*lw*.1;\n  float fv=field(b); float a=smoothstep(.97,1.03,fv);\n  if(uClip>0.) a*=mix(1.,smoothstep(LINEY+2.,LINEY-2.,b.y),uClip);\n  if(a>0.){\n    float e=2.;\n    float ex=smoothstep(1.,1.9,field(b+vec2(e,0.)))-smoothstep(1.,1.9,field(b-vec2(e,0.)));\n    float ey=smoothstep(1.,1.9,field(b+vec2(0.,e)))-smoothstep(1.,1.9,field(b-vec2(0.,e)));\n    float inner=smoothstep(1.,1.9,fv), rim=1.-inner;\n    vec3 n=normalize(vec3(-ex*3.,ey*3.,1.));\n    vec2 rb=b+n.xy*vec2(60.,-60.)-(b-C)*.12*inner;\n    vec3 refr=vec3(backdrop(rb+n.xy*4.).r,backdrop(rb).g,backdrop(rb-n.xy*4.).b)*1.3+.02;\n    float hue=atan(n.y,n.x)*2.+uTime*.8+fv*2.;\n    vec3 iri=mix(.5+.5*cos(hue+vec3(0.,2.1,4.2)),uRim,.45);\n    vec3 c=refr*(1.-.2*rim)+pow(rim,2.2)*(iri*.75+.35);\n    c+=pow(max(dot(n,normalize(vec3(-.5,.55,.68))),0.),40.)*1.1+.05*inner;\n    col=mix(col,c,a);\n  }\n  gl_FragColor=vec4(col,1.);\n}`;\nfunction sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);\n  if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(o));return o;}\nconst prog=gl.createProgram(); gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS)); gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));\ngl.bindAttribLocation(prog,0,'p'); gl.linkProgram(prog); gl.useProgram(prog);\ngl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);\ngl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);\nconst U={}; ['uRes','uTime','uField','uB','uMorph','uLine','uClip','uRim','uGA','uGB'].forEach(k=>U[k]=gl.getUniformLocation(prog,k));\nconst fc=wordField(); const BEADS=beadTargets(fc);\nconst tx=gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,tx);\ngl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,fc);\n[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER].forEach(p=>gl.texParameteri(gl.TEXTURE_2D,p,gl.LINEAR));\n[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T].forEach(p=>gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE));\ngl.uniform1i(U.uField,0); gl.uniform3fv(U.uRim,BRAND.rim); gl.uniform3fv(U.uGA,BRAND.glowA); gl.uniform3fv(U.uGB,BRAND.glowB);\n\nconst SATS=[{x:-420,y:-140,r:22,at:.38},{x:450,y:100,r:17,at:.50}];\nfunction blobsAt(t){\n  const out=new Float32Array(64), em=seg(T.emerge,t), fl=seg(T.float,t), sp=seg(T.split,t);\n  let r=0, x=CX, y=LINEY+BR;\n  if (t>=T.emerge[0]){ y=LINEY+BR*.9-(LINEY+BR*.9-CY)*eIO(em)-22*Math.sin(Math.PI*ss(.55,1,em)); r=BR*(.55+.45*eOut(em));\n    y+=Math.sin(t*1.6)*6*ss(0,.3,fl); x+=Math.sin(t*1.1)*4*ss(0,.3,fl); }\n  if (t>=T.split[0]){ r*=1-.45*ss(0,.35,sp); r*=1-ss(.3,.85,sp); }\n  out.set([x,y,r,r>0?1+.8*ss(.2,.6,sp):0],0);\n  SATS.forEach((s,i)=>{ const k=clamp((fl-s.at)/.3,0,1), e=eIO(k), rr=fl>=s.at&&k<1?s.r*(1-ss(.75,1,k)):0;\n    out.set([CX+s.x*(1-e),CY+s.y*(1-e)+Math.sin(t*2+i)*5,rr,0],(1+i)*4); });\n  const pool=t>=T.emerge[0]?58*Math.sin(Math.PI*clamp(em*1.1,0,1)):0; out.set([CX,LINEY+7,Math.max(0,pool),-1],12);\n  BEADS.forEach((p,i)=>{ const dl=Math.abs(i-5.5)/5.5*.25, k=clamp((sp-.25-dl)/.6,0,1), e=eOut(k);\n    const br=t>=T.split[0]?30*ss(0,.35,k):0;\n    out.set([x+(p[0]-x)*e, y+(p[1]-y)*e-34*Math.sin(Math.PI*e)*(i%2?1:-1), br, br>0?.5:0],(4+i)*4); });\n  return out;\n}\nlet t0=performance.now(); document.getElementById('replay').onclick=()=>{t0=performance.now();};\nconst freeze=new URLSearchParams(location.search).get('freeze');\nfunction frame(now){\n  fit(); let t=freeze!==null?parseFloat(freeze):(now-t0)/1000;\n  if (BRAND.loop && t>T.end){ t0=now; t=0; }\n  gl.viewport(0,0,cv.width,cv.height);\n  gl.uniform2f(U.uRes,cv.width,cv.height); gl.uniform1f(U.uTime,t);\n  gl.uniform4fv(U.uB,blobsAt(t)); gl.uniform1f(U.uMorph,eIO(seg(T.morph,t)));\n  gl.uniform1f(U.uLine,ss(T.line[0],T.line[1],t)*(1-ss(T.emerge[0]+.6,T.float[0]+.4,t)));\n  gl.uniform1f(U.uClip,1-ss(.55,.8,seg(T.emerge,t)));\n  gl.drawArrays(gl.TRIANGLES,0,3);\n  requestAnimationFrame(frame);\n}\nrequestAnimationFrame(frame);\n})();\n</script>\n</body>\n</html>\n"
-  },
-  {
-    "id": "2116561222921318683",
-    "url": "https://x.com/sonia_axion/status/2116561222921318683",
-    "author": "sonia_axion",
-    "author_name": "Sonia Tkachuk",
-    "created_at": "2026-10-31T16:01:34.000Z",
-    "lang": "en",
-    "text": "The client came to us with a great product and a brand that looked like a side project.\n\nHere's what we built for them 👇",
-    "sources": [
-      "dada"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "品牌/平面",
-      "AI网页动效"
-    ],
-    "metrics": {
-      "bookmark_count": 2,
-      "impression_count": 525,
-      "like_count": 16,
-      "quote_count": 0,
-      "reply_count": 4,
-      "repost_count": 1
-    },
-    "links": [],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [],
-    "poster": null,
-    "video": null,
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": 6,
-    "has_animation": true,
-    "code_status": "needs_recreation",
-    "code": null,
-    "added_at": "2026-11-02T11:29:55+08:00",
-    "effect_zh": "Axion Studio 客户品牌翻新：4 段品牌动效短片（新标识、版式与网页落地的动态展示）。",
-    "platform": "x",
-    "extra_videos_local": []
   },
   {
     "id": "2116551748848345362",
@@ -6023,91 +4861,6 @@ window.ITEMS=[
     "effect_zh": "六格时装格子悬停时只有一种波浪边缘接管：上中从底边进来，其余五格从左边进来。没有融化、揭皮、液态玻璃或电视换台。",
     "platform": "x",
     "title": "悬停时只沿一种波浪边缘接管，五格从左边、一格从底边进入"
-  },
-  {
-    "id": "2116404959277433240",
-    "url": "https://x.com/MengTo/status/2116404959277433240",
-    "author": "MengTo",
-    "author_name": "Meng To",
-    "created_at": "2026-10-31T05:40:37.000Z",
-    "lang": "en",
-    "text": "This kinda went viral. \n\nSome thought it wasn't a real game so here's another gameplay trailer made with Opus 5.5. All three.js.",
-    "sources": [
-      "bookmark"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "AI网页动效",
-      "AI工具/工作流"
-    ],
-    "metrics": {
-      "bookmark_count": 292,
-      "impression_count": 27088,
-      "like_count": 549,
-      "quote_count": 6,
-      "reply_count": 38,
-      "repost_count": 27
-    },
-    "links": [
-      "https://twitter.com/MengTo/status/2115756268925448353"
-    ],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [],
-    "poster": null,
-    "video": null,
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": 60,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-01T08:40:44+08:00",
-    "cindy_job": "cindy-jobs/2116404959277433240"
-  },
-  {
-    "id": "2116358864320729309",
-    "url": "https://x.com/sonia_axion/status/2116358864320729309",
-    "author": "sonia_axion",
-    "author_name": "Sonia Tkachuk",
-    "created_at": "2026-10-31T02:37:27.000Z",
-    "lang": "en",
-    "text": "Got a challenge to ship a full branding & landing page in just 24 hours 🔥\n\nWithout hesitation, we took the bait and pulled an all-nighter. Wild experience, but the output is turning out dangerously clean.\n\n2 creative minds // 24 hours\n\nCurrently finalizing:\n\n• complete brand identity\n• full landing page\n\nZero room for error here. \n\nPlace your bets, how's it gonna turn out?",
-    "sources": [
-      "dada"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "品牌/平面",
-      "UI/交互"
-    ],
-    "metrics": {
-      "bookmark_count": 10,
-      "impression_count": 989,
-      "like_count": 33,
-      "quote_count": 0,
-      "reply_count": 11,
-      "repost_count": 0
-    },
-    "links": [
-      "https://twitter.com/sonia_axion/status/2116285275450307034"
-    ],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [],
-    "poster": null,
-    "video": null,
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": null,
-    "has_animation": false,
-    "code_status": "needs_recreation",
-    "code": null,
-    "added_at": "2026-11-02T11:29:55+08:00",
-    "effect_zh": "24 小时挑战：两人通宵交付完整品牌识别 + 落地页。",
-    "platform": "x"
   },
   {
     "id": "xhs-noel-mosyenboy",
@@ -6508,100 +5261,6 @@ window.ITEMS=[
     "code_src": "<!doctype html>\n<html lang=\"zh\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n  <title>SEQUIN</title>\n  <style>\n    :root { --dark: #777b82; --lit: #ffffff; --back: #4b5058; --background: #17191d; }\n    * { box-sizing: border-box; margin: 0; padding: 0; }\n    html, body {\n      height: 100%;\n      background: #17191d;\n      overflow: hidden;\n      font-family: Inter, Helvetica, Arial, sans-serif;\n    }\n    canvas { display: block; width: 100%; height: 100%; touch-action: none; }\n    .name {\n      position: absolute;\n      left: 16px;\n      bottom: 12px;\n      font-size: 11px;\n      letter-spacing: 0.32em;\n      color: #e5e7eb;\n      pointer-events: none;\n    }\n    .controls {\n      position: absolute;\n      top: 12px;\n      right: 16px;\n      display: flex;\n      gap: 8px;\n    }\n    .controls button {\n      padding: 7px 12px;\n      border: 1px solid rgba(45, 45, 45, 0.28);\n      border-radius: 999px;\n      background: rgba(244, 244, 244, 0.88);\n      color: #333;\n      font: inherit;\n      font-size: 11px;\n      letter-spacing: 0.08em;\n      cursor: pointer;\n    }\n    .controls button:hover { background: #fff; }\n    .controls button:focus-visible {\n      outline: 2px solid #333;\n      outline-offset: 2px;\n    }\n    .instructions {\n      position: absolute;\n      top: 50px;\n      right: 16px;\n      max-width: min(360px, calc(100vw - 32px));\n      color: #c5c9cf;\n      font-size: 10px;\n      line-height: 1.4;\n      text-align: right;\n      pointer-events: none;\n    }\n    @media (max-width: 600px) {\n      .controls { right: 12px; }\n      .instructions { right: 12px; }\n    }\n  </style>\n</head>\n<body>\n  <canvas id=\"c\" aria-label=\"交互式亮片点阵\" aria-describedby=\"instructions\"></canvas>\n  <div class=\"name\" id=\"name\"></div>\n  <div class=\"controls\" role=\"group\" aria-label=\"亮片翻面控制\">\n    <button type=\"button\" id=\"flip\" aria-label=\"翻转亮片\">翻面</button>\n    <button type=\"button\" id=\"reset\" aria-label=\"复位亮片\">复位</button>\n  </div>\n  <p class=\"instructions\" id=\"instructions\">上滑或向上拖动翻面，下滑或向下拖动复位；也可按 Tab 聚焦按钮，再按 Enter 或空格。</p>\n  <script>\n    // 改这里即可换品牌\n    const BRAND = {\n      name: 'SEQUIN',\n      background: '#17191d',\n      dark: '#777b82',\n      lit: '#ffffff',\n      back: '#4b5058'\n    };\n\n    (function () {\n      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;\n      document.title = BRAND.name;\n      document.getElementById('name').textContent = BRAND.name;\n      const canvas = document.getElementById('c');\n      const ctx = canvas.getContext('2d');\n      const flipButton = document.getElementById('flip');\n      const resetButton = document.getElementById('reset');\n      const colorSteps = 64;\n      const maxCells = 1200;\n      const spotRadius = 140;\n      let W = 0, H = 0, cols = 0, rows = 0, cellW = 0, cellH = 0, plateW = 0, plateH = 0, corner = 0, tiles = [];\n      let mx = null, my = null, t0 = performance.now(), rafId = 0;\n      let activePointerId = null, pointerStartY = null, flipProgress = 0, flipTarget = 0;\n\n      function hexToRgb(hex) {\n        const n = parseInt(hex.slice(1), 16);\n        return { r: n >> 16 & 255, g: n >> 8 & 255, b: n & 255 };\n      }\n      function mix(a, b, t) {\n        return {\n          r: a.r + (b.r - a.r) * t,\n          g: a.g + (b.g - a.g) * t,\n          b: a.b + (b.b - a.b) * t\n        };\n      }\n      function rgb(c) { return 'rgb(' + (c.r | 0) + ',' + (c.g | 0) + ',' + (c.b | 0) + ')'; }\n      function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }\n      function seeded(x, y, salt) {\n        const value = Math.sin(x * 127.1 + y * 311.7 + salt * 74.7) * 43758.5453;\n        return value - Math.floor(value);\n      }\n      function platePath(cut) {\n        ctx.beginPath();\n        ctx.moveTo(-plateW / 2 + cut, -plateH / 2);\n        ctx.lineTo(plateW / 2 - cut, -plateH / 2);\n        ctx.lineTo(plateW / 2, -plateH / 2 + cut);\n        ctx.lineTo(plateW / 2, plateH / 2 - cut);\n        ctx.lineTo(plateW / 2 - cut, plateH / 2);\n        ctx.lineTo(-plateW / 2 + cut, plateH / 2);\n        ctx.lineTo(-plateW / 2, plateH / 2 - cut);\n        ctx.lineTo(-plateW / 2, -plateH / 2 + cut);\n        ctx.closePath();\n      }\n\n      const dark = hexToRgb(BRAND.dark);\n      const lit = hexToRgb(BRAND.lit);\n      const back = hexToRgb(BRAND.back);\n      const reverseBase = mix(back, dark, 0.28);\n      const frontPalette = [];\n      const reversePalette = [];\n      const frontFacetPalette = [];\n      const frontShadePalette = [];\n      const reverseFacetPalette = [];\n      const reverseShadePalette = [];\n      for (let i = 0; i <= colorSteps; i++) {\n        const tone = i / colorSteps;\n        const frontTone = mix(dark, lit, tone * 0.78);\n        const reverseTone = mix(reverseBase, lit, tone * 0.16);\n        frontPalette.push(rgb(frontTone));\n        reversePalette.push(rgb(reverseTone));\n        frontFacetPalette.push(rgb(mix(frontTone, lit, 0.58)));\n        frontShadePalette.push(rgb(mix(frontTone, dark, 0.58)));\n        reverseFacetPalette.push(rgb(mix(reverseTone, lit, 0.36)));\n        reverseShadePalette.push(rgb(mix(reverseTone, back, 0.72)));\n      }\n\n      function resize() {\n        const dpr = Math.min(2, devicePixelRatio || 1);\n        W = Math.max(1, innerWidth);\n        H = Math.max(1, innerHeight);\n        canvas.width = W * dpr;\n        canvas.height = H * dpr;\n        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);\n        cols = Math.max(1, Math.min(W < 600 ? 36 : 96, Math.floor(W / 4)));\n        rows = Math.max(1, Math.ceil(H / (W / cols)));\n        if (cols * rows > maxCells) {\n          cols = Math.max(1, Math.min(cols, Math.floor(Math.sqrt(maxCells * W / H))));\n          rows = Math.max(1, Math.floor(maxCells / cols));\n        }\n        rows = Math.max(1, Math.min(rows, Math.floor(maxCells / cols)));\n        cellW = W / cols;\n        cellH = H / rows;\n        plateW = Math.max(2, cellW * 0.88);\n        plateH = Math.max(2, cellH * 0.84);\n        corner = Math.min(plateW, plateH) * 0.28;\n        tiles = [];\n        for (let y = 0; y < rows; y++) {\n          for (let x = 0; x < cols; x++) {\n            tiles.push({\n              x, y,\n              rotation: (seeded(x, y, 1) - 0.5) * 0.72,\n              delay: seeded(x, y, 2) * 0.42,\n              sparkle: seeded(x, y, 3) * Math.PI * 2\n            });\n          }\n        }\n      }\n\n      function drawSequin(tile, px, py, t) {\n        const cx = tile.x * cellW + cellW / 2;\n        const cy = tile.y * cellH + cellH / 2;\n        const dx = cx - px;\n        const dy = cy - py;\n        const distanceSquared = dx * dx + dy * dy;\n        const influence = distanceSquared < spotRadius * spotRadius\n          ? 1 - Math.sqrt(distanceSquared) / spotRadius\n          : 0;\n        const progress = clamp((flipProgress - tile.delay) / (1 - tile.delay), 0, 1);\n        const angle = progress * Math.PI + influence * 0.3 * (1 - progress);\n        const cosine = Math.cos(angle);\n        const sine = Math.abs(Math.sin(angle));\n        const front = cosine >= 0;\n        const shimmer = Math.pow(Math.max(0, Math.sin(t * 1.8 + tile.sparkle + tile.x * 0.04 + tile.y * 0.03)), 10);\n        const tone = Math.round(clamp(0.12 + influence * 0.28 + shimmer * 0.58, 0, 1) * colorSteps);\n        const faceScaleY = Math.max(0.025, Math.abs(cosine));\n\n        ctx.save();\n        ctx.translate(cx, cy);\n        ctx.rotate(tile.rotation);\n        ctx.save();\n        ctx.scale(front ? 1 : -1, faceScaleY);\n        platePath(corner);\n        ctx.fillStyle = front ? frontPalette[tone] : reversePalette[tone];\n        ctx.fill();\n        ctx.strokeStyle = front ? 'rgba(11,14,18,0.92)' : 'rgba(7,10,13,0.98)';\n        ctx.lineWidth = Math.max(0.7, Math.min(cellW, cellH) * 0.06);\n        ctx.stroke();\n\n        ctx.save();\n        platePath(corner);\n        ctx.clip();\n        // Two broad, angled planes give each foil tile a visible face and folded highlight.\n        ctx.beginPath();\n        ctx.moveTo(-plateW * 0.39, -plateH * 0.30);\n        ctx.lineTo(plateW * 0.19, -plateH * 0.40);\n        ctx.lineTo(plateW * 0.39, plateH * 0.13);\n        ctx.lineTo(plateW * 0.02, plateH * 0.05);\n        ctx.lineTo(-plateW * 0.29, plateH * 0.34);\n        ctx.closePath();\n        ctx.fillStyle = front ? frontFacetPalette[tone] : reverseFacetPalette[tone];\n        ctx.fill();\n\n        ctx.beginPath();\n        ctx.moveTo(plateW * 0.02, plateH * 0.05);\n        ctx.lineTo(plateW * 0.39, plateH * 0.13);\n        ctx.lineTo(plateW * 0.31, plateH * 0.38);\n        ctx.lineTo(-plateW * 0.29, plateH * 0.34);\n        ctx.closePath();\n        ctx.fillStyle = front ? frontShadePalette[tone] : reverseShadePalette[tone];\n        ctx.fill();\n\n        ctx.beginPath();\n        ctx.moveTo(-plateW * 0.35, -plateH * 0.28);\n        ctx.lineTo(plateW * 0.14, -plateH * 0.36);\n        ctx.lineTo(-plateW * 0.12, -plateH * 0.04);\n        ctx.lineTo(-plateW * 0.35, plateH * 0.06);\n        ctx.closePath();\n        ctx.fillStyle = 'rgba(255,255,255,' + (0.18 + influence * 0.2 + shimmer * 0.55) + ')';\n        ctx.fill();\n\n        ctx.beginPath();\n        ctx.moveTo(-plateW * 0.26, plateH * 0.25);\n        ctx.lineTo(plateW * 0.31, -plateH * 0.18);\n        ctx.strokeStyle = front\n          ? 'rgba(255,255,255,' + (0.22 + shimmer * 0.55) + ')'\n          : 'rgba(5,8,12,' + (0.42 + shimmer * 0.34) + ')';\n        ctx.lineWidth = Math.max(0.65, Math.min(cellW, cellH) * 0.055);\n        ctx.stroke();\n        if (shimmer > 0.38) {\n          ctx.beginPath();\n          ctx.moveTo(-plateW * 0.07, -plateH * 0.24);\n          ctx.lineTo(plateW * 0.30, -plateH * 0.08);\n          ctx.strokeStyle = 'rgba(255,255,255,' + (shimmer * 0.95) + ')';\n          ctx.lineWidth = Math.max(0.8, Math.min(cellW, cellH) * 0.07);\n          ctx.stroke();\n        }\n        ctx.restore();\n        ctx.restore();\n\n        // A thick edge catches light at the half-turn instead of collapsing to a dot.\n        if (sine > 0.1) {\n          const edgeDepth = Math.max(1, plateH * 0.16 * sine);\n          ctx.beginPath();\n          ctx.moveTo(-plateW * 0.45, -edgeDepth * 0.45);\n          ctx.lineTo(-plateW * 0.34, -edgeDepth);\n          ctx.lineTo(plateW * 0.34, -edgeDepth);\n          ctx.lineTo(plateW * 0.45, -edgeDepth * 0.45);\n          ctx.lineTo(plateW * 0.45, edgeDepth * 0.45);\n          ctx.lineTo(plateW * 0.34, edgeDepth);\n          ctx.lineTo(-plateW * 0.34, edgeDepth);\n          ctx.lineTo(-plateW * 0.45, edgeDepth * 0.45);\n          ctx.closePath();\n          ctx.fillStyle = front\n            ? 'rgba(235,241,247,' + (0.3 + sine * 0.62) + ')'\n            : 'rgba(6,9,12,' + (0.62 + sine * 0.32) + ')';\n          ctx.fill();\n          ctx.strokeStyle = front ? 'rgba(255,255,255,' + (sine * 0.86) + ')' : 'rgba(0,0,0,0.95)';\n          ctx.lineWidth = Math.max(0.6, Math.min(cellW, cellH) * 0.05);\n          ctx.stroke();\n        }\n        ctx.restore();\n      }\n\n      function drawFrame(now) {\n        const t = (now - t0) / 1000;\n        const speed = reduced ? 0 : 1;\n        const vx = W * 0.5 + Math.sin(t * 0.9 * speed) * W * 0.28;\n        const vy = H * 0.5 + Math.sin(t * 1.3 * speed) * H * 0.22;\n        const px = mx === null ? vx : mx;\n        const py = my === null ? vy : my;\n        if (reduced) flipProgress = flipTarget;\n        else flipProgress += (flipTarget - flipProgress) * 0.12;\n\n        ctx.fillStyle = BRAND.background;\n        ctx.fillRect(0, 0, W, H);\n        for (const tile of tiles) drawSequin(tile, px, py, t);\n      }\n\n      function tick(now) {\n        rafId = 0;\n        drawFrame(now);\n        if (!reduced) rafId = requestAnimationFrame(tick);\n      }\n      function redraw() {\n        if (reduced) {\n          drawFrame(t0);\n        } else if (!rafId) {\n          rafId = requestAnimationFrame(tick);\n        }\n      }\n      function setFlipTarget(target) {\n        flipTarget = target;\n        redraw();\n      }\n\n      canvas.addEventListener('pointerdown', function (e) {\n        if (activePointerId !== null) return;\n        activePointerId = e.pointerId;\n        pointerStartY = e.clientY;\n        mx = e.clientX;\n        my = e.clientY;\n        if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);\n        redraw();\n      });\n      canvas.addEventListener('pointermove', function (e) {\n        if (activePointerId !== null && e.pointerId !== activePointerId) return;\n        mx = e.clientX;\n        my = e.clientY;\n        if (reduced) redraw();\n      });\n      canvas.addEventListener('pointerup', function (e) {\n        if (e.pointerId !== activePointerId) return;\n        const deltaY = e.clientY - pointerStartY;\n        if (Math.abs(deltaY) > Math.max(36, H * 0.06)) flipTarget = deltaY < 0 ? 1 : 0;\n        activePointerId = null;\n        pointerStartY = null;\n        redraw();\n      });\n      canvas.addEventListener('pointercancel', function (e) {\n        if (e.pointerId !== activePointerId) return;\n        activePointerId = null;\n        pointerStartY = null;\n        redraw();\n      });\n      canvas.addEventListener('pointerleave', function (e) {\n        if (activePointerId !== null || e.pointerType !== 'mouse') return;\n        mx = null;\n        my = null;\n        if (reduced) redraw();\n      });\n      flipButton.addEventListener('click', function () { setFlipTarget(1); });\n      resetButton.addEventListener('click', function () { setFlipTarget(0); });\n      addEventListener('resize', function () {\n        resize();\n        redraw();\n      });\n\n      resize();\n      if (reduced) drawFrame(t0);\n      else rafId = requestAnimationFrame(tick);\n    })();\n  </script>\n</body>\n</html>\n"
   },
   {
-    "id": "2115138369906778520",
-    "url": "https://x.com/PHAZE_001/status/2115138369906778520",
-    "author": "PHAZE_001",
-    "author_name": "PHAZE",
-    "created_at": "2026-10-27T17:47:39.000Z",
-    "lang": "en",
-    "text": "My entry for the #Gamdom100kRound2 challenge!\n\nA full motion design concept bringing the Gamdom website to life through dynamic visuals and smooth animations.\n\nThe mission is clear: TAKE GAMDOM TO THE TOP!\n\nUse the code: STEVE\n\n@gamdom @stevewilldoit @kingadukes",
-    "sources": [
-      "bookmark"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "AI网页动效",
-      "UI/交互"
-    ],
-    "metrics": {
-      "bookmark_count": 12,
-      "impression_count": 4694,
-      "like_count": 171,
-      "quote_count": 0,
-      "reply_count": 80,
-      "repost_count": 37
-    },
-    "links": [
-      "https://twitter.com/stevewilldoit/status/2112544102378086466"
-    ],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [
-      "assets/2115138369906778520/poster0.jpg"
-    ],
-    "poster": "assets/2115138369906778520/poster0.jpg",
-    "video": "assets/2115138369906778520/preview.mp4",
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": 90,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-03T08:42:49+08:00",
-    "effect_zh": "Gamdom 网站 motion 概念：把站点模块做成连贯动效叙事，适合电竞/博彩类落地页动效参考。",
-    "platform": "x",
-    "cindy_job": "cindy-jobs/2115138369906778520"
-  },
-  {
-    "id": "2115136663076929781",
-    "url": "https://x.com/adeniranfawass/status/2115136663076929781",
-    "author": "adeniranfawass",
-    "author_name": "فواز",
-    "created_at": "2026-10-27T17:40:52.000Z",
-    "lang": "en",
-    "text": "Rivy — Brand Identity\n\nAgency: @wearecheck_",
-    "sources": [
-      "bookmark"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "品牌/平面",
-      "AI网页动效"
-    ],
-    "metrics": {
-      "bookmark_count": 119,
-      "impression_count": 5554,
-      "like_count": 332,
-      "quote_count": 2,
-      "reply_count": 15,
-      "repost_count": 24
-    },
-    "links": [],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [
-      "data:image/jpeg;base64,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AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB//9k=",
-      "assets/2115136663076929781/poster1.jpg",
-      "assets/2115136663076929781/img2.jpg",
-      "data:image/jpeg;base64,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7a3pQeNpe2t6UGpVwasknm2+Mt51O+lCL42l7a3pQeNpe2t6UGpVwasknm2+Mt51O+lCL42l7a3pQeNpe2t6UGpVwasknm2+Mt51O+lCL42l7a3pQeNpe2t6UGpVwasknm2+Mt51O+lCL42l7a3pQeNpe2t6UGpVwasknm2+Mt51O+lCL42l7a3pQeNpe2t6UGpVwasknm2+Mt51O+lCL42l7a3pQeNpe2t6UGpVwasknm2+Mt51O+lCL42l7a3pQeNpe2t6UGpVwasknm2+Mt51O+lCL42l7a3pQeNpe2t6UGpVwasknm2+Mt51O+lCL42l7a3pQeNpe2t6UGpVwasknm2+Mt51O+lCL42l7a3pQeNpe2t6UGpVwasknm2+Mt51O+lCL42l7a3pQeNpe2t6UGpVwasknm2+Mt51O+lCL42l7a3pQeNpe2t6UGpVwasknm2+Mt51O+ogC9QcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB/9k="
-    ],
-    "poster": "data:image/jpeg;base64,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AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB//9k=",
-    "video": "assets/2115136663076929781/preview.mp4",
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": 15,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-03T08:42:49+08:00",
-    "effect_zh": "Rivy 品牌识别动效：字标、色彩与界面卡片转场，金融/产品品牌网页动效可复用节奏。",
-    "platform": "x",
-    "extra_videos_local": [],
-    "cindy_job": "cindy-jobs/2115136663076929781"
-  },
-  {
     "id": "2115135307129778683",
     "url": "https://x.com/abdul_uxui/status/2115135307129778683",
     "author": "abdul_uxui",
@@ -6645,54 +5304,6 @@ window.ITEMS=[
     "platform": "x"
   },
   {
-    "id": "2102500927152206273",
-    "url": "https://x.com/ktnr23/status/2102500927152206273",
-    "author": "ktnr23",
-    "author_name": "Katya N.",
-    "created_at": "2026-09-22T20:50:58.000Z",
-    "lang": "en",
-    "text": "After Effect vs Figma Motion",
-    "sources": [
-      "like"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "动效",
-      "Figma Motion",
-      "After Effects",
-      "like"
-    ],
-    "metrics": {
-      "bookmark_count": 75,
-      "impression_count": 10313,
-      "like_count": 187,
-      "quote_count": 0,
-      "reply_count": 8,
-      "repost_count": 1
-    },
-    "links": [],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [
-      "data:image/jpeg;base64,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AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//Z",
-      "data:image/jpeg;base64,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AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAf/Z"
-    ],
-    "poster": "data:image/jpeg;base64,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AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//Z",
-    "video": "assets/2102500927152206273/preview.mp4",
-    "preview": null,
-    "gif_local": null,
-    "full_video_local": null,
-    "duration_s": 7,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-07T22:57:23+08:00",
-    "effect_zh": "After Effects vs Figma Motion 对比动效",
-    "platform": "x",
-    "extra_videos_local": [],
-    "cindy_job": "cindy-jobs/2102500927152206273"
-  },
-  {
     "id": "2086794940248437169",
     "url": "https://x.com/sonia_axion/status/2086794940248437169",
     "author": "sonia_axion",
@@ -6732,50 +5343,6 @@ window.ITEMS=[
     "code_src": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n  <title>DADA</title>\n  <style>\n    :root {\n      --lime: #85F24D;\n      --sky: #3385D9;\n      --teal: #38BFAA;\n      --green: #66EB7A;\n      --bg: #000105;\n      --text: #ffffff;\n      --muted: rgba(255, 255, 255, 0.58);\n    }\n    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }\n    html, body {\n      height: 100%;\n      background: var(--bg);\n      color: var(--text);\n      font-family: Inter, Helvetica, Arial, system-ui, sans-serif;\n      overflow: hidden;\n      color-scheme: dark;\n      -webkit-font-smoothing: antialiased;\n    }\n    @media (pointer: fine) {\n      html, body, a, button { cursor: none !important; }\n    }\n    #view {\n      position: fixed;\n      inset: 0;\n      width: 100%;\n      height: 100%;\n      display: block;\n      z-index: 0;\n      opacity: 0;\n      transition: opacity 0.9s ease;\n      pointer-events: none;\n    }\n    #view.ready { opacity: 1; }\n\n    .ui {\n      position: relative;\n      z-index: 2;\n      height: 100%;\n      opacity: 0;\n      transform: translateY(14px);\n      transition: opacity 0.85s ease, transform 0.85s ease;\n      pointer-events: none;\n    }\n    .ui.ready {\n      opacity: 1;\n      transform: none;\n      pointer-events: auto;\n    }\n    .ui a { pointer-events: auto; }\n\n    header {\n      position: absolute;\n      top: 0; left: 0; right: 0;\n      display: grid;\n      grid-template-columns: 1fr auto 1fr;\n      align-items: center;\n      padding: 1.35rem 2.2rem;\n      z-index: 3;\n    }\n    .logo {\n      font-weight: 800;\n      font-size: 0.92rem;\n      letter-spacing: 0.2em;\n      text-transform: uppercase;\n      justify-self: start;\n      color: #fff;\n      text-decoration: none;\n    }\n    nav {\n      display: flex;\n      gap: 1.55rem;\n      justify-content: center;\n    }\n    nav a {\n      color: #fff;\n      text-decoration: none;\n      font-size: 0.68rem;\n      font-weight: 500;\n      letter-spacing: 0.14em;\n      text-transform: uppercase;\n      opacity: 0.82;\n      transition: opacity 0.2s ease;\n    }\n    nav a:hover { opacity: 1; }\n    .btn-nav {\n      justify-self: end;\n      background: var(--lime);\n      color: #000;\n      text-decoration: none;\n      font-size: 0.72rem;\n      font-weight: 700;\n      letter-spacing: 0.02em;\n      padding: 0.58rem 1.05rem;\n      border-radius: 999px;\n      transition: transform 0.25s ease, filter 0.25s ease;\n      display: inline-flex;\n      align-items: center;\n    }\n    .btn-nav:hover { transform: scale(1.06); }\n\n    .hero-copy {\n      position: absolute;\n      left: 4.4vw;\n      top: max(92px, 24vh);\n      max-width: min(78vw, 920px);\n    }\n    .brand-line {\n      display: block;\n      font-size: clamp(44px, 7.4vw, 124px);\n      font-weight: 800;\n      letter-spacing: -0.038em;\n      line-height: 0.92;\n      text-transform: uppercase;\n      color: #fff;\n    }\n    .title-line {\n      display: block;\n      font-size: clamp(22px, 3.15vw, 52px);\n      font-weight: 600;\n      letter-spacing: -0.03em;\n      line-height: 1.12;\n      margin-top: 0.22em;\n      color: #fff;\n    }\n    .sub {\n      margin-top: 1.35em;\n      font-size: clamp(12px, 1.05vw, 15px);\n      line-height: 1.55;\n      color: var(--muted);\n      max-width: 34ch;\n      font-weight: 400;\n    }\n\n    .hero-bottom {\n      position: absolute;\n      right: 2.4rem;\n      bottom: 2.1rem;\n      display: flex;\n      flex-direction: column;\n      align-items: flex-end;\n      gap: 1rem;\n      max-width: min(92vw, 560px);\n    }\n    .note {\n      display: flex;\n      align-items: center;\n      gap: 0.5rem;\n      font-size: 0.72rem;\n      color: rgba(255,255,255,0.78);\n      letter-spacing: 0.01em;\n    }\n    .note-dot {\n      width: 6px;\n      height: 6px;\n      border-radius: 50%;\n      background: #fff;\n      flex-shrink: 0;\n    }\n    .hero-actions {\n      display: flex;\n      gap: 0.55rem;\n      align-items: center;\n      flex-wrap: wrap;\n      justify-content: flex-end;\n    }\n    .btn {\n      display: inline-flex;\n      align-items: center;\n      gap: 0.55rem;\n      text-decoration: none;\n      border-radius: 999px;\n      font-size: 0.78rem;\n      font-weight: 600;\n      padding: 0.72rem 1.15rem;\n      transition: transform 0.25s ease, background 0.2s ease, border-color 0.2s ease;\n      line-height: 1;\n      white-space: nowrap;\n    }\n    .btn:hover { transform: scale(1.06); }\n    .btn-primary {\n      background: var(--lime);\n      color: #000;\n    }\n    .btn-dot {\n      width: 8px;\n      height: 8px;\n      border-radius: 50%;\n      background: #000;\n      display: inline-block;\n    }\n    .btn-ghost {\n      background: transparent;\n      color: #fff;\n      border: 1px solid rgba(255,255,255,0.28);\n      padding-right: 1.05rem;\n    }\n    .btn-ghost:hover { border-color: rgba(255,255,255,0.55); }\n    .btn-ghost svg { display: block; }\n\n    .cursor {\n      position: fixed;\n      top: 0; left: 0;\n      width: 14px;\n      height: 14px;\n      margin: -7px 0 0 -7px;\n      background: #fff;\n      border: 1.5px solid transparent;\n      border-radius: 50%;\n      pointer-events: none;\n      z-index: 50;\n      opacity: 0;\n      mix-blend-mode: difference;\n      will-change: transform, opacity, width, height;\n      transition: width 0.22s ease, height 0.22s ease, opacity 0.22s ease, margin 0.22s ease;\n    }\n    .cursor.on { opacity: 1; }\n    .cursor.hot {\n      width: 48px;\n      height: 48px;\n      margin: -24px 0 0 -24px;\n      background: transparent;\n      border-color: #fff;\n      opacity: 1;\n    }\n\n    .loader {\n      position: fixed;\n      inset: 0;\n      z-index: 40;\n      background: #000;\n      display: grid;\n      place-items: center;\n      pointer-events: none;\n      transition: background 0.55s ease 0.18s;\n    }\n    .loader-halo {\n      position: absolute;\n      width: 28vmin;\n      height: 28vmin;\n      will-change: transform, opacity;\n      transition: transform 1s cubic-bezier(0.14, 0.82, 0.22, 1), opacity 0.55s ease 0.28s;\n    }\n    .blob {\n      position: absolute;\n      inset: 0;\n      border-radius: 50%;\n      filter: blur(18px);\n      -webkit-mask-image: radial-gradient(circle, transparent 34%, #000 46%, #000 58%, transparent 74%);\n      mask-image: radial-gradient(circle, transparent 34%, #000 46%, #000 58%, transparent 74%);\n    }\n    .blob-a {\n      background: var(--sky);\n      opacity: 0.92;\n      transform: translate(-7%, -5%) scale(1.04);\n    }\n    .blob-b {\n      background: var(--teal);\n      opacity: 0.88;\n      transform: translate(8%, 6%) scale(1.08);\n      mix-blend-mode: screen;\n    }\n    .blob-c {\n      background: var(--green);\n      opacity: 0.72;\n      transform: translate(1%, -9%) scale(0.96);\n      mix-blend-mode: screen;\n    }\n    .ring {\n      position: absolute;\n      inset: 10%;\n      border-radius: 50%;\n      background: radial-gradient(\n        circle,\n        transparent 42%,\n        rgba(255,255,255,0.50) 50%,\n        var(--sky) 56%,\n        var(--teal) 62%,\n        var(--green) 68%,\n        transparent 76%\n      );\n      filter: blur(10px);\n      opacity: 0.95;\n    }\n    .loader-pct {\n      position: relative;\n      z-index: 2;\n      color: #fff;\n      font-size: 0.95rem;\n      font-weight: 500;\n      letter-spacing: 0.04em;\n      font-variant-numeric: tabular-nums;\n      transition: opacity 0.28s ease;\n    }\n    .loader.burst {\n      background: transparent;\n    }\n    .loader.burst .loader-halo {\n      transform: scale(18);\n      opacity: 0;\n    }\n    .loader.burst .loader-pct { opacity: 0; }\n    .loader.gone {\n      display: none;\n    }\n\n    @media (max-width: 768px) {\n      nav { display: none; }\n      header { grid-template-columns: 1fr auto; padding: 1.1rem 1.15rem; }\n      .hero-copy { left: 1.15rem; right: 1.15rem; top: max(78px, 18vh); }\n      .brand-line { font-size: clamp(40px, 14vw, 72px); }\n      .title-line { font-size: clamp(18px, 6.2vw, 32px); }\n      .hero-bottom {\n        left: 1.15rem;\n        right: 1.15rem;\n        bottom: 1.2rem;\n        align-items: stretch;\n      }\n      .note { justify-content: flex-start; }\n      .hero-actions { justify-content: flex-start; }\n    }\n\n    @media (prefers-reduced-motion: reduce) {\n      *, *::before, *::after {\n        animation-duration: 0.01ms !important;\n        animation-iteration-count: 1 !important;\n        transition-duration: 0.2s !important;\n      }\n      .ui { transform: none; }\n      .loader-halo { transition: opacity 0.25s ease; }\n      .loader.burst .loader-halo { transform: none; opacity: 0; }\n    }\n  </style>\n</head>\n<body>\n  <canvas id=\"view\"></canvas>\n  <div class=\"cursor\" id=\"cursor\"></div>\n\n  <div class=\"loader\" id=\"loader\">\n    <div class=\"loader-halo\" id=\"halo\">\n      <div class=\"blob blob-a\"></div>\n      <div class=\"blob blob-b\"></div>\n      <div class=\"blob blob-c\"></div>\n      <div class=\"ring\"></div>\n    </div>\n    <div class=\"loader-pct\" id=\"pct\">%0</div>\n  </div>\n\n  <div class=\"ui\" id=\"ui\">\n    <header>\n      <a class=\"logo\" id=\"logo\" href=\"#top\"></a>\n      <nav id=\"nav\"></nav>\n      <a class=\"btn-nav hot\" id=\"cta\" href=\"#talk\"></a>\n    </header>\n    <div class=\"hero-copy\">\n      <h1>\n        <span class=\"brand-line\" id=\"brandName\"></span>\n        <span class=\"title-line\" id=\"titleLine\"></span>\n      </h1>\n      <p class=\"sub\" id=\"subtitle\"></p>\n    </div>\n    <div class=\"hero-bottom\">\n      <div class=\"note\">\n        <span class=\"note-dot\"></span>\n        <span id=\"noteText\"></span>\n      </div>\n      <div class=\"hero-actions\">\n        <a class=\"btn btn-primary hot\" id=\"btnPrimary\" href=\"#start\">\n          <span class=\"btn-dot\"></span>\n          <span id=\"btnPrimaryLabel\"></span>\n        </a>\n        <a class=\"btn btn-ghost hot\" id=\"btnSecondary\" href=\"#work\">\n          <span id=\"btnSecondaryLabel\"></span>\n          <svg width=\"13\" height=\"13\" viewBox=\"0 0 14 14\" fill=\"none\" aria-hidden=\"true\">\n            <path d=\"M3 11L11 3M11 3H4.5M11 3V9.5\" stroke=\"currentColor\" stroke-width=\"1.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n          </svg>\n        </a>\n      </div>\n    </div>\n  </div>\n\n  <script>\n    const BRAND = {\n      name: 'DADA',\n      logo: 'DADA',\n      title: 'We sculpt light into brands.',\n      subtitle: 'An independent studio for luminous identities, immersive sites and campaigns that linger in the dark.',\n      nav: ['Index', 'Work', 'Studio', 'Expertise', 'Journal', 'Contact'],\n      cta: \"Let's talk\",\n      note: 'Currently booking new collaborations for 2026',\n      btnPrimary: 'Start a project',\n      btnSecondary: 'See the work',\n      lime: '#85F24D',\n      sky: '#3385D9',\n      teal: '#38BFAA',\n      green: '#66EB7A',\n      bg: '#000105',\n      loadPrefix: '%',\n      intro: 'rise',   // 'rise' = 黑场里颜色跟着节拍从下往上蔓延（1.1.0 新增）；'loader' = 原版 %0→%100 圆环加载\n      flow: true,      // 光柱里的颜色按节拍上下起伏（1.1.0 新增）；false = 原版只随时间轻微摆动\n      bpm: 112\n    };\n\n    (function () {\n      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;\n      const finePointer = window.matchMedia('(pointer: fine)').matches;\n\n      const root = document.documentElement;\n      root.style.setProperty('--lime', BRAND.lime);\n      root.style.setProperty('--sky', BRAND.sky);\n      root.style.setProperty('--teal', BRAND.teal);\n      root.style.setProperty('--green', BRAND.green);\n      root.style.setProperty('--bg', BRAND.bg);\n      document.title = BRAND.name;\n      document.body.style.background = BRAND.bg;\n\n      document.getElementById('logo').textContent = BRAND.logo;\n      document.getElementById('brandName').textContent = BRAND.name;\n      document.getElementById('titleLine').textContent = BRAND.title;\n      document.getElementById('subtitle').textContent = BRAND.subtitle;\n      document.getElementById('cta').textContent = BRAND.cta;\n      document.getElementById('noteText').textContent = BRAND.note;\n      document.getElementById('btnPrimaryLabel').textContent = BRAND.btnPrimary;\n      document.getElementById('btnSecondaryLabel').textContent = BRAND.btnSecondary;\n\n      const nav = document.getElementById('nav');\n      BRAND.nav.forEach(function (label) {\n        const a = document.createElement('a');\n        a.href = '#' + label.toLowerCase().replace(/\\s+/g, '-');\n        a.textContent = label;\n        a.className = 'hot';\n        nav.appendChild(a);\n      });\n\n      function hexToRgb(hex) {\n        var h = String(hex || '').replace('#', '');\n        if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];\n        var n = parseInt(h, 16);\n        if (isNaN(n)) return [0, 0, 0];\n        return [(n >> 16) & 255, (n >> 8) & 255, n & 255];\n      }\n      function hexToVec(hex) {\n        return hexToRgb(hex).map(function (v) { return v / 255; });\n      }\n      function lerp(a, b, t) { return a + (b - a) * t; }\n      function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }\n      function smoothstep(e0, e1, x) {\n        var t = clamp((x - e0) / (e1 - e0), 0, 1);\n        return t * t * (3 - 2 * t);\n      }\n\n      var colBg = hexToVec(BRAND.bg);\n      var colSky = hexToVec(BRAND.sky);\n      var colTeal = hexToVec(BRAND.teal);\n      var colGreen = hexToVec(BRAND.green);\n      var colLime = hexToVec(BRAND.lime);\n\n      var mouseX = 0.5;\n      var mouseY = 0.46;\n      var mouseTarget = 0.5;\n      var mouseTargetY = 0.46;\n      var pointerLive = false;\n      var lastPointer = 0;\n      var pointerX = 0.5;\n      var pointerY = 0.46;\n      var stripPx = 32;\n      var fieldTime = 1.2;\n\n      function setPointer(clientX, clientY) {\n        pointerLive = true;\n        lastPointer = performance.now();\n        pointerX = clamp(clientX / window.innerWidth, 0, 1);\n        pointerY = clamp(1 - clientY / window.innerHeight, 0, 1);\n        mouseTarget = pointerX;\n        mouseTargetY = pointerY;\n      }\n      window.addEventListener('pointermove', function (e) { setPointer(e.clientX, e.clientY); }, { passive: true });\n      window.addEventListener('pointerdown', function (e) { setPointer(e.clientX, e.clientY); }, { passive: true });\n      window.addEventListener('touchmove', function (e) {\n        if (e.touches && e.touches[0]) setPointer(e.touches[0].clientX, e.touches[0].clientY);\n      }, { passive: true });\n      window.addEventListener('pointerleave', function () { pointerLive = false; });\n\n      var cursor = document.getElementById('cursor');\n      var curX = window.innerWidth * 0.5;\n      var curY = window.innerHeight * 0.5;\n      var curTX = curX;\n      var curTY = curY;\n      var cursorOn = false;\n      var cursorHot = false;\n\n      if (finePointer) {\n        var magnets = Array.prototype.slice.call(document.querySelectorAll('a.btn, a.btn-nav, a.logo'));\n        window.addEventListener('mousemove', function (e) {\n          curTX = e.clientX;\n          curTY = e.clientY;\n          for (var mi = 0; mi < magnets.length; mi++) {\n            var el = magnets[mi];\n            var box = el.getBoundingClientRect();\n            var cx = box.left + box.width / 2;\n            var cyb = box.top + box.height / 2;\n            var dx = e.clientX - cx;\n            var dy = e.clientY - cyb;\n            var dist = Math.hypot(dx, dy) || 1;\n            var pull = dist < 110 ? (1 - dist / 110) : 0;\n            el.style.transform = pull ? 'translate(' + (dx / dist * pull * 14).toFixed(2) + 'px,' + (dy / dist * pull * 10).toFixed(2) + 'px) scale(' + (1 + pull * 0.06).toFixed(3) + ')' : '';\n          }\n          if (!cursorOn) {\n            cursorOn = true;\n            curX = curTX;\n            curY = curTY;\n            cursor.classList.add('on');\n          }\n        });\n        document.addEventListener('mouseover', function (e) {\n          var t = e.target;\n          var hot = t && t.closest && t.closest('a, button, .hot');\n          if (!!hot !== cursorHot) {\n            cursorHot = !!hot;\n            cursor.classList.toggle('hot', cursorHot);\n          }\n        });\n        window.addEventListener('mouseleave', function () {\n          cursor.classList.remove('on');\n          cursorOn = false;\n        });\n      }\n\n      var canvas = document.getElementById('view');\n      var gl = null;\n      var glState = null;\n      var ctx2d = null;\n\n      function makeShader(glCtx, type, src) {\n        var sh = glCtx.createShader(type);\n        glCtx.shaderSource(sh, src);\n        glCtx.compileShader(sh);\n        if (!glCtx.getShaderParameter(sh, glCtx.COMPILE_STATUS)) {\n          glCtx.deleteShader(sh);\n          return null;\n        }\n        return sh;\n      }\n\n      function initGL() {\n        var opts = { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, powerPreference: 'high-performance' };\n        gl = canvas.getContext('webgl', opts) || canvas.getContext('experimental-webgl', opts);\n        if (!gl) return false;\n        var vs = makeShader(gl, gl.VERTEX_SHADER,\n          'attribute vec2 aPos;\\nvoid main(){ gl_Position = vec4(aPos, 0.0, 1.0); }');\n        var fs = makeShader(gl, gl.FRAGMENT_SHADER, [\n          '#ifdef GL_FRAGMENT_PRECISION_HIGH',\n          'precision highp float;',\n          '#else',\n          'precision mediump float;',\n          '#endif',\n          'uniform vec2 uRes;',\n          'uniform vec3 uBg;',\n          'uniform vec3 uSky;',\n          'uniform vec3 uTeal;',\n          'uniform vec3 uGreen;',\n          'uniform vec3 uLime;',\n          'uniform float uTime;',\n          'uniform float uMouseX;',\n          'uniform float uMouseY;',\n          'uniform float uStripPx;',\n          'uniform float uFlow;',\n          'uniform float uRise;',\n          'uniform float uBeat;',\n          'void main(){',\n          '  vec2 uv = gl_FragCoord.xy / uRes;',\n          '  float nStrips = max(floor(uRes.x / max(uStripPx, 8.0) + 0.5), 8.0);',\n          '  float stripW = 1.0 / nStrips;',\n          '  float idx = min(floor(uv.x / stripW), nStrips - 1.0);',\n          '  float x = (idx + 0.5) * stripW;',\n          '  float localX = clamp((uv.x - idx * stripW) / stripW, 0.0, 1.0);',\n          '  float yIn = uv.y;',\n          '  float tw = uTime + 2.6 * (1.0 - exp(-uTime / 1.5));',\n          '  float en = 1.0 + 0.7 * exp(-uTime / 1.8);',\n          '  float bq = max(uTime, 0.0) / (2.0 * uBeat);',\n          '  float kq = floor(bq); float fq = bq - kq;',\n          '  float hA = sin(idx * 0.48 + kq * 1.9) * 0.5 + sin(idx * 0.21 - kq * 1.3) * 0.25;',\n          '  float hB = sin(idx * 0.48 + (kq + 1.0) * 1.9) * 0.5 + sin(idx * 0.21 - (kq + 1.0) * 1.3) * 0.25;',\n          '  float ease = mix(fq, smoothstep(0.0, 1.0, fq), 0.65);',\n          '  float wv = (sin(tw * 1.4 - idx * 0.55) * 0.07 + sin(tw * 0.6 + idx * 0.27) * 0.03) * en + mix(hA, hB, ease) * 0.07;',\n          '  uv.y += wv * uFlow;',\n          '  float t = uTime;',\n          '  float mx = uMouseX - 0.5;',\n          '  float bendL = 0.33 + sin(t * 0.37) * 0.030 + mx * 0.11;',\n          '  float bendR = 0.67 + sin(t * 0.33 + 1.15) * 0.030 + mx * 0.11;',\n          '  float y0 = 0.48 + sin(t * 0.31) * 0.032;',\n          '  float y1 = 0.33 + sin(t * 0.27 + 0.80) * 0.036;',\n          '  float y2 = 0.50 + sin(t * 0.29 + 2.05) * 0.032;',\n          '  float sL = smoothstep(bendL - 0.16, bendL + 0.16, x);',\n          '  float sR = smoothstep(bendR - 0.16, bendR + 0.16, x);',\n          '  float cy = mix(mix(y0, y1, sL), y2, sR);',\n          '  float thick = 0.255 + sin(t * 0.36 + 0.50) * 0.030;',\n          '  float foldL = 1.0 - abs(x - bendL) / 0.20;',\n          '  float foldR = 1.0 - abs(x - bendR) / 0.20;',\n          '  float fold = max(clamp(foldL, 0.0, 1.0), clamp(foldR, 0.0, 1.0));',\n          '  thick *= 1.0 + 0.12 * fold;',\n          '  float nearX = exp(-pow((x - uMouseX) / 0.12, 2.0));',\n          '  float nearY = exp(-pow((uv.y - uMouseY) / 0.20, 2.0));',\n          '  cy = mix(cy, clamp(uMouseY, 0.12, 0.88), 0.72 * nearX);',\n          '  thick *= 1.0 + 0.55 * nearX;',\n          '  float dy = abs(uv.y - cy);',\n          '  float plateau = 1.0 - smoothstep(thick * 0.56, thick * 0.90, dy);',\n          '  float edge = 1.0 - smoothstep(thick * 0.86, thick * 1.22, dy);',\n          '  float bright = plateau * 0.80 + edge * 0.22;',\n          '  float v = clamp((uv.y - (cy - thick)) / max(thick * 2.0, 0.001), 0.0, 1.0);',\n          '  bright *= 0.95 + 0.10 * v;',\n          '  bright *= smoothstep(-0.02, 0.08, x);',\n          '  bright *= 1.0 - smoothstep(0.84, 1.02, x);',\n          '  float dC = abs(x - 0.5);',\n          '  float centerMul = mix(0.28, 1.0, smoothstep(0.14, 0.34, dC));',\n          '  float peakL = exp(-pow((x - bendL) * 6.4, 2.0));',\n          '  float peakR = exp(-pow((x - bendR) * 6.4, 2.0));',\n          '  bright *= centerMul;',\n          '  bright *= 1.0 + 0.26 * max(peakL, peakR);',\n          '  bright *= 1.0 + 0.85 * nearX * (0.28 + 0.72 * nearY);',\n          '  bright = clamp(bright, 0.0, 1.0);',\n          '  vec3 col = mix(uBg, uSky, pow(bright, 0.90));',\n          '  float tealAmt = smoothstep(0.22, 0.70, bright) * mix(0.12, 0.58, smoothstep(0.42, 0.88, x));',\n          '  col = mix(col, uTeal, tealAmt);',\n          '  float endR = smoothstep(0.68, 0.92, x);',\n          '  float endL = 1.0 - smoothstep(0.05, 0.24, x);',\n          '  float ends = max(endR, endL * 0.38);',\n          '  float greenAmt = smoothstep(0.50, 0.90, bright) * ends;',\n          '  col = mix(col, uGreen, greenAmt * 0.78);',\n          '  float limeAmt = smoothstep(0.74, 1.0, bright) * endR * 0.30;',\n          '  col = mix(col, uLime, limeAmt);',\n          '  col *= 1.0 + (localX - 0.5) * 0.08;',\n          '  float soft = 0.23;',\n          '  float front = uRise * (1.0 + soft * 1.55) - soft * 0.35 + (sin(uv.x * 7.8 + uTime * 2.2) * 0.043 + sin(uv.x * 19.2 - uTime * 3.4) * 0.021 + sin(uv.x * 3.5 + uTime * 1.1) * 0.053);',\n          '  float rv = pow(1.0 - smoothstep(front - soft * 0.15, front + soft, yIn), 1.3);',\n          '  col = mix(uBg, col, rv);',\n          '  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);',\n          '}'\n        ].join('\\n'));\n        if (!vs || !fs) return false;\n        var prog = gl.createProgram();\n        gl.attachShader(prog, vs);\n        gl.attachShader(prog, fs);\n        gl.bindAttribLocation(prog, 0, 'aPos');\n        gl.linkProgram(prog);\n        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return false;\n        gl.useProgram(prog);\n        var buf = gl.createBuffer();\n        gl.bindBuffer(gl.ARRAY_BUFFER, buf);\n        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);\n        gl.enableVertexAttribArray(0);\n        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);\n        glState = {\n          prog: prog,\n          locs: {\n            uRes: gl.getUniformLocation(prog, 'uRes'),\n            uBg: gl.getUniformLocation(prog, 'uBg'),\n            uSky: gl.getUniformLocation(prog, 'uSky'),\n            uTeal: gl.getUniformLocation(prog, 'uTeal'),\n            uGreen: gl.getUniformLocation(prog, 'uGreen'),\n            uLime: gl.getUniformLocation(prog, 'uLime'),\n            uTime: gl.getUniformLocation(prog, 'uTime'),\n            uMouseX: gl.getUniformLocation(prog, 'uMouseX'),\n            uMouseY: gl.getUniformLocation(prog, 'uMouseY'),\n            uStripPx: gl.getUniformLocation(prog, 'uStripPx'),\n            uFlow: gl.getUniformLocation(prog, 'uFlow'),\n            uRise: gl.getUniformLocation(prog, 'uRise'),\n            uBeat: gl.getUniformLocation(prog, 'uBeat')\n          }\n        };\n        gl.disable(gl.DEPTH_TEST);\n        gl.disable(gl.BLEND);\n        return true;\n      }\n\n      function sampleField(x, yGL, t, mx, my) {\n        var m = mx - 0.5;\n        var bendL = 0.33 + Math.sin(t * 0.37) * 0.030 + m * 0.11;\n        var bendR = 0.67 + Math.sin(t * 0.33 + 1.15) * 0.030 + m * 0.11;\n        var y0 = 0.48 + Math.sin(t * 0.31) * 0.032;\n        var y1 = 0.33 + Math.sin(t * 0.27 + 0.80) * 0.036;\n        var y2 = 0.50 + Math.sin(t * 0.29 + 2.05) * 0.032;\n        var sL = smoothstep(bendL - 0.16, bendL + 0.16, x);\n        var sR = smoothstep(bendR - 0.16, bendR + 0.16, x);\n        var cy = lerp(lerp(y0, y1, sL), y2, sR);\n        var thick = 0.255 + Math.sin(t * 0.36 + 0.50) * 0.030;\n        var foldL = 1 - Math.abs(x - bendL) / 0.20;\n        var foldR = 1 - Math.abs(x - bendR) / 0.20;\n        var fold = Math.max(clamp(foldL, 0, 1), clamp(foldR, 0, 1));\n        thick *= 1 + 0.12 * fold;\n        var nearX = Math.exp(-Math.pow((x - mx) / 0.12, 2));\n        var nearY = Math.exp(-Math.pow((yGL - my) / 0.20, 2));\n        cy = lerp(cy, clamp(my, 0.12, 0.88), 0.72 * nearX);\n        thick *= 1 + 0.55 * nearX;\n        var dy = Math.abs(yGL - cy);\n        var plateau = 1 - smoothstep(thick * 0.56, thick * 0.90, dy);\n        var edge = 1 - smoothstep(thick * 0.86, thick * 1.22, dy);\n        var bright = plateau * 0.80 + edge * 0.22;\n        var v = clamp((yGL - (cy - thick)) / Math.max(thick * 2, 0.001), 0, 1);\n        bright *= 0.95 + 0.10 * v;\n        bright *= smoothstep(-0.02, 0.08, x);\n        bright *= 1 - smoothstep(0.84, 1.02, x);\n        var dC = Math.abs(x - 0.5);\n        var centerMul = lerp(0.28, 1.0, smoothstep(0.14, 0.34, dC));\n        var peakL = Math.exp(-Math.pow((x - bendL) * 6.4, 2));\n        var peakR = Math.exp(-Math.pow((x - bendR) * 6.4, 2));\n        bright *= centerMul;\n        bright *= 1 + 0.26 * Math.max(peakL, peakR);\n        bright *= 1 + 0.85 * nearX * (0.28 + 0.72 * nearY);\n        bright = clamp(bright, 0, 1);\n        var col = [\n          lerp(colBg[0], colSky[0], Math.pow(bright, 0.90)),\n          lerp(colBg[1], colSky[1], Math.pow(bright, 0.90)),\n          lerp(colBg[2], colSky[2], Math.pow(bright, 0.90))\n        ];\n        var tealAmt = smoothstep(0.22, 0.70, bright) * lerp(0.12, 0.58, smoothstep(0.42, 0.88, x));\n        col[0] = lerp(col[0], colTeal[0], tealAmt);\n        col[1] = lerp(col[1], colTeal[1], tealAmt);\n        col[2] = lerp(col[2], colTeal[2], tealAmt);\n        var endR = smoothstep(0.68, 0.92, x);\n        var endL = 1 - smoothstep(0.05, 0.24, x);\n        var ends = Math.max(endR, endL * 0.38);\n        var greenAmt = smoothstep(0.50, 0.90, bright) * ends * 0.78;\n        col[0] = lerp(col[0], colGreen[0], greenAmt);\n        col[1] = lerp(col[1], colGreen[1], greenAmt);\n        col[2] = lerp(col[2], colGreen[2], greenAmt);\n        var limeAmt = smoothstep(0.74, 1.0, bright) * endR * 0.30;\n        col[0] = lerp(col[0], colLime[0], limeAmt);\n        col[1] = lerp(col[1], colLime[1], limeAmt);\n        col[2] = lerp(col[2], colLime[2], limeAmt);\n        return col;\n      }\n\n      function rgbCss(vec) {\n        return 'rgb(' + Math.round(clamp(vec[0], 0, 1) * 255) + ',' +\n          Math.round(clamp(vec[1], 0, 1) * 255) + ',' +\n          Math.round(clamp(vec[2], 0, 1) * 255) + ')';\n      }\n\n      function init2D() {\n        ctx2d = canvas.getContext('2d', { alpha: false });\n        return !!ctx2d;\n      }\n\n      var useGL = initGL();\n      if (!useGL) init2D();\n\n      function resize() {\n        var w = window.innerWidth;\n        var h = window.innerHeight;\n        var dpr = Math.min(window.devicePixelRatio || 1, 2);\n        var rw = Math.max(2, Math.floor(w * dpr));\n        var rh = Math.max(2, Math.floor(h * dpr));\n        if (canvas.width !== rw || canvas.height !== rh) {\n          canvas.width = rw;\n          canvas.height = rh;\n        }\n        var cssStrip = clamp(w / 48, 24, 40);\n        stripPx = cssStrip * (rw / Math.max(w, 1));\n      }\n      resize();\n      window.addEventListener('resize', resize);\n\n      var riseStart = 0;\n      function riseValue() {\n        if (BRAND.intro !== 'rise' || reduced) return 1;\n        var u = Math.max((performance.now() - riseStart) / 1000 - 0.15, 0) / (30 / BRAND.bpm);\n        var nb = 7, k = Math.min(Math.floor(u), nb), fr = u - Math.floor(u);\n        return Math.min((k + (k < nb ? fr * fr * (3 - 2 * fr) : 0)) / nb, 1);\n      }\n      function updateField(now, dt) {\n        var tSec = now * 0.001;\n        var idle = !pointerLive || (now - lastPointer > 1800);\n        if (idle) {\n          mouseTarget = 0.5 + Math.sin(tSec * 0.28) * 0.16;\n          mouseTargetY = 0.46 + Math.sin(tSec * 0.21) * 0.05;\n        } else {\n          mouseTarget = pointerX;\n          mouseTargetY = pointerY;\n        }\n        var k = 1 - Math.exp(-(reduced ? 18 : 7.5) * dt);\n        mouseX = lerp(mouseX, mouseTarget, k);\n        mouseY = lerp(mouseY, mouseTargetY, k);\n        if (reduced) {\n          fieldTime = 1.2;\n          mouseX = 0.5;\n          mouseY = 0.46;\n        } else {\n          fieldTime = tSec;\n        }\n      }\n\n      function drawGL() {\n        var w = canvas.width;\n        var h = canvas.height;\n        gl.viewport(0, 0, w, h);\n        var L = glState.locs;\n        gl.uniform2f(L.uRes, w, h);\n        gl.uniform3fv(L.uBg, colBg);\n        gl.uniform3fv(L.uSky, colSky);\n        gl.uniform3fv(L.uTeal, colTeal);\n        gl.uniform3fv(L.uGreen, colGreen);\n        gl.uniform3fv(L.uLime, colLime);\n        gl.uniform1f(L.uTime, fieldTime);\n        gl.uniform1f(L.uMouseX, mouseX);\n        gl.uniform1f(L.uMouseY, mouseY);\n        gl.uniform1f(L.uStripPx, stripPx);\n        gl.uniform1f(L.uFlow, (BRAND.flow && !reduced) ? 1 : 0);\n        gl.uniform1f(L.uRise, riseValue());\n        gl.uniform1f(L.uBeat, 60 / BRAND.bpm);\n        gl.drawArrays(gl.TRIANGLES, 0, 3);\n      }\n\n      function draw2D() {\n        var w = canvas.width;\n        var h = canvas.height;\n        var c = ctx2d;\n        var nStrips = Math.max(Math.round(w / Math.max(stripPx, 8)), 8);\n        var sw = w / nStrips;\n        var t = fieldTime;\n        var mx = mouseX;\n        var my = mouseY;\n        var stops = [0, 0.12, 0.24, 0.36, 0.48, 0.58, 0.68, 0.80, 0.90, 1];\n        c.setTransform(1, 0, 0, 1, 0, 0);\n        c.globalCompositeOperation = 'source-over';\n        c.fillStyle = BRAND.bg;\n        c.fillRect(0, 0, w, h);\n        for (var i = 0; i < nStrips; i++) {\n          var x0 = i * sw;\n          var xc = (i + 0.5) / nStrips;\n          var g = c.createLinearGradient(0, 0, 0, h);\n          for (var s = 0; s < stops.length; s++) {\n            var yCanvas = stops[s];\n            var yGL = 1 - yCanvas;\n            var col = sampleField(xc, yGL, t, mx, my);\n            g.addColorStop(yCanvas, rgbCss(col));\n          }\n          c.fillStyle = g;\n          c.fillRect(Math.floor(x0), 0, Math.ceil(sw) + 1, h);\n          var hg = c.createLinearGradient(x0, 0, x0 + sw, 0);\n          hg.addColorStop(0, 'rgba(0,0,0,0.04)');\n          hg.addColorStop(0.5, 'rgba(255,255,255,0.00)');\n          hg.addColorStop(1, 'rgba(255,255,255,0.04)');\n          c.fillStyle = hg;\n          c.fillRect(Math.floor(x0), 0, Math.ceil(sw) + 1, h);\n        }\n      }\n\n      var lastT = performance.now();\n      function tick(now) {\n        var dt = Math.min(0.05, (now - lastT) / 1000);\n        lastT = now;\n        updateField(now, dt);\n        if (useGL && gl) drawGL();\n        else if (ctx2d) draw2D();\n\n        if (finePointer && cursorOn) {\n          var ck = 1 - Math.exp(-18 * dt);\n          curX = lerp(curX, curTX, ck);\n          curY = lerp(curY, curTY, ck);\n          cursor.style.transform = 'translate3d(' + curX + 'px,' + curY + 'px,0)';\n        }\n        requestAnimationFrame(tick);\n      }\n      requestAnimationFrame(tick);\n\n      var pctEl = document.getElementById('pct');\n      var loader = document.getElementById('loader');\n      var ui = document.getElementById('ui');\n\n      function reveal() {\n        pctEl.textContent = BRAND.loadPrefix + '100';\n        loader.classList.add('burst');\n        ui.classList.add('ready');\n        canvas.classList.add('ready');\n        var hideAt = reduced ? 240 : 1100;\n        setTimeout(function () { loader.classList.add('gone'); }, hideAt);\n      }\n\n      function runLoader() {\n        if (reduced) {\n          pctEl.textContent = BRAND.loadPrefix + '100';\n          reveal();\n          return;\n        }\n        var start = performance.now();\n        var dur = 1000;\n        function step(now) {\n          var t = clamp((now - start) / dur, 0, 1);\n          var eased = 1 - Math.pow(1 - t, 2.2);\n          var p = Math.round(eased * 100);\n          pctEl.textContent = BRAND.loadPrefix + p;\n          if (t < 1) requestAnimationFrame(step);\n          else reveal();\n        }\n        requestAnimationFrame(step);\n      }\n      if (BRAND.intro === 'rise') {\n        loader.classList.add('gone');\n        canvas.classList.add('ready');\n        canvas.style.transition = 'none';\n        riseStart = performance.now();\n        setTimeout(function () { ui.classList.add('ready'); }, reduced ? 0 : 1900);\n      } else {\n        runLoader();\n      }\n    })();\n  </script>\n</body>\n</html>\n",
     "code_note": "首屏极光光柱，样例品牌字为 DADA",
     "library_name": "首屏极光光柱背景 / 加载转场"
-  },
-  {
-    "id": "2080294458739036606",
-    "url": "https://x.com/SenZh4/status/2080294458739036606",
-    "author": "SenZh4",
-    "author_name": "Sen Zh",
-    "created_at": "2026-07-23T14:10:23.000Z",
-    "lang": "zh",
-    "text": "Vibe Coding 能把简历玩出什么花样？？\n\n😄分享一个最近Vibe的个人网站，用AI把自己变成一个3D虚拟小人，还Vibe了一个小白也能快速生成的平台。#vibecoding #3d互动 #网页设计",
-    "sources": [
-      "bookmark"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "3D",
-      "个人站点",
-      "Vibe Coding",
-      "bookmark"
-    ],
-    "metrics": {
-      "bookmark_count": 1876,
-      "impression_count": 239859,
-      "like_count": 2025,
-      "quote_count": 45,
-      "reply_count": 66,
-      "repost_count": 203
-    },
-    "links": [],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [
-      "assets/2080294458739036606/poster0.jpg"
-    ],
-    "poster": "assets/2080294458739036606/poster0.jpg",
-    "video": "assets/2080294458739036606/preview.mp4",
-    "preview": "assets/2080294458739036606/preview.webm",
-    "duration_s": 90,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-10T23:07:21+08:00",
-    "effect_zh": "SenZh4：用 AI 把自己做成 3D 虚拟小人的个人网站，并做了可快速生成的平台",
-    "platform": "x",
-    "cindy_job": "cindy-jobs/2080294458739036606"
   },
   {
     "id": "rerun-studio-gruhl",
@@ -7881,65 +6448,6 @@ window.ITEMS=[
     "cindy_job": "cindy-jobs/2125894395652358457"
   },
   {
-    "id": "2125995984400654658",
-    "url": "https://x.com/MengTo/status/2125995984400654658",
-    "author": "MengTo",
-    "author_name": "Meng To",
-    "created_at": "2026-11-26T16:51:56.000Z",
-    "lang": "en",
-    "text": "I built an endless three.js motorcycle ride with GPT-6.2 Astra. I used parallax and fisheye camera tricks to achieve this.\n\nUrl: \n\nSkills open-sourced:\nFisheye \nParallax \nParticles & sky \n\nInspiration:",
-    "sources": [
-      "hotscan-0400",
-      "bookmark"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "开场",
-      "三维",
-      "滚动",
-      "游戏",
-      "官网"
-    ],
-    "metrics": {
-      "bookmark_count": 3857,
-      "impression_count": 174539,
-      "like_count": 3895,
-      "quote_count": 27,
-      "reply_count": 130,
-      "repost_count": 309
-    },
-    "links": [
-      "https://threeui.com/cloud-pass",
-      "https://github.com/MengTo/Skills/tree/main/agent-skills/3d/scroll-fisheye-dolly-zoom",
-      "https://github.com/MengTo/Skills/tree/main/agent-skills/3d/endless-riding-parallax",
-      "https://github.com/MengTo/Skills/tree/main/agent-skills/3d/ride-particles-and-clouds",
-      "https://x.com/hi_personality/status/2123931908027646007"
-    ],
-    "code_links": [
-      "https://github.com/MengTo/Skills/tree/main/agent-skills/3d/scroll-fisheye-dolly-zoom",
-      "https://github.com/MengTo/Skills/tree/main/agent-skills/3d/endless-riding-parallax",
-      "https://github.com/MengTo/Skills/tree/main/agent-skills/3d/ride-particles-and-clouds"
-    ],
-    "code_snippets": [],
-    "images": [
-      "assets/2125995984400654658/poster0.jpg",
-      "assets/2125995984400654658/img2.jpg",
-      "assets/2125995984400654658/img3.jpg"
-    ],
-    "poster": "assets/2125995984400654658/poster0.jpg",
-    "video": "assets/2125995984400654658/preview.mp4",
-    "preview": "assets/2125995984400654658/preview.webm",
-    "duration_s": 40,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-27T23:23:25+08:00",
-    "effect_zh": "MengTo 做的网页「Cloud Pass」：你跟着一辆红摩托在云雾山道上一直骑，镜头带一点鱼眼，白天、黄昏到夜里风景会跟着变。左下角大标题和「和 Lin 一起骑」的按钮一直叠在画面上。做游戏或旅游官网的开场时，可以借鉴这种人在风景里走、标题又不挡路的长镜头。用了 three.js。站点 threeui.com/cloud-pass。",
-    "platform": "x",
-    "title": "Cloud Pass 云中骑行：红摩托沿着邮路一直开，白天到夜里风景会跟着变",
-    "cindy_job": "cindy-jobs/2125995984400654658"
-  },
-  {
     "id": "2125997425643126994",
     "url": "https://x.com/techartist_/status/2125997425643126994",
     "author": "techartist_",
@@ -7989,57 +6497,6 @@ window.ITEMS=[
     "platform": "x",
     "title": "进化论野外笔记：拖动手骨，它会慢慢变成翅膀或鱼鳍",
     "cindy_job": "cindy-jobs/2125997425643126994"
-  },
-  {
-    "id": "2126118398203727896",
-    "url": "https://x.com/tobi/status/2126118398203727896",
-    "author": "tobi",
-    "author_name": "tobi lutke",
-    "created_at": "2026-11-27T00:58:22.000Z",
-    "lang": "en",
-    "text": "It’s Black Friday (GMT) which means the BFCM globe is live.\n\nMore data this year and a new game. We put the globe in the middle of a skate park. Play with your friends.\n\nIt uses WebGPU with HDR, so the arcs really shine.",
-    "sources": [
-      "hotscan-2200",
-      "bookmark"
-    ],
-    "category": "品牌 · 网页交互",
-    "tags": [
-      "三维",
-      "活动",
-      "数据",
-      "漫游",
-      "交互"
-    ],
-    "metrics": {
-      "bookmark_count": 419,
-      "impression_count": 129799,
-      "like_count": 1341,
-      "quote_count": 74,
-      "reply_count": 149,
-      "repost_count": 115
-    },
-    "links": [
-      "https://bfcm.shop/"
-    ],
-    "code_links": [],
-    "code_snippets": [],
-    "images": [
-      "assets/2126118398203727896/poster0.jpg",
-      "assets/2126118398203727896/img2.jpg",
-      "assets/2126118398203727896/img3.jpg"
-    ],
-    "poster": "assets/2126118398203727896/poster0.jpg",
-    "video": "assets/2126118398203727896/preview.mp4",
-    "preview": "assets/2126118398203727896/preview.webm",
-    "duration_s": 27,
-    "has_animation": true,
-    "code_status": "pending_cindy",
-    "code": null,
-    "added_at": "2026-11-27T23:23:25+08:00",
-    "effect_zh": "Shopify 今年的黑五地球仪被放到一座海边滑板公园里：你可以滑过坡道，路边大屏和广告牌上会实时跳出每分钟销售额，点进去还能看到那个会发光的地球数据看板。做活动官网或需要把数据变得可玩的时候，这种把看板嵌进一座能逛的小世界的办法很值得看。站点 bfcm.shop。",
-    "platform": "x",
-    "title": "Shopify 黑五滑板公园：滑过坡道时，路边大屏会跳出每分钟销售额",
-    "cindy_job": "cindy-jobs/2126118398203727896"
   },
   {
     "id": "2126055785860137135",
