@@ -6973,5 +6973,110 @@ window.ITEMS=[
     "platform": "x",
     "title": "Adrien Quéchon 个人站：衬线大标题前，一块带彩虹边缘的深色流体跟着鼠标走",
     "cindy_job": "cindy-jobs/2126671392661717144"
+  },
+  {
+    "id": "2126632854884942092",
+    "url": "https://x.com/RaminNasibov/status/2126632854884942092",
+    "author": "RaminNasibov",
+    "author_name": "Ramin Nasibov",
+    "created_at": "2026-11-28T11:02:38.000Z",
+    "lang": "en",
+    "text": "Lamp store website UI design.",
+    "sources": [
+      "brief",
+      "bookmark"
+    ],
+    "category": "品牌 · 网页交互",
+    "tags": [
+      "日夜",
+      "商店",
+      "开场",
+      "交互",
+      "官网"
+    ],
+    "metrics": {
+      "bookmark_count": 288,
+      "impression_count": 27947,
+      "like_count": 527,
+      "quote_count": 2,
+      "reply_count": 17,
+      "repost_count": 24
+    },
+    "links": [],
+    "code_links": [],
+    "code_snippets": [],
+    "images": [
+      "assets/2126632854884942092/poster0.jpg",
+      "assets/2126632854884942092/img1.jpg",
+      "assets/2126632854884942092/img2.jpg",
+      "assets/2126632854884942092/img3.jpg",
+      "assets/2126632854884942092/img4.jpg"
+    ],
+    "poster": "assets/2126632854884942092/poster0.jpg",
+    "video": "assets/2126632854884942092/preview.mp4",
+    "preview": "assets/2126632854884942092/preview.webm",
+    "duration_s": 13,
+    "has_animation": true,
+    "code_status": "pending_cindy",
+    "code": null,
+    "added_at": "2026-11-29T23:02:54+08:00",
+    "effect_zh": "Ramin Nasibov 做的台灯品牌 mellow. 网站界面：首页把 Wiggle、Pleat、Curl、Lantern 四盏雕塑感台灯放进粉、绿、黄、紫四条拱门里；点进单品页，大灯居中，旁边有细节特写和一句很短的介绍。右上角有日夜切换，一按成深色，标题里的 glow 会变成暖光，灯也真的亮起来。做家居或好物商店、又希望浏览时能感觉到「把灯打开」的人，可以看这种把开关做成氛围变化的办法。原帖没有放出单独的上线网址，目前看到的是完整页面演示。",
+    "platform": "x",
+    "title": "mellow. 台灯店官网：白天四盏灯排在彩色拱门里，切到夜间后灯会自己亮起来",
+    "cindy_job": "cindy-jobs/2126632854884942092"
+  },
+  {
+    "id": "2126965649230438524",
+    "url": "https://x.com/awwwards/status/2126965649230438524",
+    "author": "awwwards",
+    "author_name": "awwwards.",
+    "created_at": "2026-11-29T09:05:02.000Z",
+    "lang": "en",
+    "text": "Today’s #SOTD goes to Arc Marumo for \"Arc's Portfolio\".\n\n\n\nAn experimental, VHS-themed portfolio for a multidisciplinary designer with over 7 years of experience crafting digital products for agencies, studios, and startups.\n\nCongratulations!",
+    "sources": [
+      "hotscan-2200",
+      "bookmark"
+    ],
+    "category": "品牌 · 网页交互",
+    "tags": [
+      "作品集",
+      "旋转木马",
+      "开场",
+      "官网",
+      "复古"
+    ],
+    "metrics": {
+      "bookmark_count": 12,
+      "impression_count": 1920,
+      "like_count": 16,
+      "quote_count": 0,
+      "reply_count": 2,
+      "repost_count": 0
+    },
+    "links": [
+      "https://www.awwwards.com/sites/arcs-portfolio",
+      "https://www.arcmarumo.com/"
+    ],
+    "code_links": [],
+    "code_snippets": [],
+    "images": [
+      "assets/2126965649230438524/poster0.jpg",
+      "assets/2126965649230438524/img1.jpg",
+      "assets/2126965649230438524/img2.jpg",
+      "assets/2126965649230438524/img3.jpg",
+      "assets/2126965649230438524/img4.jpg"
+    ],
+    "poster": "assets/2126965649230438524/poster0.jpg",
+    "video": "assets/2126965649230438524/preview.mp4",
+    "preview": "assets/2126965649230438524/preview.webm",
+    "duration_s": 4,
+    "has_animation": true,
+    "code_status": "pending_cindy",
+    "code": null,
+    "added_at": "2026-11-29T23:02:54+08:00",
+    "effect_zh": "设计师 Arc Marumo 的个人站 www.arcmarumo.com：整页做成一台带扫描线和时码的复古 CRT 电视，作品像一排会左右滑动的 VHS 封面，方向键或点击就能切换，中间那盘可以「播放」。做作品集或案例墙、想把项目变成可翻看的物件时，很值得看。站点 www.arcmarumo.com。Awwwards 2026-11-29 Site of the Day。",
+    "platform": "x",
+    "title": "Arc Marumo 个人站：整页做成带扫描线的复古 CRT 电视，作品像一排能左右滑动的 VHS 录像带",
+    "cindy_job": "cindy-jobs/2126965649230438524"
   }
 ];
