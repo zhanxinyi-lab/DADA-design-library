@@ -7184,5 +7184,215 @@ window.ITEMS=[
     "platform": "x",
     "title": "Filip Zrnzević 摄影站：浅色石砌画廊，悬停会放大照片，还能切到深色模式看作品详情",
     "cindy_job": "cindy-jobs/2127391893273338362"
+  },
+  {
+    "id": "2127454578866368970",
+    "url": "https://x.com/lusionltd/status/2127454578866368970",
+    "author": "lusionltd",
+    "author_name": "Lusion™",
+    "created_at": "2026-11-30T17:27:52.000Z",
+    "lang": "en",
+    "text": "New project release. This time, we worked with the team at Pheratech to visualise a world where different robots think and work together as one.\n\n→",
+    "sources": [
+      "hotscan-0400",
+      "bookmark"
+    ],
+    "category": "品牌 · 网页交互",
+    "tags": [
+      "滚动",
+      "点云",
+      "官网",
+      "WebGL",
+      "科技"
+    ],
+    "metrics": {
+      "bookmark_count": 26,
+      "impression_count": 2682,
+      "like_count": 73,
+      "quote_count": 0,
+      "reply_count": 1,
+      "repost_count": 7
+    },
+    "links": [
+      "https://pheratech.com/"
+    ],
+    "code_links": [],
+    "code_snippets": [],
+    "images": [
+      "assets/2127454578866368970/poster0.jpg",
+      "assets/2127454578866368970/img2.jpg",
+      "assets/2127454578866368970/img3.jpg",
+      "assets/2127454578866368970/img4.jpg",
+      "assets/2127454578866368970/img5.jpg",
+      "assets/2127454578866368970/img6.jpg"
+    ],
+    "poster": "assets/2127454578866368970/poster0.jpg",
+    "video": "assets/2127454578866368970/preview.mp4",
+    "preview": "assets/2127454578866368970/preview.webm",
+    "duration_s": 49,
+    "has_animation": true,
+    "code_status": "pending_cindy",
+    "code": null,
+    "added_at": "2026-12-01T23:05:30+08:00",
+    "effect_zh": "Lusion 给机器人公司 Pheratech 做的官网 pheratech.com：往下滚动会先走进一片点云森林，无人机带着识别框去找人和动物，画面再切成热成像；后面用一张会断裂的网络图讲「中心断了、小队还能自己接着干」，再转到工地上的吊车和机器人协作。做科技或产品官网、想用滚动把技术故事讲清楚时，可以看这个办法。",
+    "platform": "x",
+    "title": "Pheratech 官网：滚动走进点云森林，再切到热成像，用会断裂的网络图讲小队还能自己接着干",
+    "cindy_job": "cindy-jobs/2127454578866368970"
+  },
+  {
+    "id": "2127485066867785952",
+    "url": "https://x.com/mindsparklemag/status/2127485066867785952",
+    "author": "mindsparklemag",
+    "author_name": "Mindsparkle Mag",
+    "created_at": "2026-11-30T19:29:01.000Z",
+    "lang": "en",
+    "text": "SOTD 🏆 Fine Acts' new website by @Holographikco : headlines that cycle through what the studio stands for, plus two spinning wheels to find its work by topic 🎡",
+    "sources": [
+      "hotscan-0400",
+      "bookmark"
+    ],
+    "category": "品牌 · 网页交互",
+    "tags": [
+      "官网",
+      "轮盘",
+      "海报",
+      "筛选",
+      "机构"
+    ],
+    "metrics": {
+      "bookmark_count": 1,
+      "impression_count": 68,
+      "like_count": 0,
+      "quote_count": 0,
+      "reply_count": 0,
+      "repost_count": 0
+    },
+    "links": [
+      "https://mindsparklemag.com/website/fine-acts",
+      "https://fineacts.co/"
+    ],
+    "code_links": [],
+    "code_snippets": [],
+    "images": [
+      "assets/2127485066867785952/poster0.jpg",
+      "assets/2127485066867785952/img2.jpg",
+      "assets/2127485066867785952/img3.jpg",
+      "assets/2127485066867785952/img4.jpg"
+    ],
+    "poster": "assets/2127485066867785952/poster0.jpg",
+    "video": "assets/2127485066867785952/preview.mp4",
+    "preview": "assets/2127485066867785952/preview.webm",
+    "duration_s": 10,
+    "has_animation": true,
+    "code_status": "pending_cindy",
+    "code": null,
+    "added_at": "2026-12-01T23:05:30+08:00",
+    "effect_zh": "萨格勒布工作室 Holographik 给社会创意机构 Fine Acts 做的新官网 fineacts.co：首页一块大海报会换颜色、换口号，黄色、粉、红轮着来；再往下有一对可以转的轮盘，一边选类型、一边选主题，转到想看的再点中间的 View。做机构或工作室官网、想让首页和作品筛选都更有海报感时，可以看这个办法。Mindsparkle 2026-12-01 Site of the Day。",
+    "platform": "x",
+    "title": "Fine Acts 官网：首页大海报会换颜色换口号，还有一对可转的轮盘按类型和主题筛选作品",
+    "cindy_job": "cindy-jobs/2127485066867785952"
+  },
+  {
+    "id": "2127591909258584370",
+    "url": "https://x.com/yixiang6688/status/2127591909258584370",
+    "author": "yixiang6688",
+    "author_name": "yi.xiang",
+    "created_at": "2026-12-01T02:33:34.000Z",
+    "lang": "en",
+    "text": "I built an interactive CD collection for the browser with Neon and @threejs. You can browse the same collection in four layouts — Skewed, Wave, Shelf, and Arc — then pick a case, rotate it 360°, and open the lid a full 180°.\n\nI started with a base model from @tripoai, then used Gemini Neon mainly for modeling in Blender through MCP. I refined the shape of the jewel case, the beveled edges, and the hinge so the lid sits flush when closed.\n\nThree.js drives the layout transitions, the close-up view, and the real-time rendering. The clear lid has its own refraction pass, tuned so you can see the plastic while still reading the tiny print underneath. Tilt the case and the beveled edges and hairline scratches catch the light. Flip it over and a custom WebGL shader makes the rainbow shift across the back of the disc.\n\nI gave each paper spine its own faded ink and scuffed edges. I wanted the collection to look like it had actually been pulled off the shelf and put back for years.",
+    "sources": [
+      "hotscan-1600",
+      "bookmark"
+    ],
+    "category": "品牌 · 网页交互",
+    "tags": [
+      "Three.js",
+      "WebGL",
+      "产品展示",
+      "交互",
+      "折射"
+    ],
+    "metrics": {
+      "bookmark_count": 373,
+      "impression_count": 34523,
+      "like_count": 494,
+      "quote_count": 3,
+      "reply_count": 23,
+      "repost_count": 27
+    },
+    "links": [],
+    "code_links": [],
+    "code_snippets": [],
+    "images": [
+      "assets/2127591909258584370/poster0.jpg",
+      "assets/2127591909258584370/img2.jpg",
+      "assets/2127591909258584370/img3.jpg",
+      "assets/2127591909258584370/img4.jpg",
+      "assets/2127591909258584370/img5.jpg"
+    ],
+    "poster": "assets/2127591909258584370/poster0.jpg",
+    "video": "assets/2127591909258584370/preview.mp4",
+    "preview": "assets/2127591909258584370/preview.webm",
+    "duration_s": 19,
+    "has_animation": true,
+    "code_status": "pending_cindy",
+    "code": null,
+    "added_at": "2026-12-01T23:05:30+08:00",
+    "effect_zh": "yi.xiang 用 Three.js 做的可交互 CD 收藏：同一批光盘能在 Skewed、Wave、Shelf、Arc 四种排布之间切换，点开一只盒子可以 360° 转、把盖子掀到 180°；透明壳有单独的折射，盘片背面用 WebGL 着色器做出彩虹光，纸质书脊还有褪色油墨和磨损边。做唱片、包装或产品展示站、想让用户像翻实体收藏一样逛时，可以看这个办法。",
+    "platform": "x",
+    "title": "浏览器里的 CD 收藏架：同一批光盘能在四种排布之间切换，点开盒子可以 360° 转、把盖子掀开",
+    "cindy_job": "cindy-jobs/2127591909258584370"
+  },
+  {
+    "id": "2127690470054605303",
+    "url": "https://x.com/awwwards/status/2127690470054605303",
+    "author": "awwwards",
+    "author_name": "awwwards.",
+    "created_at": "2026-12-01T09:05:13.000Z",
+    "lang": "en",
+    "text": "Today’s #SOTD goes to Yes Chef Studio and @raviklaassens for \"Daddy Yankee\".\n\n\n\nThe official website for Daddy Yankee, created to launch the next chapter of his career.\n\nCongratulations!",
+    "sources": [
+      "hotscan-2200",
+      "bookmark"
+    ],
+    "category": "品牌 · 网页交互",
+    "tags": [
+      "官网",
+      "滚动",
+      "音乐",
+      "章节",
+      "海报"
+    ],
+    "metrics": {
+      "bookmark_count": 10,
+      "impression_count": 1911,
+      "like_count": 28,
+      "quote_count": 0,
+      "reply_count": 2,
+      "repost_count": 2
+    },
+    "links": [
+      "https://www.awwwards.com/sites/daddy-yankee",
+      "https://daddyyankee.com/"
+    ],
+    "code_links": [],
+    "code_snippets": [],
+    "images": [
+      "assets/2127690470054605303/poster0.jpg",
+      "assets/2127690470054605303/img2.jpg",
+      "assets/2127690470054605303/img3.jpg"
+    ],
+    "poster": "assets/2127690470054605303/poster0.jpg",
+    "video": "assets/2127690470054605303/preview.mp4",
+    "preview": "assets/2127690470054605303/preview.webm",
+    "duration_s": 6,
+    "has_animation": true,
+    "code_status": "pending_cindy",
+    "code": null,
+    "added_at": "2026-12-01T23:05:30+08:00",
+    "effect_zh": "Yes Chef Studio 和 Ravi Klaassens 给 Daddy Yankee 做的官网 daddyyankee.com：首页蓝底上压着荧光黄的「LA POSTAL」，白云下面两团被拉毛的红影，像一张会动的明信片；接着米色底把 DADDY 和 YANKEE 拉开，中间是肖像，底下用 Foundations、Globalization、Crystallization 三章标出他的职业生涯，顶栏可以切英文和西班牙文。做音乐人或专辑官网、想用大海报和章节把故事讲清楚时，可以看这个办法。Awwwards 2026-12-01 Site of the Day。",
+    "platform": "x",
+    "title": "Daddy Yankee 官网：荧光黄「LA POSTAL」压在蓝底上，像一张会动的明信片，再用三章把生涯故事拉开",
+    "cindy_job": "cindy-jobs/2127690470054605303"
   }
 ];
