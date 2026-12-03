@@ -7657,5 +7657,166 @@ window.ITEMS=[
     "platform": "x",
     "title": "纯 CSS 液体底栏：白条顶上的小泡泡会跟着选中图标滑过去，途中轻轻挤扁",
     "cindy_job": "cindy-jobs/1442947236497817600"
+  },
+  {
+    "id": "2128385553359855641",
+    "url": "https://x.com/sensegraphy/status/2128385553359855641",
+    "author": "sensegraphy",
+    "author_name": "Andrew Aden",
+    "created_at": "2026-12-03T07:07:14.000Z",
+    "lang": "en",
+    "text": "Kiss Branding is today's Awwwards Site of the Day. A massive condensed \"BRANDS THAT KISS\" wordmark masks a smeared motion-blur video, then cuts to a grainy thermal-red film beside a delicate serif tagline. Pure type-and-colour drama.  #ui #design",
+    "sources": [
+      "hotscan-1600",
+      "bookmark"
+    ],
+    "category": "品牌 · 网页交互",
+    "tags": [
+      "官网",
+      "菜单",
+      "滚动",
+      "视频",
+      "衬线"
+    ],
+    "metrics": {
+      "bookmark_count": 1,
+      "impression_count": 67,
+      "like_count": 2,
+      "quote_count": 0,
+      "reply_count": 1,
+      "repost_count": 0
+    },
+    "links": [
+      "https://kissbranding.co.uk",
+      "https://www.awwwards.com/sites/kiss-branding"
+    ],
+    "code_links": [],
+    "code_snippets": [],
+    "images": [
+      "assets/2128385553359855641/poster0.jpg",
+      "assets/2128385553359855641/img1.jpg",
+      "assets/2128385553359855641/img2.jpg",
+      "assets/2128385553359855641/img3.jpg",
+      "assets/2128385553359855641/img4.jpg",
+      "assets/2128385553359855641/img5.jpg",
+      "assets/2128385553359855641/img6.jpg"
+    ],
+    "poster": "assets/2128385553359855641/poster0.jpg",
+    "video": "assets/2128385553359855641/preview.mp4",
+    "preview": "assets/2128385553359855641/preview.webm",
+    "duration_s": 11,
+    "has_animation": true,
+    "code_status": "pending_cindy",
+    "code": null,
+    "added_at": "2026-12-03T23:04:48+08:00",
+    "effect_zh": "Lyon 工作室 Beaucoup. 给利兹品牌咨询公司 Kiss Branding 做的官网 kissbranding.co.uk：开场是一条斜向拖影的红蓝视频，上面压着超粗的白字「BRANDS THAT KISS」，「WE CREATE」嵌在 THAT 中间；随后切到带颗粒的热成像红橙画面，一对恋人在接吻，左边是白鸽带箭的标志和衬线「Brands that Kiss」，中间可以点 Watch film。菜单是满屏大红底，左边一叠衬线栏目（Our Studio、Selected Work、Watch film、What We Do），选中的那条是亮白色，上下条目变淡；右边是 Get in touch 和手写体 Kiss。案例页左边同样用淡出叠字切换项目，右边是大图和数据（比如 Dense 的平均客单价提升 110%），关于页红底上写 Love or die。做机构官网、想用大标题、录像和纯色菜单撑场面时，可以打开看看。Awwwards 2026-12-03 Site of the Day，Developer Award 7.64。",
+    "platform": "x",
+    "title": "Kiss Branding 官网：超大浓缩字罩在拖影视频上，再切到热成像红的接吻影片",
+    "cindy_job": "cindy-jobs/2128385553359855641"
+  },
+  {
+    "id": "2128259683119190500",
+    "url": "https://x.com/abduzeedo/status/2128259683119190500",
+    "author": "abduzeedo",
+    "author_name": "Fabio - abduzeedo",
+    "created_at": "2026-12-02T22:47:04.000Z",
+    "lang": "en",
+    "text": "Love how Paul Lacour turned the menu for Any Given Moment into a watch dial. Project titles tick along an arc and the necklace curve mirrors it. So clean.",
+    "sources": [
+      "hotscan-1000",
+      "bookmark"
+    ],
+    "category": "品牌 · 网页交互",
+    "tags": [
+      "官网",
+      "菜单",
+      "作品集",
+      "径向",
+      "交互"
+    ],
+    "metrics": {
+      "bookmark_count": 15,
+      "impression_count": 1917,
+      "like_count": 19,
+      "quote_count": 0,
+      "reply_count": 0,
+      "repost_count": 1
+    },
+    "links": [
+      "https://abduzeedo.com/paul-lacours-radial-dial-web-design-any-given-moment",
+      "https://www.anygivenmoment.co",
+      "https://www.hoverstat.es/features/any-given-moment/",
+      "https://www.paullacour.com/"
+    ],
+    "code_links": [],
+    "code_snippets": [],
+    "images": [
+      "assets/2128259683119190500/img0.jpg",
+      "assets/2128259683119190500/img1.jpg",
+      "assets/2128259683119190500/img2.jpg"
+    ],
+    "poster": "assets/2128259683119190500/img0.jpg",
+    "video": null,
+    "preview": null,
+    "gif_local": null,
+    "full_video_local": null,
+    "duration_s": null,
+    "has_animation": false,
+    "code_status": "needs_recreation",
+    "code": null,
+    "added_at": "2026-12-03T23:04:48+08:00",
+    "effect_zh": "Paul Lacour 给伦敦和巴黎的制作公司 Any Given Moment（隶属 Tomorrow Bureau）做的官网 anygivenmoment.co：画面从中间切开，左边白底，右边铺满活动大图。项目名（Chanel Le Lift、Clinique、Chanel Coco Crush Necklace、L'Oréal Paris、La Roche-Posay）沿着一条圆弧排开，像手表刻度；选中的那条转到水平，用清晰的黑色等宽字，旁边的条目会斜过去并淡成浅灰。右边香奈儿项链的金色弧线和菜单的弧刚好对上。点开 INFO 后，周围的刻度会清掉，左下出现几段等宽说明，右边的产品图泛起一层大模糊，中间的分割线也收成柔边。索引页换成多列联系表，每张图带 001.0 这样的编号，上面有 Filter / Grid / List。做作品集或奢侈品项目站、想把菜单做成有机械感的转盘时，可以打开看看。这条只有静帧，没有视频；不要伪造代码。Hover States 2026-05-17 推荐。",
+    "platform": "x",
+    "title": "Any Given Moment：项目名像手表刻度绕弧排开，选中的那条转到水平，右边是项链特写"
+  },
+  {
+    "id": "2128446465718812927",
+    "url": "https://x.com/guanmo_ai/status/2128446465718812927",
+    "author": "guanmo_ai",
+    "author_name": "观默",
+    "created_at": "2026-12-03T11:09:16.000Z",
+    "lang": "zh",
+    "text": "UI Moments: 54 Instruments (6 × 9)\n\n用纯代码写了一组微交互系统：54 个独立的几何状态，共用同一套缓动曲线与光影衰减逻辑\n\n没有噪声堆砌，只保留克制的灰度、纤细的线条与确定的物理阻尼\n\n美的设计，往往藏在这些安静、可预测的微瞬间里",
+    "sources": [
+      "hotscan-2200",
+      "bookmark"
+    ],
+    "category": "品牌 · 网页交互",
+    "tags": [
+      "微交互",
+      "动效",
+      "几何",
+      "光影",
+      "UI"
+    ],
+    "metrics": {
+      "bookmark_count": 21,
+      "impression_count": 1606,
+      "like_count": 23,
+      "quote_count": 0,
+      "reply_count": 0,
+      "repost_count": 1
+    },
+    "links": [],
+    "code_links": [],
+    "code_snippets": [],
+    "images": [
+      "assets/2128446465718812927/poster0.jpg",
+      "assets/2128446465718812927/img2.jpg",
+      "assets/2128446465718812927/img3.jpg",
+      "assets/2128446465718812927/img4.jpg"
+    ],
+    "poster": "assets/2128446465718812927/poster0.jpg",
+    "video": "assets/2128446465718812927/preview.mp4",
+    "preview": "assets/2128446465718812927/preview.webm",
+    "duration_s": 12,
+    "has_animation": true,
+    "code_status": "pending_cindy",
+    "code": null,
+    "added_at": "2026-12-03T23:04:48+08:00",
+    "effect_zh": "观默（@guanmo_ai）用纯代码做的一套微交互：54 个独立的几何状态排成 6×9，共用同一条缓动曲线和光影衰减。黑底上是很细的白线和小粉点，有单摆、牛顿摆、开关、沙漏、时钟、线框立方体和轨道；一条青粉金色的光带从格子边缘滑过，被扫到的图形会亮起来，带着一点物理阻尼再暗回去。帖内没有公开可玩链接，也不要伪造代码。做图标动效、加载状态或想看克制的几何微交互时，可以参考这个节奏。",
+    "platform": "x",
+    "title": "54 Instruments：黑底上 6×9 的细线几何小仪器，光带扫过时图形会亮起再慢慢暗下去",
+    "cindy_job": "cindy-jobs/2128446465718812927"
   }
 ];
