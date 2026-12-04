@@ -977,7 +977,7 @@
       scene.lightStar = 1;
     }
     var foot80 = (foot._top || (lab.offsetTop + foot.offsetTop)) + foot.offsetHeight * 0.8;
-    var nowArmed = current + window.innerHeight >= foot80;
+    var nowArmed = current + window.innerHeight >= foot80 || atPageEnd();
     if (!nowArmed && armed && !locked) { raw = 0; shown = 0; wheelAbs = 0; }
     if (!nowArmed) locked = false;
     armed = nowArmed;
@@ -1034,7 +1034,7 @@
         to(scene, "heroOpacity", 1, 0.4, power2Out);
         to(scene, "heroScale", 1, 1, power2Out);
       }
-      if (entered > 1.5 && !interactive) {
+      if ((entered > 1.5 || performance.now() > 2600) && !interactive) {
         interactive = true;
         to(scene, "follow", 1, 0.6, power2Out);
       }
@@ -1048,7 +1048,7 @@
       camEl += (tel - camEl) * 0.09;
       scene.yawVel *= 0.94;
       scene.dragYaw += scene.yawVel;
-      if (armed && !locked && now - lastWheel > 90) raw = Math.max(0, raw - 0.005 * dt * 60);
+      if (armed && !locked && now - lastWheel > 200) raw = Math.max(0, raw - 0.004 * dt * 60);
       if (raw > 0.97) locked = true;
       if (locked) raw += (1 - raw) * Math.min(1, dt / 0.35);
       shown += (raw - shown) * (1 - Math.exp(-dt / 0.5));
@@ -1061,7 +1061,7 @@
       scene.lightStar = 1 + 5 * clamp(raw, 0, 1);
       scene.doorX = 0; scene.doorY = 0;
     }
-    pctEl.textContent = Math.floor(shown * 100) + "%";
+    pctEl.textContent = (locked ? 100 : Math.floor(shown * 100)) + "%";
     content.style.transform = "translate3d(0," + (-current) + "px,0)";
     triggers();
     applyWords();
@@ -1115,15 +1115,25 @@
     }
   }, { passive: true });
   window.addEventListener("scroll", function () { target = window.scrollY; if (reduced) frame(performance.now()); }, { passive: true });
+  function atPageEnd() {
+    var root = document.scrollingElement || document.documentElement;
+    return window.innerHeight + window.scrollY >= root.scrollHeight - 4;
+  }
   window.addEventListener("wheel", function (e) {
-    if (!armed || locked && e.deltaY > 0) { if (locked && e.deltaY > 0) e.preventDefault(); return; }
-    if (e.deltaY <= 0) return;
-    e.preventDefault();
+    var down = e.deltaY > 0;
+    var ready = armed || atPageEnd();
+    if (!ready || (locked && down)) {
+      if (locked && down && e.cancelable) e.preventDefault();
+      return;
+    }
+    if (!down) return;
     wheelAbs += Math.abs(e.deltaY);
-    if (wheelAbs < 140) return;
-    var track = e.deltaMode === 0 && Math.abs(e.deltaY) < 80;
-    raw = Math.min(1, raw + Math.abs(e.deltaY) * (track ? 7e-5 : 9e-5));
-    lastWheel = performance.now();
+    if (wheelAbs >= 140) {
+      var track = e.deltaMode === 0 && Math.abs(e.deltaY) < 80;
+      raw = Math.min(1, raw + Math.abs(e.deltaY) * (track ? 7e-5 : 9e-5));
+      lastWheel = performance.now();
+    }
+    if (e.cancelable) e.preventDefault();
   }, { passive: false });
   window.addEventListener("resize", function () { resize(); if (reduced) frame(performance.now()); });
   document.querySelectorAll('a[href^="#"]').forEach(function (a) {
