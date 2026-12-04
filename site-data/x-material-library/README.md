@@ -2,7 +2,17 @@
 
 此目录用于在 DADA 仓库中跟踪 x-material-library 的目录数据。`items.js` 是网站读取的 `window.ITEMS` 清单，`items.json` 是同一份清单的可读 JSON；本批保留网站 basePath `/s/rjqagsc0hcqp/`，没有改动站点 UI。
 
-## 当前 canonical 快照（2026-12-03）
+## 当前 canonical 快照（2026-12-04）
+
+- 当前清单 **173 条**、173 个唯一 ID，`items.js` 与 `items.json` 语义一致。
+- 2026-12-04 包新增 5 条（`2128520310144045221` Lettra、`2128521892579377405` OTTO、`2128747853652627571` Garcy Studio、`2128668386724925785` All Clear、`2128663095031845317` Mayan），清单 168 → 173。纯追加，既有条目内容和顺序未改。
+- `assets/` 现为 170 个目录、635 个文件；本批落盘 5 个目录、23 个文件（2,878,227 字节）。其中两条 `img1.jpg` 与 `poster0.jpg` 字节相同，未重复保存。
+- 五条都没有 `code`：三条 `pending_cindy`，两条 `needs_recreation`（只有静帧）。未新建 `effects/<slug>/` 效果页，6 个 `gif_local` / `full_video_local` 悬空引用已移除。许可均未核验。
+- 明细见 `import-manifest-20261204.json`。站点 UI、布局、封面与 basePath `/s/rjqagsc0hcqp/` 未改动。
+- 扣除 18 条隐藏记录后，上线路径为 **155 条**。
+- 同一版还收录了 Made By Igor 作品集整段动效复刻（PR #281）：`2125965920547840252` 的 `code` 已从 `effects/warp-tile-arrive` 改指 `effects/madebyigor-portfolio`。
+
+## 2026-12-03 快照（历史，不是当前条数）
 
 - 当前清单 **168 条**、168 个唯一 ID，`items.js` 与 `items.json` 语义一致。
 - 2026-12-03 包新增 3 条（`2128385553359855641` Kiss Branding、`2128259683119190500` Any Given Moment、`2128446465718812927` 54 Instruments），清单 165 → 168。纯追加，既有条目内容和顺序未改。
