@@ -1,6 +1,36 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
+<!-- GAMEWEB-CONTRACT: DADA 分形球体导航(阿波罗尼圆堆积 + 液态高亮 + 拖拽旋转)
+  挂载: 单文件直接打开时自动挂载到页面 .effect-stage；嵌入时用
+    const handle = window.mountEffect(container, config)
+    返回 { destroy(), update(nextConfig), setActive(index) }
+    destroy() 取消 rAF、清理全部计时器、解绑 pointer/keyboard/matchMedia 监听、
+    断开 ResizeObserver / IntersectionObserver、移除组件创建的全部 DOM,重复调用安全;
+    同一容器多实例互不干扰,切路由零泄漏。
+  配置: window.EFFECT_CONFIG 或 mountEffect 第二参(后者优先),字段
+    title       主标题(默认 'DADA.'；showTitle=false 时忽略)
+    subtitle    副标题(默认 '探索未知的世界'；拉丁字母自动斜体,中文保持正体)
+    items       导航项数组 [{label, href, tone, mark}],分形结构固定 3 个种子圆,
+                只取前 3 项,多余忽略。tone: 'cool'|'warm'(默认 cool/cool/warm 顺序见源码);
+                mark: 'cross'|'dots'|'none';href 为空(默认)点击不跳转,有值点击才跳
+    autoCycle   自动循环高亮(默认 true)
+    cycleMs     每项停留毫秒(默认 1750)
+    background  背景色(默认 '#000')
+    dragRotate  拖拽旋转开关(默认 true)
+    showTitle   是否显示左上角标题(默认 true)
+    navLabel    导航组 aria-label(默认 '游戏导航')
+    onSelect    function(index, item) 用户选中回调;同时 container 派发
+                CustomEvent('effect:select', {detail:{index, item}})
+  交互: 鼠标/触屏统一 pointer 拖拽 —— 横向或绕圆心拖动整颗球 2D 旋转(带惯性衰减),
+    拖动阈值 6px,未超阈值视为点按选中该项;拖动期间暂停自动循环,松手 650ms 后恢复。
+    透明按钮跟随种子圆旋转,键盘 ←→↑↓ 切换、focus-visible 保留。
+  推荐容器: 宽 ≥ 320px,高 480–900px;方形或竖屏皆可,组件按容器短边自适应。
+  嵌入注意: 组件根节点 touch-action: pan-y —— 竖向滑动正常滚页面,横向拖动用于旋转;
+    不监听 wheel、不劫持滚动。prefers-reduced-motion: 不自动循环、无惯性、切换瞬移。
+  性能: 分形点阵预烘焙进离屏画布,旋转只做 drawImage 变换;液态光斑低分辨率光栅化 +
+    一次性盒式模糊柔边(无循环内 ctx.filter / shadowBlur),按内容指纹缓存,不变不重算。
+-->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>分形球体导航</title>
@@ -12,585 +42,960 @@
       margin: 0;
       background: #000;
       color: #f3f3f4;
-      font-family: "Segoe UI", "Helvetica Neue", sans-serif;
+      font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
     }
-    h1 {
-      position: absolute;
-      z-index: 2;
-      top: clamp(18px, 4.5vh, 48px);
-      left: clamp(18px, 4vw, 52px);
-      margin: 0;
-      font-weight: 460;
-      font-size: clamp(30px, 5.4vh, 58px);
-      letter-spacing: -0.035em;
-      line-height: 0.96;
-      pointer-events: none;
-    }
-    h1 span { display: block; }
-    h1 .em { font-style: italic; font-weight: 430; }
-    .stage { position: absolute; inset: 0; }
-    canvas { display: block; width: 100%; height: 100%; }
-    .nav { position: absolute; inset: 0; }
-    button {
-      position: absolute;
-      margin: 0;
-      padding: 0;
-      border: 0;
-      border-radius: 50%;
-      background: transparent;
-      color: transparent;
-      cursor: pointer;
-    }
-    button:focus-visible {
-      outline: 2px solid rgba(255, 255, 255, 0.9);
-      outline-offset: 4px;
+    .effect-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: 320px;
+      overflow: hidden;
     }
   </style>
 </head>
 <body>
-  <h1>
-    <span>Research.</span>
-    <span class="em">Pacing the frontier.</span>
-  </h1>
-  <div class="stage" id="stage">
-    <canvas id="c"></canvas>
-    <div class="nav" id="nav" role="group" aria-label="Research projects">
-      <button type="button" data-i="0" aria-pressed="true">hamr</button>
-      <button type="button" data-i="1" aria-pressed="false">flokr</button>
-      <button type="button" data-i="2" aria-pressed="false">evolve</button>
-    </div>
-  </div>
+  <div class="effect-stage"></div>
   <script>
-    const names = ['hamr', 'flokr', 'evolve'];
-    const angles = [220, 340, 100].map((d) => d * Math.PI / 180);
-    const shapes = [
-      [
-        { x: 0.02, y: -0.06, s: 0.92 },
-        { x: 0.36, y: 0.1, s: 0.68 },
-        { x: -0.34, y: 0.08, s: 0.58 },
-        { x: 0.02, y: 0.36, s: 0.5 },
-        { x: -0.12, y: 0.7, s: 0.26 }
-      ],
-      [
-        { x: 0.02, y: -0.04, s: 0.94 },
-        { x: -0.36, y: 0.1, s: 0.6 },
-        { x: 0.38, y: 0.04, s: 0.52 },
-        { x: 0.04, y: 0.34, s: 0.46 },
-        { x: 0.0, y: 0.68, s: 0.24 }
-      ],
-      [
-        { x: -0.24, y: 0.0, s: 0.74 },
-        { x: 0.24, y: -0.04, s: 0.82 },
-        { x: 0.5, y: -0.12, s: 0.36 },
-        { x: -0.02, y: 0.24, s: 0.42 },
-        { x: 0.02, y: 0.56, s: 0.22 }
-      ]
-    ];
+    (function () {
+      'use strict';
 
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const canvas = document.getElementById('c');
-    const ctx = canvas.getContext('2d');
-    const buttons = [...document.querySelectorAll('#nav button')];
-    const pack = document.createElement('canvas');
-    const pctx = pack.getContext('2d');
-    const blob = document.createElement('canvas');
-    const bctx = blob.getContext('2d', { willReadFrequently: true });
-
-    const seedR = Math.sqrt(3) / (2 + Math.sqrt(3));
-    const circles = packCircles();
-    const weight = [1, 0, 0];
-    let target = 0;
-    let arrivedAt = performance.now();
-    let paused = false;
-    let last = performance.now();
-    let layout = null;
-    const ballN = new Float32Array(64);
-    let ballCount = 0;
-    let boxL = 0, boxT = 0, boxR = 0, boxB = 0;
-    let blobImage = null;
-    let blobKey = '';
-    let shownLead = -1;
-    let fieldF = 0, fieldW = 0;
-    let toneR = 0, toneG = 0, toneB = 0;
-
-    function cadd(a, b) { return { re: a.re + b.re, im: a.im + b.im }; }
-    function cmul(a, b) { return { re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re }; }
-    function cscale(a, s) { return { re: a.re * s, im: a.im * s }; }
-    function csqrt(a) {
-      const m = Math.hypot(a.re, a.im);
-      return {
-        re: Math.sqrt((m + a.re) / 2),
-        im: Math.sign(a.im || 1) * Math.sqrt(Math.max(0, (m - a.re) / 2))
-      };
-    }
-
-    function fourth(a, b, c) {
-      const k1 = a.k, k2 = b.k, k3 = c.k;
-      const inner = k1 * k2 + k1 * k3 + k2 * k3;
-      if (inner < 1e-8) return [];
-      const sum = k1 + k2 + k3;
-      const rootK = Math.sqrt(inner);
-      const z1 = { re: a.x, im: a.y }, z2 = { re: b.x, im: b.y }, z3 = { re: c.x, im: c.y };
-      const kz = cadd(cadd(cscale(z1, k1), cscale(z2, k2)), cscale(z3, k3));
-      const prod = cadd(
-        cadd(cscale(cmul(z1, z2), k1 * k2), cscale(cmul(z1, z3), k1 * k3)),
-        cscale(cmul(z2, z3), k2 * k3)
-      );
-      const rootZ = csqrt(prod);
-      const out = [];
-      for (const ks of [1, -1]) {
-        const k4 = sum + ks * 2 * rootK;
-        if (!(k4 > 2.2 && k4 < 140)) continue;
-        for (const zs of [1, -1]) {
-          const num = cadd(kz, cscale(rootZ, zs * 2));
-          out.push({ k: k4, r: 1 / k4, x: num.re / k4, y: num.im / k4 });
-        }
-      }
-      return out;
-    }
-
-    function accept(c, list) {
-      if (!Number.isFinite(c.x) || !Number.isFinite(c.y) || c.r < 0.009 || c.r > 0.42) return false;
-      if (Math.hypot(c.x, c.y) + c.r > 1.004) return false;
-      for (const o of list) {
-        const d = Math.hypot(c.x - o.x, c.y - o.y);
-        if (d < 0.008 && Math.abs(c.r - o.r) < 0.008) return false;
-        if (d < c.r + o.r - 0.006) return false;
-      }
-      return true;
-    }
-
-    function packCircles() {
-      const d = 1 - seedR;
-      const seeds = angles.map((a, i) => ({
-        k: 1 / seedR, r: seedR, x: Math.cos(a) * d, y: Math.sin(a) * d, project: i
-      }));
-      const outer = { k: -1, r: 1, x: 0, y: 0 };
-      const list = seeds.slice();
-      const queue = [];
-      const all = [outer, ...seeds];
-      for (let i = 0; i < all.length; i++) {
-        for (let j = i + 1; j < all.length; j++) {
-          for (let k = j + 1; k < all.length; k++) queue.push([all[i], all[j], all[k]]);
-        }
-      }
-      let guard = 0;
-      while (queue.length && list.length < 210 && guard < 4000) {
-        guard++;
-        const [a, b, c] = queue.shift();
-        for (const cand of fourth(a, b, c)) {
-          if (!accept(cand, list)) continue;
-          list.push(cand);
-          if (cand.r > 0.012) queue.push([a, b, cand], [a, c, cand], [b, c, cand]);
-        }
-      }
-      return list;
-    }
-
-    function projectCenter(i, view) {
-      const d = (1 - seedR) * view.R;
-      return {
-        x: view.cx + Math.cos(angles[i]) * d,
-        y: view.cy + Math.sin(angles[i]) * d,
-        r: seedR * view.R
-      };
-    }
-
-    function resize() {
-      const w = canvas.clientWidth;
-      const h = canvas.clientHeight;
-      const dpr = Math.min(2, devicePixelRatio || 1);
-      canvas.width = Math.max(1, Math.round(w * dpr));
-      canvas.height = Math.max(1, Math.round(h * dpr));
-      pack.width = canvas.width;
-      pack.height = canvas.height;
-      const R = Math.min(w * 0.36, h * 0.34);
-      layout = { w, h, dpr, cx: w * 0.5, cy: h * 0.57, R };
-      const side = Math.round(Math.min(168, Math.max(96, R * 1.05)));
-      if (blob.width !== side) {
-        blob.width = side;
-        blob.height = side;
-        blobImage = null;
-      }
-      blobKey = '';
-      drawPack();
-      placeButtons();
-    }
-
-    function drawPack() {
-      const { w, h, dpr, cx, cy, R } = layout;
-      pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      pctx.clearRect(0, 0, w, h);
-      const glow = pctx.createRadialGradient(cx, cy, R * 0.15, cx, cy, R * 1.02);
-      glow.addColorStop(0, 'rgba(255,255,255,0.035)');
-      glow.addColorStop(0.7, 'rgba(255,255,255,0.012)');
-      glow.addColorStop(1, 'rgba(255,255,255,0)');
-      pctx.fillStyle = glow;
-      pctx.beginPath();
-      pctx.arc(cx, cy, R * 1.02, 0, Math.PI * 2);
-      pctx.fill();
-
-      const dots = (x, y, r, alpha, gap) => {
-        if (r < 1.2) return;
-        pctx.fillStyle = `rgba(236,238,242,${alpha})`;
-        pctx.beginPath();
-        const step = Math.min(gap, (Math.PI * 2) / 6);
-        const n = Math.max(6, Math.floor((Math.PI * 2) / step));
-        const rad = r > 18 ? 1.15 : 0.85;
-        for (let i = 0; i < n; i++) {
-          const a = (i / n) * Math.PI * 2;
-          pctx.moveTo(x + Math.cos(a) * r + rad, y + Math.sin(a) * r);
-          pctx.arc(x + Math.cos(a) * r, y + Math.sin(a) * r, rad, 0, Math.PI * 2);
-        }
-        pctx.fill();
+      var DEFAULTS = {
+        title: 'DADA.',
+        subtitle: '探索未知的世界',
+        items: [
+          { label: '角色', href: '', tone: 'cool', mark: 'cross' },
+          { label: '世界观', href: '', tone: 'warm', mark: 'none' },
+          { label: '预约', href: '', tone: 'cool', mark: 'dots' }
+        ],
+        autoCycle: true,
+        cycleMs: 1750,
+        background: '#000',
+        dragRotate: true,
+        showTitle: true,
+        navLabel: '游戏导航',
+        onSelect: null
       };
 
-      dots(cx, cy, R, 0.78, 4.2 / R);
-      for (const ring of [1.14, 1.3]) {
-        const rr = R * ring;
-        const n = Math.floor((Math.PI * 2 * rr) / 7);
-        pctx.fillStyle = 'rgba(210,214,220,0.22)';
-        pctx.beginPath();
-        for (let i = 0; i < n; i++) {
-          const a = (i / n) * Math.PI * 2;
-          const side = 0.25 + 0.75 * Math.max(0, Math.cos(a - 0.2));
-          if (side < 0.45 && (i % 2) === 0) continue;
-          pctx.moveTo(cx + Math.cos(a) * rr + 0.8, cy + Math.sin(a) * rr);
-          pctx.arc(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, 0.8, 0, Math.PI * 2);
-        }
-        pctx.fill();
-      }
+      var CJK = /[⺀-鿿豈-﫿]/;
+      var FONT = '"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif';
 
-      for (const c of circles) {
-        const depth = Math.hypot(c.x, c.y);
-        const shade = 0.42 + 0.58 * (1 - Math.min(1, depth));
-        const alpha = (c.r > 0.2 ? 0.82 : 0.62) * shade;
-        const gap = (c.r > 0.12 ? 3.6 : 2.8) / (R * c.r);
-        dots(cx + c.x * R, cy + c.y * R, c.r * R, alpha, gap);
-      }
+      function mountEffect(container, config) {
+        var cfg = Object.assign({}, DEFAULTS, window.EFFECT_CONFIG || {}, config || {});
+        if (!container) throw new Error('mountEffect: container is required');
 
-      pctx.strokeStyle = 'rgba(214,218,224,0.4)';
-      pctx.lineWidth = 1;
-      const s = Math.max(5, R * 0.02);
-      pctx.beginPath();
-      pctx.moveTo(cx, cy - s);
-      pctx.lineTo(cx + s, cy);
-      pctx.lineTo(cx, cy + s);
-      pctx.lineTo(cx - s, cy);
-      pctx.closePath();
-      pctx.stroke();
-    }
+        // ---- 固定 3 个种子圆:分形结构使然,只取前 3 项 ----
+        var items = (Array.isArray(cfg.items) && cfg.items.length ? cfg.items : DEFAULTS.items).slice(0, 3);
+        while (items.length < 3) items.push({ label: '', href: '', tone: 'cool', mark: 'none' });
+        var tones = items.map(function (it, i) { return it.tone === 'warm' ? 'warm' : 'cool'; });
+        var marks = items.map(function (it) { return it.mark === 'cross' || it.mark === 'dots' ? it.mark : 'none'; });
 
-    function placeButtons() {
-      buttons.forEach((btn, i) => {
-        const p = projectCenter(i, layout);
-        btn.style.width = `${p.r * 1.7}px`;
-        btn.style.height = `${p.r * 1.7}px`;
-        btn.style.left = `${p.x - p.r * 0.85}px`;
-        btn.style.top = `${p.y - p.r * 0.85}px`;
-      });
-    }
+        var angles = [220, 340, 100].map(function (d) { return d * Math.PI / 180; });
+        var shapes = [
+          [
+            { x: 0.02, y: -0.06, s: 0.92 },
+            { x: 0.36, y: 0.1, s: 0.68 },
+            { x: -0.34, y: 0.08, s: 0.58 },
+            { x: 0.02, y: 0.36, s: 0.5 },
+            { x: -0.12, y: 0.7, s: 0.26 }
+          ],
+          [
+            { x: 0.02, y: -0.04, s: 0.94 },
+            { x: -0.36, y: 0.1, s: 0.6 },
+            { x: 0.38, y: 0.04, s: 0.52 },
+            { x: 0.04, y: 0.34, s: 0.46 },
+            { x: 0.0, y: 0.68, s: 0.24 }
+          ],
+          [
+            { x: -0.24, y: 0.0, s: 0.74 },
+            { x: 0.24, y: -0.04, s: 0.82 },
+            { x: 0.5, y: -0.12, s: 0.36 },
+            { x: -0.02, y: 0.24, s: 0.42 },
+            { x: 0.02, y: 0.56, s: 0.22 }
+          ]
+        ];
 
-    function smooth(t) {
-      const x = Math.max(0, Math.min(1, t));
-      return x * x * (3 - 2 * x);
-    }
+        // ---- DOM(全部由 JS 创建,挂在 container 下)----
+        var root = document.createElement('div');
+        root.className = 'fsn-root';
+        root.style.cssText = 'position:absolute;inset:0;overflow:hidden;touch-action:pan-y;background:' + cfg.background + ';';
 
-    function blobStamp(now) {
-      const phase = reduced ? 0 : (now / 160) | 0;
-      return layout.w + 'x' + layout.h + 'x' + blob.width + ':' +
-        ((weight[0] * 24 + 0.5) | 0) + ',' +
-        ((weight[1] * 24 + 0.5) | 0) + ',' +
-        ((weight[2] * 24 + 0.5) | 0) + ':' + phase;
-    }
+        var canvas = document.createElement('canvas');
+        canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;';
+        var ctx = canvas.getContext('2d');
 
-    function leadIndex() {
-      let lead = 0;
-      if (weight[1] > weight[lead]) lead = 1;
-      if (weight[2] > weight[lead]) lead = 2;
-      return lead;
-    }
+        var nav = document.createElement('div');
+        nav.setAttribute('role', 'group');
+        nav.setAttribute('aria-label', cfg.navLabel);
+        nav.style.cssText = 'position:absolute;inset:0;pointer-events:none;';
 
-    function fillBalls(phase, originX, originY, map) {
-      ballCount = 0;
-      boxL = 1e9;
-      boxT = 1e9;
-      boxR = -1e9;
-      boxB = -1e9;
-      for (let i = 0; i < 3; i++) {
-        const scale = smooth((weight[i] - 0.05) / 0.9);
-        if (scale < 0.03) continue;
-        const p = projectCenter(i, layout);
-        const wob = reduced ? 0 : Math.sin(phase / 680 + i) * 0.035;
-        const wobY = reduced ? 0 : Math.cos(phase / 900 + i) * 0.03;
-        const shape = shapes[i];
-        for (let k = 0; k < shape.length; k++) {
-          const sh = shape[k];
-          const rad = p.r * sh.s * scale;
-          if (rad < 2 || ballCount >= 16) continue;
-          const x = (p.x + (sh.x + wob) * p.r - originX) * map;
-          const y = (p.y + (sh.y + wobY) * p.r - originY) * map;
-          const reach = rad * map + 8;
-          const o = ballCount * 4;
-          ballN[o] = x;
-          ballN[o + 1] = y;
-          ballN[o + 2] = rad * rad * map * map;
-          ballN[o + 3] = i === 1 ? 1 : 0;
-          ballCount++;
-          if (x - reach < boxL) boxL = x - reach;
-          if (y - reach < boxT) boxT = y - reach;
-          if (x + reach > boxR) boxR = x + reach;
-          if (y + reach > boxB) boxB = y + reach;
-        }
-      }
-    }
+        var titleEl = null;
+        root.appendChild(canvas);
+        root.appendChild(nav);
+        container.appendChild(root);
+        container.style.position = container.style.position || 'relative';
+        if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
 
-    function field(x, y) {
-      let cool = 0, warm = 0;
-      for (let i = 0; i < ballCount; i++) {
-        const o = i * 4;
-        const dx = x - ballN[o];
-        const dy = y - ballN[o + 1];
-        const t = 1 - (dx * dx + dy * dy) / ballN[o + 2];
-        if (t <= 0) continue;
-        const v = t * t;
-        if (ballN[o + 3]) warm += v;
-        else cool += v;
-      }
-      fieldF = cool + warm;
-      fieldW = warm;
-    }
-
-    function band(f) {
-      if (f <= 0.2) return 0;
-      if (f >= 0.4) return 1;
-      const t = (f - 0.2) / 0.2;
-      return t * t * (3 - 2 * t);
-    }
-
-    function tone(warm, u) {
-      const edge0 = warm ? 214 : 255, edge1 = warm ? 42 : 64, edge2 = warm ? 158 : 150;
-      const mid0 = warm ? 255 : 78, mid1 = warm ? 132 : 232, mid2 = warm ? 58 : 208;
-      const core0 = warm ? 255 : 232, core1 = warm ? 236 : 255, core2 = warm ? 196 : 248;
-      const t = u < 0.5 ? u / 0.5 : (u - 0.5) / 0.5;
-      const a0 = u < 0.5 ? edge0 : mid0, b0 = u < 0.5 ? mid0 : core0;
-      const a1 = u < 0.5 ? edge1 : mid1, b1 = u < 0.5 ? mid1 : core1;
-      const a2 = u < 0.5 ? edge2 : mid2, b2 = u < 0.5 ? mid2 : core2;
-      toneR = a0 + (b0 - a0) * t;
-      toneG = a1 + (b1 - a1) * t;
-      toneB = a2 + (b2 - a2) * t;
-    }
-
-    function rasterize(phase) {
-      const { cx, cy, R } = layout;
-      const span = R * 2.35;
-      const bw = blob.width;
-      const map = bw / span;
-      const originX = cx - span / 2;
-      const originY = cy - span / 2;
-      if (!blobImage || blobImage.width !== bw) blobImage = bctx.createImageData(bw, bw);
-      const data = blobImage.data;
-      data.fill(0);
-      fillBalls(phase, originX, originY, map);
-      if (ballCount) {
-        const x0 = Math.max(0, boxL | 0);
-        const y0 = Math.max(0, boxT | 0);
-        const x1 = Math.min(bw - 1, boxR | 0);
-        const y1 = Math.min(bw - 1, boxB | 0);
-        for (let y = y0; y <= y1; y++) {
-          for (let x = x0; x <= x1; x++) {
-            field(x, y);
-            if (fieldF < 0.16) continue;
-            const f0 = fieldF;
-            const w0 = fieldW;
-            field(x + 3.1, y - 0.8);
-            const fR = fieldF;
-            field(x - 3.4, y + 0.9);
-            const fB = fieldF;
-            const aC = band(f0);
-            const aR = band(fR);
-            const aB = band(fB);
-            const a = aC > aR ? (aC > aB ? aC : aB) : (aR > aB ? aR : aB);
-            if (a < 0.02) continue;
-            const u = f0 <= 0.28 ? 0 : Math.min(1, (f0 - 0.28) / 1.35);
-            tone(0, u);
-            const cr = toneR, cg = toneG, cb = toneB;
-            tone(1, u);
-            const warmMix = w0 / f0;
-            let r = cr + (toneR - cr) * warmMix;
-            let g = cg + (toneG - cg) * warmMix;
-            let bch = cb + (toneB - cb) * warmMix;
-            const grit = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
-            const n = (grit - Math.floor(grit) - 0.5) * 42 * aC;
-            r += n + (aR > aC ? (aR - aC) * 150 : 0);
-            g += n * 0.3;
-            bch += -n * 0.15 + (aB > aC ? (aB - aC) * 140 : 0);
-            if (r < 0) r = 0; else if (r > 255) r = 255;
-            if (g < 0) g = 0; else if (g > 255) g = 255;
-            if (bch < 0) bch = 0; else if (bch > 255) bch = 255;
-            const o = (y * bw + x) * 4;
-            data[o] = r;
-            data[o + 1] = g;
-            data[o + 2] = bch;
-            data[o + 3] = (a * 235 + 0.5) | 0;
+        var buttons = [];
+        function rebuildDom() {
+          nav.textContent = '';
+          buttons = items.map(function (it, i) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.dataset.i = String(i);
+            b.setAttribute('aria-label', it.label);
+            b.setAttribute('aria-pressed', i === target ? 'true' : 'false');
+            b.style.cssText = 'position:absolute;margin:0;padding:0;border:0;border-radius:50%;background:transparent;color:transparent;cursor:pointer;pointer-events:auto;-webkit-tap-highlight-color:transparent;';
+            nav.appendChild(b);
+            return b;
+          });
+          if (titleEl) { titleEl.remove(); titleEl = null; }
+          if (cfg.showTitle) {
+            titleEl = document.createElement('div');
+            var latinSub = !CJK.test(cfg.subtitle);
+            titleEl.style.cssText = 'position:absolute;z-index:2;top:clamp(18px,4.5vh,48px);left:clamp(18px,4vw,52px);margin:0;pointer-events:none;color:#f3f3f4;line-height:0.96;';
+            var t1 = document.createElement('span');
+            t1.textContent = cfg.title;
+            t1.style.cssText = 'display:block;font-weight:460;font-size:clamp(30px,5.4vh,58px);letter-spacing:-0.035em;font-family:' + FONT + ';';
+            var t2 = document.createElement('span');
+            t2.textContent = cfg.subtitle;
+            t2.style.cssText = 'display:block;font-weight:430;font-size:clamp(30px,5.4vh,58px);letter-spacing:-0.035em;font-family:' + FONT + ';' + (latinSub ? 'font-style:italic;' : '');
+            titleEl.appendChild(t1);
+            titleEl.appendChild(t2);
+            root.appendChild(titleEl);
           }
         }
-      }
-      bctx.putImageData(blobImage, 0, 0);
-    }
 
-    function drawBlob(now) {
-      const { cx, cy, R } = layout;
-      const span = R * 2.35;
-      const phase = reduced ? 0 : ((now / 160) | 0) * 160;
-      const key = blobStamp(now);
-      if (key !== blobKey) {
-        rasterize(phase);
-        blobKey = key;
-      }
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(cx, cy, R * 1.08, 0, Math.PI * 2);
-      ctx.clip();
-      ctx.imageSmoothingEnabled = true;
-      ctx.filter = 'blur(1px)';
-      ctx.drawImage(blob, cx - span / 2, cy - span / 2, span, span);
-      ctx.filter = 'none';
-      ctx.restore();
-    }
+        // focus-visible 样式(一次性注入,随 root 一起移除)
+        var styleEl = document.createElement('style');
+        styleEl.textContent = '.fsn-root button:focus-visible{outline:2px solid rgba(255,255,255,0.9);outline-offset:4px;}';
+        root.appendChild(styleEl);
 
-    function drawLabels() {
-      names.forEach((name, i) => {
-        const p = projectCenter(i, layout);
-        const on = weight[i];
-        const lit = on > 0.45;
-        ctx.fillStyle = lit ? (i === 1 ? '#5c3018' : '#164840') : 'rgba(255,255,255,0.42)';
-        ctx.textBaseline = 'middle';
-        ctx.textAlign = 'left';
-        const size = Math.max(13, p.r * 0.36);
-        ctx.font = `italic 500 ${size}px "Segoe UI", "Helvetica Neue", sans-serif`;
-        const textW = ctx.measureText(name).width;
-        const mark = i === 1 ? 0 : size * (i === 2 ? 1.05 : 0.62);
-        const gap = mark ? size * 0.16 : 0;
-        let x = p.x - (mark + gap + textW) / 2;
-        const y = p.y;
-        if (i === 0) {
-          ctx.save();
-          ctx.translate(x + size * 0.22, y);
-          ctx.strokeStyle = ctx.fillStyle;
-          ctx.lineWidth = Math.max(1.4, size * 0.07);
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(0, -size * 0.28);
-          ctx.lineTo(0, size * 0.28);
-          ctx.moveTo(-size * 0.16, -size * 0.08);
-          ctx.lineTo(size * 0.16, -size * 0.08);
-          ctx.stroke();
-          ctx.restore();
-        } else if (i === 2) {
-          const d = size * 0.2;
-          const ox = x + d * 0.15;
-          for (let row = 0; row < 2; row++) {
-            for (let col = 0; col < 2; col++) {
-              ctx.beginPath();
-              ctx.arc(ox + col * d * 1.7, y + (row - 0.5) * d * 1.7, d * 0.34, 0, Math.PI * 2);
-              ctx.fill();
+        // ---- 分形圆堆积(只算一次)----
+        var seedR = Math.sqrt(3) / (2 + Math.sqrt(3));
+        function cadd(a, b) { return { re: a.re + b.re, im: a.im + b.im }; }
+        function cmul(a, b) { return { re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re }; }
+        function cscale(a, s) { return { re: a.re * s, im: a.im * s }; }
+        function csqrt(a) {
+          var m = Math.hypot(a.re, a.im);
+          return {
+            re: Math.sqrt((m + a.re) / 2),
+            im: Math.sign(a.im || 1) * Math.sqrt(Math.max(0, (m - a.re) / 2))
+          };
+        }
+        function fourth(a, b, c) {
+          var k1 = a.k, k2 = b.k, k3 = c.k;
+          var inner = k1 * k2 + k1 * k3 + k2 * k3;
+          if (inner < 1e-8) return [];
+          var sum = k1 + k2 + k3;
+          var rootK = Math.sqrt(inner);
+          var z1 = { re: a.x, im: a.y }, z2 = { re: b.x, im: b.y }, z3 = { re: c.x, im: c.y };
+          var kz = cadd(cadd(cscale(z1, k1), cscale(z2, k2)), cscale(z3, k3));
+          var prod = cadd(
+            cadd(cscale(cmul(z1, z2), k1 * k2), cscale(cmul(z1, z3), k1 * k3)),
+            cscale(cmul(z2, z3), k2 * k3)
+          );
+          var rootZ = csqrt(prod);
+          var out = [];
+          for (var ksi = 0; ksi < 2; ksi++) {
+            var ks = ksi === 0 ? 1 : -1;
+            var k4 = sum + ks * 2 * rootK;
+            if (!(k4 > 2.2 && k4 < 140)) continue;
+            for (var zsi = 0; zsi < 2; zsi++) {
+              var zs = zsi === 0 ? 1 : -1;
+              var num = cadd(kz, cscale(rootZ, zs * 2));
+              out.push({ k: k4, r: 1 / k4, x: num.re / k4, y: num.im / k4 });
+            }
+          }
+          return out;
+        }
+        function accept(c, list) {
+          if (!Number.isFinite(c.x) || !Number.isFinite(c.y) || c.r < 0.009 || c.r > 0.42) return false;
+          if (Math.hypot(c.x, c.y) + c.r > 1.004) return false;
+          for (var i = 0; i < list.length; i++) {
+            var o = list[i];
+            var d = Math.hypot(c.x - o.x, c.y - o.y);
+            if (d < 0.008 && Math.abs(c.r - o.r) < 0.008) return false;
+            if (d < c.r + o.r - 0.006) return false;
+          }
+          return true;
+        }
+        function packCircles() {
+          var d = 1 - seedR;
+          var seeds = angles.map(function (a, i) {
+            return { k: 1 / seedR, r: seedR, x: Math.cos(a) * d, y: Math.sin(a) * d, project: i };
+          });
+          var outer = { k: -1, r: 1, x: 0, y: 0 };
+          var list = seeds.slice();
+          var queue = [];
+          var all = [outer].concat(seeds);
+          for (var i = 0; i < all.length; i++) {
+            for (var j = i + 1; j < all.length; j++) {
+              for (var k = j + 1; k < all.length; k++) queue.push([all[i], all[j], all[k]]);
+            }
+          }
+          var guard = 0;
+          while (queue.length && list.length < 210 && guard < 4000) {
+            guard++;
+            var triple = queue.shift();
+            var a = triple[0], b = triple[1], c = triple[2];
+            var cands = fourth(a, b, c);
+            for (var ci = 0; ci < cands.length; ci++) {
+              var cand = cands[ci];
+              if (!accept(cand, list)) continue;
+              list.push(cand);
+              if (cand.r > 0.012) queue.push([a, b, cand], [a, c, cand], [b, c, cand]);
+            }
+          }
+          return list;
+        }
+        var circles = packCircles();
+
+        // ---- 状态 ----
+        var weight = [1, 0, 0];
+        var target = 0;
+        var arrivedAt = performance.now();
+        var paused = false;
+        var rot = 0;              // 球体旋转角度(rad)
+        var rotVel = 0;           // 惯性角速度(rad/ms)
+        var dragging = false;
+        var dragMoved = false;
+        var dragPointer = -1;
+        var dragLastAngle = 0;
+        var dragLastTime = 0;
+        var dragStartX = 0, dragStartY = 0;
+        var layout = null;
+        var blobKey = '';
+        var blobImage = null;
+        var shownLead = -1;
+        var paintedRot = NaN;
+        var rafId = 0;
+        var running = false;
+        var destroyed = false;
+        var resumeTimer = 0;
+        var last = performance.now();
+        var visible = true;
+        var inView = true;
+
+        var pack = document.createElement('canvas');
+        var pctx = pack.getContext('2d');
+        var blob = document.createElement('canvas');
+        var bctx = blob.getContext('2d', { willReadFrequently: true });
+
+        var ballN = new Float32Array(64);
+        var ballCount = 0;
+        var boxL = 0, boxT = 0, boxR = 0, boxB = 0;
+        var fieldF = 0, fieldW = 0;
+        var toneR = 0, toneG = 0, toneB = 0;
+
+        // reduced-motion:读取并监听变化
+        var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+        var reduced = mq.matches;
+
+        // ---- 投影(含旋转)----
+        function projectCenter(i, view, useRot) {
+          var a = angles[i] + (useRot === false ? 0 : rot);
+          var d = (1 - seedR) * view.R;
+          return {
+            x: view.cx + Math.cos(a) * d,
+            y: view.cy + Math.sin(a) * d,
+            r: seedR * view.R
+          };
+        }
+
+        // ---- 布局 ----
+        function resize() {
+          if (destroyed) return;
+          var w = container.clientWidth;
+          var h = container.clientHeight;
+          if (!w || !h) return;
+          var dpr = Math.min(2, window.devicePixelRatio || 1);
+          canvas.width = Math.max(1, Math.round(w * dpr));
+          canvas.height = Math.max(1, Math.round(h * dpr));
+          pack.width = canvas.width;
+          pack.height = canvas.height;
+          var R = Math.min(w * 0.36, h * 0.34);
+          layout = { w: w, h: h, dpr: dpr, cx: w * 0.5, cy: h * 0.57, R: R };
+          var side = Math.round(Math.min(168, Math.max(96, R * 1.05)));
+          if (blob.width !== side) {
+            blob.width = side;
+            blob.height = side;
+            blobImage = null;
+          }
+          blobKey = '';
+          paintedRot = NaN;
+          drawPack();
+          paint(performance.now(), true);
+        }
+
+        function drawPack() {
+          var w = layout.w, h = layout.h, dpr = layout.dpr, cx = layout.cx, cy = layout.cy, R = layout.R;
+          pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          pctx.clearRect(0, 0, w, h);
+          var glow = pctx.createRadialGradient(cx, cy, R * 0.15, cx, cy, R * 1.02);
+          glow.addColorStop(0, 'rgba(255,255,255,0.035)');
+          glow.addColorStop(0.7, 'rgba(255,255,255,0.012)');
+          glow.addColorStop(1, 'rgba(255,255,255,0)');
+          pctx.fillStyle = glow;
+          pctx.beginPath();
+          pctx.arc(cx, cy, R * 1.02, 0, Math.PI * 2);
+          pctx.fill();
+
+          function dots(x, y, r, alpha, gap) {
+            if (r < 1.2) return;
+            pctx.fillStyle = 'rgba(236,238,242,' + alpha + ')';
+            pctx.beginPath();
+            var step = Math.min(gap, (Math.PI * 2) / 6);
+            var n = Math.max(6, Math.floor((Math.PI * 2) / step));
+            var rad = r > 18 ? 1.15 : 0.85;
+            for (var i = 0; i < n; i++) {
+              var a = (i / n) * Math.PI * 2;
+              pctx.moveTo(x + Math.cos(a) * r + rad, y + Math.sin(a) * r);
+              pctx.arc(x + Math.cos(a) * r, y + Math.sin(a) * r, rad, 0, Math.PI * 2);
+            }
+            pctx.fill();
+          }
+
+          dots(cx, cy, R, 0.78, 4.2 / R);
+          for (var ri = 0; ri < 2; ri++) {
+            var ring = ri === 0 ? 1.14 : 1.3;
+            var rr = R * ring;
+            var n2 = Math.floor((Math.PI * 2 * rr) / 7);
+            pctx.fillStyle = 'rgba(210,214,220,0.22)';
+            pctx.beginPath();
+            for (var i2 = 0; i2 < n2; i2++) {
+              var a2 = (i2 / n2) * Math.PI * 2;
+              var side2 = 0.25 + 0.75 * Math.max(0, Math.cos(a2 - 0.2));
+              if (side2 < 0.45 && (i2 % 2) === 0) continue;
+              pctx.moveTo(cx + Math.cos(a2) * rr + 0.8, cy + Math.sin(a2) * rr);
+              pctx.arc(cx + Math.cos(a2) * rr, cy + Math.sin(a2) * rr, 0.8, 0, Math.PI * 2);
+            }
+            pctx.fill();
+          }
+
+          for (var ci = 0; ci < circles.length; ci++) {
+            var c = circles[ci];
+            var depth = Math.hypot(c.x, c.y);
+            var shade = 0.42 + 0.58 * (1 - Math.min(1, depth));
+            var alpha = (c.r > 0.2 ? 0.82 : 0.62) * shade;
+            var gap = (c.r > 0.12 ? 3.6 : 2.8) / (R * c.r);
+            dots(cx + c.x * R, cy + c.y * R, c.r * R, alpha, gap);
+          }
+
+          pctx.strokeStyle = 'rgba(214,218,224,0.4)';
+          pctx.lineWidth = 1;
+          var s = Math.max(5, R * 0.02);
+          pctx.beginPath();
+          pctx.moveTo(cx, cy - s);
+          pctx.lineTo(cx + s, cy);
+          pctx.lineTo(cx, cy + s);
+          pctx.lineTo(cx - s, cy);
+          pctx.closePath();
+          pctx.stroke();
+        }
+
+        function placeButtons() {
+          if (!layout) return;
+          for (var i = 0; i < buttons.length; i++) {
+            var p = projectCenter(i, layout);
+            var btn = buttons[i];
+            btn.style.width = (p.r * 1.7) + 'px';
+            btn.style.height = (p.r * 1.7) + 'px';
+            btn.style.left = (p.x - p.r * 0.85) + 'px';
+            btn.style.top = (p.y - p.r * 0.85) + 'px';
+          }
+        }
+
+        function smooth(t) {
+          var x = Math.max(0, Math.min(1, t));
+          return x * x * (3 - 2 * x);
+        }
+
+        function blobStamp(now) {
+          var phase = reduced ? 0 : (now / 160) | 0;
+          return layout.w + 'x' + layout.h + 'x' + blob.width + ':' +
+            ((weight[0] * 24 + 0.5) | 0) + ',' +
+            ((weight[1] * 24 + 0.5) | 0) + ',' +
+            ((weight[2] * 24 + 0.5) | 0) + ':' + phase;
+        }
+
+        function leadIndex() {
+          var lead = 0;
+          if (weight[1] > weight[lead]) lead = 1;
+          if (weight[2] > weight[lead]) lead = 2;
+          return lead;
+        }
+
+        function fillBalls(phase, originX, originY, map) {
+          ballCount = 0;
+          boxL = 1e9; boxT = 1e9; boxR = -1e9; boxB = -1e9;
+          for (var i = 0; i < 3; i++) {
+            var scale = smooth((weight[i] - 0.05) / 0.9);
+            if (scale < 0.03) continue;
+            var p = projectCenter(i, layout, false); // 球体局部坐标(旋转由 drawImage 承担)
+            var wob = reduced ? 0 : Math.sin(phase / 680 + i) * 0.035;
+            var wobY = reduced ? 0 : Math.cos(phase / 900 + i) * 0.03;
+            var shape = shapes[i];
+            for (var k = 0; k < shape.length; k++) {
+              var sh = shape[k];
+              var rad = p.r * sh.s * scale;
+              if (rad < 2 || ballCount >= 16) continue;
+              var x = (p.x + (sh.x + wob) * p.r - originX) * map;
+              var y = (p.y + (sh.y + wobY) * p.r - originY) * map;
+              var reach = rad * map + 8;
+              var o = ballCount * 4;
+              ballN[o] = x;
+              ballN[o + 1] = y;
+              ballN[o + 2] = rad * rad * map * map;
+              ballN[o + 3] = tones[i] === 'warm' ? 1 : 0;
+              ballCount++;
+              if (x - reach < boxL) boxL = x - reach;
+              if (y - reach < boxT) boxT = y - reach;
+              if (x + reach > boxR) boxR = x + reach;
+              if (y + reach > boxB) boxB = y + reach;
             }
           }
         }
-        ctx.fillText(name, x + mark + gap, y + size * 0.02);
-      });
-    }
 
-    function paint(now) {
-      const { w, h, dpr } = layout;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = '#000';
-      ctx.fillRect(0, 0, w, h);
-      ctx.drawImage(pack, 0, 0, w, h);
-      drawBlob(now);
-      drawLabels();
-      const lead = leadIndex();
-      if (lead !== shownLead) {
-        shownLead = lead;
-        buttons.forEach((btn, i) => btn.setAttribute('aria-pressed', i === lead ? 'true' : 'false'));
-      }
-    }
-
-    function frame(now) {
-      const dt = Math.min(48, now - last);
-      last = now;
-      if (!reduced) {
-        const k = 1 - Math.pow(0.0015, dt / 760);
-        for (let i = 0; i < 3; i++) weight[i] += ((i === target ? 1 : 0) - weight[i]) * k;
-        const peak = Math.max(weight[0], weight[1], weight[2]);
-        if (peak > 0.96) {
-          if (!arrivedAt) arrivedAt = now;
-          if (!paused && now - arrivedAt > 1750) {
-            target = (target + 1) % 3;
-            arrivedAt = 0;
+        function field(x, y) {
+          var cool = 0, warm = 0;
+          for (var i = 0; i < ballCount; i++) {
+            var o = i * 4;
+            var dx = x - ballN[o];
+            var dy = y - ballN[o + 1];
+            var t = 1 - (dx * dx + dy * dy) / ballN[o + 2];
+            if (t <= 0) continue;
+            var v = t * t;
+            if (ballN[o + 3]) warm += v;
+            else cool += v;
           }
-        } else arrivedAt = 0;
-      }
-      if (blobStamp(now) !== blobKey || leadIndex() !== shownLead) paint(now);
-      if (!reduced) requestAnimationFrame(frame);
-    }
+          fieldF = cool + warm;
+          fieldW = warm;
+        }
 
-    function go(i) {
-      target = i;
-      arrivedAt = 0;
-      if (reduced) {
-        weight[0] = weight[1] = weight[2] = 0;
-        weight[i] = 1;
-        paint(performance.now());
-      }
-    }
+        function band(f) {
+          if (f <= 0.2) return 0;
+          if (f >= 0.4) return 1;
+          var t = (f - 0.2) / 0.2;
+          return t * t * (3 - 2 * t);
+        }
 
-    let resumeTimer = 0;
-    buttons.forEach((btn) => {
-      const i = Number(btn.dataset.i);
-      const enter = () => {
-        clearTimeout(resumeTimer);
-        paused = true;
-        go(i);
-      };
-      btn.addEventListener('pointerenter', enter);
-      btn.addEventListener('focus', enter);
-      btn.addEventListener('click', enter);
-    });
-    const nav = document.getElementById('nav');
-    const holding = () => nav.contains(document.activeElement);
-    nav.addEventListener('pointerleave', () => {
-      clearTimeout(resumeTimer);
-      resumeTimer = setTimeout(() => {
-        if (holding()) return;
-        paused = false;
-        arrivedAt = performance.now();
-      }, 650);
-    });
-    nav.addEventListener('focusout', (e) => {
-      if (!e.currentTarget.contains(e.relatedTarget)) {
-        paused = false;
-        arrivedAt = performance.now();
-      }
-    });
-    nav.addEventListener('keydown', (e) => {
-      const dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-      if (!dir) return;
-      e.preventDefault();
-      const next = (target + dir + 3) % 3;
-      paused = true;
-      go(next);
-      buttons[next].focus();
-    });
+        function tone(warm, u) {
+          var edge0 = warm ? 214 : 255, edge1 = warm ? 42 : 64, edge2 = warm ? 158 : 150;
+          var mid0 = warm ? 255 : 78, mid1 = warm ? 132 : 232, mid2 = warm ? 58 : 208;
+          var core0 = warm ? 255 : 232, core1 = warm ? 236 : 255, core2 = warm ? 196 : 248;
+          var t = u < 0.5 ? u / 0.5 : (u - 0.5) / 0.5;
+          var a0 = u < 0.5 ? edge0 : mid0, b0 = u < 0.5 ? mid0 : core0;
+          var a1 = u < 0.5 ? edge1 : mid1, b1 = u < 0.5 ? mid1 : core1;
+          var a2 = u < 0.5 ? edge2 : mid2, b2 = u < 0.5 ? mid2 : core2;
+          toneR = a0 + (b0 - a0) * t;
+          toneG = a1 + (b1 - a1) * t;
+          toneB = a2 + (b2 - a2) * t;
+        }
 
-    addEventListener('resize', () => {
-      resize();
-      paint(performance.now());
-    });
-    resize();
-    if (reduced) paint(0);
-    else requestAnimationFrame(frame);
+        function rasterize(phase) {
+          var cx = layout.cx, cy = layout.cy, R = layout.R;
+          var span = R * 2.35;
+          var bw = blob.width;
+          var map = bw / span;
+          var originX = cx - span / 2;
+          var originY = cy - span / 2;
+          if (!blobImage || blobImage.width !== bw) blobImage = bctx.createImageData(bw, bw);
+          var data = blobImage.data;
+          data.fill(0);
+          fillBalls(phase, originX, originY, map);
+          if (ballCount) {
+            var x0 = Math.max(0, boxL | 0);
+            var y0 = Math.max(0, boxT | 0);
+            var x1 = Math.min(bw - 1, boxR | 0);
+            var y1 = Math.min(bw - 1, boxB | 0);
+            for (var y = y0; y <= y1; y++) {
+              for (var x = x0; x <= x1; x++) {
+                field(x, y);
+                if (fieldF < 0.16) continue;
+                var f0 = fieldF;
+                var w0 = fieldW;
+                field(x + 3.1, y - 0.8);
+                var fR = fieldF;
+                field(x - 3.4, y + 0.9);
+                var fB = fieldF;
+                var aC = band(f0);
+                var aR = band(fR);
+                var aB = band(fB);
+                var a = aC > aR ? (aC > aB ? aC : aB) : (aR > aB ? aR : aB);
+                if (a < 0.02) continue;
+                var u = f0 <= 0.28 ? 0 : Math.min(1, (f0 - 0.28) / 1.35);
+                tone(0, u);
+                var cr = toneR, cg = toneG, cb = toneB;
+                tone(1, u);
+                var warmMix = w0 / f0;
+                var r = cr + (toneR - cr) * warmMix;
+                var g = cg + (toneG - cg) * warmMix;
+                var bch = cb + (toneB - cb) * warmMix;
+                var grit = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+                var nn = (grit - Math.floor(grit) - 0.5) * 42 * aC;
+                r += nn + (aR > aC ? (aR - aC) * 150 : 0);
+                g += nn * 0.3;
+                bch += -nn * 0.15 + (aB > aC ? (aB - aC) * 140 : 0);
+                if (r < 0) r = 0; else if (r > 255) r = 255;
+                if (g < 0) g = 0; else if (g > 255) g = 255;
+                if (bch < 0) bch = 0; else if (bch > 255) bch = 255;
+                var o2 = (y * bw + x) * 4;
+                data[o2] = r;
+                data[o2 + 1] = g;
+                data[o2 + 2] = bch;
+                data[o2 + 3] = (a * 235 + 0.5) | 0;
+              }
+            }
+            // 一次性 3x3 盒式模糊柔边(取代循环内 ctx.filter='blur(1px)',只对包围盒内像素)
+            boxBlur(data, bw, x0, y0, x1, y1);
+          }
+          bctx.putImageData(blobImage, 0, 0);
+        }
+
+        function boxBlur(data, bw, x0, y0, x1, y1) {
+          // 单 pass 3x3 均值,先把源拷贝一份
+          var w = x1 - x0 + 1, h = y1 - y0 + 1;
+          if (w < 3 || h < 3) return;
+          var src = new Uint8ClampedArray(w * h * 4);
+          for (var yy = 0; yy < h; yy++) {
+            var srow = ((y0 + yy) * bw + x0) * 4;
+            src.set(data.subarray(srow, srow + w * 4), yy * w * 4);
+          }
+          for (var y = 1; y < h - 1; y++) {
+            for (var x = 1; x < w - 1; x++) {
+              var r = 0, g = 0, b = 0, a = 0;
+              for (var dy = -1; dy <= 1; dy++) {
+                for (var dx = -1; dx <= 1; dx++) {
+                  var so = ((y + dy) * w + (x + dx)) * 4;
+                  r += src[so]; g += src[so + 1]; b += src[so + 2]; a += src[so + 3];
+                }
+              }
+              var o = ((y0 + y) * bw + (x0 + x)) * 4;
+              data[o] = r / 9;
+              data[o + 1] = g / 9;
+              data[o + 2] = b / 9;
+              // alpha 模糊比例减半,保住主体不透明度
+              data[o + 3] = src[(y * w + x) * 4 + 3] * 0.5 + (a / 9) * 0.5;
+            }
+          }
+        }
+
+        function drawBlob(now) {
+          var cx = layout.cx, cy = layout.cy, R = layout.R;
+          var span = R * 2.35;
+          var phase = reduced ? 0 : ((now / 160) | 0) * 160;
+          var key = blobStamp(now);
+          if (key !== blobKey) {
+            rasterize(phase);
+            blobKey = key;
+          }
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, R * 1.08, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.imageSmoothingEnabled = true;
+          // 光斑与球体同一旋转:在旋转坐标系内按未旋转位置绘制
+          ctx.drawImage(blob, cx - span / 2, cy - span / 2, span, span);
+          ctx.restore();
+        }
+
+        function drawLabels() {
+          for (var i = 0; i < 3; i++) {
+            var name = items[i].label;
+            if (!name) continue;
+            var p = projectCenter(i, layout); // 含 rot,文字保持正立
+            var on = weight[i];
+            var lit = on > 0.45;
+            ctx.fillStyle = lit ? (tones[i] === 'warm' ? '#5c3018' : '#164840') : 'rgba(255,255,255,0.42)';
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'left';
+            var size = Math.max(13, p.r * 0.36);
+            var cjk = CJK.test(name);
+            ctx.font = (cjk ? '500 ' : 'italic 500 ') + size + 'px ' + FONT;
+            var textW = ctx.measureText(name).width;
+            var markSize = 0;
+            if (marks[i] === 'cross') markSize = size * 0.62;
+            else if (marks[i] === 'dots') markSize = size * 1.05;
+            var gap = markSize ? size * 0.16 : 0;
+            var x = p.x - (markSize + gap + textW) / 2;
+            var y = p.y;
+            if (marks[i] === 'cross') {
+              ctx.save();
+              ctx.translate(x + size * 0.22, y);
+              ctx.strokeStyle = ctx.fillStyle;
+              ctx.lineWidth = Math.max(1.4, size * 0.07);
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(0, -size * 0.28);
+              ctx.lineTo(0, size * 0.28);
+              ctx.moveTo(-size * 0.16, -size * 0.08);
+              ctx.lineTo(size * 0.16, -size * 0.08);
+              ctx.stroke();
+              ctx.restore();
+            } else if (marks[i] === 'dots') {
+              var d = size * 0.2;
+              var ox = x + d * 0.15;
+              for (var row = 0; row < 2; row++) {
+                for (var col = 0; col < 2; col++) {
+                  ctx.beginPath();
+                  ctx.arc(ox + col * d * 1.7, y + (row - 0.5) * d * 1.7, d * 0.34, 0, Math.PI * 2);
+                  ctx.fill();
+                }
+              }
+            }
+            ctx.fillText(name, x + markSize + gap, y + size * 0.02);
+          }
+        }
+
+        function paint(now, force) {
+          if (!layout) return;
+          var w = layout.w, h = layout.h, dpr = layout.dpr, cx = layout.cx, cy = layout.cy;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.fillStyle = cfg.background;
+          ctx.fillRect(0, 0, w, h);
+          // 整颗球(分形点阵 + 外圈点环)绕中心旋转:只做 drawImage 变换
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(rot);
+          ctx.translate(-cx, -cy);
+          ctx.drawImage(pack, 0, 0, pack.width, pack.height, 0, 0, w, h);
+          drawBlob(now);
+          ctx.restore();
+          drawLabels();
+          placeButtons();
+          paintedRot = rot;
+          var lead = leadIndex();
+          if (lead !== shownLead) {
+            shownLead = lead;
+            for (var i = 0; i < buttons.length; i++) {
+              buttons[i].setAttribute('aria-pressed', i === lead ? 'true' : 'false');
+            }
+          }
+        }
+
+        // ---- 帧循环(带计时探针,perf 验收用)----
+        var frameTimes = [];
+        function frame(now) {
+          rafId = 0;
+          if (destroyed) return;
+          var t0 = performance.now();
+          var dt = Math.min(48, now - last);
+          last = now;
+          // 惯性
+          if (!dragging && rotVel !== 0) {
+            if (reduced) { rotVel = 0; }
+            else {
+              rot += rotVel * dt;
+              rotVel *= Math.pow(0.002, dt / 1000);
+              if (Math.abs(rotVel) < 0.00002) rotVel = 0;
+            }
+          }
+          if (!reduced) {
+            var k = 1 - Math.pow(0.0015, dt / 760);
+            for (var i = 0; i < 3; i++) weight[i] += ((i === target ? 1 : 0) - weight[i]) * k;
+            var peak = Math.max(weight[0], weight[1], weight[2]);
+            if (peak > 0.96) {
+              if (!arrivedAt) arrivedAt = now;
+              if (!paused && cfg.autoCycle && now - arrivedAt > cfg.cycleMs) {
+                target = (target + 1) % 3;
+                arrivedAt = 0;
+              }
+            } else arrivedAt = 0;
+          }
+          var dirty = rot !== paintedRot || blobStamp(now) !== blobKey || leadIndex() !== shownLead;
+          if (dirty) paint(now);
+          var t1 = performance.now();
+          if (frameTimes.length < 4000) frameTimes.push(t1 - t0);
+          if (!destroyed && visible && inView && document.hidden !== true) {
+            rafId = requestAnimationFrame(frame);
+          } else {
+            running = false;
+          }
+        }
+
+        function startLoop() {
+          if (destroyed || running) return;
+          if (!visible || !inView || document.hidden) return;
+          running = true;
+          last = performance.now();
+          rafId = requestAnimationFrame(frame);
+        }
+        function stopLoop() {
+          if (rafId) cancelAnimationFrame(rafId);
+          rafId = 0;
+          running = false;
+        }
+
+        function go(i, userInitiated) {
+          target = i;
+          arrivedAt = 0;
+          if (reduced) {
+            weight[0] = weight[1] = weight[2] = 0;
+            weight[i] = 1;
+          }
+          if (userInitiated) {
+            var item = items[i];
+            try {
+              container.dispatchEvent(new CustomEvent('effect:select', { detail: { index: i, item: item } }));
+            } catch (e) { /* CustomEvent 不可构造时忽略 */ }
+            if (typeof cfg.onSelect === 'function') cfg.onSelect(i, item);
+          }
+          paint(performance.now(), true);
+        }
+
+        function activate(i, userInitiated, navigate) {
+          clearTimeout(resumeTimer);
+          paused = true;
+          go(i, userInitiated);
+          if (navigate && items[i].href) {
+            window.location.href = items[i].href;
+          }
+        }
+
+        // ---- 事件(AbortController 一次性解绑)----
+        var ac = new AbortController();
+        var sig = { signal: ac.signal };
+
+        function scheduleResume() {
+          clearTimeout(resumeTimer);
+          resumeTimer = setTimeout(function () {
+            if (nav.contains(document.activeElement)) return;
+            paused = false;
+            arrivedAt = performance.now();
+          }, 650);
+        }
+
+        // 按钮 hover / focus / 点击(事件委托)
+        nav.addEventListener('pointerover', function (e) {
+          var b = e.target.closest ? e.target.closest('button') : null;
+          if (!b) return;
+          activate(Number(b.dataset.i), true, false);
+        }, sig);
+        nav.addEventListener('focusin', function (e) {
+          var b = e.target.closest ? e.target.closest('button') : null;
+          if (!b) return;
+          activate(Number(b.dataset.i), true, false);
+        }, sig);
+        nav.addEventListener('click', function (e) {
+          var b = e.target.closest ? e.target.closest('button') : null;
+          if (!b) return;
+          activate(Number(b.dataset.i), true, true);
+        }, sig);
+        nav.addEventListener('pointerleave', function () { scheduleResume(); }, sig);
+        nav.addEventListener('focusout', function (e) {
+          if (!e.currentTarget.contains(e.relatedTarget)) {
+            paused = false;
+            arrivedAt = performance.now();
+          }
+        }, sig);
+        nav.addEventListener('keydown', function (e) {
+          var dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+          if (!dir) return;
+          e.preventDefault();
+          var next = (target + dir + 3) % 3;
+          paused = true;
+          go(next, true);
+          if (buttons[next]) buttons[next].focus();
+        }, sig);
+
+        // ---- 拖拽旋转(统一 pointer,鼠标+触屏)----
+        function angleAt(e) {
+          var rect = root.getBoundingClientRect();
+          var x = e.clientX - rect.left;
+          var y = e.clientY - rect.top;
+          return Math.atan2(y - layout.cy, x - layout.cx);
+        }
+        function nearestItem(e) {
+          var rect = root.getBoundingClientRect();
+          var x = e.clientX - rect.left;
+          var y = e.clientY - rect.top;
+          var best = -1, bestD = Infinity;
+          for (var i = 0; i < 3; i++) {
+            var p = projectCenter(i, layout);
+            var d = Math.hypot(x - p.x, y - p.y);
+            if (d < bestD) { bestD = d; best = i; }
+          }
+          var p2 = projectCenter(best, layout);
+          return bestD <= p2.r * 1.2 ? best : -1;
+        }
+
+        function onPointerDown(e) {
+          if (!cfg.dragRotate || !layout) return;
+          if (e.button !== undefined && e.button !== 0) return;
+          dragging = true;
+          dragMoved = false;
+          dragPointer = e.pointerId;
+          dragStartX = e.clientX;
+          dragStartY = e.clientY;
+          dragLastAngle = angleAt(e);
+          dragLastTime = performance.now();
+          rotVel = 0;
+          try { root.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+        }
+        function onPointerMove(e) {
+          if (!dragging || e.pointerId !== dragPointer || !layout) return;
+          var dx = e.clientX - dragStartX;
+          var dy = e.clientY - dragStartY;
+          if (!dragMoved && Math.hypot(dx, dy) < 6) return;
+          if (!dragMoved) {
+            dragMoved = true;
+            clearTimeout(resumeTimer);
+            paused = true; // 拖动期间暂停自动循环
+          }
+          var a = angleAt(e);
+          var delta = a - dragLastAngle;
+          while (delta > Math.PI) delta -= Math.PI * 2;
+          while (delta < -Math.PI) delta += Math.PI * 2;
+          var now = performance.now();
+          var dtms = Math.max(1, now - dragLastTime);
+          rot += delta;
+          rotVel = rotVel * 0.6 + (delta / dtms) * 0.4;
+          dragLastAngle = a;
+          dragLastTime = now;
+          if (reduced) { rotVel = 0; paint(now, true); }
+        }
+        function onPointerUp(e) {
+          if (!dragging || e.pointerId !== dragPointer) return;
+          dragging = false;
+          try { root.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+          dragPointer = -1;
+          if (!dragMoved) {
+            // 点按:命中按钮走按钮自己的 click(nav click 已处理),否则命中种子圆才选中
+            var onBtn = e.target && e.target.closest && e.target.closest('button');
+            var hit = onBtn ? -1 : nearestItem(e);
+            if (hit >= 0) activate(hit, true, true);
+            else scheduleResume();
+          } else {
+            if (reduced) rotVel = 0;
+            scheduleResume(); // 松手 650ms 后恢复自动循环
+          }
+          dragMoved = false;
+        }
+        root.addEventListener('pointerdown', onPointerDown, sig);
+        root.addEventListener('pointermove', onPointerMove, sig);
+        root.addEventListener('pointerup', onPointerUp, sig);
+        root.addEventListener('pointercancel', onPointerUp, sig);
+
+        // 键盘导航挂在 root 上时按钮在 nav 内,已由 nav 处理
+
+        // ---- 尺寸:DPR 变化 + ResizeObserver ----
+        var ro = new ResizeObserver(function () { resize(); });
+        ro.observe(container);
+
+        var dprMql = null;
+        function watchDpr() {
+          if (dprMql) dprMql.removeEventListener('change', onDprChange);
+          var d = window.devicePixelRatio || 1;
+          dprMql = window.matchMedia('(resolution: ' + d + 'dppx)');
+          dprMql.addEventListener('change', onDprChange, sig);
+        }
+        function onDprChange() { watchDpr(); resize(); }
+        watchDpr();
+
+        // ---- 可见性:不可见暂停 rAF ----
+        var io = null;
+        if ('IntersectionObserver' in window) {
+          io = new IntersectionObserver(function (entries) {
+            inView = entries[0] ? entries[0].isIntersecting : true;
+            if (inView) startLoop(); else stopLoop();
+          });
+          io.observe(root);
+        }
+        document.addEventListener('visibilitychange', function onVis() {
+          if (destroyed) return;
+          if (document.hidden) stopLoop(); else startLoop();
+        }, sig);
+
+        // reduced-motion 变化
+        mq.addEventListener('change', function (e) {
+          reduced = e.matches;
+          if (reduced) {
+            rotVel = 0;
+            weight[0] = weight[1] = weight[2] = 0;
+            weight[target] = 1;
+          }
+          blobKey = '';
+          paint(performance.now(), true);
+        }, sig);
+
+        // ---- 初始 ----
+        rebuildDom();
+        resize();
+        if (reduced) {
+          weight[0] = 1; weight[1] = 0; weight[2] = 0;
+          paint(performance.now(), true);
+        }
+        startLoop();
+
+        // ---- 公开句柄 ----
+        var handle = {
+          destroy: function () {
+            if (destroyed) return;
+            destroyed = true;
+            stopLoop();
+            clearTimeout(resumeTimer);
+            ac.abort();
+            if (ro) ro.disconnect();
+            if (io) io.disconnect();
+            if (dprMql) dprMql.removeEventListener('change', onDprChange);
+            canvas.width = 0;
+            canvas.height = 0;
+            pack.width = 0;
+            pack.height = 0;
+            blob.width = 0;
+            blob.height = 0;
+            root.remove();
+          },
+          update: function (next) {
+            if (destroyed) return handle;
+            cfg = Object.assign({}, cfg, next || {});
+            items = (Array.isArray(cfg.items) && cfg.items.length ? cfg.items : DEFAULTS.items).slice(0, 3);
+            while (items.length < 3) items.push({ label: '', href: '', tone: 'cool', mark: 'none' });
+            tones = items.map(function (it) { return it.tone === 'warm' ? 'warm' : 'cool'; });
+            marks = items.map(function (it) { return it.mark === 'cross' || it.mark === 'dots' ? it.mark : 'none'; });
+            nav.setAttribute('aria-label', cfg.navLabel);
+            root.style.background = cfg.background;
+            rebuildDom();
+            blobKey = '';
+            shownLead = -1;
+            resize();
+            return handle;
+          },
+          setActive: function (i) {
+            if (destroyed) return;
+            var idx = Math.max(0, Math.min(2, i | 0));
+            paused = true;
+            go(idx, false);
+            scheduleResume();
+          },
+          // perf 验收探针:返回 {count, avg, p95, max} 并清零
+          frameStats: function () {
+            var arr = frameTimes.slice();
+            frameTimes.length = 0;
+            if (!arr.length) return { count: 0, avg: 0, p95: 0, max: 0 };
+            arr.sort(function (a, b) { return a - b; });
+            var sum = 0;
+            for (var i = 0; i < arr.length; i++) sum += arr[i];
+            return {
+              count: arr.length,
+              avg: sum / arr.length,
+              p95: arr[Math.min(arr.length - 1, Math.floor(arr.length * 0.95))],
+              max: arr[arr.length - 1]
+            };
+          },
+          // 测试探针:当前旋转角
+          _state: function () { return { rot: rot, target: target, reduced: reduced }; }
+        };
+        return handle;
+      }
+
+      window.mountEffect = mountEffect;
+
+      // 独立打开自动挂载
+      if (document.querySelector('.effect-stage')) {
+        window.__fsnHandle = mountEffect(document.querySelector('.effect-stage'), window.EFFECT_CONFIG);
+      }
+    })();
   </script>
 </body>
 </html>
