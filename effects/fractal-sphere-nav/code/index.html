@@ -132,7 +132,6 @@
         root.appendChild(canvas);
         root.appendChild(nav);
         container.appendChild(root);
-        container.style.position = container.style.position || 'relative';
         if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
 
         var buttons = [];
@@ -273,6 +272,7 @@
         var destroyed = false;
         var resumeTimer = 0;
         var last = performance.now();
+        var suppressClickUntil = 0; // tap 逻辑已处理本次点按后,拦截尾随的鼠标 click,防止重复派发
         var visible = true;
         var inView = true;
 
@@ -769,16 +769,20 @@
         nav.addEventListener('pointerover', function (e) {
           var b = e.target.closest ? e.target.closest('button') : null;
           if (!b) return;
-          activate(Number(b.dataset.i), true, false);
+          activate(Number(b.dataset.i), false, false); // hover 仅视觉预览,不派发 select
         }, sig);
         nav.addEventListener('focusin', function (e) {
           var b = e.target.closest ? e.target.closest('button') : null;
           if (!b) return;
-          activate(Number(b.dataset.i), true, false);
+          activate(Number(b.dataset.i), false, false); // focus 仅视觉预览,不派发 select
         }, sig);
         nav.addEventListener('click', function (e) {
           var b = e.target.closest ? e.target.closest('button') : null;
           if (!b) return;
+          // 拖拽开启时 pointer capture 通常把 click 重定向到 root,此监听本不触发;
+          // 但 capture 失败等边缘场景下 tap 逻辑已在 pointerup 派发过,这里按 detail 去重。
+          // detail===0 是键盘触发的 click,不拦截。
+          if (e.detail !== 0 && performance.now() < suppressClickUntil) return;
           activate(Number(b.dataset.i), true, true);
         }, sig);
         nav.addEventListener('pointerleave', function () { scheduleResume(); }, sig);
@@ -859,12 +863,21 @@
           dragging = false;
           try { root.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
           dragPointer = -1;
+          if (e.type === 'pointercancel') {
+            // 浏览器接管滚动等情况:只复位拖拽态,绝不当点按选中/跳转
+            dragMoved = false;
+            if (!reduced) rotVel = 0;
+            scheduleResume();
+            return;
+          }
           if (!dragMoved) {
             // 点按:命中按钮走按钮自己的 click(nav click 已处理),否则命中种子圆才选中
             var onBtn = e.target && e.target.closest && e.target.closest('button');
             var hit = onBtn ? -1 : nearestItem(e);
-            if (hit >= 0) activate(hit, true, true);
-            else scheduleResume();
+            if (hit >= 0) {
+              activate(hit, true, true);
+              suppressClickUntil = performance.now() + 500;
+            } else scheduleResume();
           } else {
             if (reduced) rotVel = 0;
             scheduleResume(); // 松手 650ms 后恢复自动循环
@@ -937,7 +950,7 @@
             ac.abort();
             if (ro) ro.disconnect();
             if (io) io.disconnect();
-            if (dprMql) dprMql.removeEventListener('change', onDprChange);
+            dprMql = null; // change 监听已随 ac.abort() 解绑,不能重复 remove
             canvas.width = 0;
             canvas.height = 0;
             pack.width = 0;
