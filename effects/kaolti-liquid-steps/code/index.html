@@ -1,67 +1,62 @@
 <!doctype html>
 <html lang="zh">
 <head>
+  <!-- GAMEWEB-CONTRACT:
+    液态步骤条（指针 hover 驱动的凝胶里程碑步骤条）
+    - 挂载：window.mountEffect(container, config) -> { destroy(), update(nextConfig) }
+      destroy() 彻底释放 rAF / Canvas / 事件 / ResizeObserver；同页可挂多个互不影响的实例。
+    - 独立打开本文件时自动挂载到 .effect-stage（撑满视口，仅作演示）。
+    - 嵌入：推荐容器高度 160–260px、宽度 ≥ 420px（窄屏自动压缩胶囊尺寸）；组件自适应父容器宽高与 DPR。
+      背景折面是组件内预烘焙底图，若 gameweb 已有深色场景背景可传 background:false 关掉。
+    - 配置：window.EFFECT_CONFIG（需在加载本页前声明）或 mountEffect 的 config，Object.assign 浅合并默认值：
+      steps: 2–5 步 [{label, hue}]，hue 0 = 品红系、1 = 紫罗兰系（默认第 2 步起紫罗兰，腰部自动渐变）；
+      homeStep 回缩停留步（默认 0）；fillSeconds/drainSeconds 灌注/撤退时长；background 是否画深色折面底。
+    - 约束：0 外链；鼠标/触屏/键盘（Tab + 方向键）等价；prefers-reduced-motion 时液体直接到位；
+      不劫持 wheel/touchmove；Canvas 循环内无 ctx.filter / ctx.shadowBlur（离屏小画布算场 + 硬件双线性放大）。
+  -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>液态步骤</title>
+  <title>液态步骤条</title>
   <style>
     * { box-sizing: border-box; margin: 0; }
-    html, body { height: 100%; background: #070608; color: #fff; }
+    html, body { height: 100%; background: #070608; }
     body {
       min-height: 100%;
-      overflow: hidden;
       font-family: "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+      color: #fff;
     }
-    .stage { position: fixed; inset: 0; background: #070608; }
-    .fold {
-      position: absolute;
-      border-radius: 46% 54% 42% 58%;
-      pointer-events: none;
+    .effect-stage { position: fixed; inset: 0; }
+    .ls-root { position: absolute; inset: 0; overflow: hidden; }
+    .ls-bg {
+      position: absolute; inset: 0; pointer-events: none;
+      width: 100%; height: 100%;
     }
-    .f1 { width: 22vw; height: 130vh; left: -4vw; top: -28vh; border-radius: 90px; transform: rotate(22deg);
-      background: linear-gradient(90deg, #3c3438, #161316 55%, #0c0a0c); }
-    .f2 { width: 16vw; height: 120vh; left: 14vw; top: -24vh; border-radius: 80px; transform: rotate(16deg);
-      background: linear-gradient(90deg, #2e282c, #100e11 70%); }
-    .f3 { width: 14vw; height: 110vh; left: 30vw; top: -16vh; border-radius: 70px; transform: rotate(9deg);
-      background: linear-gradient(90deg, #241e22, #0b090c); }
-    .f4 { width: 24vw; height: 120vh; right: -8vw; top: -10vh; border-radius: 100px; transform: rotate(-14deg);
-      background: linear-gradient(90deg, #1a1618, #050405); }
-    .vignette {
+    .ls-vignette {
       position: absolute; inset: 0; pointer-events: none;
       background:
         radial-gradient(90% 70% at 50% 48%, transparent 0%, rgba(0,0,0,0.28) 70%, #000 100%),
         linear-gradient(180deg, rgba(255,255,255,0.04), transparent 28%);
     }
-    .dock {
+    .ls-dock {
       position: absolute;
-      left: 50%;
-      top: 50%;
+      left: 50%; top: 50%;
       transform: translate(-50%, -50%);
       width: min(560px, calc(100% - 28px));
-      padding: 64px 18px;
+      padding: 56px 18px;
       touch-action: manipulation;
     }
-    .row { display: flex; gap: 14px; align-items: center; }
-    .liquid {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      overflow: visible;
+    .ls-canvas {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
       pointer-events: none;
-      filter:
-        drop-shadow(0 0 8px rgba(255, 55, 190, 0.9))
-        drop-shadow(0 0 20px rgba(255, 20, 150, 0.5));
     }
-    button {
-      --fill: 0;
-      --mark: 0;
+    .ls-row { position: relative; display: flex; gap: 14px; align-items: center; }
+    .ls-row button {
       position: relative;
-      z-index: 1;
       flex: 1 1 0;
       min-width: 0;
       height: 54px;
-      padding: 0 10px;
+      padding: 0 8px;
       border: 0;
       border-radius: 999px;
       background: transparent;
@@ -70,314 +65,708 @@
       letter-spacing: 0.01em;
       cursor: pointer;
       user-select: none;
+      -webkit-tap-highlight-color: transparent;
     }
-    button:focus { outline: none; }
-    button:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
-    .glass {
-      position: absolute;
-      inset: 0;
+    .ls-row button:focus { outline: none; }
+    .ls-row button:focus-visible { outline: 2px solid rgba(255,255,255,0.9); outline-offset: 4px; }
+    .ls-glass {
+      position: absolute; inset: 0;
       border-radius: inherit;
-      opacity: calc(1 - var(--fill));
+      pointer-events: none;
       background:
         linear-gradient(180deg, rgba(255,255,255,0.2), rgba(255,255,255,0.05) 42%, rgba(0,0,0,0.35));
       box-shadow:
         inset 0 1px 0 rgba(255,255,255,0.32),
         inset 0 -10px 16px rgba(0,0,0,0.28);
       border: 1px solid rgba(255,255,255,0.16);
+      transition: opacity 0.18s linear;
     }
-    .face {
+    .ls-face {
       position: relative;
-      z-index: 1;
       display: grid;
       place-items: center;
       height: 100%;
     }
-    .label, .tick { grid-area: 1 / 1; }
-    .label { opacity: calc(1 - var(--mark)); }
-    .tick {
-      width: 22px;
-      height: 22px;
-      opacity: var(--mark);
-      transform: scale(calc(0.86 + var(--mark) * 0.14));
+    .ls-label, .ls-tick { grid-area: 1 / 1; }
+    .ls-label {
+      color: #fff;
+      transition: color 0.15s linear, opacity 0.15s linear;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
     }
-    .tick path {
+    .ls-tick {
+      width: 22px; height: 22px;
+      opacity: 0;
+      transition: opacity 0.15s linear;
+    }
+    .ls-tick path {
       fill: none;
       stroke: #fff;
-      stroke-width: 2.4;
+      stroke-width: 2.6;
       stroke-linecap: round;
       stroke-linejoin: round;
+      transition: stroke 0.15s linear;
     }
+    /* 液体覆盖的非当前步骤：文字与对勾转深色 */
+    button.ls-dark .ls-label { color: #37002a; }
+    button.ls-dark .ls-tick path { stroke: #2d0a17; }
     .sr-only {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0, 0, 0, 0);
-      white-space: nowrap;
-      border: 0;
+      position: absolute; width: 1px; height: 1px;
+      padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0);
+      white-space: nowrap; border: 0;
     }
     @media (max-width: 420px) {
-      button { height: 48px; font-size: 13px; }
-      .dock { padding: 48px 8px; }
-      .row { gap: 8px; }
+      .ls-row button { height: 46px; font-size: 12.5px; }
+      .ls-dock { padding: 44px 8px; }
+      .ls-row { gap: 8px; }
     }
     @media (prefers-reduced-motion: reduce) {
-      .label, .tick, .glass { transition: none; }
+      .ls-glass, .ls-label, .ls-tick, .ls-tick path { transition: none; }
     }
   </style>
 </head>
 <body>
-  <div class="stage">
-    <div class="fold f1" aria-hidden="true"></div>
-    <div class="fold f2" aria-hidden="true"></div>
-    <div class="fold f3" aria-hidden="true"></div>
-    <div class="fold f4" aria-hidden="true"></div>
-    <div class="vignette" aria-hidden="true"></div>
-    <div class="dock" id="dock">
-      <svg class="liquid" id="liquid" aria-hidden="true"></svg>
-      <div class="row" role="group" aria-label="液态步骤" aria-describedby="hint">
-        <button type="button" data-step="0" aria-pressed="false">
-          <span class="glass" aria-hidden="true"></span>
-          <span class="face"><span class="label">Payment</span><svg class="tick" viewBox="0 0 24 24"><path d="M5 12.5 9.5 17 19 7"/></svg></span>
-        </button>
-        <button type="button" data-step="1" aria-pressed="false">
-          <span class="glass" aria-hidden="true"></span>
-          <span class="face"><span class="label">Review</span><svg class="tick" viewBox="0 0 24 24"><path d="M5 12.5 9.5 17 19 7"/></svg></span>
-        </button>
-        <button type="button" data-step="2" aria-pressed="false">
-          <span class="glass" aria-hidden="true"></span>
-          <span class="face"><span class="label">Confirm</span><svg class="tick" viewBox="0 0 24 24"><path d="M5 12.5 9.5 17 19 7"/></svg></span>
-        </button>
-      </div>
-    </div>
-  </div>
-  <p id="hint" class="sr-only">滑过或聚焦某一步，液体会粘过去。指针还在上面时保留文字，离开后变成对勾。移开后液体缩回 Payment。</p>
+  <div class="effect-stage"></div>
   <script>
-    const dock = document.getElementById('dock');
-    const svg = document.getElementById('liquid');
-    const buttons = [...dock.querySelectorAll('button')];
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const NS = 'http://www.w3.org/2000/svg';
-    const node = (name, parent) => {
-      const el = document.createElementNS(NS, name);
-      parent.appendChild(el);
-      return el;
+  (function () {
+    'use strict';
+
+    /* ---------- 默认配置 ---------- */
+    const DEFAULTS = {
+      steps: [
+        { label: '立即预约', hue: 0 },
+        { label: '下载游戏', hue: 1 },
+        { label: '创建角色', hue: 1 },
+      ],
+      homeStep: 0,          // 指针离开后液体缩回哪一步
+      fillSeconds: 0.5,     // 灌满一枚的目标时长（原帖 0.4–0.7s）
+      drainSeconds: 0.18,   // 撤退时长（原帖 0.13–0.23s，灌慢退快）
+      background: true,     // 是否绘制深色折面底图
+      hueBlend: 0.5,        // 相邻步色相渐变宽度（0-1，相对 pill 宽）
     };
-    const defs = node('defs', svg);
-    const filter = node('filter', defs);
-    filter.id = 'goo';
-    filter.setAttribute('x', '-30%');
-    filter.setAttribute('y', '-60%');
-    filter.setAttribute('width', '160%');
-    filter.setAttribute('height', '220%');
-    filter.setAttribute('color-interpolation-filters', 'sRGB');
-    const blur = node('feGaussianBlur', filter);
-    blur.setAttribute('in', 'SourceGraphic');
-    blur.setAttribute('stdDeviation', '6');
-    blur.setAttribute('result', 'blur');
-    const matrix = node('feColorMatrix', filter);
-    matrix.setAttribute('in', 'blur');
-    matrix.setAttribute('mode', 'matrix');
-    matrix.setAttribute('values', '1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11');
-    const goo = node('g', svg);
-    goo.setAttribute('filter', 'url(#goo)');
-    goo.setAttribute('fill', '#ff4ec8');
-    const sheen = node('g', svg);
-    const pills = buttons.map(() => node('rect', goo));
-    const bridges = [0, 1].map(() => node('circle', goo));
-    const head = node('circle', goo);
-    const shines = buttons.map(() => {
-      const e = node('ellipse', sheen);
-      e.setAttribute('fill', '#fff');
-      return e;
-    });
 
-    let pointer = null;
-    let keyIndex = -1;
-    let engaged = false;
-    let headX = 0;
-    let headV = 0;
-    let holdIndex = -1;
-    let holdTime = 0;
-    const marks = [0, 0, 0];
-    const shown = [0, 0, 0];
-    let last = performance.now();
+    /* 色相定义：core 内部、edge 边缘深色、rim 轮廓光、sheen 高光 */
+    const HUES = [
+      { core: [232, 56, 177],  edge: [150, 24, 116], rim: [255, 210, 246], sheen: [245, 138, 234], glow: [255, 60, 190] },
+      { core: [112, 17, 96],   edge: [64, 7, 56],    rim: [228, 165, 248], sheen: [214, 148, 250], glow: [190, 60, 230] },
+    ];
 
+    /* ---------- 小工具 ---------- */
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-    const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const smin = (a, b, k) => {           // 平滑并集（液体外扩感）
+      const h = clamp(0.5 + 0.5 * (b - a) / k, 0, 1);
+      return lerp(b, a, h) - k * h * (1 - h);
+    };
+    const mix3 = (c1, c2, t) => [
+      lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t),
+    ];
 
-    function metrics() {
-      const dockR = dock.getBoundingClientRect();
-      return {
-        dockR,
-        buttons: buttons.map((el) => {
-          const r = el.getBoundingClientRect();
-          return {
-            el,
-            left: r.left - dockR.left,
-            right: r.right - dockR.left,
-            top: r.top - dockR.top,
-            width: r.width,
-            height: r.height,
-            cx: r.left - dockR.left + r.width / 2,
-            cy: r.top - dockR.top + r.height / 2,
-            screen: r,
-          };
-        }),
-      };
-    }
+    function mountEffect(container, userConfig) {
+      const cfg = Object.assign({}, DEFAULTS, window.EFFECT_CONFIG || {}, userConfig || {});
+      cfg.steps = (cfg.steps || DEFAULTS.steps).slice(0, 5);
+      if (cfg.steps.length < 2) cfg.steps = DEFAULTS.steps.slice();
+      const N = cfg.steps.length;
+      const HOME = clamp(cfg.homeStep | 0, 0, N - 1);
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    function away() {
-      pointer = null;
-    }
+      /* ---------- DOM ---------- */
+      const root = document.createElement('div');
+      root.className = 'ls-root';
 
-    dock.addEventListener('pointermove', (e) => {
-      keyIndex = -1;
-      pointer = { x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse' };
-    });
-    dock.addEventListener('pointerdown', (e) => {
-      const btn = e.target.closest('button');
-      if (btn) btn.focus({ preventScroll: true });
-      pointer = { x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse' };
-    });
-    function endContact(e) {
-      if (e.pointerType !== 'mouse') keyIndex = -1;
-      away();
-    }
-    dock.addEventListener('pointerleave', away);
-    dock.addEventListener('pointercancel', endContact);
-    dock.addEventListener('pointerup', (e) => {
-      if (e.pointerType !== 'mouse') endContact(e);
-    });
-    dock.addEventListener('focusin', (e) => {
-      const btn = e.target.closest('button');
-      if (!btn) return;
-      keyIndex = buttons.indexOf(btn);
-    });
-    dock.addEventListener('focusout', (e) => {
-      if (!dock.contains(e.relatedTarget)) keyIndex = -1;
-    });
-    dock.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-      const current = Math.max(0, keyIndex);
-      const next = clamp(current + (e.key === 'ArrowRight' ? 1 : -1), 0, buttons.length - 1);
-      buttons[next].focus({ preventScroll: true });
-      e.preventDefault();
-    });
+      let bgCanvas = null;
+      if (cfg.background !== false) {
+        bgCanvas = document.createElement('canvas');
+        bgCanvas.className = 'ls-bg';
+        bgCanvas.setAttribute('aria-hidden', 'true');
+        root.appendChild(bgCanvas);
+      }
+      const vignette = document.createElement('div');
+      vignette.className = 'ls-vignette';
+      vignette.setAttribute('aria-hidden', 'true');
+      root.appendChild(vignette);
 
-    function frame(now) {
-      const dt = Math.min(0.032, (now - last) / 1000) || 0.016;
-      last = now;
-      const m = metrics();
-      const home = m.buttons[0].cx;
-      let inside = false;
-      let under = -1;
-      let target = home;
+      const dock = document.createElement('div');
+      dock.className = 'ls-dock';
+      const canvas = document.createElement('canvas');
+      canvas.className = 'ls-canvas';
+      canvas.setAttribute('aria-hidden', 'true');
+      const row = document.createElement('div');
+      row.className = 'ls-row';
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-label', '预约步骤');
 
-      if (keyIndex >= 0) {
-        inside = true;
-        under = keyIndex;
-        target = m.buttons[keyIndex].cx;
-      } else if (pointer) {
-        const { dockR } = m;
-        inside = pointer.x >= dockR.left - 8 && pointer.x <= dockR.right + 8
-          && pointer.y >= dockR.top && pointer.y <= dockR.bottom;
-        if (inside) {
-          target = clamp(pointer.x - dockR.left, m.buttons[0].left, m.buttons[m.buttons.length - 1].right);
-          under = m.buttons.findIndex((b) => pointer.x >= b.screen.left && pointer.x <= b.screen.right
-            && pointer.y >= b.screen.top - 6 && pointer.y <= b.screen.bottom + 6);
+      const TICK = '<svg class="ls-tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 9.5 17 19 7"/></svg>';
+      const buttons = cfg.steps.map((s, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.dataset.step = String(i);
+        b.setAttribute('aria-pressed', 'false');
+        b.innerHTML = '<span class="ls-glass" aria-hidden="true"></span><span class="ls-face">' +
+          '<span class="ls-label"></span>' + TICK + '</span>';
+        b.querySelector('.ls-label').textContent = s.label;
+        row.appendChild(b);
+        return b;
+      });
+
+      dock.appendChild(canvas);
+      dock.appendChild(row);
+      root.appendChild(dock);
+      container.appendChild(root);
+
+      /* ---------- 背景预烘焙（一次性，不进循环） ---------- */
+      function bakeBackground() {
+        if (!bgCanvas) return;
+        const w = root.clientWidth, h = root.clientHeight;
+        if (!w || !h) return;
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        bgCanvas.width = Math.round(w * dpr);
+        bgCanvas.height = Math.round(h * dpr);
+        const c = bgCanvas.getContext('2d');
+        c.scale(dpr, dpr);
+        c.fillStyle = '#070608';
+        c.fillRect(0, 0, w, h);
+        // 波浪天鹅绒褶：每条褶用一串竖向波纹切片横向渐变拼成，棱线受光、褶间近黑
+        const folds = [
+          { cx: 0.02, wd: 0.16, amp: 0.05, ph: 0.0, rot: 0.34, lit: '#23191a', mid: '#0c0706' },
+          { cx: 0.17, wd: 0.12, amp: 0.04, ph: 1.7, rot: 0.26, lit: '#1d1416', mid: '#090505' },
+          { cx: 0.34, wd: 0.11, amp: 0.045, ph: 3.1, rot: 0.15, lit: '#180f11', mid: '#070404' },
+          { cx: 0.60, wd: 0.13, amp: 0.05, ph: 4.4, rot: -0.1, lit: '#150d0f', mid: '#060303' },
+          { cx: 0.86, wd: 0.17, amp: 0.04, ph: 5.6, rot: -0.24, lit: '#1a1113', mid: '#080404' },
+        ];
+        const slices = 72;
+        for (const f of folds) {
+          const cxPx = f.cx * w, wdPx = f.wd * w, ampPx = f.amp * h;
+          for (let s = 0; s <= slices; s++) {
+            const ty = s / slices;
+            const y = ty * h;
+            const sway = Math.sin(ty * Math.PI * 2.2 + f.ph) * ampPx
+              + Math.sin(ty * Math.PI * 5.1 + f.ph * 2.3) * ampPx * 0.35;
+            const cxx = cxPx + sway + (ty - 0.5) * Math.tan(f.rot) * h * 0.35;
+            const half = wdPx * (0.72 + 0.28 * Math.sin(ty * Math.PI + f.ph * 0.7));
+            const g = c.createLinearGradient(cxx - half, 0, cxx + half, 0);
+            g.addColorStop(0, 'rgba(0,0,0,0)');
+            g.addColorStop(0.22, f.mid);
+            g.addColorStop(0.46, f.lit);
+            g.addColorStop(0.62, f.mid);
+            g.addColorStop(1, 'rgba(0,0,0,0)');
+            c.fillStyle = g;
+            c.fillRect(cxx - half, y - 2, half * 2, h / slices + 4);
+          }
         }
       }
 
-      if (inside && !engaged) {
-        engaged = true;
-        headX = reduce ? target : m.buttons[0].left - 28;
-        headV = 0;
+      /* ---------- 度量 ---------- */
+      let pills = [];    // [{left,right,top,width,height,cx,cy,r}]
+      let dockW = 0, dockH = 0;
+      function measure() {
+        const dr = dock.getBoundingClientRect();
+        dockW = dock.clientWidth;
+        dockH = dock.clientHeight;
+        pills = buttons.map((el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            el,
+            left: r.left - dr.left,
+            right: r.right - dr.left,
+            top: r.top - dr.top,
+            width: r.width,
+            height: r.height,
+            cx: r.left - dr.left + r.width / 2,
+            cy: r.top - dr.top + r.height / 2,
+            r: r.height / 2,
+          };
+        });
+        sizeCanvases();
       }
-      if (!inside && engaged) target = home;
-      if (under >= 0 && under === holdIndex) holdTime += dt;
-      else { holdIndex = under; holdTime = under >= 0 ? dt : 0; }
-      const settled = under >= 0 && (reduce || holdTime > 0.12);
 
-      if (!engaged) {
-        headX = home;
-        headV = 0;
-      } else if (reduce) {
-        headX = target;
-        headV = 0;
-      } else {
-        headV += ((target - headX) * 86 - headV * 16) * dt;
-        headX += headV * dt;
+      /* ---------- 离屏场画布 ---------- */
+      const low = document.createElement('canvas');
+      const lowCtx = low.getContext('2d', { willReadFrequently: false });
+      const lowB = document.createElement('canvas');
+      const lowBCtx = lowB.getContext('2d');
+      let img = null;
+      const ctx = canvas.getContext('2d');
+      const SCALE = 0.25;
+
+      function sizeCanvases() {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const w = Math.max(1, Math.round(dockW * dpr));
+        const h = Math.max(1, Math.round(dockH * dpr));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w; canvas.height = h;
+        }
+        const lw = Math.max(8, Math.round(dockW * SCALE));
+        const lh = Math.max(8, Math.round(dockH * SCALE));
+        if (low.width !== lw || low.height !== lh) {
+          low.width = lw; low.height = lh;
+          lowB.width = lw; lowB.height = lh;
+          img = lowCtx.createImageData(lw, lh);
+        }
       }
 
-      svg.setAttribute('width', dock.clientWidth);
-      svg.setAttribute('height', dock.clientHeight);
-      svg.setAttribute('viewBox', `0 0 ${dock.clientWidth} ${dock.clientHeight}`);
+      /* ---------- 状态 ---------- */
+      let pointer = null;      // {x,y} client 坐标
+      let keyIndex = -1;
+      let engaged = false;
+      let headX = 0, headV = 0;
+      let holdIndex = -1, holdTime = 0;
+      const shown = new Array(N).fill(0);   // 视觉填充量 0..1
+      const marks = new Array(N).fill(0);
+      const darks = new Array(N).fill(false);
+      // 撤退拉丝/断颈状态（相邻对 i,i+1）
+      const drainPhase = new Array(N).fill(0);   // 0=无, 撤退开始时刻 time
+      const wasHigh = new Array(N).fill(false);
+      // 游离卫星珠
+      let sat = null;  // {x,y,r,t}
+      let beadCooldown = 0;
+      let time = 0;
+      let last = performance.now();
 
-      const fills = m.buttons.map((b, i) => {
-        if (!engaged) return 0;
-        if (!inside) return i === 0 ? 1 : 0;
-        if (settled) return i <= under ? 1 : 0;
-        const start = b.left - b.width * 0.08;
-        const end = b.left + b.width * 0.7;
-        return smooth((headX - start) / (end - start));
-      });
-      fills.forEach((targetFill, i) => {
-        shown[i] += (targetFill - shown[i]) * (reduce ? 1 : 1 - Math.exp(-dt * 11));
-        if (Math.abs(shown[i] - targetFill) < 0.004) shown[i] = targetFill;
-      });
+      /* ---------- 输入 ---------- */
+      function onMove(e) {
+        keyIndex = -1;
+        pointer = { x: e.clientX, y: e.clientY };
+      }
+      function onDown(e) {
+        const btn = e.target.closest('button');
+        if (btn) btn.focus({ preventScroll: true });
+        pointer = { x: e.clientX, y: e.clientY };
+      }
+      function onLeave() { pointer = null; }
+      function onUp(e) {
+        if (e.pointerType !== 'mouse') pointer = null;
+      }
+      function onFocusIn(e) {
+        const btn = e.target.closest('button');
+        if (btn) keyIndex = buttons.indexOf(btn);
+      }
+      function onFocusOut(e) {
+        if (!dock.contains(e.relatedTarget)) keyIndex = -1;
+      }
+      function onKey(e) {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        const cur = Math.max(0, keyIndex);
+        const next = clamp(cur + (e.key === 'ArrowRight' ? 1 : -1), 0, N - 1);
+        buttons[next].focus({ preventScroll: true });
+        e.preventDefault();
+      }
+      dock.addEventListener('pointermove', onMove);
+      dock.addEventListener('pointerdown', onDown);
+      dock.addEventListener('pointerleave', onLeave);
+      dock.addEventListener('pointercancel', onLeave);
+      dock.addEventListener('pointerup', onUp);
+      dock.addEventListener('focusin', onFocusIn);
+      dock.addEventListener('focusout', onFocusOut);
+      dock.addEventListener('keydown', onKey);
 
-      m.buttons.forEach((b, i) => {
-        const grow = shown[i];
-        const show = grow > 0.06;
-        const w = b.height + (b.width - b.height) * grow;
-        const pill = pills[i];
-        pill.setAttribute('x', b.left);
-        pill.setAttribute('y', b.top);
-        pill.setAttribute('width', show ? w : 0);
-        pill.setAttribute('height', b.height);
-        pill.setAttribute('rx', b.height / 2);
-        pill.setAttribute('opacity', show ? '1' : '0');
+      const ro = new ResizeObserver(() => { measure(); bakeBackground(); });
+      ro.observe(dock);
+      ro.observe(root);
 
-        const shine = shines[i];
-        shine.setAttribute('cx', b.left + Math.max(w, b.height) * 0.48);
-        shine.setAttribute('cy', b.top + b.height * 0.3);
-        shine.setAttribute('rx', Math.max(0, w * 0.34));
-        shine.setAttribute('ry', b.height * 0.11);
-        shine.setAttribute('opacity', grow > 0.55 ? String((grow - 0.55) * 0.62) : '0');
+      /* ---------- 帧循环 ---------- */
+      const fillRate = 1 / Math.max(0.05, cfg.fillSeconds * 0.55);   // exp 速率：≈95% 于 fillSeconds
+      const drainRate = 1 / Math.max(0.03, cfg.drainSeconds * 0.45);
 
-        const covered = grow > 0.8;
-        const markTarget = covered && under !== i ? 1 : 0;
-        marks[i] += (markTarget - marks[i]) * (reduce ? 1 : 1 - Math.exp(-dt * 16));
-        if (Math.abs(marks[i] - markTarget) < 0.004) marks[i] = markTarget;
-        b.el.style.setProperty('--fill', grow.toFixed(3));
-        b.el.style.setProperty('--mark', marks[i].toFixed(3));
-        const pressed = covered ? 'true' : 'false';
-        if (b.el.getAttribute('aria-pressed') !== pressed) b.el.setAttribute('aria-pressed', pressed);
-      });
+      let rafId = 0;
+      let destroyed = false;
+      let perfAccum = 0, perfCount = 0, perfMax = 0;
 
-      bridges.forEach((circle, i) => {
-        const a = m.buttons[i];
-        const b = m.buttons[i + 1];
-        const mid = (a.right + b.left) / 2;
-        const joined = Math.min(shown[i], shown[i + 1]);
-        const near = shown[i] > 0.72 ? clamp(1 - Math.abs(headX - mid) / (a.height * 0.95), 0, 1) : 0;
-        const t = Math.max(joined, near * 0.85);
-        circle.setAttribute('cx', mid);
-        circle.setAttribute('cy', a.cy);
-        circle.setAttribute('r', t > 0.05 ? String(a.height * (0.12 + 0.22 * t)) : '0');
-      });
+      // 低频噪声（静止微颤 ±3-6% 量级）
+      function wobbleX(t) {
+        return Math.sin(t * 3.9) * 0.9 + Math.sin(t * 6.7 + 1.3) * 0.55;
+      }
+      function wobbleY(t) {
+        return Math.sin(t * 4.7 + 0.6) * 0.8 + Math.sin(t * 8.3 + 2.1) * 0.45;
+      }
 
-      const lead = engaged && inside && !settled ? m.buttons[0].height * 0.26 : 0;
-      head.setAttribute('cx', headX);
-      head.setAttribute('cy', m.buttons[0].cy);
-      head.setAttribute('r', String(lead));
+      function frame(now) {
+        if (destroyed) return;
+        const t0 = performance.now();
+        const dt = clamp((now - last) / 1000, 0.001, 0.05);
+        last = now;
+        time += dt;
+        if (!pills.length || pills[0].width === 0) measure();
+        if (!pills.length) { rafId = requestAnimationFrame(frame); return; }
 
-      requestAnimationFrame(frame);
+        const home = pills[HOME].cx;
+
+        /* --- 输入解析 --- */
+        let inside = false, under = -1, target = home;
+        if (keyIndex >= 0) {
+          inside = true; under = keyIndex; target = pills[keyIndex].cx;
+        } else if (pointer) {
+          const dr = dock.getBoundingClientRect();
+          inside = pointer.x >= dr.left - 8 && pointer.x <= dr.right + 8
+            && pointer.y >= dr.top && pointer.y <= dr.bottom;
+          if (inside) {
+            target = clamp(pointer.x - dr.left, pills[0].left, pills[N - 1].right);
+            under = pills.findIndex((b) => {
+              const sr = b.el.getBoundingClientRect();
+              return pointer.x >= sr.left && pointer.x <= sr.right
+                && pointer.y >= sr.top - 6 && pointer.y <= sr.bottom + 6;
+            });
+          }
+        }
+
+        if (inside && !engaged) {
+          engaged = true;
+          headX = reduce ? target : pills[0].left - 28;
+          headV = 0;
+        }
+        if (!inside && engaged) target = home;
+        if (under >= 0 && under === holdIndex) holdTime += dt;
+        else { holdIndex = under; holdTime = under >= 0 ? dt : 0; }
+        const settled = under >= 0 && (reduce || holdTime > 0.12);
+
+        if (!engaged) { headX = home; headV = 0; }
+        else if (reduce) { headX = target; headV = 0; }
+        else {
+          headV += ((target - headX) * 86 - headV * 12) * dt;
+          headX += headV * dt;
+        }
+
+        /* --- 填充量插值：灌慢退快 --- */
+        const fillTargets = pills.map((b, i) => {
+          if (!engaged) return 0;
+          if (!inside) return i === HOME ? 1 : 0;
+          if (settled) return i <= under ? 1 : 0;
+          const start = b.left - b.width * 0.08;
+          const end = b.left + b.width * 0.7;
+          const t = clamp((headX - start) / (end - start), 0, 1);
+          return t * t * (3 - 2 * t);
+        });
+        for (let i = 0; i < N; i++) {
+          const tg = fillTargets[i];
+          const rate = reduce ? 1e9 : (tg > shown[i] ? fillRate : drainRate);
+          shown[i] += (tg - shown[i]) * (1 - Math.exp(-dt * rate * 3));
+          if (Math.abs(shown[i] - tg) < 0.004) shown[i] = tg;
+        }
+
+        /* --- 撤退拉丝/断颈检测 + 卫星珠 --- */
+        for (let i = 1; i < N; i++) {
+          if (shown[i] > 0.5) wasHigh[i] = true;
+          if (wasHigh[i] && drainPhase[i] === 0 && fillTargets[i] === 0 && shown[i] < 0.62) {
+            drainPhase[i] = time;   // 拉丝开始
+          }
+          if (drainPhase[i] > 0) {
+            const el = time - drainPhase[i];
+            if (el > 0.16 && !sat && time > beadCooldown && i === 1) {
+              // 断颈：在 gap 里凝出卫星珠
+              const a = pills[i - 1], b = pills[i];
+              sat = { x: (a.right + b.left) / 2 + 2, y: a.cy, r: 1, t: time };
+            }
+            if (el > 0.3 || shown[i] < 0.05) {
+              drainPhase[i] = 0;
+              wasHigh[i] = false;
+            }
+          }
+        }
+        if (sat) {
+          // 长大到目标半径后缓动停住，永久驻留（原帖终点）
+          const targetR = pills[0].height * 0.115;
+          sat.r += (targetR - sat.r) * (1 - Math.exp(-dt * 9));
+        }
+        if (inside && sat && under >= 1) { sat = null; beadCooldown = time + 3; }  // 液体重新连上时吞掉
+
+        /* --- 文字/对勾状态 --- */
+        for (let i = 0; i < N; i++) {
+          const covered = shown[i] > 0.8;
+          const isCurrent = inside && under === i;
+          const mkT = covered && !isCurrent ? 1 : 0;
+          marks[i] += (mkT - marks[i]) * (reduce ? 1 : 1 - Math.exp(-dt * 14));
+          if (Math.abs(marks[i] - mkT) < 0.004) marks[i] = mkT;
+          const dk = shown[i] > 0.45 && !isCurrent;
+          if (dk !== darks[i]) {
+            darks[i] = dk;
+            buttons[i].classList.toggle('ls-dark', dk);
+          }
+          const gl = buttons[i].querySelector('.ls-glass');
+          gl.style.opacity = (1 - clamp(shown[i], 0, 1)).toFixed(3);
+          const lab = buttons[i].querySelector('.ls-label');
+          lab.style.opacity = (1 - clamp(marks[i], 0, 1)).toFixed(3);
+          const tk = buttons[i].querySelector('.ls-tick');
+          tk.style.opacity = clamp(marks[i], 0, 1).toFixed(3);
+          buttons[i].setAttribute('aria-pressed', covered ? 'true' : 'false');
+        }
+
+        /* --- 场渲染 --- */
+        renderField(dt);
+
+        const cost = performance.now() - t0;
+        perfAccum += cost; perfCount++;
+        if (cost > perfMax) perfMax = cost;
+
+        rafId = requestAnimationFrame(frame);
+      }
+
+      /* ---------- metaball 场 ---------- */
+      function renderField(dt) {
+        if (!img) return;
+        const LW = low.width, LH = low.height;
+        const inv = 1 / SCALE;
+        const data = img.data;
+        data.fill(0);
+        if (!pills.length) { ctx.clearRect(0, 0, canvas.width, canvas.height); return; }
+
+        const hPill = pills[0].height;
+        const kR = hPill * 0.5;   // 场半径参考
+        const wx = reduce ? 0 : wobbleX(time);
+        const wy = reduce ? 0 : wobbleY(time);
+
+        /* --- 构件收集（全部在 dock 坐标系，后转低分辨率） --- */
+        // 胶囊填充：每枚 pill 的液体前缘 fx（stadium 约束 + 弯月凸出）
+        const fills = pills.map((b, i) => {
+          const g = shown[i];
+          if (g < 0.015) return null;
+          const fx = b.left + b.width * clamp(g * 1.06 - 0.02, 0, 1);
+          return { b, fx, g, i };
+        }).filter(Boolean);
+
+        // 颈部：相邻对
+        const necks = [];
+        for (let i = 0; i < N - 1; i++) {
+          const a = pills[i], b = pills[i + 1];
+          const mid = (a.right + b.left) / 2;
+          const joined = Math.min(shown[i], shown[i + 1]);
+          const near = shown[i] > 0.6 ? clamp(1 - Math.abs(headX - mid) / (a.height * 1.1), 0, 1) : 0;
+          let w = 0;
+          if (joined > 0.5) w = hPill * (0.26 + 0.03 * Math.sin(time * 4.2 + i * 2.1));  // 连通稳定 ~21px 半径 + 微颤
+          else if (near > 0.05) w = hPill * (0.045 + 0.09 * near); // 伸展 8-14px
+          // 撤退拉丝：变细游丝
+          if (drainPhase[i + 1] > 0) {
+            const el = time - drainPhase[i + 1];
+            const thin = clamp(1 - el / 0.22, 0, 1);
+            w = Math.max(w * 0.4, hPill * 0.05 * thin + hPill * 0.015);
+          }
+          if (w > 0.5) {
+            necks.push({ x: mid, y: a.cy + wy * 0.4, r: w + 1.5, i, stretch: w / (hPill * 0.22) });
+          }
+        }
+
+        // 初始水滴（从未 engage 过）
+        let droplet = null;
+        if (!engaged) {
+          const b = pills[HOME];
+          droplet = { x: b.left + b.r * 0.42 + wx * 0.4, y: b.cy + wy * 0.3, r: b.height * 0.26 };
+        }
+
+        // 卫星珠
+        const satC = sat ? { x: sat.x + wx * 0.3, y: sat.y + wy * 0.3, r: sat.r } : null;
+
+        /* --- 逐像素求场 --- */
+        const invK = 1 / (kR * SCALE) * 2.2;
+        const hue0 = cfg.steps.map((s) => (s.hue || 0));
+        for (let py = 0; py < LH; py++) {
+          const y = (py + 0.5) * inv;
+          const rowOff = py * LW;
+          for (let px = 0; px < LW; px++) {
+            const x = (px + 0.5) * inv;
+            let F = 0, hn0 = 0, hn1 = 0, hw = 0, glowW = 0;
+
+            // 胶囊填充（stadium SDF + 前缘切割，smin 弯月）
+            for (const f of fills) {
+              const b = f.b;
+              const cy = b.cy + wy * 0.35;
+              const dx = Math.abs(x - b.cx) - (b.width / 2 - b.r);
+              const dxx = dx > 0 ? dx : 0;
+              const dy = y - cy;
+              const capD = Math.sqrt(dxx * dxx + dy * dy) - b.r + 1.5;
+              let d = capD;
+              if (f.g < 0.985) {
+                // 前缘：x>fx 裁掉，弯月向前鼓出
+                const bulge = (hPill * 0.16) * (1 - (dy / (b.r * 1.05)) * (dy / (b.r * 1.05)));
+                const fxw = f.fx + (bulge > 0 ? bulge : 0) + wobbleX(time * 1.7 + f.i) * 0.8;
+                const fd = (x - fxw) * 0.9;
+                d = smin(capD, fd, 4.5);
+              }
+              const v = 0.5 - d * invK;
+              if (v > 0) {
+                F += v;
+                const hu = hue0[f.i] ? 1 : 0;
+                if (hu) hn1 += v; else hn0 += v;
+                hw += v;
+                // 前缘发光
+                if (f.g < 0.985) {
+                  const dfx = Math.abs(x - f.fx);
+                  if (dfx < hPill * 0.3) glowW += v * (1 - dfx / (hPill * 0.3)) * 0.8;
+                }
+              }
+            }
+
+            // 颈部（gap 自由 metaball，穿出胶囊）
+            for (const nk of necks) {
+              const dx = x - nk.x, dy = y - nk.y;
+              const d = Math.sqrt(dx * dx + dy * dy) - nk.r;
+              const v = 0.5 - d * invK * 1.35;
+              if (v > 0) {
+                F += v * 0.9;
+                // 颈部色相按 x 在两侧胶囊中心间渐变
+                const a = pills[nk.i], b = pills[nk.i + 1];
+                const t = clamp((x - a.cx) / (b.cx - a.cx), 0, 1);
+                const h0 = hue0[nk.i] ? 0 : 1, h1 = hue0[nk.i + 1] ? 0 : 1;
+                const hh = lerp(h0, h1, t);
+                hn1 += v * 0.9 * hh;
+                hn0 += v * 0.9 * (1 - hh);
+                hw += v * 0.9;
+                glowW += v * nk.stretch * 0.9;
+              }
+            }
+
+            // 初始水滴
+            if (droplet) {
+              const dx = x - droplet.x, dy = y - droplet.y;
+              const d = Math.sqrt(dx * dx + dy * dy) - droplet.r;
+              const v = 0.5 - d * invK * 1.2;
+              if (v > 0) { F += v; hn0 += v; hw += v; }
+            }
+            // 卫星珠
+            if (satC) {
+              const dx = x - satC.x, dy = y - satC.y;
+              const d = Math.sqrt(dx * dx + dy * dy) - satC.r;
+              const v = 0.5 - d * invK * 1.2;
+              if (v > 0) { F += v * 0.95; hn0 += v; hw += v; glowW += v * 0.3; }
+            }
+
+            if (F <= 0.5) continue;
+
+            /* --- 上色 --- */
+            const hueT = hw > 0 ? clamp(hn1 / hw, 0, 1) : 0;
+            const H0 = HUES[0], H1 = HUES[1];
+            const core = mix3(H0.core, H1.core, hueT);
+            const edge = mix3(H0.edge, H1.edge, hueT);
+            const rimC = mix3(H0.rim, H1.rim, hueT);
+            const sheenC = mix3(H0.sheen, H1.sheen, hueT);
+
+            // 体色：边缘(edge)→核心(core)，垂直上亮下暗（凝胶厚度）
+            const depth = clamp((F - 0.5) * 1.35, 0, 1);
+            let r = lerp(edge[0], core[0], depth);
+            let g = lerp(edge[1], core[1], depth);
+            let bl = lerp(edge[2], core[2], depth);
+
+            // 垂直厚度渐变：顶部偏亮、底部偏暗（对所在胶囊）
+            for (const f of fills) {
+              const b = f.b;
+              if (x >= b.left - 6 && x <= b.right + 6) {
+                const yRel = clamp((y - b.top) / b.height, 0, 1);
+                const dark = clamp((yRel - 0.55) * 0.5, 0, 0.3);
+                if (dark > 0) {
+                  r *= 1 - dark; g *= 1 - dark; bl *= 1 - dark;
+                }
+                break;
+              }
+            }
+
+            // sheen：沿各枚胶囊上缘的连续柔和高光带（跨枚连续，由颈部段共享同一 y 区间）
+            for (const f of fills) {
+              const b = f.b;
+              if (x < b.left - 8 || x > Math.min(f.fx + 10, b.right + 14)) continue;
+              const yRel = (y - b.top) / b.height;
+              if (yRel > 0.1 && yRel < 0.52) {
+                const sb = 1 - Math.abs(yRel - 0.27) / 0.21;
+                const s = clamp(sb, 0, 1) * clamp(depth + 0.25, 0, 1) * 0.62;
+                r = lerp(r, sheenC[0], s);
+                g = lerp(g, sheenC[1], s);
+                bl = lerp(bl, sheenC[2], s);
+              }
+            }
+
+            // rim-light：最外缘 1-2px 轮廓亮线（细而收敛，偏粉白的液体色）
+            const rimT = clamp((F - 0.5) / 0.16, 0, 1) * clamp(1 - (F - 0.66) / 0.22, 0, 1);
+            if (rimT > 0) {
+              const rr = Math.min(0.85, rimT * 0.95);
+              r = lerp(r, rimC[0], rr);
+              g = lerp(g, rimC[1], rr);
+              bl = lerp(bl, rimC[2], rr);
+            }
+
+            // 前沿/颈部发光增亮（代替 CSS drop-shadow，发光收敛在颈部/前沿）
+            if (glowW > 0) {
+              const gw = clamp(glowW * 0.35, 0, 0.5);
+              const glC = mix3(HUES[0].glow, HUES[1].glow, hueT);
+              r = lerp(r, Math.min(255, glC[0] * 1.15), gw);
+              g = lerp(g, glC[1], gw * 0.5);
+              bl = lerp(bl, glC[2], gw);
+            }
+
+            const o = (rowOff + px) * 4;
+            data[o] = r;
+            data[o + 1] = g;
+            data[o + 2] = bl;
+            data[o + 3] = 255;
+          }
+        }
+
+        lowCtx.putImageData(img, 0, 0);
+        // 低成本 1px 模糊：收缩 1px 再放大回，去掉低分辨率场计算的像素颗粒感
+        lowBCtx.clearRect(0, 0, low.width, low.height);
+        lowBCtx.imageSmoothingEnabled = true;
+        lowBCtx.drawImage(low, 0, 0, low.width, low.height, 0.6, 0.6, low.width - 1.2, low.height - 1.2);
+        lowBCtx.drawImage(lowB, 0.6, 0.6, low.width - 1.2, low.height - 1.2, 0, 0, low.width, low.height);
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, dockW, dockH);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(lowB, 0, 0, lowB.width, lowB.height, 0, 0, dockW, dockH);
+      }
+
+      /* ---------- 启动 ---------- */
+      measure();
+      bakeBackground();
+      rafId = requestAnimationFrame(frame);
+
+      /* ---------- 契约接口 ---------- */
+      function destroy() {
+        destroyed = true;
+        cancelAnimationFrame(rafId);
+        ro.disconnect();
+        dock.removeEventListener('pointermove', onMove);
+        dock.removeEventListener('pointerdown', onDown);
+        dock.removeEventListener('pointerleave', onLeave);
+        dock.removeEventListener('pointercancel', onLeave);
+        dock.removeEventListener('pointerup', onUp);
+        dock.removeEventListener('focusin', onFocusIn);
+        dock.removeEventListener('focusout', onFocusOut);
+        dock.removeEventListener('keydown', onKey);
+        root.remove();
+      }
+
+      function update(nextConfig) {
+        // 文案/色相可热更新；结构变化（步数）需要重建，交由调用方 destroy+mount
+        const nc = Object.assign({}, cfg, nextConfig || {});
+        if (nc.steps) {
+          nc.steps.slice(0, N).forEach((s, i) => {
+            buttons[i].querySelector('.ls-label').textContent = s.label;
+            cfg.steps[i] = s;
+          });
+        }
+        Object.assign(cfg, nc);
+      }
+
+      return {
+        destroy,
+        update,
+        // 供验收测量（非契约必需，但不依赖它工作）
+        get perf() {
+          return {
+            avg: perfCount ? perfAccum / perfCount : 0,
+            max: perfMax,
+            count: perfCount,
+          };
+        },
+      };
     }
-    requestAnimationFrame(frame);
+
+    window.mountEffect = mountEffect;
+
+    /* 独立打开时自动挂载演示 */
+    const stage = document.querySelector('.effect-stage');
+    if (stage) mountEffect(stage);
+  })();
   </script>
 </body>
 </html>
