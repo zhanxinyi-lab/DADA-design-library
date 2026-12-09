@@ -14,12 +14,12 @@
     ledRows      灯珠排数(默认 5,上 2 排冷白/下 3 排暖琥珀)
     ledPitchX    灯珠水平节距 px(默认 8,按 622px 灯带长度计)
     ledDiameter  灯珠直径 px(默认 3.6)
-    coolColor    上排冷色(默认 '#F1DAFF')
-    warmColor    下排暖琥珀(默认 '#F9A19A')
-    baseColor    深红基座(默认 '#A30022')
+    coolColor    上排冷色(默认 '#E4A6F2')
+    warmColor    下排暖琥珀(默认 '#EE9055')
+    baseColor    深红基座(默认 '#8A0A20')
     glowColor    光晕色(默认 '#C83E7D')
     glowRadius   光晕半径 px(默认 40)
-    falloff      前缘渐隐带宽 px(默认 30)
+    falloff      静止时前缘渐隐带宽 px(默认 16;移动中随速度扩张到约 40)
     labelText    null=显示百分比;字符串则改显示该文本
     interactive  拖拽跟随开关(默认 true)
     ariaLabel    滑杆 aria-label(默认 '灯珠进度')
@@ -64,13 +64,13 @@
         autoPlaySeconds: 4,
         ledRows: 5,
         ledPitchX: 7,
-        ledDiameter: 3.6,
-        coolColor: '#F4E4FF',
-        warmColor: '#FFAB8F',
-        baseColor: '#C41030',
-        glowColor: '#C83E7D',
+        ledDiameter: 4.6,
+        coolColor: '#E4A6F2',
+        warmColor: '#EE9055',
+        baseColor: '#9C0E24',
+        glowColor: '#B0266A',
         glowRadius: 40,
-        falloff: 30,
+        falloff: 16,
         labelText: null,
         interactive: true,
         ariaLabel: '灯珠进度'
@@ -81,7 +81,11 @@
       var BAR_X0 = 50, BAR_X1 = 672;         // 灯珠区范围
       var BAR_TOP = 236, BAR_BOT = 305;      // 灯带主体纵向范围
       var GAP_X0 = 306, GAP_X1 = 420;        // 中央数字缺口(仅裁灯珠+基座)
-      var MAT_Y0 = 252, MAT_Y1 = 296;        // 灯珠矩阵纵向范围
+      var GAP_LEN = GAP_X1 - GAP_X0;         // 缺口宽度(填充绕行,不占值域)
+      var FILL_LEN = (BAR_X1 - BAR_X0) - GAP_LEN; // 可填充总长 508px,1% ≈ 5.08px
+      var MAT_Y0 = 252, MAT_Y1 = 284;        // 灯珠矩阵纵向范围(实测亮心 y254-281)
+      var REST_OFFSET = 16;                  // 静止时灯珠前缘超出高光带前缘的距离
+      var FALL_MIN = 14, FALL_MAX = 40;      // 渐隐带宽度动态范围(随速度扩张)
 
       function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
@@ -94,9 +98,9 @@
         ctx.arcTo(x, y, x + w, y, r);
         ctx.closePath();
       }
-      var DIGIT_H = 34;
-      var DIGIT_W = 28;
-      var STROKE = 4.6;
+      var DIGIT_H = 30;
+      var DIGIT_W = 26;
+      var STROKE = 3.4;
       // 宽体几何科技风字形:描边路径,圆角转角。0/8 为方圆角矩形环,
       // % 由两个方圆角圈+斜杠组成 —— 对照原帖霓虹字形
       function glyphStroke(ctx, ch, x, y, w, h) {
@@ -192,9 +196,9 @@
         g.lineCap = 'round';
         // 三层描边:紫外层辉光、粉紫中层、白芯
         var passes = [
-          { color: '#C86AD8', alpha: 0.26, width: STROKE + 5.5 },
-          { color: '#F9C8EE', alpha: 0.5, width: STROKE + 2 },
-          { color: '#FFFFFF', alpha: 1.0, width: STROKE - 1.1 }
+          { color: '#C86AD8', alpha: 0.22, width: STROKE + 6.5 },
+          { color: '#F9C8EE', alpha: 0.45, width: STROKE + 2.2 },
+          { color: '#FFFFFF', alpha: 1.0, width: STROKE - 0.9 }
         ];
         for (var p = 0; p < passes.length; p++) {
           var ps = passes[p];
@@ -258,6 +262,9 @@
         var playT0 = performance.now();
         var pointerId = null;
         var visible = true;
+        var fallW = 16;
+        var advancing = true;
+        var prevDisp = targetValue;
 
         // ---- 预烘焙 ----
         var BAKE = 2;
@@ -396,7 +403,7 @@
           var baseGrad = g.createLinearGradient(0, MAT_Y0, 0, BAR_BOT);
           baseGrad.addColorStop(0, rgba(cfg.baseColor, 0.75));
           baseGrad.addColorStop(0.55, cfg.baseColor);
-          baseGrad.addColorStop(1, '#8F0016');
+          baseGrad.addColorStop(1, '#690011');
           g.fillStyle = baseGrad;
           g.fillRect(BAR_X0, MAT_Y0 + 12, BAR_X1 - BAR_X0, BAR_BOT - MAT_Y0 - 12);
           g.fillStyle = 'rgba(255,83,103,0.9)';
@@ -414,60 +421,84 @@
             var warm = row >= coolRows;
             var colr = warm ? cfg.warmColor : cfg.coolColor;
             for (var xx = BAR_X0 + off; xx <= BAR_X1; xx += pitchX) {
-              var grad = g.createRadialGradient(xx - r * 0.3, yy - r * 0.35, r * 0.15, xx, yy, r * 1.25);
-              grad.addColorStop(0, '#FFF6FA');
-              grad.addColorStop(0.42, colr);
-              grad.addColorStop(0.8, colr);
-              grad.addColorStop(1, 'rgba(40,4,10,0.55)');
+              var grad = g.createRadialGradient(xx - r * 0.3, yy - r * 0.35, r * 0.1, xx, yy, r * 1.6);
+              grad.addColorStop(0, '#FFF3E2');
+              grad.addColorStop(0.3, colr);
+              grad.addColorStop(0.6, colr);
+              grad.addColorStop(1, rgba(cfg.baseColor, 0.12));
               g.fillStyle = grad;
               g.beginPath();
               g.arc(xx, yy, r, 0, Math.PI * 2);
               g.fill();
             }
           }
+
         }
 
-        // bloom
+        // bloom:先按原帖形态画「沿灯带的辉光团」,再做盒式模糊,
+        // 使上下左右边缘全部自然羽化(原帖 bloom 是无硬边的软云)
         var bloom = document.createElement('canvas');
         bloom.width = DW * BAKE; bloom.height = DH * BAKE;
         var blctx = bloom.getContext('2d');
-        blctx.scale(BAKE, BAKE);
+        function boxBlur(g, w, h, r) {
+          var id = g.getImageData(0, 0, w, h);
+          var src = id.data;
+          var tmp = new Uint8ClampedArray(src.length);
+          var out = new Uint8ClampedArray(src.length);
+          var x, y, c;
+          // 横向滑动窗口
+          for (y = 0; y < h; y++) {
+            for (c = 0; c < 4; c++) {
+              var acc = 0, n = 0;
+              for (x = 0; x < w; x++) {
+                var xa = x + r, xs = x - r - 1;
+                if (xa < w) { acc += src[(y * w + xa) * 4 + c]; n++; }
+                if (xs >= 0) { acc -= src[(y * w + xs) * 4 + c]; n--; }
+                tmp[(y * w + x) * 4 + c] = acc / n;
+              }
+            }
+          }
+          // 纵向
+          for (y = 0; y < h; y++) {
+            for (x = 0; x < w; x++) {
+              for (c = 0; c < 4; c++) {
+                var acc2 = 0, n2 = 0;
+                for (var dy = -r; dy <= r; dy++) {
+                  var yy = y + dy;
+                  if (yy >= 0 && yy < h) { acc2 += tmp[(yy * w + x) * 4 + c]; n2++; }
+                }
+                out[(y * w + x) * 4 + c] = acc2 / n2;
+              }
+            }
+          }
+          id.data.set(out);
+          g.putImageData(id, 0, 0);
+        }
         function bakeBloom() {
           var g = blctx;
-          g.clearRect(0, 0, DW, DH);
+          g.setTransform(1, 0, 0, 1, 0, 0);
+          g.clearRect(0, 0, bloom.width, bloom.height);
+          g.save();
+          g.scale(BAKE, BAKE);
           var rad = cfg.glowRadius;
-          var up = g.createLinearGradient(0, BAR_TOP - rad, 0, BAR_TOP + 10);
+          // 上部紫红辉光:亮度集中在灯带上缘,向上衰减(实测原帖 y200 亮带中心约在灯带上方 26px)
+          var up = g.createLinearGradient(0, BAR_TOP - rad + 14, 0, BAR_TOP + 16);
           up.addColorStop(0, rgba(cfg.glowColor, 0));
-          up.addColorStop(0.55, rgba(cfg.glowColor, 0.26));
-          up.addColorStop(1, rgba(cfg.glowColor, 0.62));
+          up.addColorStop(0.55, rgba(cfg.glowColor, 0.015));
+          up.addColorStop(1, rgba(cfg.glowColor, 0.05));
           g.fillStyle = up;
-          g.fillRect(BAR_X0 - 6, BAR_TOP - rad, BAR_X1 - BAR_X0 + 12, rad + 10);
-          var dn = g.createLinearGradient(0, BAR_BOT - 4, 0, BAR_BOT + rad * 0.6);
-          dn.addColorStop(0, rgba(cfg.baseColor, 0.7));
-          dn.addColorStop(0.6, rgba(cfg.glowColor, 0.14));
+          g.fillRect(BAR_X0 - 10, BAR_TOP - rad + 8, BAR_X1 - BAR_X0 + 20, rad + 8);
+          // 下部红晕,较短
+          var dn = g.createLinearGradient(0, BAR_BOT - 4, 0, BAR_BOT + rad * 0.5);
+          dn.addColorStop(0, rgba(cfg.baseColor, 0.12));
+          dn.addColorStop(0.6, rgba(cfg.glowColor, 0.02));
           dn.addColorStop(1, rgba(cfg.glowColor, 0));
           g.fillStyle = dn;
-          g.fillRect(BAR_X0 - 6, BAR_BOT - 4, BAR_X1 - BAR_X0 + 12, rad * 0.6 + 4);
-          // 横向两端淡出,避免矩形边
-          var endFade = 60;
-          var lf = g.createLinearGradient(BAR_X0 - 6, 0, BAR_X0 - 6 + endFade, 0);
-          lf.addColorStop(0, 'rgba(0,0,0,1)');
-          lf.addColorStop(1, 'rgba(0,0,0,0)');
-          g.globalCompositeOperation = 'destination-out';
-          g.fillStyle = lf;
-          g.fillRect(BAR_X0 - 8, BAR_TOP - rad, endFade + 2, rad + 10 + BAR_BOT - BAR_TOP + rad);
-          var rf = g.createLinearGradient(BAR_X1 + 6 - endFade, 0, BAR_X1 + 6, 0);
-          rf.addColorStop(0, 'rgba(0,0,0,0)');
-          rf.addColorStop(1, 'rgba(0,0,0,1)');
-          g.fillStyle = rf;
-          g.fillRect(BAR_X1 + 6 - endFade, BAR_TOP - rad, endFade + 2, rad + 10 + BAR_BOT - BAR_TOP + rad);
-          // 顶部外缘淡出
-          var tf = g.createLinearGradient(0, BAR_TOP - rad, 0, BAR_TOP - rad + 12);
-          tf.addColorStop(0, 'rgba(0,0,0,1)');
-          tf.addColorStop(1, 'rgba(0,0,0,0)');
-          g.fillStyle = tf;
-          g.fillRect(BAR_X0 - 8, BAR_TOP - rad - 1, BAR_X1 - BAR_X0 + 16, 13);
-          g.globalCompositeOperation = 'source-over';
+          g.fillRect(BAR_X0 - 10, BAR_BOT - 4, BAR_X1 - BAR_X0 + 20, rad * 0.5 + 4);
+          g.restore();
+          // 全向羽化:两遍盒式模糊近似高斯,边缘不再有硬矩形
+          boxBlur(g, bloom.width, bloom.height, Math.round(5 * BAKE));
+          boxBlur(g, bloom.width, bloom.height, Math.round(5 * BAKE));
         }
 
         bake();
@@ -492,7 +523,20 @@
         ro.observe(container);
         resize();
 
-        function fillX(v) { return BAR_X0 + v * (BAR_X1 - BAR_X0); }
+        // 值 → 灯珠前缘 x:可填充总长 508px(缺口不占值域)。
+        // 前缘在缺口右侧时,坐标需加回缺口宽度。
+        function edgeX(v) {
+          var len = v * FILL_LEN;
+          if (len <= GAP_X0 - BAR_X0) return BAR_X0 + len;
+          return BAR_X0 + len + GAP_LEN;
+        }
+        // 指针 x → 值(上式的逆映射)
+        function valueAtX(x) {
+          var len;
+          if (x <= GAP_X0) len = x - BAR_X0;
+          else len = x - BAR_X0 - GAP_LEN;
+          return clamp(len / FILL_LEN, 0, 1);
+        }
 
         // ---- 面板 ----
         function drawPanel(g, v) {
@@ -537,12 +581,17 @@
           ctx.scale(s, s);
 
           var v = clamp(dispValue, 0, 1);
-          var fx = fillX(v);
-          var fullX = fx - cfg.falloff;
+          var ex = edgeX(v);            // 灯珠前缘位置
+          var fw = fallW;               // 当前渐隐带宽(随速度动态)
+          var adv = advancing;          // 前进中:渐隐尾随在前缘后方;回退中:残光在前缘前方
+          // 完全点亮位置(高光带前缘):前进/静止时滞后前缘 fw;回退时随前缘退
+          var fullX = adv ? ex - fw : ex;
+          // LED 覆盖末端:回退时向前延伸 fw 的残光区
+          var coverEnd = adv ? ex : Math.min(ex + fw, BAR_X1);
 
           // 背景 vignette
           var bg = ctx.createRadialGradient(DW / 2, 200, 60, DW / 2, 200, 460);
-          bg.addColorStop(0, '#160A24');
+          bg.addColorStop(0, '#0E0518');
           bg.addColorStop(0.45, '#0F061C');
           bg.addColorStop(1, '#000000');
           ctx.fillStyle = bg;
@@ -551,32 +600,56 @@
           // 静态底层
           ctx.drawImage(strip, 0, 0, strip.width, strip.height, 0, 0, DW, DH);
 
-          // bloom
+          // bloom:reveal 到完全点亮位置,末端 ~28px 逐列渐隐避免硬裁边
           if (fullX > BAR_X0 + 2) {
-            ctx.save();
-            ctx.beginPath();
-            ctx.rect(BAR_X0 - 8, 0, fullX - BAR_X0 + 8, DH);
-            ctx.clip();
-            ctx.drawImage(bloom, 0, 0, bloom.width, bloom.height, 0, 0, DW, DH);
-            ctx.restore();
+            var blEnd = fullX;
+            var blHardEnd = Math.max(BAR_X0, blEnd - 28);
+            if (blHardEnd > BAR_X0) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.rect(BAR_X0 - 8, 0, blHardEnd - BAR_X0 + 8, DH);
+              ctx.clip();
+              ctx.drawImage(bloom, 0, 0, bloom.width, bloom.height, 0, 0, DW, DH);
+              ctx.restore();
+            }
+            for (var bx = blHardEnd; bx < blEnd; bx += 3.5) {
+              var bw = Math.min(3.5, blEnd - bx);
+              ctx.globalAlpha = clamp(1 - (bx + bw - blHardEnd) / 28, 0, 1) * 0.9;
+              ctx.drawImage(bloom,
+                bx * BAKE, 0, bw * BAKE, DH * BAKE,
+                bx, 0, bw, DH);
+            }
+            ctx.globalAlpha = 1;
           }
 
-          // 灯珠矩阵 + 基座:逐列切片、缺口裁剪、前缘渐隐
-          if (fx > BAR_X0) {
+          // 灯珠矩阵 + 基座:逐列切片、缺口裁剪、前缘渐隐。
+          // 渐隐只发生在移动的前缘:前进时向前缘方向渐暗(在 fw 内),
+          // 回退时残光在前缘前方 fw 内衰减;静止时宽度收缩到 REST_OFFSET。
+          if (coverEnd > BAR_X0) {
             var pitch = cfg.ledPitchX;
             var step = pitch / 2;
             var segs = [];
-            var leftEnd = Math.min(fx, GAP_X0);
+            var leftEnd = Math.min(coverEnd, GAP_X0);
             if (leftEnd > BAR_X0) segs.push([BAR_X0, leftEnd]);
-            if (fx > GAP_X1 && leftEnd >= GAP_X0 - 0.5) segs.push([GAP_X1, fx]);
+            // 右段仅当值的长度已满左段才出现(缺口不占值域)
+            var lenFilled = v * FILL_LEN;
+            var rightHas = lenFilled > (GAP_X0 - BAR_X0) && coverEnd > GAP_X1;
+            if (rightHas) segs.push([GAP_X1, Math.min(coverEnd, BAR_X1)]);
             for (var si = 0; si < segs.length; si++) {
               var x0 = segs[si][0], x1 = segs[si][1];
               for (var xx = x0; xx < x1; xx += step) {
                 var cwCol = Math.min(step, x1 - xx);
-                var dEdge = fx - (xx + cwCol);
+                var xc = xx + cwCol;
                 var alpha = 1;
-                if (v < 0.999 && dEdge < cfg.falloff) {
-                  alpha = Math.pow(clamp(dEdge / cfg.falloff, 0, 1), 1.6);
+                if (v < 0.999) {
+                  if (adv) {
+                    var dBack = ex - xc;                    // 列在前缘后方的距离
+                    if (dBack < fw) alpha = Math.pow(clamp(dBack / fw, 0, 1), 1.5);
+                  } else {
+                    if (xc > ex) {                          // 前缘前方残光
+                      alpha = Math.pow(clamp(1 - (xc - ex) / fw, 0, 1), 1.5);
+                    }
+                  }
                 }
                 ctx.globalAlpha = alpha;
                 ctx.drawImage(led,
@@ -594,6 +667,29 @@
             ctx.rect(BAR_X0 - 3, BAR_TOP - 1, fullX - BAR_X0 + 3, 30);
             ctx.clip();
             ctx.drawImage(hl, 0, 0, hl.width, hl.height, 0, 0, DW, DH);
+            ctx.restore();
+          }
+
+          // 端帽点亮:左帽在任何填充时常亮微红,右帽在填充抵达末端时炽亮
+          var leftLit = v > 0.004 ? 1 : 0;
+          var rightLit = clamp((ex - (BAR_X1 - 40)) / 40, 0, 1);
+          if (leftLit) {
+            var lg = ctx.createLinearGradient(0, BAR_TOP, 0, BAR_BOT);
+            lg.addColorStop(0, 'rgba(255,170,200,0.5)');
+            lg.addColorStop(0.5, 'rgba(255,90,130,0.55)');
+            lg.addColorStop(1, 'rgba(160,20,50,0.45)');
+            ctx.fillStyle = lg;
+            ctx.fillRect(BAR_X0 - 13, BAR_TOP + 1, 14, BAR_BOT - BAR_TOP - 2);
+          }
+          if (rightLit > 0) {
+            ctx.save();
+            ctx.globalAlpha = rightLit;
+            var rg = ctx.createLinearGradient(0, BAR_TOP, 0, BAR_BOT);
+            rg.addColorStop(0, 'rgba(255,244,252,0.95)');
+            rg.addColorStop(0.5, 'rgba(255,150,180,0.9)');
+            rg.addColorStop(1, 'rgba(220,60,100,0.85)');
+            ctx.fillStyle = rg;
+            ctx.fillRect(BAR_X1 - 1, BAR_TOP + 1, 15, BAR_BOT - BAR_TOP - 2);
             ctx.restore();
           }
 
@@ -622,6 +718,16 @@
             dispValue += (targetValue - dispValue) * k;
             if (Math.abs(targetValue - dispValue) < 0.0005) dispValue = targetValue;
           }
+          // 渐隐带宽随速度动态扩张:静止收缩到 REST_OFFSET(实测 f000 约 16px),
+          // 快扫时扩张到 ~40px(实测 f103 灯珠前缘领先高光带 38px)
+          if (dt > 0) {
+            var dv = dispValue - prevDisp;
+            advancing = dv >= 0;
+            var pxSpeed = Math.abs(dv / dt) * FILL_LEN;
+            fallW = clamp(FALL_MIN + pxSpeed * 0.022, FALL_MIN, FALL_MAX);
+            if (pxSpeed < 12) fallW = cfg.falloff;
+            prevDisp = dispValue;
+          }
           draw();
           var pct = Math.round(dispValue * 100);
           hit.setAttribute('aria-valuenow', String(pct));
@@ -633,7 +739,7 @@
         function barValueAt(clientX) {
           var rect = hit.getBoundingClientRect();
           var x = (clientX - rect.left - ox) / scale;
-          return clamp((x - BAR_X0) / (BAR_X1 - BAR_X0), 0, 1);
+          return valueAtX(x);
         }
         if (cfg.interactive) {
           hit.addEventListener('pointerdown', function (e) {
