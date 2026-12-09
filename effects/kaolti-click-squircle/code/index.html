@@ -367,7 +367,7 @@
         // 沁光量分静态/动态: 静止态只有基础透光(暗态旋钮保持近黑不泛灰),
         // 过渡活跃度(uBoost)与 uT 推升整体照亮——过渡态旋钮整体偏亮的薰衣草灰/暖粉白
         '  float actK = clamp(uBoost, 0.0, 1.5);',
-        '  float tintAmtK = (0.26 + 0.13*actK) + 0.19*(1.0-abs(uT*2.0-1.0)) + 0.14*(1.0-uT);',
+        '  float tintAmtK = (0.26 + 0.13*actK) + 0.16*(1.0-abs(uT*2.0-1.0)) + 0.14*(1.0-uT);',
         '  vec3 body = mix(bodyBase, tintCol, clamp(tint*tintAmtK, 0.0, 1.0));',
         // 中段额外抬亮: 通透奶白感(f184) / 淡蓝紫白(f092)
         '  float midGlow = pow(1.0 - abs(uT*2.0-1.0), 2.0) * 0.10;',
@@ -506,16 +506,16 @@
         const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
         for (const c of cells) {
           // 加密: 每格最多 1 个粒子 + 连续散布, 颗粒间不黏连成大块
-          if (rnd() < 0.70) continue;
+          if (rnd() < 0.10) continue;
           // 散射目标为各向异性随机偏移: x 向显著宽于 y 向(对齐 frame_092 xstd31.5/ystd26.5),
           // 幅度大——拖动满 stir 时铺到 knob 面大半, 飞行早期小 scat 时仍是密集小星团
           // 飞行通道: 点击飞行早期是紧凑小星团(frame_041 xstd~16)
-          const fx = (rnd() * 2 - 1) * 26;
-          const fy = (rnd() * 2 - 1) * 20;
+          const fx = (rnd() * 2 - 1) * 34;
+          const fy = (rnd() * 2 - 1) * 26;
           // 拖拽通道: 拖动途中整面铺开(frame_092 xstd~32/ystd~27, 去掉 lattice 锚后靠它撑起)
-          const far = rnd() < 0.6;
-          const dx2 = (rnd() * 2 - 1) * (far ? 230 : 60);
-          const dy2 = (rnd() < 0.5 ? -1 : 1) * rnd() * (far ? 85 : 24);
+          const far = rnd() < 0.45;
+          const dx2 = (rnd() * 2 - 1) * (far ? 58 : 22);
+          const dy2 = (rnd() * 2 - 1) * (far ? 34 : 14);
           particles.push({
             gx: c.gx, gy: c.gy, dark: !!c.dark, star: !!c.star,
             ox: fx, oy: fy,
@@ -726,11 +726,7 @@
         for (const p of particles) {
           const hx = kcx + Math.round(p.gx * pitchPx);
           const hy = kcy + Math.round(p.gy * pitchPx);
-          // 运动拖尾: 沿速度方向把粒子水平涂抹开(原帖视频帧混叠形态), 拖拽中后期散布面大幅变宽
-          const smearK = Math.min(1, Math.abs(visVel) * 0.12 + Math.abs(tVel) * 0.18) * scat;
-          const smearSign = (tVel + visVel * 0.3) >= 0 ? 1 : -1;
-          const hHash = Math.abs((p.gx * 73 + p.gy * 151) % 100) / 100;
-          const px = Math.round(hx + (p.ox + p.jx) * scat * scale * dpr + (p.dx2 + p.jx) * scatD * scale * dpr + smearSign * hHash * 18 * smearK * scale * dpr);
+          const px = Math.round(hx + (p.ox + p.jx) * scat * scale * dpr + (p.dx2 + p.jx) * scatD * scale * dpr);
           const py = Math.round(hy + (p.oy + p.jy) * scat * scale * dpr + (p.dy2 + p.jy) * scatD * scale * dpr);
           // 静止时点阵满格; 散射时缩为 ~1-1.5px 锐利白色小点
           const shrink = 1 - Math.max(scat, scatD) * 0.42;
@@ -750,8 +746,23 @@
           } else {
             c.fillStyle = p.dark ? colDim : (p.star && p.starEdge ? colStarDim : colLit);
           }
-          // 飞行/快拖时粒子沿运动方向横向拉条(对齐原帖视频帧混叠的运动模糊形态)
-          c.fillRect(px - (sz >> 1), py - (sz >> 1), sz, sz);
+          const scatNow = Math.max(scat, scatD);
+          if (!dustMode && scatNow > 0.25) {
+            // 散开颗粒: 1px 实心核 + 四邻格半透明, 形成原帖视频里 ~3x3 软小亮斑
+            c.fillRect(px, py, 1, 1);
+            const rgb = mixc.join(',');
+            c.fillStyle = `rgba(${rgb},0.9)`;
+            c.fillRect(px - 1, py, 1, 1); c.fillRect(px + 1, py, 1, 1);
+            c.fillRect(px, py - 1, 1, 1); c.fillRect(px, py + 1, 1, 1);
+            c.fillStyle = `rgba(${rgb},0.62)`;
+            c.fillRect(px - 1, py - 1, 1, 1); c.fillRect(px + 1, py - 1, 1, 1);
+            c.fillRect(px - 1, py + 1, 1, 1); c.fillRect(px + 1, py + 1, 1, 1);
+            c.fillStyle = `rgba(${rgb},0.3)`;
+            c.fillRect(px - 2, py, 1, 1); c.fillRect(px + 2, py, 1, 1);
+            c.fillRect(px, py - 2, 1, 1); c.fillRect(px, py + 2, 1, 1);
+          } else {
+            c.fillRect(px - (sz >> 1), py - (sz >> 1), sz, sz);
+          }
         }
       }
 
