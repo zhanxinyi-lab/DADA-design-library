@@ -63,13 +63,13 @@
         autoPlay: false,
         autoPlaySeconds: 4,
         ledRows: 5,
-        ledPitchX: 7,
-        ledDiameter: 4.6,
+        ledPitchX: 5.6,
+        ledDiameter: 3.8,
         coolColor: '#E4A6F2',
         warmColor: '#EE9055',
         baseColor: '#9C0E24',
-        glowColor: '#B0266A',
-        glowRadius: 40,
+        glowColor: '#D02050',
+        glowRadius: 26,
         falloff: 20,
         labelText: null,
         interactive: true,
@@ -80,10 +80,12 @@
       var DW = 720, DH = 540;
       var BAR_X0 = 50, BAR_X1 = 672;         // 灯珠区范围
       var BAR_TOP = 236, BAR_BOT = 305;      // 灯带主体纵向范围
-      var GAP_X0 = 306, GAP_X1 = 420;        // 中央数字缺口(仅裁灯珠+基座)
+      var GAP_X0 = 296, GAP_X1 = 407;        // 中央数字缺口(仅裁灯珠+基座)
       var GAP_LEN = GAP_X1 - GAP_X0;         // 缺口宽度(填充绕行,不占值域)
       var FILL_LEN = (BAR_X1 - BAR_X0) - GAP_LEN; // 可填充总长 508px,1% ≈ 5.08px
-      var MAT_Y0 = 252, MAT_Y1 = 284;        // 灯珠矩阵纵向范围(实测亮心 y254-281)
+      var MAT_Y0 = 251, MAT_Y1 = 293;        // 灯珠矩阵纵向范围(实测 y256-291)
+      var HOUSE_Y0 = 236, HOUSE_Y1 = 302;     // 舱体外轮廓纵向范围
+      var BAND_Y0 = 241, BAND_Y1 = 254;       // 顶部高光带纵向范围
       var REST_OFFSET = 16;                  // 静止时灯珠前缘超出高光带前缘的距离
       var FALL_MIN = 14, FALL_MAX = 40;      // 渐隐带宽度动态范围(随速度扩张)
 
@@ -98,9 +100,21 @@
         ctx.arcTo(x, y, x + w, y, r);
         ctx.closePath();
       }
-      var DIGIT_H = 30;
-      var DIGIT_W = 26;
-      var STROKE = 3.4;
+      // 圆角六边形路径(蜂窝透镜单元)
+      function hexPath(ctx, cx, cy, r) {
+        var a = r * 0.92;
+        ctx.beginPath();
+        for (var i = 0; i < 6; i++) {
+          var ang = Math.PI / 3 * i - Math.PI / 6;
+          var px = cx + Math.cos(ang) * a;
+          var py = cy + Math.sin(ang) * a * 1.02;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      }
+      var DIGIT_H = 18;
+      var DIGIT_W = 14;
+      var STROKE = 2.6;
       // 宽体几何科技风字形:描边路径,圆角转角。0/8 为方圆角矩形环,
       // % 由两个方圆角圈+斜杠组成 —— 对照原帖霓虹字形
       function glyphStroke(ctx, ch, x, y, w, h) {
@@ -112,8 +126,11 @@
             rrPath(ctx, x0 + 1, y0 + 1, w - 2, h - 2, r * 1.6);
             break;
           case '1':
-            ctx.moveTo(xm, y0 + 1);
+            ctx.moveTo(x0 + 1, y0 + h * 0.22);
+            ctx.lineTo(xm, y0 + 1);
             ctx.lineTo(xm, y1 - 1);
+            ctx.moveTo(x0 + 1, y1 - 1);
+            ctx.lineTo(x1 - 1, y1 - 1);
             break;
           case '2':
             ctx.moveTo(x0 + 1, y0 + 1);
@@ -196,9 +213,9 @@
         g.lineCap = 'round';
         // 三层描边:紫外层辉光、粉紫中层、白芯
         var passes = [
-          { color: '#C86AD8', alpha: 0.22, width: STROKE + 6.5 },
-          { color: '#F9C8EE', alpha: 0.45, width: STROKE + 2.2 },
-          { color: '#FFFFFF', alpha: 1.0, width: STROKE - 0.9 }
+          { color: '#D06AD8', alpha: 0.2, width: STROKE + 5 },
+          { color: '#F9C8EE', alpha: 0.4, width: STROKE + 1.6 },
+          { color: '#FFFFFF', alpha: 1.0, width: STROKE - 0.8 }
         ];
         for (var p = 0; p < passes.length; p++) {
           var ps = passes[p];
@@ -278,78 +295,22 @@
         function bake() {
           var g = bctx;
           g.clearRect(0, 0, DW, DH);
-          var cut = 14;
-          // 舱体轮廓
-          g.beginPath();
-          g.moveTo(BAR_X0 - cut, BAR_TOP + 10);
-          g.lineTo(BAR_X0 - 4, BAR_TOP);
-          g.lineTo(BAR_X1 + 4, BAR_TOP);
-          g.lineTo(BAR_X1 + cut, BAR_TOP + 10);
-          g.lineTo(BAR_X1 + cut - 4, BAR_BOT - 8);
-          g.lineTo(BAR_X1 - 6, BAR_BOT);
-          g.lineTo(BAR_X0 + 6, BAR_BOT);
-          g.lineTo(BAR_X0 - cut + 4, BAR_BOT - 8);
-          g.closePath();
-          g.fillStyle = '#050103';
-          g.fill();
-          // 端帽
-          var capGrad = g.createLinearGradient(0, BAR_TOP, 0, BAR_BOT);
-          capGrad.addColorStop(0, '#8F1533');
-          capGrad.addColorStop(0.45, '#570023');
-          capGrad.addColorStop(1, '#2A000E');
-          g.fillStyle = capGrad;
-          g.beginPath();
-          g.moveTo(BAR_X0 - cut, BAR_TOP + 10);
-          g.lineTo(BAR_X0 - 4, BAR_TOP);
-          g.lineTo(BAR_X0 + 8, BAR_TOP);
-          g.lineTo(BAR_X0 + 8, BAR_BOT);
-          g.lineTo(BAR_X0 + 2, BAR_BOT);
-          g.lineTo(BAR_X0 - cut + 4, BAR_BOT - 8);
-          g.closePath();
-          g.fill();
-          g.beginPath();
-          g.moveTo(BAR_X1 + cut, BAR_TOP + 10);
-          g.lineTo(BAR_X1 + 4, BAR_TOP);
-          g.lineTo(BAR_X1 - 8, BAR_TOP);
-          g.lineTo(BAR_X1 - 8, BAR_BOT);
-          g.lineTo(BAR_X1 - 2, BAR_BOT);
-          g.lineTo(BAR_X1 + cut - 4, BAR_BOT - 8);
-          g.closePath();
-          g.fill();
-          // 端帽高光切线
-          g.strokeStyle = 'rgba(255,90,120,0.85)';
-          g.lineWidth = 1.1;
-          g.beginPath();
-          g.moveTo(BAR_X0 - cut + 1, BAR_TOP + 10);
-          g.lineTo(BAR_X0 - 4, BAR_TOP + 0.5);
-          g.moveTo(BAR_X1 + cut - 1, BAR_TOP + 10);
-          g.lineTo(BAR_X1 + 4, BAR_TOP + 0.5);
-          g.stroke();
-          g.strokeStyle = 'rgba(255,60,90,0.5)';
-          g.beginPath();
-          g.moveTo(BAR_X0 - cut + 4, BAR_BOT - 8);
-          g.lineTo(BAR_X0 + 4, BAR_BOT - 0.5);
-          g.moveTo(BAR_X1 + cut - 4, BAR_BOT - 8);
-          g.lineTo(BAR_X1 - 4, BAR_BOT - 0.5);
-          g.stroke();
-
-          // 未点亮槽:极暗刻度细线
-          g.strokeStyle = 'rgba(120,40,60,0.14)';
+          // 未点亮槽:近纯黑,只有一排极暗刻度细线 + 底部贯穿细轨线。
+          // 不画舱体外壳和端帽——原帖未点亮区几乎不可见,亮段才显出外形。
+          g.strokeStyle = 'rgba(140,60,90,0.10)';
           g.lineWidth = 0.7;
           for (var tx = BAR_X0; tx <= BAR_X1; tx += cfg.ledPitchX) {
             g.beginPath();
-            g.moveTo(tx, BAR_TOP + 4);
-            g.lineTo(tx, MAT_Y0 - 2);
+            g.moveTo(tx, HOUSE_Y0 + 3);
+            g.lineTo(tx, BAND_Y0 - 2);
             g.stroke();
           }
-          // 底部贯穿细轨线
           var railGrad = g.createLinearGradient(BAR_X0, 0, BAR_X1, 0);
-          railGrad.addColorStop(0, 'rgba(120,20,50,0.5)');
-          railGrad.addColorStop(0.5, 'rgba(60,8,26,0.55)');
-          railGrad.addColorStop(1, 'rgba(120,20,50,0.5)');
+          railGrad.addColorStop(0, 'rgba(110,25,50,0.55)');
+          railGrad.addColorStop(0.5, 'rgba(70,12,30,0.6)');
+          railGrad.addColorStop(1, 'rgba(110,25,50,0.55)');
           g.fillStyle = railGrad;
-          g.fillRect(BAR_X0 - 6, BAR_BOT + 2, BAR_X1 - BAR_X0 + 12, 1.4);
-
+          g.fillRect(BAR_X0 - 4, HOUSE_Y1 + 3, BAR_X1 - BAR_X0 + 8, 1.3);
         }
 
         // 顶部高光带(通长独立层):红斜纹 + 两条玻璃反光 —— 跨缺口连续,
@@ -361,36 +322,36 @@
         function bakeHl() {
           var g = hctx;
           g.clearRect(0, 0, DW, DH);
-          var hbY0 = BAR_TOP + 1;
-          var hbGrad = g.createLinearGradient(0, hbY0, 0, hbY0 + 25);
-          hbGrad.addColorStop(0, '#D83A80');
-          hbGrad.addColorStop(0.4, '#884796');
-          hbGrad.addColorStop(1, 'rgba(60,20,60,0)');
-          g.fillStyle = hbGrad;
-          g.fillRect(BAR_X0 - 2, hbY0, BAR_X1 - BAR_X0 + 4, 25);
+          // 斜纹:细而暗,稀疏,只是底层纹理
           g.save();
           g.beginPath();
-          g.rect(BAR_X0 - 2, hbY0, BAR_X1 - BAR_X0 + 4, 9);
+          g.rect(BAR_X0 - 1, BAND_Y0 + 0.5, BAR_X1 - BAR_X0 + 2, 5.5);
           g.clip();
-          g.strokeStyle = 'rgba(255,110,150,0.55)';
-          g.lineWidth = 1.1;
-          for (var dx = BAR_X0 - 10; dx < BAR_X1 + 10; dx += 5) {
+          g.fillStyle = 'rgba(150,30,150,0.55)';
+          g.fillRect(BAR_X0 - 1, BAND_Y0 + 0.5, BAR_X1 - BAR_X0 + 2, 5.5);
+          g.strokeStyle = 'rgba(255,90,180,0.65)';
+          g.lineWidth = 1.4;
+          for (var dx = BAR_X0 - 8; dx < BAR_X1 + 8; dx += 5.5) {
             g.beginPath();
-            g.moveTo(dx, hbY0 + 9.5);
-            g.lineTo(dx + 5, hbY0 - 0.5);
+            g.moveTo(dx, BAND_Y0 + 6.5);
+            g.lineTo(dx + 3.5, BAND_Y0 - 0.5);
             g.stroke();
           }
           g.restore();
-          var gl1 = g.createLinearGradient(0, hbY0 + 10, 0, hbY0 + 15);
-          gl1.addColorStop(0, 'rgba(241,218,255,0.98)');
-          gl1.addColorStop(1, 'rgba(241,218,255,0.15)');
-          g.fillStyle = gl1;
-          g.fillRect(BAR_X0 - 2, hbY0 + 10, BAR_X1 - BAR_X0 + 4, 4.6);
-          var gl2 = g.createLinearGradient(0, hbY0 + 16.5, 0, hbY0 + 21);
-          gl2.addColorStop(0, 'rgba(255,227,250,0.92)');
-          gl2.addColorStop(1, 'rgba(255,227,250,0.08)');
-          g.fillStyle = gl2;
-          g.fillRect(BAR_X0 - 2, hbY0 + 16.5, BAR_X1 - BAR_X0 + 4, 4);
+          // 主角:细而很亮的白紫发光线,约 2.5px 亮芯 + 上下微晕
+          var halo = g.createLinearGradient(0, BAND_Y0 + 5, 0, BAND_Y0 + 13);
+          halo.addColorStop(0, 'rgba(210,170,255,0)');
+          halo.addColorStop(0.5, 'rgba(214,178,255,0.4)');
+          halo.addColorStop(1, 'rgba(210,170,255,0)');
+          g.fillStyle = halo;
+          g.fillRect(BAR_X0 - 1, BAND_Y0 + 5, BAR_X1 - BAR_X0 + 2, 8);
+          var wl = g.createLinearGradient(0, BAND_Y0 + 7.2, 0, BAND_Y0 + 10.2);
+          wl.addColorStop(0, 'rgba(226,196,255,0.7)');
+          wl.addColorStop(0.45, '#F9F2FF');
+          wl.addColorStop(0.6, '#FFFFFF');
+          wl.addColorStop(1, 'rgba(210,170,250,0.6)');
+          g.fillStyle = wl;
+          g.fillRect(BAR_X0 - 1, BAND_Y0 + 7.6, BAR_X1 - BAR_X0 + 2, 2.6);
         }
 
         // 灯珠矩阵 + 基座
@@ -401,40 +362,75 @@
         function bakeLeds() {
           var g = lctx;
           g.clearRect(0, 0, DW, DH);
-          // 深红基座块
-          var baseGrad = g.createLinearGradient(0, MAT_Y0, 0, BAR_BOT);
-          baseGrad.addColorStop(0, rgba(cfg.baseColor, 0.75));
-          baseGrad.addColorStop(0.55, cfg.baseColor);
-          baseGrad.addColorStop(1, '#690011');
+          // 深红基座:整片饱和亮红渐变,格间不留黑缝(原帖格缝是暗红不是黑)
+          var baseGrad = g.createLinearGradient(0, MAT_Y0, 0, HOUSE_Y1);
+          baseGrad.addColorStop(0, '#E02844');
+          baseGrad.addColorStop(0.35, cfg.baseColor);
+          baseGrad.addColorStop(1, '#8A0A20');
           g.fillStyle = baseGrad;
-          g.fillRect(BAR_X0, MAT_Y0 + 12, BAR_X1 - BAR_X0, BAR_BOT - MAT_Y0 - 12);
-          g.fillStyle = 'rgba(255,83,103,0.9)';
-          g.fillRect(BAR_X0, MAT_Y0 + 11, BAR_X1 - BAR_X0, 1.2);
+          g.fillRect(BAR_X0, MAT_Y0 + 2, BAR_X1 - BAR_X0 + 14, HOUSE_Y1 - MAT_Y0 - 2);
 
-          // 蜂窝灯珠
+          // 蜂窝透镜网格:圆角六边形单元,半径大于节距一半使格边相连成网。
+          // 单颗中心炽白、向外过渡到饱和橙红/冷粉,格边亮粉描边
           var rows = cfg.ledRows;
           var coolRows = 2;
           var pitchX = cfg.ledPitchX;
-          var pitchY = (MAT_Y1 - MAT_Y0) / rows;
-          var r = cfg.ledDiameter / 2;
+          var pitchY = 5.6;
+          var r = cfg.ledDiameter / 2 * 1.78;   // 半径放大,格子互相贴连
           for (var row = 0; row < rows; row++) {
-            var yy = MAT_Y0 + pitchY * (row + 0.5);
+            var yy = MAT_Y0 + pitchY * (row + 0.62);
             var off = (row % 2) * pitchX * 0.5;
             var warm = row >= coolRows;
-            var colr = warm ? cfg.warmColor : cfg.coolColor;
-            for (var xx = BAR_X0 + off; xx <= BAR_X1; xx += pitchX) {
-              var grad = g.createRadialGradient(xx - r * 0.3, yy - r * 0.35, r * 0.1, xx, yy, r * 1.6);
-              grad.addColorStop(0, '#FFF3E2');
-              grad.addColorStop(0.3, colr);
-              grad.addColorStop(0.6, colr);
-              grad.addColorStop(1, rgba(cfg.baseColor, 0.12));
+            for (var xx = BAR_X0 + off; xx <= BAR_X1 + pitchX * 2; xx += pitchX) {
+              // 透镜体:炽亮核心 -> 饱和体色 -> 亮边
+              var grad = g.createRadialGradient(xx, yy, r * 0.05, xx, yy, r * 1.02);
+              if (warm) {
+                grad.addColorStop(0, '#FFF4DC');
+                grad.addColorStop(0.3, '#FFAE45');
+                grad.addColorStop(0.62, '#F26018');
+                grad.addColorStop(1, '#D81838');
+              } else {
+                grad.addColorStop(0, '#FFF0FA');
+                grad.addColorStop(0.3, '#F8C8EE');
+                grad.addColorStop(0.62, '#E09CD8');
+                grad.addColorStop(1, '#C04088');
+              }
+              hexPath(g, xx, yy, r);
               g.fillStyle = grad;
-              g.beginPath();
-              g.arc(xx, yy, r, 0, Math.PI * 2);
+              g.fill();
+              // 格边亮线
+              hexPath(g, xx, yy, r * 0.97);
+              g.strokeStyle = warm ? 'rgba(255,190,150,0.55)' : 'rgba(255,210,250,0.55)';
+              g.lineWidth = 1.4;
+              g.stroke();
+            }
+          }
+          // 轻度盒式模糊:单元辉光互相渗透成连续网格(原帖整体糊化泛光)
+          lctx.setTransform(1, 0, 0, 1, 0, 0);
+          boxBlur(lctx, led.width, led.height, 1 * BAKE);
+          lctx.setTransform(BAKE, 0, 0, BAKE, 0, 0);
+          // 模糊后重描格心亮点,保住蜂窝纹理辨识度
+          for (var row2 = 0; row2 < rows; row2++) {
+            var yy2 = MAT_Y0 + pitchY * (row2 + 0.62);
+            var off2 = (row2 % 2) * pitchX * 0.5;
+            var warm2 = row2 >= coolRows;
+            for (var xx2 = BAR_X0 + off2; xx2 <= BAR_X1 + pitchX * 2; xx2 += pitchX) {
+              var core = g.createRadialGradient(xx2, yy2, 0.1, xx2, yy2, r * 0.55);
+              core.addColorStop(0, 'rgba(255,246,225,0.8)');
+              core.addColorStop(0.6, warm2 ? 'rgba(255,215,130,0.65)' : 'rgba(255,240,255,0.6)');
+              core.addColorStop(1, 'rgba(255,200,140,0)');
+              hexPath(g, xx2, yy2, r * 0.55);
+              g.fillStyle = core;
               g.fill();
             }
           }
-
+          // 矩阵中心一道炽亮带(原帖矩阵中段最亮)
+          var hot = g.createLinearGradient(0, MAT_Y0 + 8, 0, MAT_Y0 + 30);
+          hot.addColorStop(0, 'rgba(255,120,80,0)');
+          hot.addColorStop(0.5, 'rgba(255,180,120,0.22)');
+          hot.addColorStop(1, 'rgba(255,120,80,0)');
+          g.fillStyle = hot;
+          g.fillRect(BAR_X0, MAT_Y0 + 8, BAR_X1 - BAR_X0, 22);
         }
 
         // bloom:先按原帖形态画「沿灯带的辉光团」,再做盒式模糊,
@@ -486,23 +482,75 @@
           // 上部紫红辉光:亮度集中在灯带上缘,向上衰减(实测原帖 y200 亮带中心约在灯带上方 26px)
           var up = g.createLinearGradient(0, BAR_TOP - rad + 14, 0, BAR_TOP + 16);
           up.addColorStop(0, rgba(cfg.glowColor, 0));
-          up.addColorStop(0.55, rgba(cfg.glowColor, 0.015));
-          up.addColorStop(1, rgba(cfg.glowColor, 0.05));
+          up.addColorStop(0.55, rgba(cfg.glowColor, 0.02));
+          up.addColorStop(1, rgba(cfg.glowColor, 0.04));
           g.fillStyle = up;
-          g.fillRect(BAR_X0 - 10, BAR_TOP - rad + 8, BAR_X1 - BAR_X0 + 20, rad + 8);
+          g.fillRect(BAR_X0 - 40, BAR_TOP - rad + 8, BAR_X1 - BAR_X0 + 80, rad + 8);
           // 下部红晕,较短
           var dn = g.createLinearGradient(0, BAR_BOT - 4, 0, BAR_BOT + rad * 0.5);
           dn.addColorStop(0, rgba(cfg.baseColor, 0.12));
-          dn.addColorStop(0.6, rgba(cfg.glowColor, 0.02));
+          dn.addColorStop(0.6, rgba(cfg.glowColor, 0.04));
           dn.addColorStop(1, rgba(cfg.glowColor, 0));
           g.fillStyle = dn;
-          g.fillRect(BAR_X0 - 10, BAR_BOT - 4, BAR_X1 - BAR_X0 + 20, rad * 0.5 + 4);
+          g.fillRect(BAR_X0 - 40, BAR_BOT - 4, BAR_X1 - BAR_X0 + 80, rad * 0.35 + 4);
+          // 横向两端软渐隐:bloom 是无硬边的云,左右端也要淡出
+          var lf = g.createLinearGradient(BAR_X0 - 40, 0, BAR_X0 + 30, 0);
+          lf.addColorStop(0, 'rgba(0,0,0,1)');
+          lf.addColorStop(1, 'rgba(0,0,0,0)');
+          g.globalCompositeOperation = 'destination-out';
+          g.fillStyle = lf;
+          g.fillRect(BAR_X0 - 40, 0, 70, DH);
+          var rf = g.createLinearGradient(BAR_X1 - 30, 0, BAR_X1 + 40, 0);
+          rf.addColorStop(0, 'rgba(0,0,0,0)');
+          rf.addColorStop(1, 'rgba(0,0,0,1)');
+          g.fillStyle = rf;
+          g.fillRect(BAR_X1 - 30, 0, 70, DH);
+          g.globalCompositeOperation = 'source-over';
           g.restore();
           // 全向羽化:两遍盒式模糊近似高斯,边缘不再有硬矩形
-          boxBlur(g, bloom.width, bloom.height, Math.round(5 * BAKE));
-          boxBlur(g, bloom.width, bloom.height, Math.round(5 * BAKE));
+          boxBlur(g, bloom.width, bloom.height, Math.round(7 * BAKE));
+          boxBlur(g, bloom.width, bloom.height, Math.round(7 * BAKE));
+          boxBlur(g, bloom.width, bloom.height, Math.round(4 * BAKE));
         }
 
+        // 舱体霓虹描边纹理:整条胶囊外轮廓的粉品红辉光,
+        // 随填充揭示 —— 左右闭合端头只有填充抵达物理端时才出现
+        var rim = document.createElement('canvas');
+        rim.width = DW * BAKE; rim.height = DH * BAKE;
+        var rctx = rim.getContext('2d');
+        rctx.scale(BAKE, BAKE);
+        function bakeRim() {
+          var g = rctx;
+          g.clearRect(0, 0, DW, DH);
+          var passes = [
+            { w: 12, a: 0.18, c: '#E0409A' },
+            { w: 7, a: 0.38, c: '#F050B0' },
+            { w: 3.4, a: 0.7, c: '#FA7AC4' },
+            { w: 1.6, a: 1.0, c: '#FFD0EA' }
+          ];
+          var r = 22, y0 = HOUSE_Y0, y1 = HOUSE_Y1, x0 = BAR_X0, x1 = BAR_X1;
+          for (var i = 0; i < passes.length; i++) {
+            var ps = passes[i];
+            g.beginPath();
+            g.moveTo(x0 + r, y0);
+            g.lineTo(x1 - r, y0);
+            g.arcTo(x1, y0, x1, y0 + r, r * 0.9);
+            g.lineTo(x1, y1 - r);
+            g.arcTo(x1, y1, x1 - r, y1, r * 0.9);
+            g.lineTo(x0 + r, y1);
+            g.arcTo(x0, y1, x0, y1 - r, r * 0.9);
+            g.lineTo(x0, y0 + r);
+            g.arcTo(x0, y0, x0 + r, y0, r * 0.9);
+            g.closePath();
+            g.strokeStyle = ps.c;
+            g.globalAlpha = ps.a;
+            g.lineWidth = ps.w;
+            g.lineJoin = 'round';
+            g.stroke();
+          }
+          g.globalAlpha = 1;
+        }
+        bakeRim();
         bake();
         bakeHl();
         bakeLeds();
@@ -528,52 +576,73 @@
         // 值 → 灯珠前缘 x:可填充总长 508px(缺口不占值域)。
         // 前缘在缺口右侧时,坐标需加回缺口宽度。
         function edgeX(v) {
-          var len = v * FILL_LEN;
-          if (len <= GAP_X0 - BAR_X0) return BAR_X0 + len;
-          return BAR_X0 + len + GAP_LEN;
+          return BAR_X0 + v * (BAR_X1 - BAR_X0);
         }
         // 指针 x → 值(上式的逆映射)
         function valueAtX(x) {
-          var len;
-          if (x <= GAP_X0) len = x - BAR_X0;
-          else len = x - BAR_X0 - GAP_LEN;
-          return clamp(len / FILL_LEN, 0, 1);
+          return clamp((x - BAR_X0) / (BAR_X1 - BAR_X0), 0, 1);
         }
 
-        // ---- 面板 ----
-        function drawPanel(g, v) {
-          var px0 = GAP_X0 - 6, px1 = GAP_X1 + 6;
-          var py0 = BAR_TOP + 12, py1 = BAR_BOT - 4;
-          var pg = g.createLinearGradient(0, py0, 0, py1);
-          pg.addColorStop(0, '#3A0030');
-          pg.addColorStop(0.25, '#1A0218');
-          pg.addColorStop(0.7, '#070204');
-          pg.addColorStop(1, '#090003');
-          g.fillStyle = pg;
-          g.fillRect(px0, py0, px1 - px0, py1 - py0);
-          var sh = g.createLinearGradient(0, py0, 0, py0 + 8);
-          sh.addColorStop(0, 'rgba(0,0,0,0.75)');
-          sh.addColorStop(1, 'rgba(0,0,0,0)');
-          g.fillStyle = sh;
-          g.fillRect(px0, py0, px1 - px0, 8);
-          var sideL = g.createLinearGradient(px0, 0, px0 + 10, 0);
-          sideL.addColorStop(0, 'rgba(200,30,70,0.34)');
-          sideL.addColorStop(1, 'rgba(200,30,70,0)');
-          g.fillStyle = sideL;
-          g.fillRect(px0, py0, 10, py1 - py0);
-          var sideR = g.createLinearGradient(px1 - 10, 0, px1, 0);
-          sideR.addColorStop(0, 'rgba(200,30,70,0)');
-          sideR.addColorStop(1, 'rgba(200,30,70,0.34)');
-          g.fillStyle = sideR;
-          g.fillRect(px1 - 10, py0, 10, py1 - py0);
-
+        // ---- 数字:直接画在槽上,无突出面板,宽体几何细笔画 ----
+        function drawDigits(g, v) {
           var text;
           if (cfg.labelText != null) text = String(cfg.labelText);
           else text = Math.round(v * 100) + '%';
-          drawNeonText(g, text, (px0 + px1) / 2, (py0 + py1) / 2 + 4);
+          drawNeonText(g, text, (GAP_X0 + GAP_X1) / 2 + 7, (HOUSE_Y0 + HOUSE_Y1) / 2 + 1);
         }
 
         // ---- 绘制 ----
+        // 圆润斜切舱体路径:平直顶边、底部两端斜收、端头半圆穹顶
+        function housePath(g, x0, x1, roundL, roundR) {
+          // roundL/roundR: 只在物理端头做圆头,填充中途端平直切口
+          var r = Math.min(24, (HOUSE_Y1 - HOUSE_Y0) / 2, Math.max(2, (x1 - x0) / 2));
+          var y0 = HOUSE_Y0, y1 = HOUSE_Y1;
+          var rl = roundL ? r : 0, rr = roundR ? r : 0;
+          g.beginPath();
+          g.moveTo(x0 + rl, y0);
+          g.lineTo(x1 - rr, y0);
+          if (roundR) {
+            g.arcTo(x1, y0, x1, y0 + r, r * 0.9);
+            g.lineTo(x1, y1 - r);
+            g.arcTo(x1, y1, x1 - r, y1, r * 0.9);
+          } else {
+            g.lineTo(x1, y0);
+            g.lineTo(x1, y1);
+          }
+          g.lineTo(x0 + rl, y1);
+          if (roundL) {
+            g.arcTo(x0, y1, x0, y1 - r, r * 0.9);
+            g.lineTo(x0, y0 + r);
+            g.arcTo(x0, y0, x0 + r, y0, r * 0.9);
+          } else {
+            g.lineTo(x0, y1);
+            g.lineTo(x0, y0);
+          }
+          g.closePath();
+        }
+        // 舱体霓虹外沿:亮段整个外轮廓贴一圈粉品红辉光(多层描边模拟高斯晕)
+        function drawRim(g, x0, x1, alpha) {
+          if (x1 - x0 < 12) return;
+          g.save();
+          g.globalAlpha = alpha == null ? 1 : alpha;
+          var passes = [
+            { w: 11, a: 0.10, c: '#E0409A' },
+            { w: 6.5, a: 0.22, c: '#F050B0' },
+            { w: 3.2, a: 0.5, c: '#FA7AC4' },
+            { w: 1.4, a: 0.95, c: '#FFC2E6' }
+          ];
+          for (var i = 0; i < passes.length; i++) {
+            var ps = passes[i];
+            housePath(g, x0, x1);
+            g.strokeStyle = ps.c;
+            g.globalAlpha = (alpha == null ? 1 : alpha) * ps.a;
+            g.lineWidth = ps.w;
+            g.lineJoin = 'round';
+            g.stroke();
+          }
+          g.restore();
+        }
+
         function draw() {
           var s = scale;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -584,13 +653,10 @@
 
           var v = clamp(dispValue, 0, 1);
           var ex = edgeX(v);            // 灯珠前缘位置
-          var fw = fallW;               // 当前渐隐带宽(随速度动态)
-          var adv = advancing;          // 前进中:渐隐尾随在前缘后方;回退中:残光在前缘前方
-          // 完全点亮位置:前进/静止时滞后前缘 fw;回退时随前缘退。
-          // 高光带 reveal 用独立缓动的 hlDisp(运动中比灯珠前缘滞后更多)
+          var fw = fallW;
+          var adv = advancing;
           var fullX = adv ? ex - fw : ex;
           var hlX = clamp(hlDisp, BAR_X0 - 3, ex);
-          // LED 覆盖末端:回退时向前延伸 fw 的残光区
           var coverEnd = adv ? ex : Math.min(ex + fw, BAR_X1);
 
           // 背景 vignette
@@ -601,103 +667,142 @@
           ctx.fillStyle = bg;
           ctx.fillRect(0, 0, DW, DH);
 
-          // 静态底层
+          // 未点亮槽(近黑刻度+轨线)
           ctx.drawImage(strip, 0, 0, strip.width, strip.height, 0, 0, DW, DH);
 
-          // bloom:reveal 到完全点亮位置,末端 ~28px 逐列渐隐避免硬裁边
+          // 分段:左段 [BAR_X0, min(coverEnd,GAP_X0)],右段 [GAP_X1, coverEnd]
+          var segs = [];
+          var leftEnd = Math.min(coverEnd, GAP_X0);
+          if (leftEnd > BAR_X0 + 2) segs.push([BAR_X0, leftEnd]);
+          var rightHas = coverEnd > GAP_X1;
+          if (rightHas) segs.push([GAP_X1, Math.min(coverEnd, BAR_X1)]);
+
+          // 环境 bloom:reveal 到完全点亮位置,末端逐列渐隐
           if (fullX > BAR_X0 + 2) {
             var blEnd = fullX;
-            var blHardEnd = Math.max(BAR_X0, blEnd - 28);
+            var blFade = 36;
+            var blHardEnd = Math.max(BAR_X0, blEnd - blFade);
             if (blHardEnd > BAR_X0) {
               ctx.save();
               ctx.beginPath();
-              ctx.rect(BAR_X0 - 8, 0, blHardEnd - BAR_X0 + 8, DH);
+              ctx.rect(0, 0, blHardEnd + 2, DH);
               ctx.clip();
               ctx.drawImage(bloom, 0, 0, bloom.width, bloom.height, 0, 0, DW, DH);
               ctx.restore();
             }
-            for (var bx = blHardEnd; bx < blEnd; bx += 3.5) {
-              var bw = Math.min(3.5, blEnd - bx);
-              ctx.globalAlpha = clamp(1 - (bx + bw - blHardEnd) / 28, 0, 1) * 0.9;
-              ctx.drawImage(bloom,
-                bx * BAKE, 0, bw * BAKE, DH * BAKE,
-                bx, 0, bw, DH);
+            var blFadeFrom = Math.max(BAR_X0, blHardEnd);
+            for (var bx = blFadeFrom; bx < blEnd; bx += 3) {
+              var bw = Math.min(3, blEnd - bx);
+              ctx.globalAlpha = Math.pow(clamp(1 - (bx - blFadeFrom) / (blEnd - blFadeFrom + 0.001), 0, 1), 2.2);
+              ctx.save();
+              ctx.beginPath();
+              ctx.rect(bx, 0, bw + 0.5, DH);
+              ctx.clip();
+              ctx.drawImage(bloom, 0, 0, bloom.width, bloom.height, 0, 0, DW, DH);
+              ctx.restore();
             }
             ctx.globalAlpha = 1;
           }
 
-          // 灯珠矩阵 + 基座:逐列切片、缺口裁剪、前缘渐隐。
-          // 渐隐只发生在移动的前缘:前进时向前缘方向渐暗(在 fw 内),
-          // 回退时残光在前缘前方 fw 内衰减;静止时宽度收缩到 REST_OFFSET。
-          if (coverEnd > BAR_X0) {
-            var pitch = cfg.ledPitchX;
-            var step = pitch / 2;
-            var segs = [];
-            var leftEnd = Math.min(coverEnd, GAP_X0);
-            if (leftEnd > BAR_X0) segs.push([BAR_X0, leftEnd]);
-            // 右段仅当值的长度已满左段才出现(缺口不占值域)
-            var lenFilled = v * FILL_LEN;
-            var rightHas = lenFilled > (GAP_X0 - BAR_X0) && coverEnd > GAP_X1;
-            if (rightHas) segs.push([GAP_X1, Math.min(coverEnd, BAR_X1)]);
-            for (var si = 0; si < segs.length; si++) {
-              var x0 = segs[si][0], x1 = segs[si][1];
-              for (var xx = x0; xx < x1; xx += step) {
-                var cwCol = Math.min(step, x1 - xx);
-                var xc = xx + cwCol;
-                var alpha = 1;
-                if (v < 0.999) {
-                  if (adv) {
-                    var dBack = ex - xc;                    // 列在前缘后方的距离
-                    if (dBack < fw) alpha = Math.pow(clamp(dBack / fw, 0, 1), 1.5);
-                  } else {
-                    if (xc > ex) {                          // 前缘前方残光
-                      alpha = Math.pow(clamp(1 - (xc - ex) / fw, 0, 1), 1.5);
-                    }
-                  }
-                }
-                ctx.globalAlpha = alpha;
-                ctx.drawImage(led,
-                  xx * BAKE, 0, cwCol * BAKE, DH * BAKE,
-                  xx, 0, cwCol, DH);
-              }
-            }
-            ctx.globalAlpha = 1;
-          }
-
-          // 顶部高光带:reveal 到缓动后的完全点亮位置(跨缺口连续)
-          if (hlX > BAR_X0) {
+          // 灯珠矩阵:按舱体形状裁剪,逐列切片+前缘渐隐
+          var pitch = cfg.ledPitchX;
+          var step = pitch / 2;
+          for (var si = 0; si < segs.length; si++) {
+            var x0 = segs[si][0], x1 = segs[si][1];
             ctx.save();
-            ctx.beginPath();
-            ctx.rect(BAR_X0 - 3, BAR_TOP - 1, hlX - BAR_X0 + 3, 30);
+            housePath(ctx, x0, x1, x0 <= BAR_X0 + 1, x1 >= BAR_X1 - 2);
             ctx.clip();
-            ctx.drawImage(hl, 0, 0, hl.width, hl.height, 0, 0, DW, DH);
+            for (var xx = x0; xx < x1; xx += step) {
+              var cwCol = Math.min(step, x1 - xx);
+              var xc = xx + cwCol;
+              var alpha = 1;
+              if (v < 0.999) {
+                if (adv) {
+                  var dBack = ex - xc;
+                  if (dBack < fw) alpha = Math.pow(clamp(dBack / fw, 0, 1), 2.8);
+                } else {
+                  if (xc > ex) alpha = Math.pow(clamp(1 - (xc - ex) / fw, 0, 1), 2.8);
+                }
+              }
+              ctx.globalAlpha = alpha;
+              ctx.drawImage(led,
+                xx * BAKE, 0, cwCol * BAKE, DH * BAKE,
+                xx, 0, cwCol, DH);
+            }
             ctx.restore();
+            ctx.globalAlpha = 1;
+            // 描边辉光外溢舱体,不做形状裁剪,同一渐隐规律
+            for (var xr = x0; xr < x1; xr += step) {
+              var cwr = Math.min(step, x1 - xr);
+              var xcr = xr + cwr;
+              var ar = 1;
+              if (v < 0.999) {
+                if (adv) {
+                  var dr = ex - xcr;
+                  if (dr < fw) ar = Math.pow(clamp(dr / fw, 0, 1), 2.8);
+                } else {
+                  if (xcr > ex) ar = Math.pow(clamp(1 - (xcr - ex) / fw, 0, 1), 2.8);
+                }
+              }
+              ctx.globalAlpha = ar;
+              ctx.drawImage(rim,
+                xr * BAKE, 0, cwr * BAKE, DH * BAKE,
+                xr, 0, cwr, DH);
+            }
+            ctx.globalAlpha = 1;
           }
 
-          // 端帽点亮:左帽在任何填充时常亮微红,右帽在填充抵达末端时炽亮
-          var leftLit = v > 0.004 ? 1 : 0;
-          var rightLit = clamp((ex - (BAR_X1 - 40)) / 40, 0, 1);
-          if (leftLit) {
-            var lg = ctx.createLinearGradient(0, BAR_TOP, 0, BAR_BOT);
-            lg.addColorStop(0, 'rgba(255,170,200,0.5)');
-            lg.addColorStop(0.5, 'rgba(255,90,130,0.55)');
-            lg.addColorStop(1, 'rgba(160,20,50,0.45)');
-            ctx.fillStyle = lg;
-            ctx.fillRect(BAR_X0 - 13, BAR_TOP + 1, 14, BAR_BOT - BAR_TOP - 2);
-          }
-          if (rightLit > 0) {
+          // 数字凹槽:无边框内凹暗区,盖住凹槽内的灯珠/光晕/描边,
+          // 但高光线与数字在其上方(原帖白线连续穿过数字上方)
+          if (GAP_X1 - GAP_X0 > 4) {
             ctx.save();
-            ctx.globalAlpha = rightLit;
-            var rg = ctx.createLinearGradient(0, BAR_TOP, 0, BAR_BOT);
-            rg.addColorStop(0, 'rgba(255,244,252,0.95)');
-            rg.addColorStop(0.5, 'rgba(255,150,180,0.9)');
-            rg.addColorStop(1, 'rgba(220,60,100,0.85)');
-            ctx.fillStyle = rg;
-            ctx.fillRect(BAR_X1 - 1, BAR_TOP + 1, 15, BAR_BOT - BAR_TOP - 2);
+            var rp = ctx.createLinearGradient(0, MAT_Y0 - 6, 0, HOUSE_Y1);
+            rp.addColorStop(0, 'rgba(4,1,6,0.97)');
+            rp.addColorStop(1, 'rgba(2,0,4,0.99)');
+            ctx.fillStyle = rp;
+            ctx.beginPath();
+            var rpr = 10;
+            ctx.moveTo(GAP_X0 + rpr, MAT_Y0 - 6);
+            ctx.lineTo(GAP_X1 - rpr, MAT_Y0 - 6);
+            ctx.arcTo(GAP_X1, MAT_Y0 - 6, GAP_X1, MAT_Y0 + 4, rpr);
+            ctx.lineTo(GAP_X1, HOUSE_Y1 - 4);
+            ctx.arcTo(GAP_X1, HOUSE_Y1 + 2, GAP_X1 - rpr, HOUSE_Y1 + 2, rpr);
+            ctx.lineTo(GAP_X0 + rpr, HOUSE_Y1 + 2);
+            ctx.arcTo(GAP_X0, HOUSE_Y1 + 2, GAP_X0, HOUSE_Y1 - 4, rpr);
+            ctx.lineTo(GAP_X0, MAT_Y0 + 4);
+            ctx.arcTo(GAP_X0, MAT_Y0 - 6, GAP_X0 + rpr, MAT_Y0 - 6, rpr);
+            ctx.closePath();
+            ctx.fill();
             ctx.restore();
           }
 
-          drawPanel(ctx, v);
+          // 顶部高光带:跨缺口连续 reveal(滞后灯珠前缘)
+          if (hlX > BAR_X0) {
+            var hardEnd = hlX - 16;
+            if (hardEnd > BAR_X0) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.rect(BAR_X0 - 3, BAND_Y0 - 2, hardEnd - BAR_X0 + 3, BAND_Y1 - BAND_Y0 + 4);
+              ctx.clip();
+              ctx.drawImage(hl, 0, 0, hl.width, hl.height, 0, 0, DW, DH);
+              ctx.restore();
+            }
+            // reveal 前沿 8px 渐隐,避免竖直硬边
+            var fadeFrom = Math.max(BAR_X0, hardEnd);
+            for (var hx = fadeFrom; hx < hlX; hx += 2) {
+              ctx.globalAlpha = clamp(1 - (hx + 2 - fadeFrom) / (hlX - fadeFrom + 0.001), 0, 1);
+              ctx.save();
+              ctx.beginPath();
+              ctx.rect(hx, BAND_Y0 - 2, 2, BAND_Y1 - BAND_Y0 + 4);
+              ctx.clip();
+              ctx.drawImage(hl, 0, 0, hl.width, hl.height, 0, 0, DW, DH);
+              ctx.restore();
+            }
+            ctx.globalAlpha = 1;
+          }
+
+          // 数字:始终显示,直接画在槽上
+          drawDigits(ctx, v);
 
           ctx.restore();
         }
