@@ -12,7 +12,9 @@
       steps: 2–5 步 [{label, hue}]，hue 0 = 品红系、1 = 紫罗兰系（默认第 2 步起紫罗兰，腰部自动渐变）；
       homeStep 回缩停留步（默认 0）；fillSeconds/drainSeconds 灌注/撤退时长；background 是否画深色折面底。
     - 约束：0 外链；鼠标/触屏/键盘（Tab + 方向键）等价；prefers-reduced-motion 时液体直接到位；
-      不劫持 wheel/touchmove；Canvas 循环内无 ctx.filter / ctx.shadowBlur（离屏小画布算场 + 硬件双线性放大）。
+      不劫持 wheel/touchmove；Canvas 循环内无 ctx.filter / ctx.shadowBlur：低分辨率场网格只用于
+      marching squares 求等值线，轮廓经边线性插值与中点二次平滑后在全分辨率画布按 Path2D 填充/描边，
+      外发光为同轮廓多层递减透明度 stroke（canvas 内自绘，不依赖 CSS 合成器）。
   -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -49,7 +51,6 @@
       position: absolute; inset: 0;
       width: 100%; height: 100%;
       pointer-events: none;
-      filter: drop-shadow(0 0 9px rgba(255, 60, 190, 0.38)) saturate(1.12);
     }
     .ls-row { position: relative; display: flex; gap: 14px; align-items: center; }
     .ls-row button {
@@ -91,7 +92,7 @@
     .ls-label, .ls-tick { grid-area: 1 / 1; }
     .ls-label {
       color: #fff;
-      transition: color 0.15s linear, opacity 0.15s linear;
+      transition: color 0.15s linear;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -100,7 +101,6 @@
     .ls-tick {
       width: 22px; height: 22px;
       opacity: 0;
-      transition: opacity 0.15s linear;
     }
     .ls-tick path {
       fill: none;
@@ -230,36 +230,47 @@
         c.scale(dpr, dpr);
         c.fillStyle = '#070608';
         c.fillRect(0, 0, w, h);
-        // 斜向大折面板（对照原帖 f000）：宽大柔软的天鹅绒布褶，受光棱线宽而柔和、褶间近黑、
-        // 下半部衰减到近黑；褶 spine 沿 y 带长波正弦弯曲（布褶的自然摆）。预烘焙一次，不进循环。
-        const panels = [
-          { cx: -0.06, slope: 0.42, half: 0.150, lit: '#2b1e20', mid: '#120a09', phase: 0.4, amp: 0.030 },
-          { cx: 0.24,  slope: 0.38, half: 0.170, lit: '#332427', mid: '#140c0b', phase: 2.1, amp: 0.038 },
-          { cx: 0.55,  slope: 0.34, half: 0.155, lit: '#281c1e', mid: '#100807', phase: 4.0, amp: 0.030 },
-          { cx: 0.86,  slope: 0.30, half: 0.140, lit: '#241a1c', mid: '#0e0706', phase: 5.6, amp: 0.026 },
+        // 斜向厚重大板层叠（对照原帖 f000/f140）：数块带厚度与圆角顶的深色大板
+        // 从左上斜向伸出、层层叠压,板面受光侧亮、背光侧近黑,圆弧顶在右侧可见。预烘焙一次。
+        const tilt = -0.46;   // 斜向角(弧度,负 = 从左上向右下斜伸)
+        const boards = [
+          { x: -0.10, y: -0.42, wd: 0.34, ln: 1.30, lit: '#332427', mid: '#150c0b', edge: '#413034' },
+          { x: 0.16,  y: -0.38, wd: 0.30, ln: 1.25, lit: '#2b1e20', mid: '#110908', edge: '#3a2a2e' },
+          { x: 0.46,  y: -0.40, wd: 0.32, ln: 1.28, lit: '#241a1c', mid: '#0e0706', edge: '#322326' },
+          { x: 0.78,  y: -0.36, wd: 0.28, ln: 1.22, lit: '#1d1416', mid: '#0a0505', edge: '#2a1c1f' },
         ];
-        const slices = 110;
-        for (const pn of panels) {
-          const halfW = pn.half * w;
-          for (let si = 0; si <= slices; si++) {
-            const ty = si / slices;
-            const y = ty * h;
-            const bend = Math.sin(ty * Math.PI * 1.35 + pn.phase) * w * pn.amp;
-            const cxx = pn.cx * w + y * pn.slope + bend;
-            const fade = 1 - Math.max(0, (ty - 0.55) / 0.45) * 0.85;
-            if (fade <= 0.02) continue;
-            const half = halfW * (1 + 0.10 * Math.sin(ty * Math.PI * 2 + pn.phase));
-            const g = c.createLinearGradient(cxx - half, 0, cxx + half, 0);
-            g.addColorStop(0, 'rgba(6,3,3,0)');
-            g.addColorStop(0.28, pn.mid);
-            g.addColorStop(0.5, pn.lit);
-            g.addColorStop(0.72, pn.mid);
-            g.addColorStop(1, 'rgba(6,3,3,0)');
-            c.globalAlpha = fade;
-            c.fillStyle = g;
-            c.fillRect(cxx - half, y - 2.5, half * 2, h / slices + 5);
-            c.globalAlpha = 1;
-          }
+        for (const bd of boards) {
+          c.save();
+          c.translate(bd.x * w, bd.y * h);
+          c.rotate(tilt);
+          const bw = bd.wd * w, bl = bd.ln * h, rr = bw * 0.5;
+          // 大板本体:圆角长条(圆弧顶)
+          const grad = c.createLinearGradient(-bw / 2, 0, bw / 2, 0);
+          grad.addColorStop(0, bd.edge);
+          grad.addColorStop(0.22, bd.lit);
+          grad.addColorStop(0.62, bd.mid);
+          grad.addColorStop(1, '#060303');
+          c.fillStyle = grad;
+          c.beginPath();
+          if (c.roundRect) c.roundRect(-bw / 2, -bl * 0.1, bw, bl, [rr, rr, bw * 0.08, bw * 0.08]);
+          else c.rect(-bw / 2, -bl * 0.1, bw, bl);
+          c.fill();
+          // 受光棱线:板左缘一道柔和高光
+          const eg = c.createLinearGradient(-bw / 2 - 3, 0, -bw / 2 + bw * 0.2, 0);
+          eg.addColorStop(0, 'rgba(120,88,92,0.34)');
+          eg.addColorStop(1, 'rgba(120,88,92,0)');
+          c.fillStyle = eg;
+          c.beginPath();
+          if (c.roundRect) c.roundRect(-bw / 2, -bl * 0.1, bw, bl, [rr, rr, bw * 0.08, bw * 0.08]);
+          else c.rect(-bw / 2, -bl * 0.1, bw, bl);
+          c.fill();
+          // 板间投影:右下侧压暗,增强层叠厚度
+          c.fillStyle = 'rgba(0,0,0,0.42)';
+          c.beginPath();
+          c.rect(bw / 2 - bw * 0.06, -bl * 0.08, bw * 0.34, bl * 0.98);
+          c.filter = 'none';
+          c.fill();
+          c.restore();
         }
         // 径向暗角：四角压暗
         const vg = c.createRadialGradient(w / 2, h * 0.42, Math.min(w, h) * 0.32, w / 2, h * 0.5, Math.max(w, h) * 0.85);
@@ -516,10 +527,12 @@
           }
           const gl = buttons[i].querySelector('.ls-glass');
           gl.style.opacity = (1 - clamp(shown[i], 0, 1)).toFixed(3);
+          // 文字与对勾互斥硬切换(原帖从未同时半透明叠印):过半即翻转
+          const mk = marks[i] >= 0.5 ? 1 : 0;
           const lab = buttons[i].querySelector('.ls-label');
-          lab.style.opacity = (1 - clamp(marks[i], 0, 1)).toFixed(3);
+          lab.style.opacity = mk ? '0' : '1';
           const tk = buttons[i].querySelector('.ls-tick');
-          tk.style.opacity = clamp(marks[i], 0, 1).toFixed(3);
+          tk.style.opacity = mk ? '1' : '0';
           buttons[i].setAttribute('aria-pressed', covered ? 'true' : 'false');
         }
 
@@ -545,8 +558,9 @@
           const capD = Math.sqrt(dxq * dxq + dy * dy) - b.r + 1.5;
           let d = capD;
           if (f.g < 0.985) {
-            // 前缘：胶囊 ∩ 前缘切割，弯月面向前鼓出
-            const bulge = (hPill * 0.16) * (1 - (dy / (b.r * 1.05)) * (dy / (b.r * 1.05)));
+            // 前缘：胶囊 ∩ 前缘切割，弯月面向前鼓出（撤退时鼓出减弱,液团保持贴壁拖尾形态）
+            const bulgeAmp = drainPhase[f.i] > 0 ? 0.05 : 0.16;
+            const bulge = (hPill * bulgeAmp) * (1 - (dy / (b.r * 1.05)) * (dy / (b.r * 1.05)));
             const fxw = f.fx + (bulge > 0 ? bulge : 0) + wobbleX(time * 1.7 + f.i) * 0.8;
             const fd = (x - fxw) * 0.9;
             d = Math.max(capD, fd) - 1.5;
@@ -726,7 +740,9 @@
         const fills = pills.map((b, i) => {
           const g = shown[i];
           if (g < 0.015) return null;
-          const fx = b.left + b.width * clamp(g * 1.06 - 0.02, 0, 1);
+          let fx = b.left + b.width * clamp(g * 1.06 - 0.02, 0, 1);
+          // 撤退中:液团保持贴住入口向左拖尾(原帖是向左拖尾的紫液+细丝,不是分离透镜)
+          if (drainPhase[i] > 0) fx = Math.max(fx, b.left + b.r * 0.6);
           return { b, fx, g, i };
         }).filter(Boolean);
 
@@ -737,20 +753,37 @@
           const joined = Math.min(shown[i], shown[i + 1]);
           const near = shown[i] > 0.6 ? clamp(1 - Math.abs(headX - mid) / (a.height * 1.1), 0, 1) : 0;
           let w = 0;
-          if (joined > 0.5) w = hPill * (0.26 + 0.03 * Math.sin(time * 4.2 + i * 2.1));
+          if (joined > 0.5) w = hPill * (0.44 + 0.03 * Math.sin(time * 4.2 + i * 2.1));
           else if (near > 0.05) w = hPill * (0.045 + 0.09 * near);
           if (drainPhase[i + 1] > 0) {
             const el = time - drainPhase[i + 1];
             const thin = clamp(1 - el / 0.34, 0, 1);
             w = Math.max(w * 0.55, hPill * 0.10 * thin + hPill * 0.022);
           }
-          if (w > 0.5) necks.push({ x: mid, y: a.cy + wy * 0.4, r: w * 0.82, i, stretch: w / (hPill * 0.22) });
+          // 半径压进两侧 fill 端帽的重叠区内,颈部只把两边连成内凹沙漏,不露圆形鼓包
+          if (w > 0.5) {
+            const rr = Math.min(w * 0.62, hPill * 0.27);
+            if (drainPhase[i + 1] > 0) {
+              // 撤退拉丝:一串细丝圆横跨 gap 并伸进 Review 液团入口,连成游丝;丝上端粗下端细
+              const fb = fills.find(ff => ff.i === i + 1);
+              const anchorX = fb ? fb.fx + b.height * 0.1 : b.left + rr;
+              const gapL = a.right - rr * 0.4;
+              const steps = 6;
+              for (let k = 0; k <= steps; k++) {
+                const tt = k / steps;
+                necks.push({ x: lerp(gapL, anchorX, tt), y: a.cy + wy * 0.4, r: rr * (0.75 + 0.5 * tt), i, stretch: 1 });
+              }
+            } else {
+              necks.push({ x: mid, y: a.cy + wy * 0.4, r: rr, i, stretch: w / (hPill * 0.22) });
+            }
+          }
         }
 
         let droplet = null;
         if (!engaged) {
           const b = pills[HOME];
-          droplet = { x: b.left + b.r * 0.78 + wx * 0.4, y: b.cy + wy * 0.3, r: b.height * 0.22 };
+          // 原帖初始水滴:贴紧左端半圆内壁、高度几乎填满胶囊的 D 形/半月液团(半径≈胶囊半径,圆心贴左壁内侧)
+          droplet = { x: b.left + b.r * 0.50 + wx * 0.4, y: b.cy + wy * 0.3, r: b.height * 0.62 };
         }
         const satC = sat ? { x: sat.x + wx * 0.3, y: sat.y + wy * 0.3, r: sat.r } : null;
 
@@ -806,6 +839,27 @@
             mix3(HUES[0].rim, HUES[1].rim, h), mix3(HUES[0].sheen, HUES[1].sheen, h),
             mix3(HUES[0].glow, HUES[1].glow, h)]);
         }
+
+        /* --- 0) 外发光：同轮廓多层递减透明度 stroke（canvas 内自绘,颈部/前沿随轮廓自然最强） --- */
+        ctx.save();
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        const glowSteps = [
+          [hPill * 0.42, 0.09],
+          [hPill * 0.28, 0.14],
+          [hPill * 0.17, 0.22],
+          [hPill * 0.085, 0.34],
+        ];
+        const glowGrad = ctx.createLinearGradient(minX, 0, maxX, 0);
+        for (const st of stops) glowGrad.addColorStop(st[0], rgb(st[5]));
+        for (const [gw, ga] of glowSteps) {
+          ctx.lineWidth = gw;
+          ctx.globalAlpha = ga;
+          ctx.strokeStyle = glowGrad;
+          for (const path of paths) ctx.stroke(path);
+        }
+        ctx.globalAlpha = 1;
+        ctx.restore();
 
         /* --- 1) 凝胶体填充：水平 hue 渐变 + 垂直厚度 --- */
         const bodyGrad = ctx.createLinearGradient(minX, 0, maxX, 0);
