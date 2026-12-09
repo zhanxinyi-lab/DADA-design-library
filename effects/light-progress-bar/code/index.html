@@ -429,7 +429,9 @@
           var r = cfg.ledDiameter / 2 * 1.02;
           for (var row = 0; row < rows; row++) {
             var yy = MAT_Y0 + pitchY * (row + 0.62);
-            var off = 0;
+            // 蜂窝错排:奇数行横移半格 —— 原帖微距下灯珠是错排蜂窝,
+            // 纵列对齐的方格阵是拍屏伪影的来源(FFT 纵列峰)
+            var off = (row % 2) * pitchX / 2;
             var warm = row >= coolRows;
             for (var xx = BAR_X0 + off; xx <= BAR_X1 + pitchX * 2; xx += pitchX) {
               // 透镜体:小炽核 + 饱和体色 + 亮描边
@@ -458,7 +460,7 @@
           // 格心炽亮小点(1x 下读作密集亮格子)
           for (var row2 = 0; row2 < rows; row2++) {
             var yy2 = MAT_Y0 + pitchY * (row2 + 0.62);
-            var off2 = 0;
+            var off2 = (row2 % 2) * pitchX / 2;
             var warm2 = row2 >= coolRows;
             for (var xx2 = BAR_X0 + off2; xx2 <= BAR_X1 + pitchX * 2; xx2 += pitchX) {
               var core = g.createRadialGradient(xx2, yy2, 0.1, xx2, yy2, r * 0.62);
@@ -508,7 +510,8 @@
           // 每格随机明暗扰动(原帖灯珠不是均匀点阵:有明有暗、缝隙宽窄不一)
           for (var row3 = 0; row3 < rows; row3++) {
             var yy3 = MAT_Y0 + pitchY * (row3 + 0.62);
-            for (var xx3 = BAR_X0; xx3 <= BAR_X1 + pitchX * 2; xx3 += pitchX) {
+            var off3 = (row3 % 2) * pitchX / 2;
+            for (var xx3 = BAR_X0 + off3; xx3 <= BAR_X1 + pitchX * 2; xx3 += pitchX) {
               var h1 = Math.sin(xx3 * 12.9898 + yy3 * 78.233) * 43758.5453;
               var rnd = h1 - Math.floor(h1);
               var dim = rnd < 0.22 ? 0.16 + rnd * 0.5 : 0;
@@ -569,22 +572,77 @@
           g.clearRect(0, 0, bloom.width, bloom.height);
           var B = BAKE;
           var yt = BAR_TOP * B;
-          // 上部紫红辉光:亮度集中在灯带上缘,向上衰减
-          var up = g.createLinearGradient(0, yt - 31 * B, 0, yt + 8 * B);
+          // 上部紫红辉光的纵向亮度包线(LUT,原 gradient 填充会留下矩形硬边,
+          // 改为逐像素写入 —— 见 bakeBloom 尾部的 per-pixel 合成)
           var lut = [[0, 0.002], [0.15, 0.008], [0.3, 0.02], [0.41, 0.034], [0.5, 0.048], [0.59, 0.062], [0.67, 0.078], [0.74, 0.1], [0.795, 0.125], [0.85, 0.15], [0.9, 0.21], [0.95, 0.19], [1, 0.09]];
-          for (var li = 0; li < lut.length; li++) up.addColorStop(lut[li][0], rgba(cfg.glowColor, lut[li][1]));
-          g.fillStyle = up;
-          g.fillRect((BAR_X0 - 40) * B, yt - 31 * B, (BAR_X1 - BAR_X0 + 80) * B, 39 * B);
           // 端头轮廓由穹顶逐行擦除负责(下方 domeE 循环);旧的硬角三角擦除已移除——
           // 它按早期折角舱体的形状切掉了穹顶区整片辉光,端头外廓失去圆弧光晕
-          // 下部红晕,较短
+          // 下部红晕,较短(同样改为逐像素写入,避免矩形边)
           var yb = BAR_BOT * B;
-          var dn = g.createLinearGradient(0, yb - 4 * B, 0, yb + 8 * B);
-          dn.addColorStop(0, rgba(cfg.baseColor, 0.07));
-          dn.addColorStop(0.6, rgba(cfg.glowColor, 0.02));
-          dn.addColorStop(1, rgba(cfg.glowColor, 0));
-          g.fillStyle = dn;
-          g.fillRect((BAR_X0 - 40) * B, yb - 4 * B, (BAR_X1 - BAR_X0 + 80) * B, 12 * B);
+          // 逐像素写入上辉光与下红晕:原实现用 gradient fillRect,矩形左右/上下边缘
+          // 在 alpha 虽小但非零处形成直角边硬阶(灯带上方暗/亮矩形伪影的来源)。
+          // 这里 alpha 在横向两端与纵向两端各用 smoothstep 淡出,画布内不存在硬边界
+          (function writeGlowPixels() {
+            var x0d = Math.floor((BAR_X0 - 40) * B), x1d = Math.ceil((BAR_X1 + 40) * B);
+            var y0d = Math.floor(yt - 31 * B), y1d = Math.ceil(yt + 8 * B);
+            var y2d = Math.floor(yb - 4 * B), y3d = Math.ceil(yb + 8 * B);
+            var ymin = Math.min(y0d, y2d), ymax = Math.max(y1d, y3d);
+            var w = x1d - x0d, h = ymax - ymin;
+            if (w <= 0 || h <= 0) return;
+            var id = g.createImageData(w, h);
+            var d = id.data;
+            var gc = hexRgb(cfg.glowColor), bc = hexRgb(cfg.baseColor);
+            var lutS = function (t) {
+              if (t <= 0) return lut[0][1];
+              if (t >= 1) return lut[lut.length - 1][1];
+              for (var i = 0; i < lut.length - 1; i++) {
+                if (t >= lut[i][0] && t <= lut[i + 1][0]) {
+                  var f = (t - lut[i][0]) / (lut[i + 1][0] - lut[i][0]);
+                  return lut[i][1] + (lut[i + 1][1] - lut[i][1]) * f;
+                }
+              }
+              return 0;
+            };
+            var sm = function (t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+            // 两端横向羽化 ~50 css px(外端全透明 → 内端全值)
+            var fadeL = 50 * B, fadeR = 50 * B;
+            for (var py = 0; py < h; py++) {
+              var ydev = ymin + py;
+              var aUp = 0, aDn = 0, vfade = 1;
+              if (ydev >= y0d && ydev <= y1d) {
+                aUp = lutS((ydev - y0d) / (y1d - y0d));
+                vfade = sm((ydev - y0d) / (3 * B)) * sm((y1d - ydev) / (2.5 * B));
+              }
+              var dnT = 0;
+              if (ydev >= y2d && ydev <= y3d) {
+                dnT = (ydev - y2d) / (y3d - y2d);
+                // 与原 gradient stops 相同形状:0.07→0.02→0
+                if (dnT <= 0.6) aDn = 0.07 + (0.02 - 0.07) * (dnT / 0.6);
+                else aDn = 0.02 * (1 - (dnT - 0.6) / 0.4);
+                vfade = Math.max(vfade, sm((ydev - y2d) / (2 * B)) * sm((y3d - ydev) / (2 * B)));
+              }
+              var base = 0.07; // base_color 与 glow 混色分界沿用原 dn 形状
+              for (var pxx = 0; pxx < w; pxx++) {
+                var hf = sm(pxx / fadeL) * sm((w - 1 - pxx) / fadeR);
+                var k = hf * vfade;
+                if (k <= 0.001) continue;
+                var au = aUp * k, ad = aDn * k;
+                // 上部用 glowColor,下部红晕前 60% 偏 baseColor、后段偏 glowColor
+                var rr = gc[0] * au + bc[0] * ad * (1 - dnT) + gc[0] * ad * dnT;
+                var gg2 = gc[1] * au + bc[1] * ad * (1 - dnT) + gc[1] * ad * dnT;
+                var bb2 = gc[2] * au + bc[2] * ad * (1 - dnT) + gc[2] * ad * dnT;
+                var aa = Math.min(1, au + ad);
+                var o = (py * w + pxx) * 4;
+                if (aa > 0.001) {
+                  d[o] = Math.round(rr / aa);
+                  d[o + 1] = Math.round(gg2 / aa);
+                  d[o + 2] = Math.round(bb2 / aa);
+                  d[o + 3] = Math.round(aa * 255);
+                }
+              }
+            }
+            g.putImageData(id, x0d, ymin);
+          })();
           // 端头穹顶径向辉光:原帖两端头是宽广柔和的品红光晕(60+ 亮度外扩 ~10px),
           // 中心在穹顶弧心,向外平滑衰减——这是左右端霓虹的主体,不是细描边
           var capC = 'rgba(232,80,170,';
@@ -598,7 +656,11 @@
             rg.addColorStop(0.8, capC + '0.08)');
             rg.addColorStop(1, capC + '0)');
             g.fillStyle = rg;
-            g.fillRect((cxx - 34) * B, (cyy - 34) * B, 68 * B, 68 * B);
+            // 端头径向光晕画在以弧心为圆心的圆内:径向 alpha 到边界已为零,
+            // 画成正方形外接矩形会在矩形边留下硬阶(灯带上方直角伪影的来源)
+            g.beginPath();
+            g.arc(cxx * B, cyy * B, 34 * B, 0, Math.PI * 2);
+            g.fill();
           }
           // 辉光服从穹顶轮廓:上端 10 行内,曲线外侧全部擦掉(+2px 软边),
           // 端头外廓才是原帖的圆弧,不是直线
@@ -613,39 +675,79 @@
           }
           g.globalCompositeOperation = 'source-over';
           // 穹顶楔形区补漫光:原帖亮缘与曲线外缘之间的楔形保留 15-35 的品红漫射,
-          // 不是纯黑;按穹顶曲线连成多边形弱铺,boxBlur 收尾会把它羽化开
-          g.fillStyle = 'rgba(216,60,150,0.12)';
-          g.beginPath();
-          g.moveTo((BAR_X0 - 26) * B, (HOUSE_Y0 + 1) * B);
-          for (var wl = 0; wl < DOME_L.length; wl++) {
-            g.lineTo((BAR_X0 + DOME_L[wl] + 2) * B, (HOUSE_Y0 + wl + 0.5) * B);
-          }
-          g.lineTo((BAR_X0 - 26) * B, (HOUSE_Y0 + DOME_L.length) * B);
-          g.closePath();
-          g.fill();
-          g.beginPath();
-          g.moveTo((BAR_X1 + 26) * B, (HOUSE_Y0 + 1) * B);
-          for (var wr2 = 0; wr2 < DOME_R.length; wr2++) {
-            g.lineTo((BAR_X1 - DOME_R[wr2] - 2) * B, (HOUSE_Y0 + wr2 + 0.5) * B);
-          }
-          g.lineTo((BAR_X1 + 26) * B, (HOUSE_Y0 + DOME_R.length) * B);
-          g.closePath();
-          g.fill();
+          // 不是纯黑。旧实现用整体 alpha 的硬边多边形,端头上方读作紫色罩状矩形 ——
+          // 改为逐像素:沿穹顶曲线距离横向淡出、纵向两端羽化,画布内无硬边
+          (function writeWedgeGlow() {
+            var wx0 = Math.floor((BAR_X0 - 28) * B), wx1 = Math.ceil((BAR_X1 + 28) * B);
+            var wy0 = Math.floor((HOUSE_Y0 - 1) * B), wy1 = Math.ceil((HOUSE_Y0 + DOME_L.length + 2) * B);
+            var w = wx1 - wx0, h = wy1 - wy0;
+            var id = g.getImageData(wx0, wy0, w, h);
+            var d = id.data;
+            var sm3 = function (t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+            for (var py = 0; py < h; py++) {
+              var ycss = (wy0 + py) / B;
+              var di = Math.floor(ycss - HOUSE_Y0);
+              if (di < 0 || di >= DOME_L.length) continue;
+              var vf = sm3((ycss - (HOUSE_Y0 - 1)) / 2.5) * sm3(((HOUSE_Y0 + DOME_L.length + 2) - ycss) / 2.5);
+              if (vf <= 0.002) continue;
+              var edgeL = BAR_X0 + DOME_L[di] + 2, edgeR = BAR_X1 - DOME_R[di] - 2;
+              for (var pxx = 0; pxx < w; pxx++) {
+                var xcss = (wx0 + pxx) / B;
+                // 楔形在穹顶曲线外侧:左楔形 x 从曲线边向外衰减,右镜像
+                var wl2 = edgeL - xcss;          // >0 在曲线外侧
+                var wr2 = xcss - edgeR;
+                var dd = Math.max(wl2, wr2);
+                if (dd <= 0) continue;
+                var hf = 1 - sm3(dd / 26);       // 外扩 26px 淡出
+                if (hf <= 0.002) continue;
+                var a = 0.12 * hf * vf;
+                var o = (py * w + pxx) * 4;
+                // source-over 手动混合(品红漫光)
+                var sa = a, da = d[o + 3] / 255;
+                var oa = sa + da * (1 - sa);
+                if (oa <= 0) continue;
+                d[o] = Math.round((216 * sa + d[o] * da * (1 - sa)) / oa);
+                d[o + 1] = Math.round((60 * sa + d[o + 1] * da * (1 - sa)) / oa);
+                d[o + 2] = Math.round((150 * sa + d[o + 2] * da * (1 - sa)) / oa);
+                d[o + 3] = Math.round(oa * 255);
+              }
+            }
+            g.putImageData(id, wx0, wy0);
+          })();
           g.globalCompositeOperation = 'destination-out';
           g.globalCompositeOperation = 'source-over';
-          // 端头径向辉光的向上泄漏收口:原帖 x40 列 row225 以上辉光≈0,
-          // 径向光晕的圆顶会漫到 row205-225 形成悬浮亮斑;向上 8px 强衰减收住
-          g.globalCompositeOperation = 'destination-out';
-          var capTop = g.createLinearGradient(0, (HOUSE_Y0 - 12) * B, 0, (HOUSE_Y0 + 1) * B);
-          capTop.addColorStop(0, 'rgba(0,0,0,1)');
-          capTop.addColorStop(0.7, 'rgba(0,0,0,0.85)');
-          capTop.addColorStop(1, 'rgba(0,0,0,0)');
-          g.fillStyle = capTop;
-          g.fillRect((BAR_X0 - 40) * B, (HOUSE_Y0 - 12) * B, 84 * B, 13 * B);
-          g.fillRect((BAR_X1 - 44) * B, (HOUSE_Y0 - 12) * B, 84 * B, 13 * B);
-          g.fillStyle = 'rgba(0,0,0,1)';
-          g.fillRect((BAR_X0 - 40) * B, 0, 84 * B, (HOUSE_Y0 - 12) * B);
-          g.fillRect((BAR_X1 - 44) * B, 0, 84 * B, (HOUSE_Y0 - 12) * B);
+          // 端头径向辉光的向上泄漏收口:原帖 x40 列 row225 以上辉光≈0。
+          // 旧实现用矩形 destination-out 整片擦除 rows 0-224 + x 向直角边界,
+          // 在灯带上方留下硬边矩形暗区(pair 图里的直角伪影)——改为逐像素
+          // 平滑擦除场:横向在端头列外 20px 淡出,纵向 rows 222-240 渐释,
+          // 画布内不存在任何硬边界
+          (function eraseCapSpill() {
+            var ex0 = Math.floor((BAR_X0 - 40) * B), ex1 = Math.ceil((BAR_X1 + 40) * B);
+            var ey0 = Math.floor((HOUSE_Y0 - 40) * B), ey1 = Math.ceil((HOUSE_Y0 + 5) * B);
+            var w = ex1 - ex0, h = ey1 - ey0;
+            if (w <= 0 || h <= 0) return;
+            var id = g.getImageData(ex0, ey0, w, h);
+            var d = id.data;
+            var sm2 = function (t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+            for (var py = 0; py < h; py++) {
+              var ycss = (ey0 + py) / B;
+              // 纵向:row222 以上全擦,row240 以下不擦
+              var ve = sm2((240 - ycss) / 18);
+              if (ve <= 0.002) continue;
+              for (var pxx = 0; pxx < w; pxx++) {
+                var xcss = (ex0 + pxx) / B;
+                // 横向:左端头列 x<=94 全强,x94-114 渐弱;右端头镜像(x628 起渐强)
+                var hl2 = xcss <= 94 ? 1 : 1 - sm2((xcss - 94) / 20);
+                var hr2 = xcss >= 628 ? 1 : sm2((xcss - 608) / 20);
+                var hm = Math.max(hl2, hr2);
+                var er2 = ve * hm;
+                if (er2 <= 0.002) continue;
+                var o = (py * w + pxx) * 4;
+                d[o + 3] = Math.round(d[o + 3] * (1 - er2));
+              }
+            }
+            g.putImageData(id, ex0, ey0);
+          })();
           g.globalCompositeOperation = 'source-over';
           // 横向两端软渐隐:bloom 是无硬边的云,左右端也要淡出
           g.globalCompositeOperation = 'destination-out';
@@ -820,14 +922,15 @@
             }
             g.lineTo(x1, y0 + DOME_R.length);
             g.lineTo(x1, y1 - 20);
-            g.lineTo(x1 - cham, y1);
+            // 底部端角圆润收口(原帖端头外廓无硬折角、无单独斜线棱)
+            g.quadraticCurveTo(x1, y1 - 3, x1 - cham, y1);
           } else {
             g.lineTo(x1, y0);
             g.lineTo(x1, y1);
           }
           g.lineTo(x0 + (roundL ? cham : 0), y1);
           if (roundL) {
-            g.lineTo(x0, y1 - 20);
+            g.quadraticCurveTo(x0, y1 - 3, x0, y1 - 20);
             g.lineTo(x0, y0 + DOME_L.length);
             for (var ld = DOME_L.length - 1; ld >= 1; ld--) {
               g.lineTo(x0 + DOME_L[ld], y0 + ld);
@@ -1062,12 +1165,13 @@
             rpGrad.addColorStop(1, 'rgba(2,0,4,0)');
             rc.fillStyle = rpGrad;
             rc.fillRect(GAP_X0 - 14, ry0, GAP_X1 - GAP_X0 + 28, ry1 - ry0);
-            // 槽底不是纯黑:灯珠散射光渗入,深红渐变底(原帖面板 L≈40-130 渐变)
+            // 槽底是深紫黑(实测原帖数字区去掉字形后的底色 #301D3F),
+            // 亮度来自数字自身辉光与两侧灯珠渗光 —— 不能铺红,否则整块读作暗红实心板
             rc.globalCompositeOperation = 'destination-over';
             var rpBase = rc.createLinearGradient(0, ry0, 0, ry1);
-            rpBase.addColorStop(0, 'rgba(160,56,68,1)');
-            rpBase.addColorStop(0.45, 'rgba(122,34,50,1)');
-            rpBase.addColorStop(1, 'rgba(84,22,32,1)');
+            rpBase.addColorStop(0, 'rgba(72,38,92,0.96)');
+            rpBase.addColorStop(0.45, 'rgba(52,29,67,0.96)');
+            rpBase.addColorStop(1, 'rgba(38,22,50,0.96)');
             rc.fillStyle = rpBase;
             rc.fillRect(GAP_X0 - 14, ry0, GAP_X1 - GAP_X0 + 28, ry1 - ry0);
             rc.globalCompositeOperation = 'source-over';
