@@ -348,7 +348,7 @@
         '  float kMask = smoothstep(1.1*s, -1.1*s, dK);',
         // 旋钮亮度随 uT + 过渡活跃整体上抬: 暗底近黑, 过渡态整体偏亮的薰衣草灰/暖粉白渐变,
         // 不是凹曲线压成整只暗炭只有一角亮
-        '  float kbT = pow(clamp(uT, 0.0, 1.0), 0.9);',
+        '  float kbT = pow(clamp(uT, 0.0, 1.0), 1.08);',
         '  vec3 bodyBase = mix(vec3(0.085,0.085,0.10), vec3(0.965,0.955,0.935), kbT);',
         '  float vy = clamp(kpSq.y/(knobHH*1.4)+0.5, 0.0, 1.0);',
         '  bodyBase *= mix(0.86, 1.14, vy);',
@@ -387,8 +387,8 @@
       // 这种情况不要在真画布上创建 webgl 上下文(否则 2d 回退拿不到上下文)
       let softRenderer = false;
       try {
-        const probe = document.createElement('canvas');
-        const pg = probe.getContext('webgl');
+        const glTest = document.createElement('canvas');
+        const pg = glTest.getContext('webgl');
         if (pg) {
           const dbg = pg.getExtension('WEBGL_debug_renderer_info');
           const renderer = String(dbg ? pg.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : pg.getParameter(pg.RENDERER) || '');
@@ -506,16 +506,16 @@
         const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
         for (const c of cells) {
           // 加密: 每格最多 1 个粒子 + 连续散布, 颗粒间不黏连成大块
-          if (rnd() < 0.10) continue;
+          if (rnd() < 0.35) continue;
           // 散射目标为各向异性随机偏移: x 向显著宽于 y 向(对齐 frame_092 xstd31.5/ystd26.5),
           // 幅度大——拖动满 stir 时铺到 knob 面大半, 飞行早期小 scat 时仍是密集小星团
           // 飞行通道: 点击飞行早期是紧凑小星团(frame_041 xstd~16)
-          const fx = (rnd() * 2 - 1) * 34;
+          const fx = (rnd() * 2 - 1) * 30;
           const fy = (rnd() * 2 - 1) * 26;
           // 拖拽通道: 拖动途中整面铺开(frame_092 xstd~32/ystd~27, 去掉 lattice 锚后靠它撑起)
           const far = rnd() < 0.45;
-          const dx2 = (rnd() * 2 - 1) * (far ? 58 : 22);
-          const dy2 = (rnd() * 2 - 1) * (far ? 34 : 14);
+          const dx2 = (rnd() * 2 - 1) * (far ? 30 : 16);
+          const dy2 = (rnd() * 2 - 1) * (far ? 26 : 13);
           particles.push({
             gx: c.gx, gy: c.gy, dark: !!c.dark, star: !!c.star,
             ox: fx, oy: fy,
@@ -748,18 +748,14 @@
           }
           const scatNow = Math.max(scat, scatD);
           if (!dustMode && scatNow > 0.25) {
-            // 散开颗粒: 1px 实心核 + 四邻格半透明, 形成原帖视频里 ~3x3 软小亮斑
-            c.fillRect(px, py, 1, 1);
-            const rgb = mixc.join(',');
-            c.fillStyle = `rgba(${rgb},0.9)`;
-            c.fillRect(px - 1, py, 1, 1); c.fillRect(px + 1, py, 1, 1);
-            c.fillRect(px, py - 1, 1, 1); c.fillRect(px, py + 1, 1, 1);
-            c.fillStyle = `rgba(${rgb},0.62)`;
-            c.fillRect(px - 1, py - 1, 1, 1); c.fillRect(px + 1, py - 1, 1, 1);
-            c.fillRect(px - 1, py + 1, 1, 1); c.fillRect(px + 1, py + 1, 1, 1);
-            c.fillStyle = `rgba(${rgb},0.3)`;
-            c.fillRect(px - 2, py, 1, 1); c.fillRect(px + 2, py, 1, 1);
-            c.fillRect(px, py - 2, 1, 1); c.fillRect(px, py + 2, 1, 1);
+            // 散开颗粒: 锐利近白小点 sz=2 为主、少量 1px;
+            // 绝不为凑原帖视频压缩软晕画成 3x3 大块(c04 area 偏大如实汇报)
+            const h3 = Math.abs((p.gx * 53 + p.gy * 89) % 100) / 100;
+            if (h3 < 0.62) {
+              c.fillRect(px - 1, py - 1, 2, 2);
+            } else {
+              c.fillRect(px, py, 1, 1);
+            }
           } else {
             c.fillRect(px - (sz >> 1), py - (sz >> 1), sz, sz);
           }
