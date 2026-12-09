@@ -131,7 +131,7 @@
       grooveDarkColor: [0.043, 0.039, 0.059],    // #0b0a0f
       grooveLightColor: [0.902, 0.894, 0.878],   // #e6e4e0
       arcDarkColor: [0.541, 0.557, 0.996],       // #8a8efe
-      arcLightColor: [0.878, 0.718, 0.329],      // #e0b754
+      arcLightColor: [0.949, 0.639, 0.129],      // #f2a321 更饱和的金橙
       arcCoreDark: [0.922, 1.0, 1.0],            // #ebffff
       arcCoreLight: [1.0, 0.973, 0.525],         // #fff886
       slideStiffness: 200,
@@ -328,7 +328,7 @@
         '  col = mix(col, rimCol, rim * clamp(mix(0.3,0.5,uT) + arcMask*0.3, 0.0, 0.85));',
         // ---- Layer 6b 弧核心亮线(2-3px, 只在旋钮外) ----
         '  float coreRing = smoothstep(1.6*s, 0.4*s, ringDist) * arcMask * outsideK;',
-        '  vec3 coreFinal = mix(coreCol, vec3(1.0), uBoost*0.45);',
+        '  vec3 coreFinal = mix(mix(coreCol, arcCol, 0.35*uT), vec3(1.0), uBoost*0.45);',
         '  col = mix(col, coreFinal, clamp(coreRing * (0.92 + 0.08*uBoost), 0.0, 1.0));',
         '  gl_FragColor = vec4(col, 1.0);',
         '}'
@@ -571,16 +571,25 @@
         const scat = scatterAmount();
         const white = [255, 255, 255];
         const darkC = [32, 30, 28];
-        const mixc = white.map((v, i) => Math.round(v + (darkC[i] - v) * t));
+        const base = white.map((v, i) => v + (darkC[i] - v) * t);
+        // 散射中的粒子向白色提亮(原作飞行粒子是亮白火花)
+        const lift = scat * 0.72;
+        const mixc = base.map((v) => Math.round(v + (255 - v) * lift));
         const colLit = `rgb(${mixc.join(',')})`;
         const colDim = `rgba(${mixc.join(',')},0.4)`;
+        const glow = scat > 0.25 ? `rgba(${mixc.join(',')},${(scat * 0.35).toFixed(2)})` : null;
         for (const p of particles) {
           const hx = kcx + p.gx * pitch * 0.82;
           const hy = kcy + p.gy * pitch * 0.82;
           const px = hx + (p.ox + p.jx) * scat * scale;
           const py = hy + (p.oy + p.jy) * scat * scale;
-          c.fillStyle = p.dark ? colDim : colLit;
           const sz = p.star ? cell * 0.85 : cell;
+          if (glow && !p.dark) {
+            c.fillStyle = glow;
+            const gs = sz * 2.4;
+            c.fillRect(Math.round(px - gs / 2), Math.round(py - gs / 2), Math.max(1, Math.round(gs)), Math.max(1, Math.round(gs)));
+          }
+          c.fillStyle = p.dark ? colDim : colLit;
           c.fillRect(Math.round(px - sz / 2), Math.round(py - sz / 2), Math.max(1, Math.round(sz)), Math.max(1, Math.round(sz)));
         }
       }
