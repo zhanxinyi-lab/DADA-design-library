@@ -326,49 +326,55 @@
         // 核心任何时刻接近纯白, 只带轻微色调
         '  vec3 coreCol = mix(arcCol, vec3(1.0, 0.995, 0.985), 0.62);',
         '  float boost = 1.0 + uBoost*0.45;',
-        // 近场亮晕 ~9px(收紧防白雾团, 但保持原帖右缘强反光柱的亮度)
-        '  float near2 = exp(-ringDist*ringDist/(9.0*s*9.0*s)) * arcMask * outsideK;',
-        // 远场柔晕收敛到 34-52px (亮态稍宽)
-        '  float farRange = mix(34.0, 52.0, wL) * s;',
+        // 近场亮晕(暗/中暗端显著加宽增亮: 原帖 f092 右缘是贴旋钮右缘向外晕开的宽亮白紫带,
+        // 不是一条细线; uT∈[0.05,0.55] 区间带宽度和强度都要明显上来)
+        '  float nearW = mix(13.0, 9.0, smoothstep(0.05, 0.6, uT));',
+        '  float near2 = exp(-ringDist*ringDist/(nearW*s*nearW*s)) * arcMask * outsideK;',
+        // 远场柔晕: 暗端也放宽到 48px, 形成宽缓外晕
+        '  float farRange = mix(48.0, 52.0, wL) * s;',
         '  float far2 = exp(-ringDist*ringDist/(farRange*farRange)) * arcMask * outsideK;',
-        // 暗态: 加法叠蓝紫近晕 + 远场紫晕(暗态远场系数压到 0.22); 亮态: 改为 mix 染向饱和琥珀金, 避免加法过曝发白
-        '  col += arcCol * near2 * mix(0.80, 0.12, wL) * boost;',
-        '  col += arcCol * far2 * mix(0.30, 0.0, wL) * boost;',
+        // 暗态: 加法叠蓝紫近晕 + 远场紫晕(近场系数暗端抬到 1.0); 亮态: 改为 mix 染向饱和琥珀金, 避免加法过曝发白
+        '  col += arcCol * near2 * mix(1.0, 0.12, smoothstep(0.0, 0.62, wL)) * boost;',
+        '  col += arcCol * far2 * mix(0.42, 0.0, wL) * boost;',
+        // 旋钮边缘贴身亮带: 原帖 f092 右缘是一条贴着旋钮边从 0px 就亮、向外晕开 ~25px 的宽亮白紫带,
+        // 与弧环心(边缘外 5.5px)不同心——它直接贴着旋钮边缘。过渡态暗/中暗端(uT<0.55)才出现。
+        '  float edgeDist = max(dK, 0.0);',
+        '  float edgeBand = exp(-edgeDist*edgeDist/(22.0*s*22.0*s)) * arcMask * smoothstep(0.55, 0.35, uT) * step(0.5*s, dK);',
+        '  col += arcCol * edgeBand * 0.70 * boost;',
         '  vec3 amber = mix(vec3(0.957,0.690,0.290), vec3(0.945,0.792,0.545), clamp(ringDist/(30.0*s), 0.0, 1.0));',
         '  float tintAmt = (near2*0.42 + far2*0.38) * smoothstep(0.55, 1.0, wL) * min(boost, 1.6);',
         '  col = mix(col, amber, clamp(tintAmt, 0.0, 0.8));',
         // ---- Layer 4/5 旋钮磨砂玻璃体 ----
         '  float kMask = smoothstep(1.1*s, -1.1*s, dK);',
-        // 原帖旋钮中段(f092 t≈0.30)是沉稳深灰玻璃 + 朝弧一侧明亮蓝紫反光, 不是线性变灰:
-        // 基础亮度改凹曲线压回 [0.2,0.4] 区间, 亮感主要靠沁光高斯提供; 端点不变
-        '  float kbT = pow(clamp(uT, 0.0, 1.0), 1.30);',
-        '  vec3 bodyBase = mix(vec3(0.165,0.16,0.175), vec3(0.965,0.955,0.935), kbT);',
+        // 旋钮亮度随 uT + 过渡活跃整体上抬: 暗底近黑, 过渡态整体偏亮的薰衣草灰/暖粉白渐变,
+        // 不是凹曲线压成整只暗炭只有一角亮
+        '  float kbT = pow(clamp(uT, 0.0, 1.0), 0.9);',
+        '  vec3 bodyBase = mix(vec3(0.085,0.085,0.10), vec3(0.965,0.955,0.935), kbT);',
         '  float vy = clamp(kpSq.y/(knobHH*1.4)+0.5, 0.0, 1.0);',
         '  bodyBase *= mix(0.86, 1.14, vy);',
         // 体积沁光:C∞ 纯高斯——以弧方向外侧为光源中心, 向旋钮内部平滑衰减。
         // 不乘 arcMask(其极坐标硬边会把旋钮切成两半), 不用 smoothstep 直线截断(会在旋钮中心切出硬分割线)
         '  vec2 arcDir = vec2(cos(radians(uArcAng)), sin(radians(uArcAng)));',
         '  vec2 lightSrc = arcDir * vec2(knobHW, knobHH) * 1.08;',
-        '  float dLight = length((kpSq - lightSrc) / (vec2(knobHW, knobHH) * 1.25));',
-        '  float tint = exp(-dLight * dLight * 2.1);',
+        '  float dLight = length((kpSq - lightSrc) / (vec2(knobHW, knobHH) * 1.85));',
+        '  float tint = exp(-dLight * dLight * 1.2);',
         // 沁光色: 暗端通透淡紫白(接近 #c8d2ff) / 亮端饱和暖蜜金 / 中段炽白化
         // 沁光色贴弧色分段: 暗端通透蓝紫 #c8d2ff / 中段淡蓝紫白 #9aa6ff→#e8eeff / 偏亮暖白 / 亮端蜜金
         '  vec3 tintMidA = mix(vec3(0.784,0.824,1.0), vec3(0.80,0.86,1.0), smoothstep(0.06, 0.34, uT));',
         '  vec3 tintMidB = mix(vec3(0.80,0.86,1.0), vec3(1.0,0.965,0.93), smoothstep(0.38, 0.58, uT));',
         '  vec3 tintHi  = mix(vec3(1.0,0.965,0.93), vec3(0.98,0.78,0.44), smoothstep(0.68, 0.94, uT));',
         '  vec3 tintCol = uT < 0.38 ? tintMidA : (uT < 0.68 ? tintMidB : tintHi);',
-        // 过渡态沁光量大增: 旋钮朝弧一侧明显被照亮发光, 不发灰米
-        '  float tintAmtK = 0.52 + 0.30*(1.0-abs(uT*2.0-1.0)) + 0.14*(1.0-uT);',
+        // 沁光量分静态/动态: 静止态只有基础透光(暗态旋钮保持近黑不泛灰),
+        // 过渡活跃度(uBoost)与 uT 推升整体照亮——过渡态旋钮整体偏亮的薰衣草灰/暖粉白
+        '  float actK = clamp(uBoost, 0.0, 1.5);',
+        '  float tintAmtK = (0.26 + 0.13*actK) + 0.19*(1.0-abs(uT*2.0-1.0)) + 0.14*(1.0-uT);',
         '  vec3 body = mix(bodyBase, tintCol, clamp(tint*tintAmtK, 0.0, 1.0));',
         // 中段额外抬亮: 通透奶白感(f184) / 淡蓝紫白(f092)
         '  float midGlow = pow(1.0 - abs(uT*2.0-1.0), 2.0) * 0.10;',
         '  body += tintCol * midGlow * tint;',
         '  body += vec3(0.045)*uT*smoothstep(0.0, knobHH, kpSq.y);',
         '  col = mix(col, body, kMask);',
-        // ---- 旋钮 1px 玻璃高光细边 ----
-        '  float rim = smoothstep(-2.0*s, -0.5*s, dK) * (1.0 - smoothstep(0.2*s, 1.2*s, dK));',
-        '  vec3 rimCol = mix(vec3(0.72,0.80,1.0), vec3(1.0,0.99,0.93), uT);',
-        '  col = mix(col, rimCol, rim * clamp(mix(0.3,0.5,uT) + arcMask*0.3, 0.0, 0.85));',
+        // (原帖旋钮边缘是柔和明暗过渡, 没有蓝白描边——rim 高光细边已删除)
         // ---- Layer 6b 弧核心亮线(2-2.5px 细丝, 与旋钮边保持清晰暗缝, 飞行时爆白) ----
         '  float coreRing = smoothstep(1.9*s, 0.35*s, ringDist) * arcMask * smoothstep(2.0*s, 3.8*s, dK);',
         '  vec3 coreFinal = mix(coreCol, vec3(1.0), clamp(uBoost*0.6, 0.0, 0.9));',
@@ -499,24 +505,36 @@
         let seed = iconState === 'sun' ? 7 : 13;
         const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
         for (const c of cells) {
-          const ang = rnd() * Math.PI * 2;
-          // 中心密集火花团: pow(rnd,2.0) 径向分布, 75%+ 聚在 r≤18-24px 形成密集群核,
-          // 仅少量散逸到外围 30-36px (原帖 f041/f092/f184 实测形态)
-          const dist = 2 + rnd() * rnd() * 32;
+          // 加密: 每格最多 1 个粒子 + 连续散布, 颗粒间不黏连成大块
+          if (rnd() < 0.70) continue;
+          // 散射目标为各向异性随机偏移: x 向显著宽于 y 向(对齐 frame_092 xstd31.5/ystd26.5),
+          // 幅度大——拖动满 stir 时铺到 knob 面大半, 飞行早期小 scat 时仍是密集小星团
+          // 飞行通道: 点击飞行早期是紧凑小星团(frame_041 xstd~16)
+          const fx = (rnd() * 2 - 1) * 26;
+          const fy = (rnd() * 2 - 1) * 20;
+          // 拖拽通道: 拖动途中整面铺开(frame_092 xstd~32/ystd~27, 去掉 lattice 锚后靠它撑起)
+          const far = rnd() < 0.6;
+          const dx2 = (rnd() * 2 - 1) * (far ? 230 : 60);
+          const dy2 = (rnd() < 0.5 ? -1 : 1) * rnd() * (far ? 85 : 24);
           particles.push({
             gx: c.gx, gy: c.gy, dark: !!c.dark, star: !!c.star,
-            ox: Math.cos(ang) * dist, oy: Math.sin(ang) * dist * 0.8,
+            ox: fx, oy: fy,
+            dx2: dx2, dy2: dy2,
             jx: (rnd() - 0.5) * 6, jy: (rnd() - 0.5) * 6
           });
         }
       }
       buildParticles();
 
+      let stir = 0;
+      let stirD = 0;
       function scatterAmount() {
         if (motion.matches) return 0;
-        // 拖拽 scrubbing 实时可逆(跟旋钮位置) 与 聚合弛豫(切态后缓收)取大者
-        const scrub = Math.pow(Math.max(0, 1 - Math.abs(t - 0.5) / 0.5), 1.35);
-        return Math.max(scrub, scatRelax);
+        return stir;
+      }
+      function scatterDrag() {
+        if (motion.matches) return 0;
+        return stirD;
       }
 
       // ---------- 弧角 ----------
@@ -533,7 +551,7 @@
       // 暗→亮(visT↑) 右侧逆时针上扫: 底+90°→右0°→右上-65°, 幂函数全程 C0 连续零跳变
       // (t=0→+90°底; t=0.30 f092→+34°右下~正右; t=0.5→+4°正右; t=1→-65°右上顶)
       function upBranch(t) {
-        return 90 - 155 * Math.pow(Math.max(0, Math.min(1, t)), 0.85);
+        return 90 - 155 * Math.pow(Math.max(0, Math.min(1, t)), 0.68);
       }
       // 亮→暗(visT↓) 继续逆时针经左上回底: f041 落暗瞬间弧在上左, 不会从右侧绕回, 同样 C0 连续
       // (t=1→-65°右上; t=0.55 f184→-125°左上10:30; t=0.15 f041落暗中→-224°左上/左; t=0→-270°≡+90°底)
@@ -689,9 +707,10 @@
         const kcy = Math.round(centerY * dpr);
         // 网格原点对齐旋钮中心(半格偏移让网格居中)
         const scat = scatterAmount();
+        const scatD = scatterDrag();
         // 粒子色窄带切换(0.42-0.48): 暗及偏暗中段保持高对比亮白/淡暖黄火花,
         // 偏亮中段及亮态为高对比深炭灰微粒——绝不线性穿过中灰隐身带
-        const sparkC = [255, 246, 220];   // #fff6dc 亮白带淡暖黄
+        const sparkC = [246, 249, 255];   // 近纯白微冷, B-R ≥ 0 绝不偏黄
         const darkC = [45, 45, 50];       // #2d2d32 深炭灰
         const bandK = Math.max(0, Math.min(1, (visT - 0.42) / 0.06));
         const mixc = sparkC.map((v, i) => Math.round(v + (darkC[i] - v) * bandK));
@@ -700,30 +719,38 @@
         const colStarDim = `rgba(${mixc.join(',')},0.55)`;
         // 亮侧散开(f184 scatter>0.15 且 visT≥0.45): 粒子缩成 1.5-2.2px 细腻微尘,
         // 柔和中深灰 rgba(78,78,82,0.68)——不是纯黑大碎块; 暗侧保持紧凑亮白粒子
-        const dustMode = scat > 0.15 && visT >= 0.45;
+        const dustMode = Math.max(scat, scatD) > 0.15 && visT >= 0.45;
         const dustC = 'rgba(78, 78, 82, 0.68)';
         const dustDimC = 'rgba(78, 78, 82, 0.42)';
         const dustStarC = 'rgba(78, 78, 82, 0.52)';
         for (const p of particles) {
           const hx = kcx + Math.round(p.gx * pitchPx);
           const hy = kcy + Math.round(p.gy * pitchPx);
-          const px = Math.round(hx + (p.ox + p.jx) * scat * scale * dpr);
-          const py = Math.round(hy + (p.oy + p.jy) * scat * scale * dpr);
-          // 静止时点阵满格; 散射时缩为 0.55-0.95 的锐利星尘小方块
-          const shrink = 1 - scat * 0.3;
+          // 运动拖尾: 沿速度方向把粒子水平涂抹开(原帖视频帧混叠形态), 拖拽中后期散布面大幅变宽
+          const smearK = Math.min(1, Math.abs(visVel) * 0.12 + Math.abs(tVel) * 0.18) * scat;
+          const smearSign = (tVel + visVel * 0.3) >= 0 ? 1 : -1;
+          const hHash = Math.abs((p.gx * 73 + p.gy * 151) % 100) / 100;
+          const px = Math.round(hx + (p.ox + p.jx) * scat * scale * dpr + (p.dx2 + p.jx) * scatD * scale * dpr + smearSign * hHash * 18 * smearK * scale * dpr);
+          const py = Math.round(hy + (p.oy + p.jy) * scat * scale * dpr + (p.dy2 + p.jy) * scatD * scale * dpr);
+          // 静止时点阵满格; 散射时缩为 ~1-1.5px 锐利白色小点
+          const shrink = 1 - Math.max(scat, scatD) * 0.42;
           let sz;
           if (dustMode) {
             // 微尘尺寸 0.35-0.55 × dotPx: 按粒子确定 hash 取档, 避免同尺寸塑料感
             const h = Math.abs((p.gx * 31 + p.gy * 57) % 100) / 100;
             sz = Math.max(1, Math.round(dotPx * (0.35 + h * 0.2)));
           } else {
-            sz = Math.max(1, Math.round((p.star ? dotPx * 0.85 : dotPx) * shrink));
+            // 按粒子确定性 hash 混合 1/2px 档, 散开时多数 2px 少数 1px —— 对齐原帖 2-12px² 亮斑形态
+            const h2 = Math.abs((p.gx * 41 + p.gy * 97) % 100) / 100;
+            const base = dotPx * shrink;
+            sz = Math.max(1, Math.round(base * (h2 < 0.68 ? 1.0 : 0.85)));
           }
           if (dustMode) {
             c.fillStyle = p.dark ? dustDimC : (p.star && p.starEdge ? dustStarC : dustC);
           } else {
             c.fillStyle = p.dark ? colDim : (p.star && p.starEdge ? colStarDim : colLit);
           }
+          // 飞行/快拖时粒子沿运动方向横向拉条(对齐原帖视频帧混叠的运动模糊形态)
           c.fillRect(px - (sz >> 1), py - (sz >> 1), sz, sz);
         }
       }
@@ -777,6 +804,15 @@
         }
         stepArc(dt);
         if (scatRelax > 0) scatRelax = Math.max(0, scatRelax - dt * 2.4);
+        // stir: 运动驱动的粒子散逸累积器。visVel 只覆盖状态跳变(点击飞行);
+        // 拖拽期 t 直接 scrub、tVel 恒 0, 用 dragVel(px/步) 折算成运动强度——
+        // 原帖 frame_092 拖拽途中粒子已整面铺开
+        const dragK = dragging ? Math.min(1.0, Math.abs(dragVel) * 0.16) : 0;
+        // 飞行通道: 只由 visVel/tVel 驱动(点击跳变与回弹)
+        const stirTarget = Math.min(1, Math.abs(visVel) * 1.1 + Math.min(0.7, Math.abs(tVel) * 0.5));
+        stir += (stirTarget - stir) * Math.min(1, dt * (stirTarget > stir ? 40.0 : 2.0));
+        // 拖拽通道: 由拖动速度驱动, 稍慢建立(~0.15s)模拟持续搅动才散开
+        stirD += (dragK - stirD) * Math.min(1, dt * (dragK > stirD ? 22.0 : 2.0));
         const sAcc = -squash * 120 - squashVel * 12;
         squashVel += sAcc * dt;
         squash += squashVel * dt;
