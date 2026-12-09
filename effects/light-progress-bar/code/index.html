@@ -19,7 +19,7 @@
     baseColor    深红基座(默认 '#8A0A20')
     glowColor    光晕色(默认 '#C83E7D')
     glowRadius   光晕半径 px(默认 40)
-    falloff      静止时前缘渐隐带宽 px(默认 16;移动中随速度扩张到约 40)
+    falloff      前缘渐隐带宽 px(默认 20,恒定;实测原帖静止与扫掠均约 20px)
     labelText    null=显示百分比;字符串则改显示该文本
     interactive  拖拽跟随开关(默认 true)
     ariaLabel    滑杆 aria-label(默认 '灯珠进度')
@@ -70,7 +70,7 @@
         baseColor: '#9C0E24',
         glowColor: '#B0266A',
         glowRadius: 40,
-        falloff: 16,
+        falloff: 20,
         labelText: null,
         interactive: true,
         ariaLabel: '灯珠进度'
@@ -262,9 +262,11 @@
         var playT0 = performance.now();
         var pointerId = null;
         var visible = true;
-        var fallW = 16;
+        var fallW = 15;
         var advancing = true;
         var prevDisp = targetValue;
+        var hlInit = false;
+        var hlDisp = 0; // 高光带前缘:独立慢速缓动,运动中自然滞后(实测原帖扫掠时滞后灯珠前缘 34-42px)
 
         // ---- 预烘焙 ----
         var BAKE = 2;
@@ -584,8 +586,10 @@
           var ex = edgeX(v);            // 灯珠前缘位置
           var fw = fallW;               // 当前渐隐带宽(随速度动态)
           var adv = advancing;          // 前进中:渐隐尾随在前缘后方;回退中:残光在前缘前方
-          // 完全点亮位置(高光带前缘):前进/静止时滞后前缘 fw;回退时随前缘退
+          // 完全点亮位置:前进/静止时滞后前缘 fw;回退时随前缘退。
+          // 高光带 reveal 用独立缓动的 hlDisp(运动中比灯珠前缘滞后更多)
           var fullX = adv ? ex - fw : ex;
+          var hlX = clamp(hlDisp, BAR_X0 - 3, ex);
           // LED 覆盖末端:回退时向前延伸 fw 的残光区
           var coverEnd = adv ? ex : Math.min(ex + fw, BAR_X1);
 
@@ -660,11 +664,11 @@
             ctx.globalAlpha = 1;
           }
 
-          // 顶部高光带:reveal 到完全点亮位置(跨缺口连续)
-          if (fullX > BAR_X0) {
+          // 顶部高光带:reveal 到缓动后的完全点亮位置(跨缺口连续)
+          if (hlX > BAR_X0) {
             ctx.save();
             ctx.beginPath();
-            ctx.rect(BAR_X0 - 3, BAR_TOP - 1, fullX - BAR_X0 + 3, 30);
+            ctx.rect(BAR_X0 - 3, BAR_TOP - 1, hlX - BAR_X0 + 3, 30);
             ctx.clip();
             ctx.drawImage(hl, 0, 0, hl.width, hl.height, 0, 0, DW, DH);
             ctx.restore();
@@ -714,19 +718,25 @@
           if (reduced.matches) {
             dispValue = targetValue;
           } else {
-            var k = 1 - Math.exp(-dt * 30);
+            var k = 1 - Math.exp(-dt * 12);
             dispValue += (targetValue - dispValue) * k;
             if (Math.abs(targetValue - dispValue) < 0.0005) dispValue = targetValue;
           }
-          // 渐隐带宽随速度动态扩张:静止收缩到 REST_OFFSET(实测 f000 约 16px),
-          // 快扫时扩张到 ~40px(实测 f103 灯珠前缘领先高光带 38px)
+          // 渐隐带宽恒定(实测原帖静止与快扫均为 10-18px);灯珠前缘领先
+          // 高光带前缘的 30-42px 是两层 reveal 位置差,不是渐隐带变宽
           if (dt > 0) {
-            var dv = dispValue - prevDisp;
-            advancing = dv >= 0;
-            var pxSpeed = Math.abs(dv / dt) * FILL_LEN;
-            fallW = clamp(FALL_MIN + pxSpeed * 0.022, FALL_MIN, FALL_MAX);
-            if (pxSpeed < 12) fallW = cfg.falloff;
+            advancing = dispValue >= prevDisp;
             prevDisp = dispValue;
+          }
+          fallW = cfg.falloff;
+          // 高光带前缘用更慢的缓动追踪完全点亮位置,扫掠时滞后自然拉大到 ~40px
+          var exNow = edgeX(clamp(dispValue, 0, 1));
+          var hlTarget = (advancing ? exNow - fallW : exNow);
+          if (!hlInit) { hlDisp = hlTarget; hlInit = true; }
+          else {
+            var hk = 1 - Math.exp(-dt * 7);
+            hlDisp += (hlTarget - hlDisp) * hk;
+            if (Math.abs(hlTarget - hlDisp) < 0.4) hlDisp = hlTarget;
           }
           draw();
           var pct = Math.round(dispValue * 100);
@@ -776,7 +786,7 @@
           }
         }, sig);
         var onReduced = function () {
-          if (reduced.matches) { playing = false; dispValue = targetValue; draw(); }
+          if (reduced.matches) { playing = false; dispValue = targetValue; hlInit = false; draw(); }
         };
         if (reduced.addEventListener) reduced.addEventListener('change', onReduced, sig);
         var io = new IntersectionObserver(function (entries) {
