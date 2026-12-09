@@ -1,737 +1,1102 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>筛选芯片从按钮长出面板</title>
-  <style>
-    :root {
-      --ink: #1c1b19;
-      --paper: #f3efe8;
-      --card: #fffdf9;
-      --line: #e4ddd2;
-      --muted: #6f6a63;
-      --sheet: #1b1b1b;
-      --sheet-line: #3a3a3a;
-      --accent: #3b86f6;
-      --ease: cubic-bezier(0.16, 1, 0.3, 1);
-      --dur: 460ms;
-    }
-    * { box-sizing: border-box; }
-    html, body { height: 100%; }
-    html { overflow-x: clip; }
-    body {
-      margin: 0;
-      background: var(--paper);
-      color: var(--ink);
-      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-      -webkit-font-smoothing: antialiased;
-    }
-    button { font: inherit; color: inherit; }
-    .stage {
-      min-height: 100%;
-      padding: 20px 12px 28px;
-      display: flex;
-      justify-content: center;
-      align-items: flex-start;
-    }
-    .column {
-      width: min(440px, 100%);
-      min-width: 0;
-      position: relative;
-    }
-    .hint {
-      margin: 0 0 14px;
-      color: var(--muted);
-      font-size: 13px;
-      line-height: 1.45;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      gap: 12px;
-      min-width: 0;
-    }
-    .card {
-      min-width: 0;
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 16px;
-      padding: 8px;
-    }
-    .swatch {
-      height: 84px;
-      border-radius: 12px;
-      position: relative;
-    }
-    .swatch::after {
-      content: "";
-      position: absolute;
-      left: 22%;
-      right: 22%;
-      top: 18px;
-      bottom: 14px;
-      border-radius: 40% 40% 10px 10px;
-      background: rgb(255 255 255 / 42%);
-    }
-    .swatch[data-tone="clay"] { background: #c9846c; }
-    .swatch[data-tone="sage"] { background: #7f9278; }
-    .swatch[data-tone="sand"] { background: #d7c3a4; }
-    .swatch[data-tone="ink"] { background: #314155; }
-    .swatch[data-tone="wine"] { background: #8d4f5d; }
-    .swatch[data-tone="brass"] { background: #c6a15b; }
-    .card h2 {
-      margin: 8px 4px 0;
-      font-size: 15px;
-      font-weight: 650;
-    }
-    .card p {
-      margin: 3px 4px 6px;
-      color: var(--muted);
-      font-size: 12.5px;
-    }
-    .live {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
-    .dock {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      min-width: 0;
-      margin-top: 16px;
-    }
-    .filter {
-      width: 44px;
-      height: 44px;
-      flex: none;
-      border: 0;
-      border-radius: 50%;
-      background: var(--sheet);
-      color: #fff;
-      display: grid;
-      place-items: center;
-      padding: 0;
-      cursor: pointer;
-    }
-    .bar {
-      flex: 1 1 auto;
-      min-width: 0;
-      height: 44px;
-      display: flex;
-      align-items: center;
-      gap: 2px;
-      padding: 4px;
-      border-radius: 999px;
-      background: var(--sheet);
-      color: #f5f5f5;
-      overflow: hidden;
-    }
-    .sort, .quiet {
-      min-width: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
-      border-radius: 999px;
-    }
-    .sort {
-      flex: 1 1 auto;
-      height: 36px;
-      border: 0;
-      background: transparent;
-      color: inherit;
-      padding: 0 4px;
-      cursor: pointer;
-      font-size: 12px;
-      font-weight: 650;
-    }
-    .sort.is-set { color: #9cc4ff; }
-    .sort span, .quiet span {
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .quiet {
-      flex: none;
-      min-width: auto;
-      padding: 0 3px;
-      color: #dedede;
-      font-size: 12px;
-    }
-    .sort svg, .quiet svg { width: 14px; height: 14px; flex: none; }
-    .sep {
-      width: 1px;
-      height: 16px;
-      flex: none;
-      background: #3f3f3f;
-    }
-    .backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 2;
-      border: 0;
-      padding: 0;
-      margin: 0;
-      background: transparent;
-      cursor: default;
-    }
-    .sheet {
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      z-index: 3;
-      padding: 16px 14px 14px;
-      border-radius: 22px;
-      background: var(--sheet);
-      color: #f7f7f7;
-      overflow: hidden;
-    }
-    .sheet h2 {
-      margin: 0 2px 12px;
-      font-size: 15px;
-      font-weight: 650;
-      letter-spacing: -0.01em;
-    }
-    .options {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      gap: 8px;
-      margin: 0;
-      padding: 0;
-      border: 0;
-      min-width: 0;
-    }
-    .opt {
-      min-width: 0;
-      min-height: 40px;
-      border: 1px solid var(--sheet-line);
-      border-radius: 999px;
-      background: transparent;
-      color: #f3f3f3;
-      padding: 8px 10px;
-      font-size: 13px;
-      font-weight: 600;
-      line-height: 1.25;
-      text-align: center;
-      cursor: pointer;
-    }
-    .opt[aria-checked="true"] {
-      border-color: #8ebcff;
-      box-shadow: inset 0 0 0 1px #8ebcff;
-    }
-    .actions {
-      display: flex;
-      gap: 8px;
-      margin-top: 14px;
-      min-width: 0;
-    }
-    .clear, .apply {
-      min-height: 44px;
-      border: 0;
-      border-radius: 999px;
-      cursor: pointer;
-      font-weight: 700;
-    }
-    .clear {
-      flex: none;
-      padding: 0 16px;
-      background: #2a2a2a;
-      color: #f2f2f2;
-    }
-    .apply {
-      flex: 1 1 auto;
-      min-width: 0;
-      background: #2c2c2c;
-      color: #c8c8c8;
-    }
-    .apply.is-ready {
-      background: var(--accent);
-      color: #fff;
-    }
-    :focus { outline: none; }
-    :focus-visible {
-      outline: 2px solid #161513;
-      outline-offset: 3px;
-    }
-    .filter:focus-visible {
-      outline: 2px solid #161513;
-      outline-offset: 3px;
-    }
-    .bar :focus-visible {
-      outline: 2px solid #fff;
-      outline-offset: -3px;
-    }
-    .sheet :focus-visible {
-      outline: 2px solid #fff;
-      outline-offset: 2px;
-    }
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
-        transition: none !important;
-        animation: none !important;
-      }
-    }
-  </style>
+<!--
+GAMEWEB-CONTRACT:
+  挂载: window.mountEffect(container, config?) → { destroy(), update(next) }
+        独立打开本文件时自动挂载到 .effect-stage。
+  配置: window.EFFECT_CONFIG（Object.assign 合并默认值），字段：
+        dimensions: 筛选维度数组 [{ key, label, icon, sheetTitle, type }]
+          type: 'sort' 按 power 数值排序 / 'filter' 按字段过滤；label 即胶囊条上的段名。
+        options:    { <dimensionKey>: string[] } 每维度芯片选项，第 1 项为默认（不占筛选）。
+        defaultSelected: { <dimensionKey>: string } 初始默认项（缺省为各维度第 1 项）。
+        multi:      false = 单选互斥（原帖行为）/ true = 同维度多选。
+        applyLabel / clearLabel: 底部按钮文案。
+        characters: 角色卡池 [{ id, name, rarity, element, role, power, tone }]
+          rarity 决定稀有度色（SSR 金 / SR 紫 / R 蓝）；tone 为立绘占位色。
+        hint:       独立打开时的说明文案（嵌入时不渲染）。
+        accent:     选中蓝（默认 '#4a9fe8'）。
+  推荐容器: 宽 320~480px、高 ≥ 640px（场景 + 胶囊条 + 面板动画空间）。
+  交互还原（对照原帖 preview.mp4 逐帧分析）:
+    - FAB + 胶囊整组 morph 成面板：展开时 FAB 被吞进容器、收回末重新分离；
+    - 面板顶边先快后缓向上长、底边同步向下长（展开 ≈500ms，收回 ≈330ms + 宽度过冲回弹）；
+    - 面板内容标题先出、芯片按排 stagger 淡入，不随容器缩放；
+    - 背景场景 2 帧级速度强模糊 + 亮度降约 40% 成雾面毛玻璃，收回时先恢复；
+    - 芯片不等宽流水行；默认选中仅蓝描边，主动选择带蓝 tint + 白色 × 徽（点 × 撤销）；
+    - Apply 灰禁用 #26282b → 点亮 #54a9e8；Clear 同步有禁用/可用变化；
+    - 应用后胶囊对应段显示选中值且图标文字变蓝（无描边），FAB 右上出蓝点角标，
+      角色网格按维度真实重排/过滤。
+  嵌入注意:
+    - 0 外链自包含；动画为 JS rAF 弹簧（无 CSS transition 依赖），单帧仅数次样式写入；
+    - 不监听 wheel、不做 touch-action 拦截，页面竖向滚动不受影响；胶囊条自身横向滚动；
+    - 键盘：Tab/方向键/Enter/Space/Escape 全程可操作；:focus-visible 焦点环只在键盘出现；
+    - prefers-reduced-motion: reduce 时全部状态直跳终态，不跑弹簧；
+    - destroy() 取消 rAF、解绑全部事件/matchMedia/ResizeObserver、移除自建 DOM，可重复调用；
+    - update(next) 合并配置并重绘（维度/选项/文案/角色可热替换）。
+-->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>筛选芯片面板 · 角色卡池</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: #f2f0ec;
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; }
+  .effect-stage {
+    position: relative;
+    width: min(440px, 100%);
+    min-height: 720px;
+    margin: 0 auto;
+    padding: 18px 12px 40px;
+  }
+  .cs-root { position: relative; width: 100%; height: 100%; }
+  .cs-hint { margin: 0 2px 12px; color: #8a857e; font-size: 12.5px; line-height: 1.5; }
+
+  /* ---------- 场景层：角色卡池 ---------- */
+  .cs-scene { position: relative; }
+  .cs-grid {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+    gap: 12px;
+    will-change: filter;
+  }
+  .cs-card {
+    min-width: 0;
+    background: #fffdf9;
+    border: 1px solid #e7e1d6;
+    border-radius: 16px;
+    padding: 8px;
+    box-shadow: 0 1px 2px rgb(30 25 15 / 4%);
+  }
+  .cs-card.is-hidden { display: none; }
+  .cs-art {
+    height: 92px;
+    border-radius: 12px;
+    position: relative;
+    overflow: hidden;
+  }
+  .cs-art::after {
+    content: "";
+    position: absolute;
+    left: 24%; right: 24%; top: 16px; bottom: 12px;
+    border-radius: 42% 42% 12px 12px;
+    background: rgb(255 255 255 / 40%);
+  }
+  .cs-rarity {
+    position: absolute;
+    left: 6px; top: 6px;
+    z-index: 1;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    color: #fff;
+  }
+  .cs-card h3 { margin: 7px 4px 0; font-size: 14.5px; font-weight: 650; color: #23211d; }
+  .cs-card p { margin: 2px 4px 5px; font-size: 11.5px; color: #8a857e; }
+
+  /* ---------- 停靠组：FAB + 胶囊条 ---------- */
+  .cs-dock {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 12px 16px;
+    min-width: 0;
+  }
+  .cs-fab {
+    position: relative;
+    width: 52px; height: 52px;
+    flex: none;
+    border: 0; border-radius: 50%;
+    background: #101210;
+    color: #f2f4f2;
+    display: grid; place-items: center;
+    padding: 0; cursor: pointer;
+  }
+  .cs-fab svg { width: 20px; height: 20px; }
+  .cs-fab-badge {
+    position: absolute;
+    top: 1px; right: 1px;
+    width: 11px; height: 11px;
+    border-radius: 50%;
+    background: #58b1f0;
+    border: 2px solid #101210;
+    opacity: 0;
+    transform: scale(.4);
+    transition: opacity .18s, transform .18s;
+    pointer-events: none;
+  }
+  .cs-fab.has-active .cs-fab-badge { opacity: 1; transform: scale(1); }
+  .cs-bar {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 52px;
+    display: flex;
+    align-items: center;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #101210;
+    color: #f5f5f5;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .cs-bar::-webkit-scrollbar { display: none; }
+  .cs-seg {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 52px;
+    border: 0;
+    background: transparent;
+    color: #f5f5f5;
+    padding: 0 11px;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .cs-seg svg { width: 15px; height: 15px; flex: none; }
+  .cs-seg.is-set { color: #5ea9e8; }
+  .cs-sep { width: 1px; height: 18px; flex: none; background: #2e322e; }
+
+  /* ---------- morph 容器 + 面板 ---------- */
+  .cs-morph {
+    position: absolute;
+    z-index: 5;
+    background: #101210;
+    color: #f7f7f7;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .cs-morph.is-open { pointer-events: auto; }
+  .cs-sheet {
+    position: absolute;
+    left: 0; right: 0; top: 0; bottom: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 16px 16px 14px;
+    min-width: 0;
+  }
+  .cs-sheet-title {
+    margin: 0 2px 10px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #f2f2f2;
+    opacity: 0;
+  }
+  .cs-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px 12px;
+    align-content: flex-start;
+    margin: 2px 0 0;
+    min-width: 0;
+  }
+  .cs-row { display: contents; }
+  .cs-chip {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 31px;
+    border: 1px solid #3a3f45;
+    border-radius: 999px;
+    background: transparent;
+    color: #f3f3f3;
+    padding: 5px 13px;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+    opacity: 0;
+    transition: border-color .13s, background-color .13s, box-shadow .13s;
+  }
+  .cs-chip.is-default-sel {
+    border-color: #70a7ca;
+    box-shadow: 0 0 4px rgb(94 169 232 / 35%);
+  }
+  .cs-chip.is-user-sel {
+    border-color: #70a7ca;
+    background: #17242e;
+    box-shadow: 0 0 5px rgb(94 169 232 / 40%);
+  }
+  .cs-chip-x {
+    display: none;
+    width: 15px; height: 15px;
+    border-radius: 50%;
+    background: #f4f6f8;
+    color: #4a4f55;
+    border: 0;
+    padding: 0;
+    margin-right: -5px;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 15px;
+    text-align: center;
+    cursor: pointer;
+  }
+  .cs-chip.is-user-sel .cs-chip-x { display: inline-block; }
+  .cs-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: auto;
+    padding-top: 12px;
+    min-width: 0;
+    opacity: 0;
+  }
+  .cs-clear {
+    flex: none;
+    min-height: 34px;
+    padding: 0 16px;
+    border: 1px solid #3a3f45;
+    border-radius: 999px;
+    background: transparent;
+    color: #f2f2f2;
+    font-size: 12.5px;
+    font-weight: 650;
+    cursor: pointer;
+    transition: color .15s, border-color .15s;
+  }
+  .cs-clear:disabled { color: #4c4f52; border-color: #26292c; cursor: default; }
+  .cs-apply {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 34px;
+    border: 0;
+    border-radius: 999px;
+    background: #26282b;
+    color: #55575a;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: default;
+    transition: background-color .15s, color .15s;
+  }
+  .cs-apply.is-ready {
+    background: #54a9e8;
+    color: #fff;
+    cursor: pointer;
+  }
+
+  /* ---------- 焦点环：仅键盘（浏览器 :focus-visible 语义） ---------- */
+  :focus { outline: none; }
+  .cs-fab:focus-visible,
+  .cs-seg:focus-visible {
+    outline: 2px solid #5ea9e8;
+    outline-offset: 2px;
+  }
+  .cs-chip:focus-visible,
+  .cs-clear:focus-visible,
+  .cs-apply:focus-visible {
+    outline: 2px solid #8ec8f5;
+    outline-offset: 2px;
+  }
+
+  .cs-live {
+    position: absolute;
+    width: 1px; height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+</style>
 </head>
 <body>
-  <main class="stage">
-    <div class="column" id="column">
-      <p class="hint">点筛选，条从这颗钮展开。再点排序，面板从芯片长出来；选完折回去，已选项留在芯片里。</p>
-      <div class="grid" id="grid">
-        <article class="card" data-i="0" data-price="128" data-rating="4.6" data-fresh="40" data-deal="0">
-          <div class="swatch" data-tone="clay"></div>
-          <h2>陶土灯</h2>
-          <p>128 · 评价 4.6</p>
-        </article>
-        <article class="card" data-i="1" data-price="86" data-rating="4.2" data-fresh="20" data-deal="10">
-          <div class="swatch" data-tone="sage"></div>
-          <h2>亚麻袋</h2>
-          <p>86 · 评价 4.2</p>
-        </article>
-        <article class="card" data-i="2" data-price="240" data-rating="4.8" data-fresh="55" data-deal="0">
-          <div class="swatch" data-tone="sand"></div>
-          <h2>橡木凳</h2>
-          <p>240 · 评价 4.8</p>
-        </article>
-        <article class="card" data-i="3" data-price="64" data-rating="4.4" data-fresh="90" data-deal="15">
-          <div class="swatch" data-tone="ink"></div>
-          <h2>玻璃壶</h2>
-          <p>64 · 评价 4.4</p>
-        </article>
-        <article class="card" data-i="4" data-price="310" data-rating="4.9" data-fresh="10" data-deal="30">
-          <div class="swatch" data-tone="wine"></div>
-          <h2>羊毛毯</h2>
-          <p>310 · 评价 4.9</p>
-        </article>
-        <article class="card" data-i="5" data-price="42" data-rating="4.1" data-fresh="70" data-deal="5">
-          <div class="swatch" data-tone="brass"></div>
-          <h2>黄铜勺</h2>
-          <p>42 · 评价 4.1</p>
-        </article>
-      </div>
-      <p class="live" id="live" aria-live="polite"></p>
-      <div class="dock" id="dock">
-        <button type="button" class="filter" id="filter" aria-expanded="false" aria-controls="bar" aria-label="筛选">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-            <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path>
-            <circle cx="9" cy="7" r="2.1" fill="currentColor"></circle>
-            <circle cx="15" cy="12" r="2.1" fill="currentColor"></circle>
-            <circle cx="8" cy="17" r="2.1" fill="currentColor"></circle>
-          </svg>
-        </button>
-        <div class="bar" id="bar" hidden>
-          <button type="button" class="sort" id="sort" aria-expanded="false" aria-controls="sheet" aria-haspopup="dialog">
-            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-              <path d="M7 5v14M7 5 4.6 7.4M7 5l2.4 2.4M17 19V5M17 19l-2.4-2.4M17 19l2.4-2.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path>
-            </svg>
-            <span id="sort-label">排序</span>
-          </button>
-          <i class="sep" aria-hidden="true"></i>
-          <span class="quiet"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M3 8h10v7H3zM13 11h4.2L20 14v1h-7z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"></path><circle cx="7" cy="17.2" r="1.3" fill="currentColor"></circle><circle cx="16.5" cy="17.2" r="1.3" fill="currentColor"></circle></svg><span>配送</span></span>
-          <i class="sep" aria-hidden="true"></i>
-          <span class="quiet"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"></rect><path d="M8 3.6v3M16 3.6v3M4 9.5h16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg><span>到达时间</span></span>
-        </div>
-      </div>
-      <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
-        <h2 id="sheet-title">怎么排</h2>
-        <div class="options" id="options" role="radiogroup" aria-label="怎么排">
-          <button type="button" class="opt" role="radio" data-sort="featured" aria-checked="true" tabindex="0">综合推荐</button>
-          <button type="button" class="opt" role="radio" data-sort="low" aria-checked="false" tabindex="-1">价格从低到高</button>
-          <button type="button" class="opt" role="radio" data-sort="high" aria-checked="false" tabindex="-1">价格从高到低</button>
-          <button type="button" class="opt" role="radio" data-sort="rated" aria-checked="false" tabindex="-1">评价最高</button>
-          <button type="button" class="opt" role="radio" data-sort="fresh" aria-checked="false" tabindex="-1">最新上架</button>
-          <button type="button" class="opt" role="radio" data-sort="deal" aria-checked="false" tabindex="-1">折扣最大</button>
-        </div>
-        <div class="actions">
-          <button type="button" class="clear" id="clear">清除</button>
-          <button type="button" class="apply" id="apply">收起</button>
-        </div>
-      </div>
-    </div>
-    <button type="button" class="backdrop" id="backdrop" hidden tabindex="-1" aria-label="关闭排序"></button>
-  </main>
+  <main class="effect-stage" id="stage"></main>
   <script>
-    (function () {
-      var OPTIONS = ["featured", "low", "high", "rated", "fresh", "deal"];
-      var NAMES = {
-        featured: "综合推荐",
-        low: "价格从低到高",
-        high: "价格从高到低",
-        rated: "评价最高",
-        fresh: "最新上架",
-        deal: "折扣最大"
+  (function () {
+    "use strict";
+
+    /* ---------------- 默认配置 ---------------- */
+    var DEFAULTS = {
+      dimensions: [
+        { key: "sort",    label: "排序",   sheetTitle: "怎么排", type: "sort",
+          icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14M7 5 4.6 7.4M7 5l2.4 2.4M17 19V5M17 19l-2.4-2.4M17 19l2.4-2.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>' },
+        { key: "rarity",  label: "稀有度", sheetTitle: "稀有度", type: "filter",
+          icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>' },
+        { key: "element", label: "属性",   sheetTitle: "属性", type: "filter",
+          icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>' },
+        { key: "role",    label: "定位",   sheetTitle: "定位", type: "filter",
+          icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 20 4M20 4l-3-.5L15.5 5 14 8l2 2 3-1.5 1.5-1.5zM4 20l2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' }
+      ],
+      options: {
+        sort:    ["推荐排序", "战力从高到低", "战力从低到高", "最新入手", "图鉴编号"],
+        rarity:  ["不限", "SSR", "SR", "R", "限定"],
+        element: ["不限", "火", "水", "风", "雷", "光", "暗"],
+        role:    ["不限", "输出", "坦克", "辅助", "治疗", "控制"]
+      },
+      defaultSelected: {},
+      multi: false,
+      applyLabel: "应用筛选",
+      clearLabel: "清除",
+      hint: "点胶囊条上的维度，FAB 和胶囊一起长成面板；选完点「应用筛选」折回去，已选项留在胶囊上。",
+      accent: "#4a9fe8",
+      characters: [
+        { id: 1, name: "霜羽·绫", rarity: "SSR", element: "水", role: "输出", power: 9240, tone: "#5b7fa6" },
+        { id: 2, name: "焰心·烈", rarity: "SSR", element: "火", role: "输出", power: 9110, tone: "#b06a4e" },
+        { id: 3, name: "青梧·瑶", rarity: "SR",  element: "风", role: "辅助", power: 7430, tone: "#7f9278" },
+        { id: 4, name: "霆光·澈", rarity: "SR",  element: "雷", role: "控制", power: 7680, tone: "#8d7fb8" },
+        { id: 5, name: "岩铠·磐", rarity: "R",   element: "火", role: "坦克", power: 6120, tone: "#a08a68" },
+        { id: 6, name: "月祷·汐", rarity: "SR",  element: "光", role: "治疗", power: 7240, tone: "#c2a86e" },
+        { id: 7, name: "影刃·刹", rarity: "R",   element: "暗", role: "输出", power: 6540, tone: "#5d5d72" },
+        { id: 8, name: "星弦·缪", rarity: "SSR", element: "光", role: "辅助", power: 8870, tone: "#c9846c" }
+      ]
+    };
+
+    var SLIDERS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="7" r="2.1" fill="currentColor"/><circle cx="15" cy="12" r="2.1" fill="currentColor"/><circle cx="8" cy="17" r="2.1" fill="currentColor"/></svg>';
+
+    var RARITY_COLOR = { SSR: "#c19a3f", SR: "#7d5fb8", R: "#4a7fb8", "限定": "#b84a6e" };
+
+    /* ---------------- 弹簧 ---------------- */
+    function makeSpring(value, zeta, omega) {
+      return { x: value, v: 0, target: value, zeta: zeta, omega: omega };
+    }
+    function stepSpring(s, dt) {
+      var f = -s.omega * s.omega * (s.x - s.target) - 2 * s.zeta * s.omega * s.v;
+      s.v += f * dt;
+      s.x += s.v * dt;
+    }
+    function springDone(s, epsX, epsV) {
+      return Math.abs(s.x - s.target) < epsX && Math.abs(s.v) < epsV;
+    }
+
+    /* ---------------- mountEffect ---------------- */
+    window.mountEffect = function (container, userCfg) {
+      var cfg = {};
+      var base = Object.assign({}, DEFAULTS);
+      var ext = (typeof window.EFFECT_CONFIG === "object" && window.EFFECT_CONFIG) || {};
+      cfg = Object.assign(base, ext, userCfg || {});
+      cfg.dimensions = (userCfg && userCfg.dimensions) || ext.dimensions || DEFAULTS.dimensions;
+      cfg.options = Object.assign({}, DEFAULTS.options, ext.options || {}, (userCfg && userCfg.options) || {});
+      cfg.characters = (userCfg && userCfg.characters) || ext.characters || DEFAULTS.characters;
+      cfg.defaultSelected = Object.assign({}, ext.defaultSelected || {}, (userCfg && userCfg.defaultSelected) || {});
+      cfg.multi = !!cfg.multi;
+
+      var destroyed = false;
+      var listeners = []; // {el, type, fn, opt}
+      function on(el, type, fn, opt) {
+        el.addEventListener(type, fn, opt);
+        listeners.push({ el: el, type: type, fn: fn, opt: opt });
+      }
+
+      /* ---------- DOM ---------- */
+      var root = document.createElement("div");
+      root.className = "cs-root";
+      root.innerHTML =
+        (cfg.hint ? '<p class="cs-hint"></p>' : '') +
+        '<div class="cs-dock">' +
+          '<button type="button" class="cs-fab" aria-label="筛选"><span class="cs-fab-ic">' + SLIDERS_ICON + '</span><i class="cs-fab-badge" aria-hidden="true"></i></button>' +
+          '<div class="cs-bar" role="toolbar" aria-label="筛选维度"></div>' +
+        '</div>' +
+        '<div class="cs-scene"><div class="cs-grid"></div></div>' +
+        '<div class="cs-morph" aria-hidden="true">' +
+          '<div class="cs-sheet" role="dialog" aria-modal="false">' +
+            '<h2 class="cs-sheet-title"></h2>' +
+            '<div class="cs-chips" role="radiogroup"></div>' +
+            '<div class="cs-actions">' +
+              '<button type="button" class="cs-clear"></button>' +
+              '<button type="button" class="cs-apply"></button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<p class="cs-live" aria-live="polite"></p>';
+      container.appendChild(root);
+
+      var grid = root.querySelector(".cs-grid");
+      var scene = root.querySelector(".cs-scene");
+      var dock = root.querySelector(".cs-dock");
+      var fab = root.querySelector(".cs-fab");
+      var bar = root.querySelector(".cs-bar");
+      var morph = root.querySelector(".cs-morph");
+      var sheet = root.querySelector(".cs-sheet");
+      var sheetTitle = root.querySelector(".cs-sheet-title");
+      var chipsBox = root.querySelector(".cs-chips");
+      var clearBtn = root.querySelector(".cs-clear");
+      var applyBtn = root.querySelector(".cs-apply");
+      var live = root.querySelector(".cs-live");
+      var hint = root.querySelector(".cs-hint");
+      if (hint) hint.textContent = cfg.hint;
+
+      morph.style.display = "none";
+
+      /* ---------- 状态 ---------- */
+      var state = {
+        dim: cfg.dimensions[0].key,
+        pending: {},   // dim -> array of selected labels
+        applied: {},   // dim -> array
+        phase: "closed", // closed | opening | open | closing
+        raf: 0
       };
-      var DUR = 460;
-      var EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
-      var motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-      var filterBtn = document.getElementById("filter");
-      var bar = document.getElementById("bar");
-      var sortBtn = document.getElementById("sort");
-      var sortLabel = document.getElementById("sort-label");
-      var sheet = document.getElementById("sheet");
-      var options = document.getElementById("options");
-      var clearBtn = document.getElementById("clear");
-      var applyBtn = document.getElementById("apply");
-      var backdrop = document.getElementById("backdrop");
-      var grid = document.getElementById("grid");
-      var dock = document.getElementById("dock");
-      var live = document.getElementById("live");
-      var applied = "featured";
-      var pending = "featured";
-      var barPhase = "closed";
-      var sheetPhase = "closed";
-      var generation = 0;
-      var closeTimer = 0;
-      var closingId = 0;
-
-      function clearCloseTimer() {
-        if (!closeTimer) return;
-        window.clearTimeout(closeTimer);
-        closeTimer = 0;
+      function defaultsFor(dimKey) {
+        var opts = cfg.options[dimKey] || [];
+        var dft = cfg.defaultSelected[dimKey] || opts[0];
+        return [dft];
       }
-
-      function reduced() { return motion.matches; }
-
-      function focusRing(el) {
-        if (!el) return;
-        try { el.focus({ preventScroll: true, focusVisible: true }); }
-        catch (err) { el.focus({ preventScroll: true }); }
+      function isDefault(dimKey, selArr) {
+        var d = defaultsFor(dimKey);
+        return selArr.length === d.length && selArr.every(function (v) { return d.indexOf(v) >= 0; });
       }
+      cfg.dimensions.forEach(function (d) {
+        state.pending[d.key] = defaultsFor(d.key).slice();
+        state.applied[d.key] = defaultsFor(d.key).slice();
+      });
 
-      function clearMotion(el) {
-        el.style.transition = "none";
-        el.style.transform = "none";
-        el.style.transformOrigin = "";
-      }
-
-      function delta(layout, target) {
-        var sx = target.width / Math.max(1, layout.width);
-        var sy = target.height / Math.max(1, layout.height);
-        var dx = target.left - layout.left;
-        var dy = target.top - layout.top;
-        return "translate(" + dx + "px, " + dy + "px) scale(" + sx + ", " + sy + ")";
-      }
-
-      function whenDone(el, gen, fn) {
-        var ran = false;
-        function run() {
-          el.removeEventListener("transitionend", onEnd);
-          if (ran || gen !== generation) return;
-          ran = true;
-          fn();
-        }
-        function onEnd(e) {
-          if (e.target !== el || e.propertyName !== "transform") return;
-          run();
-        }
-        el.addEventListener("transitionend", onEnd);
-        window.setTimeout(run, DUR + 80);
-      }
-
-      function growFrom(el, origin, gen, fn) {
-        var layout = el.getBoundingClientRect();
-        el.style.transformOrigin = "0 0";
-        el.style.transition = "none";
-        el.style.transform = delta(layout, origin);
-        el.getBoundingClientRect();
-        el.style.transition = "transform " + DUR + "ms " + EASE;
-        el.style.transform = "translate(0px, 0px) scale(1, 1)";
-        whenDone(el, gen, function () {
-          clearMotion(el);
-          if (fn) fn();
+      /* ---------- 场景渲染 ---------- */
+      var cardEls = {};
+      function renderCards() {
+        grid.innerHTML = "";
+        cardEls = {};
+        cfg.characters.forEach(function (c) {
+          var el = document.createElement("article");
+          el.className = "cs-card";
+          el.innerHTML =
+            '<div class="cs-art"><span class="cs-rarity"></span></div>' +
+            '<h3></h3><p></p>';
+          el.querySelector(".cs-art").style.background = c.tone;
+          var r = el.querySelector(".cs-rarity");
+          r.textContent = c.rarity;
+          r.style.background = RARITY_COLOR[c.rarity] || "#4a7fb8";
+          el.querySelector("h3").textContent = c.name;
+          el.querySelector("p").textContent = c.element + " · " + c.role + " · 战力 " + c.power;
+          grid.appendChild(el);
+          cardEls[c.id] = el;
         });
       }
 
-      function motionTo(el, dest, gen, fn) {
-        var visual = el.getBoundingClientRect();
-        el.style.transition = "none";
-        el.style.transform = "none";
-        var layout = el.getBoundingClientRect();
-        el.style.transformOrigin = "0 0";
-        el.style.transform = delta(layout, visual);
-        el.getBoundingClientRect();
-        el.style.transition = "transform " + DUR + "ms " + EASE;
-        el.style.transform = delta(layout, dest);
-        whenDone(el, gen, fn);
-      }
-
-      function paintChip() {
-        var named = applied !== "featured";
-        sortLabel.textContent = named ? NAMES[applied] : "排序";
-        sortBtn.classList.toggle("is-set", named);
-        sortBtn.setAttribute("aria-label", named ? "排序，当前是" + NAMES[applied] : "排序");
-      }
-
-      function paintOptions() {
-        var nodes = options.querySelectorAll("[data-sort]");
-        for (var i = 0; i < nodes.length; i++) {
-          var on = nodes[i].getAttribute("data-sort") === pending;
-          nodes[i].setAttribute("aria-checked", on ? "true" : "false");
-          nodes[i].tabIndex = on ? 0 : -1;
+      function applyGrid() {
+        // 过滤
+        var filters = {};
+        cfg.dimensions.forEach(function (d) {
+          if (d.type !== "filter") return;
+          var sel = state.applied[d.key];
+          if (!isDefault(d.key, sel)) filters[d.key] = sel;
+        });
+        cfg.characters.forEach(function (c) {
+          var show = true;
+          Object.keys(filters).forEach(function (k) {
+            if (filters[k].indexOf(String(c[k])) < 0) show = false;
+          });
+          cardEls[c.id].classList.toggle("is-hidden", !show);
+        });
+        // 排序
+        var sortDim = cfg.dimensions.filter(function (d) { return d.type === "sort"; })[0];
+        var ordered = cfg.characters.slice();
+        if (sortDim) {
+          var sel = state.applied[sortDim.key];
+          var opts = cfg.options[sortDim.key] || [];
+          var val = sel[0];
+          var idx = opts.indexOf(val);
+          if (idx === 1) ordered.sort(function (a, b) { return b.power - a.power; });
+          else if (idx === 2) ordered.sort(function (a, b) { return a.power - b.power; });
+          else if (idx >= 3) ordered.sort(function (a, b) { return b.id - a.id; });
+          else ordered.sort(function (a, b) { return a.id - b.id; });
         }
-        var dirty = pending !== applied;
+        ordered.forEach(function (c) { grid.appendChild(cardEls[c.id]); });
+      }
+
+      /* ---------- 胶囊条渲染 ---------- */
+      var segEls = {};
+      function renderBar() {
+        bar.innerHTML = "";
+        segEls = {};
+        cfg.dimensions.forEach(function (d, i) {
+          if (i > 0) {
+            var sep = document.createElement("i");
+            sep.className = "cs-sep";
+            bar.appendChild(sep);
+          }
+          var seg = document.createElement("button");
+          seg.type = "button";
+          seg.className = "cs-seg";
+          seg.innerHTML = (d.icon || "") + '<span></span>';
+          seg.querySelector("span").textContent = d.label;
+          seg.setAttribute("data-dim", d.key);
+          bar.appendChild(seg);
+          segEls[d.key] = seg;
+        });
+        paintBar();
+      }
+      function paintBar() {
+        var anyActive = false;
+        cfg.dimensions.forEach(function (d) {
+          var sel = state.applied[d.key];
+          var set = !isDefault(d.key, sel);
+          if (set) anyActive = true;
+          var seg = segEls[d.key];
+          if (!seg) return;
+          seg.classList.toggle("is-set", set);
+          seg.querySelector("span").textContent = set ? sel.join("·") : d.label;
+        });
+        fab.classList.toggle("has-active", anyActive);
+      }
+
+      /* ---------- 面板芯片渲染 ---------- */
+      function chipRows(dimKey) {
+        // 已渲染时按实际 offsetTop 分行；未渲染时按文案长度估算
+        var rendered = chipsBox.querySelectorAll(".cs-chip");
+        if (rendered.length) {
+          var map = {};
+          var keys = [];
+          for (var i = 0; i < rendered.length; i++) {
+            var top = rendered[i].offsetTop;
+            if (!(top in map)) { map[top] = []; keys.push(top); }
+            map[top].push(rendered[i].getAttribute("data-label"));
+          }
+          keys.sort(function (a, b) { return a - b; });
+          return keys.map(function (k) { return map[k]; });
+        }
+        var opts = cfg.options[dimKey] || [];
+        var rows = [[]];
+        var width = 0;
+        opts.forEach(function (label) {
+          var w = label.length * 13 + 34;
+          if (width + w > 320 && rows[rows.length - 1].length) {
+            rows.push([]);
+            width = 0;
+          }
+          rows[rows.length - 1].push(label);
+          width += w + 12;
+        });
+        return rows;
+      }
+
+      function renderChips() {
+        var dimKey = state.dim;
+        var dim = cfg.dimensions.filter(function (d) { return d.key === dimKey; })[0];
+        sheetTitle.textContent = dim.sheetTitle || dim.label;
+        chipsBox.innerHTML = "";
+        var rows = chipRows(dimKey);
+        rows.forEach(function (rowLabels) {
+          var row = document.createElement("div");
+          row.className = "cs-row";
+          rowLabels.forEach(function (label) {
+            var chip = document.createElement("button");
+            chip.type = "button";
+            chip.className = "cs-chip";
+            chip.setAttribute("role", "radio");
+            chip.setAttribute("data-label", label);
+            chip.innerHTML = '<span class="cs-chip-t"></span><span class="cs-chip-x" aria-hidden="true">×</span>';
+            chip.querySelector(".cs-chip-t").textContent = label;
+            row.appendChild(chip);
+          });
+          chipsBox.appendChild(row);
+        });
+        paintChips();
+      }
+
+      function paintChips() {
+        var dimKey = state.dim;
+        var sel = state.pending[dimKey];
+        var dft = defaultsFor(dimKey);
+        var nodes = chipsBox.querySelectorAll(".cs-chip");
+        nodes.forEach(function (chip) {
+          var label = chip.getAttribute("data-label");
+          var isSel = sel.indexOf(label) >= 0;
+          var isDft = dft.indexOf(label) >= 0;
+          chip.setAttribute("aria-checked", isSel ? "true" : "false");
+          chip.tabIndex = isSel ? 0 : -1;
+          chip.classList.toggle("is-user-sel", isSel && !isDft);
+          chip.classList.toggle("is-default-sel", isSel && isDft);
+        });
+        var dirty = !sameSelection(state.pending[dimKey], state.applied[dimKey]);
         applyBtn.classList.toggle("is-ready", dirty);
-        applyBtn.textContent = dirty ? "用这个顺序" : "收起";
+        applyBtn.disabled = !dirty;
+        clearBtn.disabled = isDefault(dimKey, sel);
+        clearBtn.textContent = cfg.clearLabel;
+        applyBtn.textContent = cfg.applyLabel;
       }
 
-      function reorder() {
-        var cards = Array.prototype.slice.call(grid.children);
-        function value(card) {
-          if (applied === "low") return Number(card.dataset.price);
-          if (applied === "high") return -Number(card.dataset.price);
-          if (applied === "rated") return -Number(card.dataset.rating);
-          if (applied === "fresh") return -Number(card.dataset.fresh);
-          if (applied === "deal") return -Number(card.dataset.deal);
-          return Number(card.dataset.i);
+      function sameSelection(a, b) {
+        if (a.length !== b.length) return false;
+        return a.every(function (v) { return b.indexOf(v) >= 0; });
+      }
+
+      /* ---------- 弹簧动画核心 ---------- */
+      var anim = null;
+      function cancelAnim() {
+        if (state.raf) cancelAnimationFrame(state.raf);
+        state.raf = 0;
+        anim = null;
+      }
+
+      function geom() {
+        var colRect = root.getBoundingClientRect();
+        var dockRect = dock.getBoundingClientRect();
+        var fabRect = fab.getBoundingClientRect();
+        var docTop = dockRect.top - colRect.top + root.offsetTop * 0; // offset within root
+        // 以 root 为定位上下文
+        var base = {
+          left: fabRect.left - colRect.left,
+          top: fabRect.top - colRect.top,
+          width: dockRect.right - fabRect.left,
+          height: dockRect.height,
+          bottom: dockRect.bottom - colRect.top
+        };
+        return base;
+      }
+
+      // 面板目标几何：宽 = root 宽；底边向下伸出胶囊底 ~50px；高按内容（标题 + 芯片排数 + 按钮 + 余量）
+      function targetGeom(g) {
+        var w = root.clientWidth;
+        var rows = chipRows(state.dim).length;
+        var h = 16 + 19 + 10 + rows * 31 + (rows - 1) * 9 + 12 + 34 + 14 + 20;
+        var bottom = g.bottom + 50;
+        var top = bottom - h;
+        if (top < 4) { top = 4; bottom = top + h; }
+        return {
+          left: 0,
+          width: w,
+          bottom: bottom,
+          height: h,
+          top: top
+        };
+      }
+
+      function setMorphBox(x) {
+        morph.style.left = x.left + "px";
+        morph.style.top = x.top + "px";
+        morph.style.width = x.width + "px";
+        morph.style.height = x.height + "px";
+        morph.style.borderRadius = x.radius + "px";
+      }
+
+      function setScene(f) {
+        // f: 0 = 清晰, 1 = 雾面
+        var blur = 10 * f.blur;
+        var bright = 1 - 0.42 * f.dim;
+        scene.style.filter = f.blur <= 0.01 && f.dim <= 0.01
+          ? ""
+          : "blur(" + blur.toFixed(2) + "px) brightness(" + bright.toFixed(3) + ")";
+      }
+
+      function assignRows() {
+        // morph 可见后按实际 offsetTop 给芯片标记行号（供 stagger 与面板高度估算）
+        var chips = chipsBox.querySelectorAll(".cs-chip");
+        var rowsSeen = [];
+        for (var i = 0; i < chips.length; i++) {
+          var top = chips[i].offsetTop;
+          var idx = rowsSeen.indexOf(top);
+          if (idx < 0) { rowsSeen.push(top); idx = rowsSeen.length - 1; }
+          chips[i].setAttribute("data-row", idx);
         }
-        cards.sort(function (a, b) {
-          return value(a) - value(b) || Number(a.dataset.i) - Number(b.dataset.i);
-        });
-        for (var i = 0; i < cards.length; i++) grid.appendChild(cards[i]);
+        return rowsSeen.length;
       }
 
-      function announce() {
-        live.textContent = "已按" + NAMES[applied] + "排列";
+      function setContentOpacity(t) {
+        // t: 展开进度 0..1；标题先行、行 stagger、按钮最后
+        sheetTitle.style.opacity = clamp01((t - 0.12) / 0.25);
+        var chips = chipsBox.querySelectorAll(".cs-chip");
+        for (var i = 0; i < chips.length; i++) {
+          var row = parseInt(chips[i].getAttribute("data-row") || "0", 10);
+          var start = 0.22 + row * 0.14;
+          chips[i].style.opacity = clamp01((t - start) / 0.24);
+        }
+        root.querySelector(".cs-actions").style.opacity = clamp01((t - 0.55) / 0.3);
       }
 
-      function checkedRadio() {
-        return options.querySelector('[aria-checked="true"]');
-      }
+      function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
-      function barShown() {
-        return barPhase === "open" || barPhase === "opening";
+      var reducedMql = window.matchMedia("(prefers-reduced-motion: reduce)");
+      function reduced() { return reducedMql.matches; }
+      function onReducedChange() {
+        if (reduced() && state.phase !== "closed" && state.phase !== "open") {
+          cancelAnim();
+          if (state.phase === "opening") finishOpen();
+          else finishClose();
+        }
       }
+      if (reducedMql.addEventListener) reducedMql.addEventListener("change", onReducedChange);
+      else if (reducedMql.addListener) reducedMql.addListener(onReducedChange);
 
-      function openBar() {
-        if (barShown()) return;
-        if (reduced()) {
-          generation += 1;
-          bar.hidden = false;
-          filterBtn.setAttribute("aria-expanded", "true");
-          clearMotion(bar);
-          barPhase = "open";
-          focusRing(sortBtn);
+      /* ---------- 展开 ---------- */
+      function openSheet(dimKey) {
+        if (state.phase === "opening" || state.phase === "open") {
+          if (dimKey && dimKey !== state.dim) {
+            state.dim = dimKey;
+            renderChips();
+            // 重新跑一遍 stagger
+            setContentOpacity(0.3);
+          }
           return;
         }
-        var origin = filterBtn.getBoundingClientRect();
-        bar.hidden = false;
-        filterBtn.setAttribute("aria-expanded", "true");
-        var gen = ++generation;
-        barPhase = "opening";
-        growFrom(bar, origin, gen, function () {
-          if (gen !== generation) return;
-          barPhase = "open";
-        });
-        focusRing(sortBtn);
-      }
+        cancelAnim();
+        if (dimKey) state.dim = dimKey;
+        state.pending[state.dim] = state.applied[state.dim].slice();
 
-      function closeBar() {
-        if (sheetPhase !== "closed") return;
-        if (barPhase === "closed" || barPhase === "closing") return;
+        // 先让 morph 参与布局再渲染芯片，芯片的真实分行/宽度才能测出来
+        morph.style.display = "block";
+        morph.classList.add("is-open");
+        morph.setAttribute("aria-hidden", "false");
+        morph.style.visibility = "hidden";
+        morph.style.left = "0px";
+        morph.style.top = "0px";
+        morph.style.width = root.clientWidth + "px";
+        renderChips();
+        paintChips();
+        assignRows();
+        morph.style.visibility = "";
+        var g = geom();
+        var tg = targetGeom(g);
+        state.phase = "opening";
+
         if (reduced()) {
-          generation += 1;
-          bar.hidden = true;
-          clearMotion(bar);
-          filterBtn.setAttribute("aria-expanded", "false");
-          barPhase = "closed";
-          focusRing(filterBtn);
+          setMorphBox({ left: tg.left, top: tg.top, width: tg.width, height: tg.height, radius: 23 });
+          setScene({ blur: 1, dim: 1 });
+          setContentOpacity(1);
+          dock.style.opacity = "0";
+          finishOpen();
           return;
         }
-        var dest = filterBtn.getBoundingClientRect();
-        var gen = ++generation;
-        barPhase = "closing";
-        motionTo(bar, dest, gen, function () {
-          if (gen !== generation) return;
-          bar.hidden = true;
-          clearMotion(bar);
-          filterBtn.setAttribute("aria-expanded", "false");
-          barPhase = "closed";
-          focusRing(filterBtn);
-        });
-      }
 
-      function releaseSheet() {
-        if (sheetPhase === "closed" && sheet.hidden && backdrop.hidden && !grid.inert && !dock.inert) return;
-        sheet.hidden = true;
-        backdrop.hidden = true;
-        grid.inert = false;
-        dock.inert = false;
-        sortBtn.setAttribute("aria-expanded", "false");
-        clearMotion(sheet);
-        sheetPhase = "closed";
-        focusRing(sortBtn);
-      }
+        // 初态 = FAB+胶囊联合包围盒
+        var box = { left: g.left, top: g.top, width: g.width, height: g.height, radius: 26 };
+        setMorphBox(box);
+        setContentOpacity(0);
+        dock.style.opacity = "1";
+        dock.style.transition = "opacity .1s linear";
 
-      function openSheet() {
-        if (sheetPhase !== "closed") return;
-        clearCloseTimer();
-        closingId = 0;
-        if (!barShown()) openBar();
-        pending = applied;
-        paintOptions();
-        if (reduced()) {
-          generation += 1;
-          sheet.hidden = false;
-          backdrop.hidden = false;
-          sortBtn.setAttribute("aria-expanded", "true");
-          grid.inert = true;
-          dock.inert = true;
-          clearMotion(sheet);
-          sheetPhase = "open";
-          focusRing(checkedRadio());
-          return;
+        var springs = {
+          left:   makeSpring(box.left,   0.92, 11),
+          width:  makeSpring(box.width,  0.95, 11.5),
+          top:    makeSpring(box.top,    0.9, 10.5),
+          bottom: makeSpring(box.top + box.height, 0.9, 10.5),
+          radius: makeSpring(26, 1.0, 12)
+        };
+        springs.left.target = tg.left;
+        springs.width.target = tg.width;
+        springs.top.target = tg.top;
+        springs.bottom.target = tg.bottom;
+        springs.radius.target = 23;
+
+        var sceneAnim = { blur: 0, dim: 0 };
+        var t0 = performance.now();
+        var last = t0;
+        var dockFaded = false;
+
+        anim = { kind: "open" };
+        function frame(now) {
+          if (destroyed || !anim || anim.kind !== "open") return;
+          var dt = Math.min(0.04, (now - last) / 1000);
+          last = now;
+          Object.keys(springs).forEach(function (k) { stepSpring(springs[k], dt); });
+          // 雾面：模糊极快（前 70ms），亮度降随后
+          var elapsed = now - t0;
+          sceneAnim.blur = clamp01(elapsed / 70);
+          sceneAnim.dim = clamp01(elapsed / 300);
+          setScene(sceneAnim);
+          // dock 100ms 内淡出
+          if (!dockFaded) {
+            dock.style.opacity = String(clamp01(1 - elapsed / 100));
+            if (elapsed > 100) { dock.style.visibility = "hidden"; dockFaded = true; }
+          }
+          var top = springs.top.x;
+          var bot = springs.bottom.x;
+          setMorphBox({
+            left: springs.left.x,
+            top: top,
+            width: springs.width.x,
+            height: Math.max(20, bot - top),
+            radius: springs.radius.x
+          });
+          // 展开进度：以高度为主 0..1
+          var prog = clamp01(((bot - top) - g.height) / Math.max(1, (tg.bottom - tg.top) - g.height));
+          setContentOpacity(prog);
+          var done = ["left", "width", "top", "bottom"].every(function (k) {
+            return springDone(springs[k], 0.6, 2);
+          });
+          if (done || elapsed > 900) {
+            setMorphBox({ left: tg.left, top: tg.top, width: tg.width, height: tg.height, radius: 23 });
+            setScene({ blur: 1, dim: 1 });
+            setContentOpacity(1);
+            finishOpen();
+            return;
+          }
+          state.raf = requestAnimationFrame(frame);
         }
-        var origin = sortBtn.getBoundingClientRect();
-        sheet.hidden = false;
-        backdrop.hidden = false;
-        sortBtn.setAttribute("aria-expanded", "true");
-        grid.inert = true;
-        dock.inert = true;
-        var gen = ++generation;
-        sheetPhase = "opening";
-        growFrom(sheet, origin, gen, function () {
-          if (gen !== generation) return;
-          sheetPhase = "open";
-        });
-        focusRing(checkedRadio());
+        state.raf = requestAnimationFrame(frame);
       }
 
-      function finishClose(gen) {
-        if (gen !== generation || closingId !== gen || sheetPhase !== "closing") return;
-        releaseSheet();
+      function finishOpen() {
+        cancelAnim();
+        state.phase = "open";
+        dock.style.visibility = "hidden";
+        dock.style.opacity = "0";
       }
 
+      /* ---------- 收回 ---------- */
       function closeSheet(commit) {
-        if (sheetPhase === "closed" || sheetPhase === "closing") return;
+        if (state.phase === "closed" || state.phase === "closing") return;
+        cancelAnim();
         if (commit) {
-          applied = pending;
-          paintChip();
-          reorder();
-          announce();
+          state.applied[state.dim] = state.pending[state.dim].slice();
+          paintBar();
+          applyGrid();
+          live.textContent = "已应用 " + (cfg.dimensions.filter(function(d){return d.key===state.dim;})[0] || {}).label + " 筛选";
         } else {
-          pending = applied;
-          paintOptions();
+          state.pending[state.dim] = state.applied[state.dim].slice();
         }
-        clearCloseTimer();
+        state.phase = "closing";
+
+        var g = geom();
+        var home = { left: g.left, top: g.top, width: g.width, height: g.height, bottom: g.bottom, radius: 26 };
+        // 当前面板几何 = 目标几何
+        var tg = targetGeom(g);
+
         if (reduced()) {
-          closingId = 0;
-          generation += 1;
-          releaseSheet();
+          morph.style.display = "none";
+          morph.classList.remove("is-open");
+          morph.setAttribute("aria-hidden", "true");
+          setScene({ blur: 0, dim: 0 });
+          dock.style.visibility = "";
+          dock.style.opacity = "1";
+          state.phase = "closed";
           return;
         }
-        var dest = sortBtn.getBoundingClientRect();
-        var gen = ++generation;
-        closingId = gen;
-        sheetPhase = "closing";
-        motionTo(sheet, dest, gen, function () {
-          finishClose(gen);
-        });
-        var timer = window.setTimeout(function () {
-          if (closeTimer === timer) closeTimer = 0;
-          finishClose(gen);
-        }, DUR + 120);
-        closeTimer = timer;
+
+        // 内容先整体淡出（~90ms）
+        sheetTitle.style.transition = "opacity .09s linear";
+        root.querySelector(".cs-actions").style.transition = "opacity .09s linear";
+        var chipNodes = chipsBox.querySelectorAll(".cs-chip");
+        for (var i = 0; i < chipNodes.length; i++) chipNodes[i].style.transition = "opacity .09s linear";
+        sheetTitle.style.opacity = "0";
+        root.querySelector(".cs-actions").style.opacity = "0";
+        for (var j = 0; j < chipNodes.length; j++) chipNodes[j].style.opacity = "0";
+
+        var springs = {
+          left:   makeSpring(tg.left,   1.0, 26),
+          width:  makeSpring(tg.width,  0.62, 15),  // 欠阻尼 → 宽度过冲
+          top:    makeSpring(tg.top,    1.0, 26),
+          bottom: makeSpring(tg.bottom, 1.0, 26),
+          radius: makeSpring(23, 1.0, 22)
+        };
+        springs.left.target = home.left;
+        springs.width.target = home.width;
+        springs.top.target = home.top;
+        springs.bottom.target = home.bottom;
+        springs.radius.target = 26;
+        // ease-in 加速感：给一个朝向目标的初速度（底边略小，避免过冲过大）
+        springs.top.v = (home.top - tg.top) * 1.2;
+        springs.bottom.v = (home.bottom - tg.bottom) * 0.7;
+
+        var sceneAnim = { blur: 1, dim: 1 };
+        var t0 = performance.now();
+        var last = t0;
+        anim = { kind: "close" };
+
+        // dock 恢复可见但透明，随弹簧接近而淡入
+        dock.style.visibility = "";
+        dock.style.opacity = "0";
+        dock.style.transition = "none";
+
+        function frame(now) {
+          if (destroyed || !anim || anim.kind !== "close") return;
+          var dt = Math.min(0.04, (now - last) / 1000);
+          last = now;
+          Object.keys(springs).forEach(function (k) { stepSpring(springs[k], dt); });
+          var elapsed = now - t0;
+          // 背景先恢复（前 130ms）
+          sceneAnim.blur = clamp01(1 - elapsed / 90);
+          sceneAnim.dim = clamp01(1 - elapsed / 130);
+          setScene(sceneAnim);
+          var top = springs.top.x;
+          var bot = springs.bottom.x;
+          setMorphBox({
+            left: springs.left.x,
+            top: top,
+            width: springs.width.x,
+            height: Math.max(20, bot - top),
+            radius: springs.radius.x
+          });
+          // 内容提前淡入：按接近程度（高度比例）
+          var prog = clamp01(((bot - top) - tg.height) / Math.max(1, home.height - tg.height));
+          dock.style.opacity = String(clamp01((prog - 0.45) / 0.45));
+          var done = ["left", "width", "top", "bottom"].every(function (k) {
+            return springDone(springs[k], 0.5, 2);
+          });
+          if (done || elapsed > 900) {
+            finishClose();
+            return;
+          }
+          state.raf = requestAnimationFrame(frame);
+        }
+        state.raf = requestAnimationFrame(frame);
       }
 
-      function choose(id) {
-        if (OPTIONS.indexOf(id) < 0) return;
-        pending = id;
-        paintOptions();
-        focusRing(checkedRadio());
+      function finishClose() {
+        cancelAnim();
+        morph.style.display = "none";
+        morph.classList.remove("is-open");
+        morph.setAttribute("aria-hidden", "true");
+        setScene({ blur: 0, dim: 0 });
+        dock.style.visibility = "";
+        dock.style.opacity = "1";
+        dock.style.transition = "";
+        sheetTitle.style.transition = "";
+        root.querySelector(".cs-actions").style.transition = "";
+        var chipNodes = chipsBox.querySelectorAll(".cs-chip");
+        for (var j = 0; j < chipNodes.length; j++) chipNodes[j].style.transition = "";
+        state.phase = "closed";
       }
 
-      function snapReduced() {
-        if (!reduced()) return;
-        clearCloseTimer();
-        generation += 1;
-        clearMotion(bar);
-        clearMotion(sheet);
-        clearMotion(filterBtn);
-        if (sheetPhase === "closing") releaseSheet();
-        else if (sheetPhase === "opening") sheetPhase = "open";
-        if (barPhase === "closing") {
-          bar.hidden = true;
-          clearMotion(bar);
-          filterBtn.setAttribute("aria-expanded", "false");
-          barPhase = "closed";
-        } else if (barPhase === "opening") barPhase = "open";
-      }
+      /* ---------- 交互 ---------- */
+      on(fab, "click", function () {
+        if (state.phase === "open" || state.phase === "opening") closeSheet(false);
+        else openSheet(state.dim);
+      });
 
-      filterBtn.addEventListener("click", function () {
-        if (barShown()) closeBar();
-        else openBar();
+      on(bar, "click", function (e) {
+        var seg = e.target.closest(".cs-seg");
+        if (!seg) return;
+        var dimKey = seg.getAttribute("data-dim");
+        if (state.phase === "open" || state.phase === "opening") {
+          if (dimKey === state.dim) closeSheet(false);
+          else {
+            state.dim = dimKey;
+            state.pending[dimKey] = state.pending[dimKey].slice();
+            renderChips();
+            paintChips();
+            setContentOpacity(0.35); // 重跑 stagger（简化：从 35% 进度起）
+          }
+        } else {
+          openSheet(dimKey);
+        }
       });
-      sortBtn.addEventListener("click", function () {
-        if (sheetPhase === "closed") openSheet();
-        else closeSheet(false);
+
+      on(chipsBox, "click", function (e) {
+        var xBtn = e.target.closest(".cs-chip-x");
+        var chip = e.target.closest(".cs-chip");
+        if (!chip) return;
+        var label = chip.getAttribute("data-label");
+        var dimKey = state.dim;
+        var sel = state.pending[dimKey].slice();
+        var dft = defaultsFor(dimKey)[0];
+        if (xBtn) {
+          // 点 × 撤销主动选择 → 回默认
+          state.pending[dimKey] = defaultsFor(dimKey);
+          paintChips();
+          e.stopPropagation();
+          return;
+        }
+        var idx = sel.indexOf(label);
+        if (cfg.multi) {
+          if (idx >= 0) sel.splice(idx, 1);
+          else sel.push(label);
+          if (!sel.length) sel = defaultsFor(dimKey);
+        } else {
+          sel = [label];
+        }
+        state.pending[dimKey] = sel;
+        paintChips();
       });
-      clearBtn.addEventListener("click", function () {
-        pending = "featured";
-        paintOptions();
-        focusRing(checkedRadio());
-      });
-      applyBtn.addEventListener("click", function () { closeSheet(true); });
-      backdrop.addEventListener("click", function () { closeSheet(false); });
-      options.addEventListener("click", function (e) {
-        var el = e.target.closest("[data-sort]");
-        if (!el || !options.contains(el)) return;
-        choose(el.getAttribute("data-sort"));
-      });
-      options.addEventListener("keydown", function (e) {
+
+      on(chipsBox, "keydown", function (e) {
         var dir = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
         if (!dir && e.key !== "Home" && e.key !== "End") return;
         e.preventDefault();
-        var index = OPTIONS.indexOf(pending);
-        if (e.key === "Home") index = 0;
-        else if (e.key === "End") index = OPTIONS.length - 1;
-        else index = (index + dir + OPTIONS.length) % OPTIONS.length;
-        choose(OPTIONS[index]);
+        var opts = cfg.options[state.dim] || [];
+        var sel = state.pending[state.dim];
+        var cur = opts.indexOf(sel[sel.length - 1]);
+        if (e.key === "Home") cur = 0;
+        else if (e.key === "End") cur = opts.length - 1;
+        else cur = (cur + dir + opts.length) % opts.length;
+        state.pending[state.dim] = [opts[cur]];
+        paintChips();
+        var checked = chipsBox.querySelector('[aria-checked="true"]');
+        if (checked) checked.focus();
       });
-      sheet.addEventListener("keydown", function (e) {
+
+      on(clearBtn, "click", function () {
+        state.pending[state.dim] = defaultsFor(state.dim);
+        paintChips();
+      });
+      on(applyBtn, "click", function () {
+        if (applyBtn.classList.contains("is-ready")) closeSheet(true);
+      });
+      on(sheet, "keydown", function (e) {
         if (e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();
           closeSheet(false);
-          return;
         }
-        if (e.key !== "Tab") return;
-        var list = [checkedRadio(), clearBtn, applyBtn];
-        var current = document.activeElement;
-        var index = list.indexOf(current);
-        var next = e.shiftKey
-          ? (index <= 0 ? list.length - 1 : index - 1)
-          : (index === list.length - 1 || index < 0 ? 0 : index + 1);
-        e.preventDefault();
-        focusRing(list[next]);
       });
-      document.addEventListener("keydown", function (e) {
+      on(document, "keydown", function (e) {
         if (e.key !== "Escape") return;
-        if (sheetPhase === "closing") {
-          e.preventDefault();
-          return;
-        }
-        if (sheetPhase === "open" || sheetPhase === "opening") {
+        if (state.phase === "open" || state.phase === "opening") {
           e.preventDefault();
           closeSheet(false);
-          return;
-        }
-        if (barShown()) {
-          e.preventDefault();
-          closeBar();
         }
       });
-      if (motion.addEventListener) motion.addEventListener("change", snapReduced);
-      else if (motion.addListener) motion.addListener(snapReduced);
-      paintChip();
-      paintOptions();
-    })();
+
+      /* ---------- 初始渲染 ---------- */
+      renderCards();
+      applyGrid();
+      renderBar();
+      renderChips();
+      paintChips();
+
+      /* ---------- ResizeObserver：面板开着时重排几何 ---------- */
+      var ro = null;
+      if (typeof ResizeObserver === "function") {
+        ro = new ResizeObserver(function () {
+          if (state.phase === "open") {
+            var g = geom();
+            var tg = targetGeom(g);
+            setMorphBox({ left: tg.left, top: tg.top, width: tg.width, height: tg.height, radius: 23 });
+          }
+        });
+        ro.observe(root);
+      }
+
+      /* ---------- 接口 ---------- */
+      function destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        cancelAnim();
+        for (var i = 0; i < listeners.length; i++) {
+          var L = listeners[i];
+          L.el.removeEventListener(L.type, L.fn, L.opt);
+        }
+        listeners = [];
+        if (ro) { ro.disconnect(); ro = null; }
+        if (reducedMql.removeEventListener) reducedMql.removeEventListener("change", onReducedChange);
+        else if (reducedMql.removeListener) reducedMql.removeListener(onReducedChange);
+        scene.style.filter = "";
+        if (root.parentNode) root.parentNode.removeChild(root);
+      }
+
+      function update(next) {
+        if (destroyed) return;
+        var needCards = next && (next.characters || next.options || next.dimensions);
+        cfg = Object.assign(cfg, next || {});
+        if (next && next.characters) { renderCards(); applyGrid(); }
+        if (next && (next.dimensions || next.options)) {
+          cfg.dimensions.forEach(function (d) {
+            if (!state.applied[d.key]) state.applied[d.key] = defaultsFor(d.key);
+            if (!state.pending[d.key]) state.pending[d.key] = defaultsFor(d.key);
+          });
+          renderBar();
+        }
+        renderChips();
+        paintBar();
+        paintChips();
+        if (hint && next && next.hint !== undefined) hint.textContent = next.hint;
+      }
+
+      return { destroy: destroy, update: update };
+    };
+
+    /* ---------- 独立打开自动挂载 ---------- */
+    var autoStage = document.querySelector(".effect-stage");
+    if (autoStage) window.mountEffect(autoStage);
+  })();
   </script>
 </body>
 </html>
