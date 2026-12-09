@@ -172,8 +172,8 @@ GAMEWEB-CONTRACT:
     background: transparent;
     color: #f5f5f5;
     padding: 0 11px;
-    font-size: 13px;
-    font-weight: 450;
+    font-size: 15.5px;
+    font-weight: 400;
     white-space: nowrap;
     cursor: pointer;
   }
@@ -201,8 +201,8 @@ GAMEWEB-CONTRACT:
   }
   .cs-sheet-title {
     margin: 0 2px 10px;
-    font-size: 13px;
-    font-weight: 500;
+    font-size: 16px;
+    font-weight: 400;
     color: #f2f2f2;
     opacity: 0;
   }
@@ -220,14 +220,14 @@ GAMEWEB-CONTRACT:
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    min-height: 32px;
+    min-height: 35px;
     border: 1px solid #3a3f45;
     border-radius: 999px;
     background: transparent;
     color: #f3f3f3;
-    padding: 5px 20px;
-    font-size: 12.5px;
-    font-weight: 450;
+    padding: 4px 34px;
+    font-size: 15.5px;
+    font-weight: 400;
     line-height: 1.2;
     white-space: nowrap;
     cursor: pointer;
@@ -275,8 +275,8 @@ GAMEWEB-CONTRACT:
     border-radius: 999px;
     background: transparent;
     color: #f2f2f2;
-    font-size: 12.5px;
-    font-weight: 450;
+    font-size: 15px;
+    font-weight: 400;
     cursor: pointer;
     transition: color .15s, border-color .15s;
   }
@@ -289,8 +289,8 @@ GAMEWEB-CONTRACT:
     border-radius: 999px;
     background: #26282b;
     color: #55575a;
-    font-size: 13px;
-    font-weight: 500;
+    font-size: 15px;
+    font-weight: 400;
     cursor: default;
     transition: background-color .15s, color .15s;
   }
@@ -444,7 +444,12 @@ GAMEWEB-CONTRACT:
       var hint = root.querySelector(".cs-hint");
       if (hint) hint.textContent = cfg.hint;
 
-      morph.style.display = "none";
+      // 面板 DOM 常驻布局（visibility 隐藏）：点击打开时只切状态，不做首轮 DOM 构建与强制布局
+      morph.style.visibility = "hidden";
+      morph.style.display = "block";
+      morph.style.left = "0px";
+      morph.style.top = "0px";
+      morph.style.width = "100%";
 
       /* ---------- 状态 ---------- */
       var state = {
@@ -540,6 +545,39 @@ GAMEWEB-CONTRACT:
           segEls[d.key] = seg;
         });
         paintBar();
+        fitBarCutoff();
+      }
+
+      /* 横滑暗示：无论容器多宽，最后一项始终只露半截（原帖第 4 项被切一半）。
+         用两段迭代解出每段统一水平内边距 pad：目标为最后一项的中点恰好落在胶囊可视右缘。
+         当自然内容已超出可视宽时保持默认内边距即可。 */
+      function fitBarCutoff() {
+        var segs = bar.querySelectorAll(".cs-seg");
+        if (!segs.length) return;
+        var inner = bar.clientWidth - 12; // 可视内容宽（bar 左右各 6 padding）
+        if (inner <= 0) return;
+        var n = segs.length;
+        var seps = (n - 1) * 1;
+        // 先清零内边距量出真实内容宽（一次强制布局），避免重复调用时折算基数错乱
+        var i, r;
+        for (i = 0; i < n; i++) {
+          segs[i].style.paddingLeft = "0px";
+          segs[i].style.paddingRight = "0px";
+        }
+        var widths = [];
+        for (i = 0; i < n; i++) widths.push(segs[i].offsetWidth);
+        var lastContent = widths[n - 1];
+        var firstSum = 0;
+        for (var q = 0; q < n - 1; q++) firstSum += widths[q];
+        // 目标：末段恰好 50% 露出——胶囊可视右缘切在末段中点
+        // inner - seps - firstSum - lastContent/2 = (2n-1) * pad
+        var pad = (inner - seps - firstSum - lastContent / 2) / (2 * n - 1);
+        if (pad < 4) pad = 4;
+        if (pad > 40) pad = 40;
+        for (r = 0; r < n; r++) {
+          segs[r].style.paddingLeft = pad + "px";
+          segs[r].style.paddingRight = pad + "px";
+        }
       }
       function paintBar() {
         var anyActive = false;
@@ -553,17 +591,25 @@ GAMEWEB-CONTRACT:
           seg.querySelector("span").textContent = set ? sel.join("·") : d.label;
         });
         fab.classList.toggle("has-active", anyActive);
+        fitBarCutoff();
       }
 
       /* ---------- 面板芯片渲染 ---------- */
+      // 面板目标高度的排数：优先用已渲染 DOM 的真实行数（打开时 chips 已渲染），
+      // 未渲染时按字符宽近似。真实行数在 assignRows 后缓存。
+      var measuredRowCount = 0;
       function chipRows(dimKey) {
-        // 排数估算只用于面板目标高度：按字符宽近似，不读 DOM
+        if (measuredRowCount > 0) {
+          var fake = [];
+          for (var i = 0; i < measuredRowCount; i++) fake.push([]);
+          return fake;
+        }
         var opts = cfg.options[dimKey] || [];
         var rows = [[]];
         var width = 0;
         var avail = Math.max(200, root.clientWidth - 16 * 2);
         opts.forEach(function (label) {
-          var w = label.length * 13 + 48;
+          var w = label.length * 16 + 60;
           if (width + w > avail && rows[rows.length - 1].length) {
             rows.push([]);
             width = 0;
@@ -574,8 +620,11 @@ GAMEWEB-CONTRACT:
         return rows;
       }
 
+      var renderedDim = null;
       function renderChips() {
         var dimKey = state.dim;
+        if (renderedDim === dimKey) return;
+        renderedDim = dimKey;
         var dim = cfg.dimensions.filter(function (d) { return d.key === dimKey; })[0];
         sheetTitle.textContent = dim.sheetTitle || dim.label;
         chipsBox.innerHTML = "";
@@ -645,7 +694,7 @@ GAMEWEB-CONTRACT:
       function targetGeom(g) {
         var w = root.clientWidth;
         var rows = chipRows(state.dim).length;
-        var h = 16 + 18 + 10 + rows * 32 + (rows - 1) * 10 + 12 + 34 + 14 + 16;
+        var h = 16 + 20 + 10 + rows * 35 + (rows - 1) * 10 + 12 + 34 + 14 + 16;
         var grow = h - g.height;
         var bottom = g.bottom + grow * 0.25;
         var sceneH = root.clientHeight;
@@ -690,22 +739,29 @@ GAMEWEB-CONTRACT:
           idxs.push(idx);
         }
         for (var j = 0; j < chips.length; j++) chips[j].setAttribute("data-row", idxs[j]);
+        measuredRowCount = rowsSeen.length;
         return rowsSeen.length;
       }
 
-      function setContentOpacity(t) {
-        sheetTitle.style.opacity = clamp01((t - 0.1) / 0.18);
+      // 内容淡入按毫秒排布，与原帖时刻对齐：标题 30–90ms、第 1 排 60–140ms、
+      // 第 2 排 100–180ms、第 3 排 140–220ms、按钮 170–260ms，~300ms 全部可读
+      function setContentOpacityMs(ms) {
+        sheetTitle.style.opacity = clamp01((ms - 30) / 60);
         var chips = chipsBox.querySelectorAll(".cs-chip");
         for (var i = 0; i < chips.length; i++) {
           var row = parseInt(chips[i].getAttribute("data-row") || "0", 10);
-          var start = 0.22 + row * 0.17;
-          chips[i].style.opacity = clamp01((t - start) / 0.2);
+          var start = 60 + row * 40;
+          chips[i].style.opacity = clamp01((ms - start) / 80);
         }
-        root.querySelector(".cs-actions").style.opacity = clamp01((t - 0.62) / 0.28);
+        root.querySelector(".cs-actions").style.opacity = clamp01((ms - 170) / 90);
+      }
+
+      function setContentOpacity(t) {
+        setContentOpacityMs(t * 300);
       }
 
       function setContentOpacityTime(elapsedMs) {
-        setContentOpacity(clamp01(elapsedMs / 600));
+        setContentOpacityMs(elapsedMs);
       }
 
       function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
@@ -736,14 +792,9 @@ GAMEWEB-CONTRACT:
         if (dimKey) state.dim = dimKey;
         state.pending[state.dim] = state.applied[state.dim].slice();
 
-        morph.style.display = "block";
         morph.classList.add("is-open");
         morph.setAttribute("aria-hidden", "false");
         morph.style.opacity = "1";
-        morph.style.visibility = "hidden";
-        morph.style.left = "0px";
-        morph.style.top = "0px";
-        morph.style.width = root.clientWidth + "px";
         renderChips();
         paintChips();
         morph.style.visibility = "";
@@ -854,7 +905,7 @@ GAMEWEB-CONTRACT:
         var tg = targetGeom(g);
 
         if (reduced()) {
-          morph.style.display = "none";
+          morph.style.visibility = "hidden";
           morph.classList.remove("is-open");
           morph.setAttribute("aria-hidden", "true");
           setScene({ blur: 0, dim: 0 });
@@ -933,7 +984,8 @@ GAMEWEB-CONTRACT:
 
       function finishClose() {
         cancelAnim();
-        morph.style.display = "none";
+        // 面板 DOM 常驻布局：收回后保持 visibility 隐藏而非 display:none，下次打开无需重建布局
+        morph.style.visibility = "hidden";
         morph.classList.remove("is-open");
         morph.setAttribute("aria-hidden", "true");
         setScene({ blur: 0, dim: 0 });
@@ -1040,11 +1092,14 @@ GAMEWEB-CONTRACT:
       renderBar();
       renderChips();
       paintChips();
+      // 布局完成后重算横滑暗示（首渲染时 CSS 未必已应用）
+      requestAnimationFrame(function () { if (!destroyed) fitBarCutoff(); });
 
       /* ---------- ResizeObserver ---------- */
       var ro = null;
       if (typeof ResizeObserver === "function") {
         ro = new ResizeObserver(function () {
+          fitBarCutoff();
           if (state.phase === "open") {
             var g = geom();
             var tg = targetGeom(g);
