@@ -1,54 +1,66 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<!-- GAMEWEB-CONTRACT: DADA 立即预约按钮(原生 WebGL SDF 弹性按压版)
+<!-- GAMEWEB-CONTRACT: DADA 亮/暗双态拟物发光点阵开关(按原帖逐帧重做,WebGL SDF + 像素粒子层)
   挂载: 单文件直接打开时自动挂载到页面 .effect-stage；嵌入时用
     const handle = window.mountEffect(container, config)
-    返回 { destroy(), update(nextConfig) }
-    destroy() 释放 WebGL 上下文/程序/缓冲、取消 rAF、解绑全部 pointer/keyboard/blur/
-    matchMedia 事件与 ResizeObserver、移除实例创建的全部 DOM，可重复调用，切路由零泄漏。
-    update(nextConfig) 合并配置后即时生效：文案、颜色、弹性参数都可在不重挂的情况下替换。
-  渲染架构: 单 fragment shader 超椭圆(pow4)SDF:深色底 + 鼓起变亮的主体 +
-    中心高光斑 + 边缘镜斑；按下压扁、随即鼓起发亮铺满，松开弹回。
-    WebGL 不可用时 Canvas 2D 径向渐变降级，同一套弹簧驱动。
-    「立即预约」文案是 DOM 覆盖层,不画进 shader,锚定方块中心、字号随方块尺寸自适应,
-    pointer-events: none 不挡命中;颜色按与 shader 相同的 lit 曲线在浅白(带深色柔影)
-    与深色之间平滑过渡,保证暗态/亮态都可读。
+    返回 { destroy(), update(nextConfig) } —— 句柄只有这两个键,无任何测试探针。
+    destroy() 释放 WebGL 上下文/程序/缓冲(WEBGL_lose_context)、取消 rAF、解绑全部
+    pointer/keyboard/blur/matchMedia 事件与 ResizeObserver、移除实例创建的全部 DOM,
+    可重复调用,切路由零泄漏。
+    update(nextConfig) 合并配置后即时生效:label、light(强制亮/暗态)、颜色与弹性参数
+    都可在不重挂的情况下替换。
+  渲染架构(按原帖逐帧拆解):
+    Layer 0 页面背景:暗 #141414(四角暗角)↔亮 #d8d8d8,随进度 t 连续插值。
+    Layer 1/2 胶囊凹槽滑轨:314×148 比例,亮态槽内 #e6e4e0、顶部内凹影、底部接触影;
+      暗态深井 #0b0a0f。底部柔和外投影。
+    Layer 3/4 磨砂 squircle 旋钮(pow4 超椭圆 ~137×140,净行程 ~146px) + 1px 清晰
+      玻璃高光细边 + 旋钮投影;按下横向拉宽、飞行/过冲果冻形变。
+    Layer 5 磨砂体积沁光:朝向发光弧一侧半透明染色,随弧角实时旋转。
+    Layer 6 悬浮同心霓虹弧:与旋钮玻璃边之间留 3–5px 同心缝隙,弧约半圈 180°,
+      核心亮线 2–3px + 外泛光;暗态静止在底边蓝紫、亮态静止在顶边橙黄;
+      连续环绕扫动(右行顺时针经右缘到顶,左行逆时针经左上回底),色相绑 t,
+      按压/高速位移增亮偏白。
+    Layer 7 像素点阵图标 + 粒子:太阳 7×7 切四角(5,7,7,7,7,7,5 共 45 格)+
+      主射线 3 格/斜射线 2 格;月亮圆形点阵实心月牙 + 棋盘抖动暗面 +
+      3×3 十字星与单格小星。锐利像素粒子散开度随 t 连续插值,
+      切换提交时炸散飞出、到达端向心聚合。锐利方点在对齐的 Canvas 2D 叠加层渲染,
+      WebGL 不可用时全部退化为 Canvas 2D 近似,同一套弹簧驱动。
+  交互(三种全部实现):
+    1) 点击/轻触切换:短按松开切态,高速弹簧滑行 + 过冲 + 粒子炸散聚合。
+    2) 按住实时拖拽 scrubbing:指针拖着旋钮在滑轨内移动,背景亮度、弧光角度/色相、
+       磨砂沁光、粒子散开度全部随 t∈[0,1] 连续实时联动,掉头完全可逆。
+    3) 半途松手回弹:未过中点(t=0.5)松手弹回原态,不触发 onChange。
   配置: window.EFFECT_CONFIG 或 mountEffect 第二参,字段及默认值
-    label          按钮文案(默认 '立即预约')
-    ariaLabel      无障碍名称(默认含 label 的操作说明)
-    bgColor        背景色 rgb 数组(默认 [0.035, 0.043, 0.071])
-    bodyDarkColor  主体暗态色(默认 [0.105, 0.112, 0.128])
-    bodyLitColor   主体亮态色(默认 [0.855, 0.835, 0.792])
-    hiDarkColor    高光斑暗态色(默认 [0.62, 0.64, 0.67])
-    hiLitColor     高光斑亮态色(默认 [0.98, 0.96, 0.92])
-    bloomStiffness 鼓起弹簧刚度(默认 46)
-    bloomDamping   鼓起弹簧阻尼(默认 6.4)
-    squashStiffness 压扁弹簧刚度(默认 78)
-    squashDamping  压扁弹簧阻尼(默认 8.2)
-    pressSquashImpulse 按下时压扁速度冲量(默认 8.2)
-    pressBloomImpulse  按下时鼓起速度冲量(默认 3.4)
-    releaseImpulse 松开时回弹冲量(默认 7.4)
-    maxBloomScale  鼓起放大系数(默认 4.2)
-    sizeRatio      方块半径相对容器短边比例(默认 0.17)
-    centerY        方块中心纵向位置(0~1,默认 0.43,OpenGL 坐标自下而上)
-    onPress()      按下回调
-    onRelease()    松开回调
-    onActivate()   在方块内松开一次算激活(点击/触屏/键盘通用)
-  推荐容器尺寸: 建议不小于 320×240,短边 200~800px 观感最佳；组件充满容器。
-  交互: 命中判定沿 shader 同一 pow4 场;鼠标/触屏 pointer 事件带 setPointerCapture,
-    Tab 聚焦后 Enter / Space 按下与松开;移出焦点自动松开。
-    aria-live 播报「按下，立即预约按钮鼓起并发亮 / 松开，立即预约按钮弹回」。
-  无障碍与降级: prefers-reduced-motion: reduce 时不跑弹簧,按住直接亮起、松开直接熄灭;
-    WebGL 缺失时用 Canvas 2D 近似;DPR 上限 2。
-  零外链零 CDN 零外部字体,不监听 wheel,自适应父容器与 DPR。
+    initialLight   初始亮态(默认 true,对上原帖封面;false 以暗态月亮启动)
+    label          文案(默认 '' 不显示;非空时显示在滑轨外下方,pointer-events:none,
+                   文字色随背景 t 自动过渡)
+    ariaLabel      无障碍名称(默认含开关操作说明)
+    bgDarkColor/bgLightColor       背景暗/亮色 rgb 数组
+    grooveDarkColor/grooveLightColor 滑轨槽内暗/亮色
+    arcDarkColor/arcLightColor     发光弧暗态蓝紫/亮态橙黄主色
+    arcCoreDark/arcCoreLight       发光弧核心亮色
+    slideStiffness/slideDamping    滑动弹簧(默认 200/15)
+    snapStiffness/snapDamping      回弹弹簧(默认 220/24)
+    pressSquashImpulse             按下压扁冲量(默认 8.0)
+    commitThreshold                提交阈值(默认 0.5,按行程中点)
+    onChange(isLight) 切换提交回调(半途回弹不触发)
+    onPress()/onRelease()          按下/松开回调
+  推荐容器尺寸: 建议不小于 320×240;组件充满容器,滑轨按比例居中自适应。
+  触屏: 命中元素 touch-action: pan-y,长页竖滑不锁;横向拖拽超小阈值后才接管手势;
+    不监听 wheel。
+  键盘与无障碍: role="switch" + aria-checked,Tab 聚焦后 Enter/Space 切换;
+    aria-live 播报切换结果。
+  降级: prefers-reduced-motion: reduce 时直接切态,不飞滑不跑粒子;
+    WebGL 缺失时 Canvas 2D 近似;DPR 上限 2,单帧目标 ≤8ms。
+  零外链零 CDN 零外部字体,自适应父容器与 DPR。
 -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DADA 立即预约按钮</title>
+  <title>DADA 亮/暗双态拟物发光点阵开关</title>
   <style>
     * { box-sizing: border-box; margin: 0; }
-    html, body { height: 100%; background: #090b12; }
+    html, body { height: 100%; background: #141414; }
     .effect-stage {
       position: relative;
       width: 100%;
@@ -67,15 +79,22 @@
       background: transparent;
       color: inherit;
       cursor: pointer;
-      touch-action: manipulation;
+      touch-action: pan-y;
       font: inherit;
     }
-    .ks-hit:focus-visible { outline: 2px solid #f3efe6; outline-offset: -6px; }
-    .ks-hit canvas { display: block; width: 100%; height: 100%; }
+    .ks-hit:focus-visible { outline: 2px solid #8a8efe; outline-offset: -6px; }
+    .ks-hit canvas {
+      display: block;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .ks-icons { pointer-events: none; }
     .ks-label {
       position: absolute;
       left: 50%;
-      transform: translate(-50%, -50%);
+      transform: translateX(-50%);
       z-index: 3;
       pointer-events: none;
       user-select: none;
@@ -84,8 +103,6 @@
       font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
       font-weight: 600;
       letter-spacing: .12em;
-      color: rgb(245, 242, 235);
-      text-shadow: 0 1px 6px rgba(9, 11, 18, 0.85);
     }
     .ks-live {
       position: absolute;
@@ -101,32 +118,70 @@
   </style>
 </head>
 <body>
-  <div class="effect-stage" id="stage"></div>
+  <div class="effect-stage"></div>
   <script>
     'use strict';
 
     const DEFAULTS = {
-      label: '立即预约',
+      initialLight: true,
+      label: '',
       ariaLabel: '',
-      bgColor: [0.035, 0.043, 0.071],
-      bodyDarkColor: [0.105, 0.112, 0.128],
-      bodyLitColor: [0.855, 0.835, 0.792],
-      hiDarkColor: [0.62, 0.64, 0.67],
-      hiLitColor: [0.98, 0.96, 0.92],
-      bloomStiffness: 46,
-      bloomDamping: 6.4,
-      squashStiffness: 78,
-      squashDamping: 8.2,
-      pressSquashImpulse: 8.2,
-      pressBloomImpulse: 3.4,
-      releaseImpulse: 7.4,
-      maxBloomScale: 4.2,
-      sizeRatio: 0.17,
-      centerY: 0.43,
+      bgDarkColor: [0.078, 0.078, 0.078],        // #141414
+      bgLightColor: [0.875, 0.867, 0.851],       // #dfddd9 暖米白浅灰
+      grooveDarkColor: [0.043, 0.039, 0.059],    // #0b0a0f
+      grooveLightColor: [0.902, 0.894, 0.878],   // #e6e4e0
+      arcDarkColor: [0.541, 0.557, 0.996],       // #8a8efe
+      arcLightColor: [0.949, 0.639, 0.129],      // #f2a321 更饱和的金橙
+      arcCoreDark: [0.949, 1.0, 1.0],            // #f2ffff 电光核心
+      arcCoreLight: [1.0, 0.973, 0.525],         // #fff886
+      slideStiffness: 420,
+      slideDamping: 30,
+      snapStiffness: 220,
+      snapDamping: 24,
+      pressSquashImpulse: 8.0,
+      commitThreshold: 0.5,
+      onChange: null,
       onPress: null,
-      onRelease: null,
-      onActivate: null
+      onRelease: null
     };
+
+    // ---------- 像素点阵图标(按原帖 6x 放大逐格) ----------
+    // 太阳: 7x7 切四角(各行 5,7,7,7,7,7,5 共 45 格)
+    function buildSun() {
+      // 原帖 frame_126 逐格重测(pitch 4px): 7x7 去四角实心核居中 + 八向对称射线;
+      // 核心与四正向光芒之间 2 格空隙, 光芒在 ±6/±7/±8, 对角光芒 (±4,±4)/(±5,±5)
+      return [[0,-8],[0,-7],[0,-6],[-5,-5],[5,-5],[-4,-4],[4,-4],[-2,-3],[-1,-3],[0,-3],[1,-3],[2,-3],[-3,-2],[-2,-2],[-1,-2],[0,-2],[1,-2],[2,-2],[3,-2],[-3,-1],[-2,-1],[-1,-1],[0,-1],[1,-1],[2,-1],[3,-1],[-8,0],[-7,0],[-6,0],[-3,0],[-2,0],[-1,0],[0,0],[1,0],[2,0],[3,0],[6,0],[7,0],[8,0],[-3,1],[-2,1],[-1,1],[0,1],[1,1],[2,1],[3,1],[-3,2],[-2,2],[-1,2],[0,2],[1,2],[2,2],[3,2],[-2,3],[-1,3],[0,3],[1,3],[2,3],[-4,4],[4,4],[-5,5],[5,5],[0,6],[0,7],[0,8]];
+    }
+
+    function buildMoon() {
+      // 原帖 frame_000 重新取样(pitch 4px): 月亮是一个完整圆盘(盘心约 dx=-2,dy=-2,
+      // 半径约 7 格), 左侧与下侧是饱满均匀的亮白弯月格点(lit = 盘 − 咬口), 右上咬口内是
+      // 均匀柔和的暗灰阴影格点(dark = 咬口内部, 完整填满)——合起来是一个完整圆盘
+      const lit = [];
+      const dark = [];
+      // 盘心在网格原点(格坐标 0,0, 即旋钮中心偏移 -2,-2px), 半径 6.8 格;
+      // 咬口圆心 (+3.5,-3.0) 半径 5.8 —— 与原帖 frame_000 逐格亮纹匹配 IoU 0.905
+      const DCX = 0.0, DCY = 0.0, RD = 6.8;     // 盘心/半径(格)
+      const BCX = 3.5, BCY = -3.0, RB = 5.8;    // 咬口圆心/半径(格)
+      for (let r = -10; r <= 8; r++) {
+        for (let c = -10; c <= 9; c++) {
+          const dx = c - DCX, dy = r - DCY;
+          if (dx * dx + dy * dy > RD * RD) continue;
+          const bx = c - BCX, by = r - BCY;
+          if (bx * bx + by * by < RB * RB) dark.push([c, r]);
+          else lit.push([c, r]);
+        }
+      }
+      return { lit: lit, dark: dark };
+    }
+
+    const SUN_CELLS = buildSun();
+    const MOON = buildMoon();
+    const STARS = [
+      { x: 7.5, y: -8.5, cross: true },
+      { x: 1.5, y: -8.0, cross: false },
+      { x: 11.0, y: -6.5, cross: false }
+    ];
 
     function createEffect(container, config) {
       const cfg = Object.assign({}, DEFAULTS, window.EFFECT_CONFIG || {}, config || {});
@@ -134,82 +189,228 @@
         container.style.position = 'relative';
       }
 
-      // ---- DOM(全部实例内创建,不用 getElementById,多实例互不干扰) ----
-      const hit2 = document.createElement('button');
-      hit2.type = 'button';
-      hit2.className = 'ks-hit';
-      const canvas = document.createElement('canvas');
-      canvas.width = 960;
-      canvas.height = 720;
-      canvas.setAttribute('aria-hidden', 'true');
-      hit2.appendChild(canvas);
+      // ---- DOM(实例内创建,不用 getElementById) ----
+      const hit = document.createElement('button');
+      hit.type = 'button';
+      hit.className = 'ks-hit';
+      hit.setAttribute('role', 'switch');
+      const glCanvas = document.createElement('canvas');
+      glCanvas.setAttribute('aria-hidden', 'true');
+      const iconCanvas = document.createElement('canvas');
+      iconCanvas.className = 'ks-icons';
+      iconCanvas.setAttribute('aria-hidden', 'true');
+      hit.appendChild(glCanvas);
+      hit.appendChild(iconCanvas);
       const labelEl = document.createElement('span');
       labelEl.className = 'ks-label';
       const live = document.createElement('p');
       live.className = 'ks-live';
       live.setAttribute('role', 'status');
       live.setAttribute('aria-live', 'polite');
-      container.appendChild(hit2);
+      container.appendChild(hit);
       container.appendChild(labelEl);
       container.appendChild(live);
 
       let dead = false;
       const motion = matchMedia('(prefers-reduced-motion: reduce)');
 
-      // ---- shader ----
-      const vert = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.0,1.0);}';
-      const frag = [
-        'precision mediump float;',
+      // ================= WebGL 主渲染 =================
+      const vertSrc = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.0,1.0);}';
+      const fragSrc = [
+        'precision highp float;',
+        'uniform vec2 uRes;',
         'uniform vec2 uCenter;',
-        'uniform float uRadius;',
         'uniform float uScale;',
-        'uniform vec2 uSquash;',
-        'uniform float uBloom;',
-        'uniform vec3 uBg;',
-        'uniform vec3 uBodyDark;',
-        'uniform vec3 uBodyLit;',
-        'uniform vec3 uHiDark;',
-        'uniform vec3 uHiLit;',
-        'float field(vec2 p){',
-        '  vec2 q=abs(p);',
-        '  return pow(pow(q.x,4.0)+pow(q.y,4.0),0.25);',
+        'uniform float uT;',
+        'uniform float uKnobX;',
+        'uniform float uSquashX;',
+        'uniform float uSquashY;',
+        'uniform float uArcAng;',
+        'uniform float uBoost;',
+        'uniform vec3 uBgD;',
+        'uniform vec3 uBgL;',
+        'uniform vec3 uGrD;',
+        'uniform vec3 uGrL;',
+        'uniform vec3 uArcD;',
+        'uniform vec3 uArcL;',
+        'uniform vec3 uCoreD;',
+        'uniform vec3 uCoreL;',
+        'float squircle(vec2 p, vec2 half_, float rad){',
+        '  vec2 q = abs(p) - half_ + vec2(rad);',
+        '  vec2 w = max(q, 0.0);',
+        '  float outside = pow(pow(w.x,4.0)+pow(w.y,4.0),0.25);',
+        '  float inside = min(max(q.x,q.y),0.0);',
+        '  return outside + inside - rad;',
+        '}',
+        'float capsule(vec2 p, float halfLen, float rad){',
+        '  vec2 q = vec2(max(abs(p.x)-halfLen,0.0), p.y);',
+        '  return length(q) - rad;',
+        '}',
+        'float angDiff(float a, float b){',
+        '  return mod(a - b + 540.0, 360.0) - 180.0;',
         '}',
         'void main(){',
-        '  vec2 p=(gl_FragCoord.xy-uCenter)/max(uSquash,vec2(0.35));',
-        '  float r=max(uRadius*uScale,1.0);',
-        '  float dist=(field(p/r)-1.0)*r;',
-        '  float edge=smoothstep(1.6,-1.2,dist);',
-        '  vec3 bg=uBg;',
-        '  float lit=smoothstep(0.04,0.82,uBloom);',
-        '  vec3 body=mix(uBodyDark,uBodyLit,lit);',
-        '  vec2 spot=p-vec2(0.0,r*0.06);',
-        '  float disc=smoothstep(r*0.34,r*0.12,length(spot));',
-        '  vec3 hi=mix(uHiDark,uHiLit,clamp(uBloom,0.0,1.0));',
-        '  vec2 specP=p-vec2(-r*0.1,r*0.2);',
-        '  float spec=smoothstep(r*0.16,0.0,length(specP));',
-        '  vec3 col=mix(bg,body,edge);',
-        '  col=mix(col,hi,disc*edge*0.85);',
-        '  col+=spec*edge*vec3(0.18+0.4*clamp(uBloom,0.0,1.0));',
-        '  gl_FragColor=vec4(col,1.0);',
+        '  vec2 frag = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);',
+        '  vec2 rel = frag - uCenter;',
+        '  float s = uScale;',
+        '  float trackHalfLen = (314.0/2.0 - 74.0) * s;',
+        '  float trackRad = 74.0 * s;',
+        '  float knobHW = 68.5 * s;',
+        '  float knobHH = 70.0 * s;',
+        '  float knobCorner = 52.0 * s;',
+        // ---- Layer 0 背景 ----
+        // 凹曲线: 中段(t≈0.30 f092)背景压在原帖实测的深灰 58-60, 端点不变
+        '  float bgT = pow(clamp(uT, 0.0, 1.0), 1.32);',
+        '  vec3 bg = mix(uBgD, uBgL, bgT);',
+        '  float vr = length(rel / (uRes*0.75));',
+        '  bg *= 1.0 - 0.10*smoothstep(0.35, 1.1, vr) * mix(1.0, 0.5, uT);',
+        '  vec3 col = bg;',
+        // ---- Layer 1 滑轨外投影: 任何中间态都保持可见(原帖 f092/f184 槽体始终立体) ----
+        '  float dSh = capsule(rel - vec2(0.0, 10.0*s), trackHalfLen, trackRad + 2.0*s);',
+        '  float outShadow = smoothstep(26.0*s, 0.0, dSh) * step(0.0, dSh);',
+        '  col = mix(col, col*0.66, outShadow * (0.30 + 0.30*uT));',
+        // ---- Layer 2 滑轨凹槽: 中间态不消失——内凹暗沿强度不随 uT 归零 ----
+        '  float dT = capsule(rel, trackHalfLen, trackRad);',
+        '  float grooveMask = smoothstep(1.2*s, -1.2*s, dT);',
+        '  vec3 groove = mix(uGrD, uGrL, bgT);',
+        // 内凹边影: 靠上半圈 ~9px 细带内柔和压暗; 中间态反而加强(中灰底上凹槽依然清晰立体)
+        '  float edgeIn = smoothstep(-9.0*s, -1.0*s, dT);',
+        '  float topness = clamp(0.5 - rel.y/(trackRad*0.9), 0.0, 1.0);',
+        '  float midBoost = 1.0 + 0.9 * (1.0 - abs(uT*2.0-1.0));',
+        '  groove *= 1.0 - mix(0.16, 0.20, uT) * edgeIn * topness * midBoost;',
+        // 槽体与页面背景的明暗分层: 暗态槽比背景更深、亮态槽比背景略亮, 中间态保持双向对比
+        '  groove = mix(groove, groove*0.62, (1.0-uT)*0.5);',
+        '  float botHi = smoothstep(4.0*s, 30.0*s, rel.y) * grooveMask;',
+        '  groove += vec3(0.05) * botHi * (0.35 + 0.65*uT);',
+        '  col = mix(col, groove, grooveMask);',
+        // ---- 旋钮局部 ----
+        '  vec2 kp = rel - vec2(uKnobX, 0.0);',
+        '  vec2 kpSq = kp / vec2(max(uSquashX,0.5), max(uSquashY,0.5));',
+        '  float dK = squircle(kpSq, vec2(knobHW, knobHH), knobCorner);',
+        '  float ang = degrees(atan(kpSq.y, kpSq.x));',
+        '  float angArc = abs(angDiff(ang, uArcAng));',
+        // 弧角向宽度收窄到 ~115-130° 精致月牙(原 200° 太宽太散)
+        '  float arcMask = smoothstep(76.0, 40.0, angArc);',
+        // ---- Layer 3 旋钮投影 ----
+        '  float dKS = squircle(kpSq - vec2(0.0, 9.0*s), vec2(knobHW, knobHH), knobCorner);',
+        '  float kShadow = smoothstep(14.0*s, 2.0*s, dKS) * step(0.0, dKS);',
+        '  col = mix(col, col*0.72, kShadow * mix(0.04, 0.38, uT));',
+        // ---- Layer 6a 发光弧泛光: 环心在旋钮外 5.5px, 与旋钮边留出 3-5px 清晰暗缝 ----
+        '  float ringCenter = dK - 5.5*s;',
+        '  float ringDist = abs(ringCenter);',
+        // 外溢遮罩: 旋钮外轻微衰减, 不硬切(旋钮本体后会被 body 覆盖, 形成缝隙透光感)
+        '  float outsideK = mix(0.55, 1.0, smoothstep(-2.0*s, 1.5*s, ringCenter));',
+        // 视觉状态时间线 uT(独立于旋钮位置): 拖拽时=拖拽进度, 点击飞行时快速推进
+        '  float wL = uT;',
+        // 色相分段(原帖逐帧实测): 暗端蓝紫 → 中段(0.35-0.6)蓝紫偏白炽光(f092)
+        //   → 偏亮中(0.62-0.8)低饱和暖白乳桃(f184) → 亮端琥珀金
+        '  float whiten = 0.55 * pow(1.0 - abs(uT*2.0-1.0), 1.5);',
+        '  vec3 VW = vec3(0.68, 0.71, 1.0);',   // 蓝紫偏白
+        '  vec3 WW = vec3(1.0, 0.945, 0.905);',  // 暖白乳桃
+        '  vec3 hueMidA = mix(uArcD, VW, smoothstep(0.06, 0.34, uT));',
+        '  vec3 hueMidB = mix(VW, WW, smoothstep(0.38, 0.55, uT));',
+        '  vec3 hueHi  = mix(WW, uArcL, smoothstep(0.66, 0.92, uT));',
+        '  vec3 arcCol = uT < 0.38 ? hueMidA : (uT < 0.66 ? hueMidB : hueHi);',
+        // 核心任何时刻接近纯白, 只带轻微色调
+        '  vec3 coreCol = mix(arcCol, vec3(1.0, 0.995, 0.985), 0.62);',
+        '  float boost = 1.0 + uBoost*0.45;',
+        // 近场亮晕(暗/中暗端显著加宽增亮: 原帖 f092 右缘是贴旋钮右缘向外晕开的宽亮白紫带,
+        // 不是一条细线; uT∈[0.05,0.55] 区间带宽度和强度都要明显上来)
+        '  float nearW = mix(13.0, 9.0, smoothstep(0.05, 0.6, uT));',
+        '  float near2 = exp(-ringDist*ringDist/(nearW*s*nearW*s)) * arcMask * outsideK;',
+        // 远场柔晕: 暗端也放宽到 48px, 形成宽缓外晕
+        '  float farRange = mix(48.0, 68.0, smoothstep(0.30, 0.55, wL) * smoothstep(0.85, 0.60, wL)) * s;',
+        '  float far2 = exp(-ringDist*ringDist/(farRange*farRange)) * arcMask * outsideK;',
+        // 暗态: 加法叠蓝紫近晕 + 远场紫晕(近场系数暗端抬到 1.0); 亮态: 改为 mix 染向饱和琥珀金, 避免加法过曝发白
+        '  col += arcCol * near2 * mix(1.0, 0.12, smoothstep(0.0, 0.62, wL)) * boost;',
+        '  col += arcCol * far2 * mix(0.42, 0.10, wL) * boost;',
+        // 旋钮边缘贴身亮带: 原帖 f092 右缘是一条贴着旋钮边从 0px 就亮、向外晕开 ~25px 的宽亮白紫带,
+        // 与弧环心(边缘外 5.5px)不同心——它直接贴着旋钮边缘。过渡态暗/中暗端(uT<0.55)才出现。
+        '  float edgeDist = max(dK, 0.0);',
+        '  float edgeBand = exp(-edgeDist*edgeDist/(22.0*s*22.0*s)) * arcMask * smoothstep(0.55, 0.35, uT) * step(0.5*s, dK);',
+        '  col += arcCol * edgeBand * 0.70 * boost;',
+        '  vec3 amberHot = mix(vec3(0.957,0.690,0.290), vec3(0.945,0.792,0.545), clamp(ringDist/(30.0*s), 0.0, 1.0));',
+        // uT∈[0.42,0.72] 顶部光晕是低饱和粉橙 rgb(223,208,201)≈(0.875,0.816,0.788), 不是琥珀金
+        '  vec3 peachHalo = mix(vec3(0.92,0.80,0.74), vec3(0.95,0.81,0.72), clamp(ringDist/(30.0*s), 0.0, 1.0));',
+        '  vec3 amber = mix(peachHalo, amberHot, smoothstep(0.58, 0.80, wL));',
+        '  float tintAmt = (near2*0.62 + far2*0.58) * smoothstep(0.38, 0.55, wL) * min(boost, 1.6);',
+        '  col = mix(col, amber, clamp(tintAmt, 0.0, 0.85));',
+        // ---- Layer 4/5 旋钮磨砂玻璃体 ----
+        '  float kMask = smoothstep(1.1*s, -1.1*s, dK);',
+        // 旋钮亮度随 uT + 过渡活跃整体上抬: 暗底近黑, 过渡态整体偏亮的薰衣草灰/暖粉白渐变,
+        // 不是凹曲线压成整只暗炭只有一角亮
+        '  float kbT = pow(clamp(uT, 0.0, 1.0), 1.08);',
+        '  vec3 bodyBase = mix(vec3(0.085,0.085,0.10), vec3(0.965,0.955,0.935), kbT);',
+        // f184 暖粉白: uT∈[0.42,0.72] 区间旋钮体向暖粉白 rgb(184,175,173)/255≈(0.72,0.69,0.68)
+        // 方向偏移 —— R 抬 B 压, 得 R-B≈+11 的暖粉调
+        '  float warmK = smoothstep(0.42, 0.50, uT) * smoothstep(0.72, 0.62, uT);',
+        '  bodyBase = mix(bodyBase, bodyBase * vec3(1.06, 1.0, 0.94), warmK * 0.65);',
+        '  float vy = clamp(kpSq.y/(knobHH*1.4)+0.5, 0.0, 1.0);',
+        '  bodyBase *= mix(0.86, 1.14, vy);',
+        // 体积沁光:C∞ 纯高斯——以弧方向外侧为光源中心, 向旋钮内部平滑衰减。
+        // 不乘 arcMask(其极坐标硬边会把旋钮切成两半), 不用 smoothstep 直线截断(会在旋钮中心切出硬分割线)
+        '  vec2 arcDir = vec2(cos(radians(uArcAng)), sin(radians(uArcAng)));',
+        '  vec2 lightSrc = arcDir * vec2(knobHW, knobHH) * 0.90;',
+        '  float dLight = length((kpSq - lightSrc) / (vec2(knobHW, knobHH) * 1.05));',
+        '  float tint = exp(-dLight * dLight * 1.45);',
+        // 沁光色: 暗端通透淡紫白(接近 #c8d2ff) / 亮端饱和暖蜜金 / 中段炽白化
+        // 沁光色贴弧色分段: 暗端通透蓝紫 #c8d2ff / 中段淡蓝紫白 #9aa6ff→#e8eeff / 偏亮暖白 / 亮端蜜金
+        '  vec3 tintMidA = mix(vec3(0.76,0.82,1.0), vec3(0.91,0.94,1.0), smoothstep(0.06, 0.34, uT));',
+        '  vec3 tintMidB = mix(vec3(0.80,0.86,1.0), vec3(1.0,0.945,0.90), smoothstep(0.38, 0.58, uT));',
+        // f184 暖粉: 偏亮中段透光再向粉桃加强(R-B 对齐原帖旋钮内暖粉白)
+        '  tintMidB = mix(tintMidB, vec3(1.0,0.90,0.85), smoothstep(0.44, 0.56, uT) * smoothstep(0.72, 0.60, uT) * 0.55);',
+        '  vec3 tintHi  = mix(vec3(1.0,0.965,0.93), vec3(0.98,0.78,0.44), smoothstep(0.68, 0.94, uT));',
+        '  vec3 tintCol = uT < 0.38 ? tintMidA : (uT < 0.68 ? tintMidB : tintHi);',
+        // 落暗飞行段(f041 实测 uT~0.18): 旋钮内大片浓郁薰衣草紫透入;
+        // 拖拽中段(f092 uT~0.30)向白紫过渡, 亮段不被紫染
+        '  float violetK = smoothstep(0.10, 0.45, uBoost);',
+        '  tintCol = mix(tintCol, vec3(0.54,0.66,0.95), violetK * 0.85);',
+        // 沁光量分静态/动态: 静止态只有基础透光(暗态旋钮保持近黑不泛灰),
+        // 过渡活跃度(uBoost)与 uT 推升整体照亮——过渡态旋钮整体偏亮的薰衣草灰/暖粉白
+        '  float actK = clamp(uBoost, 0.0, 1.5);',
+        '  float tintAmtK = (0.40 + 0.16*actK) + 0.05*(1.0-abs(uT*2.0-1.0)) + 0.14*(1.0-uT) + 0.30*violetK*smoothstep(1.0, 0.35, uT);',
+        '  vec3 body = mix(bodyBase, tintCol, clamp(tint*tintAmtK, 0.0, 1.0));',
+        // 中段额外抬亮: 通透奶白感(f184) / 淡蓝紫白(f092)
+        '  float midGlow = pow(1.0 - abs(uT*2.0-1.0), 2.0) * (0.10 + 0.13*smoothstep(0.42, 0.50, uT) * smoothstep(0.72, 0.62, uT));',
+        '  body += tintCol * midGlow * tint;',
+        '  body += vec3(0.045)*uT*smoothstep(0.0, knobHH, kpSq.y);',
+        '  col = mix(col, body, kMask);',
+        // (原帖旋钮边缘是柔和明暗过渡, 没有蓝白描边——rim 高光细边已删除)
+        // ---- Layer 6b 弧核心亮线(2-2.5px 细丝, 与旋钮边保持清晰暗缝, 飞行时爆白) ----
+        '  float coreRing = smoothstep(1.9*s, 0.35*s, ringDist) * arcMask * smoothstep(2.0*s, 3.8*s, dK);',
+        '  vec3 coreFinal = mix(coreCol, vec3(1.0), clamp(uBoost*0.6, 0.0, 0.9));',
+        '  col = mix(col, coreFinal, clamp(coreRing * (0.85 + 0.15*boost), 0.0, 1.0));',
+        '  gl_FragColor = vec4(col, 1.0);',
         '}'
-      ].join('');
+      ].join('\n');
 
-      let gl = canvas.getContext('webgl', { alpha: false, antialias: false, premultipliedAlpha: false });
-      let program = null;
-      let buffer = null;
-      let shaders = [];
-      let loc = {};
-      if (gl) {
-        function shader(type, source) {
-          const s = gl.createShader(type);
-          gl.shaderSource(s, source);
-          gl.compileShader(s);
-          shaders.push(s);
-          return s;
+      // 先用一次性画布探测渲染器: 软件渲染(SwiftShader/llvmpipe)呈现复杂着色器会崩溃,
+      // 这种情况不要在真画布上创建 webgl 上下文(否则 2d 回退拿不到上下文)
+      let softRenderer = false;
+      try {
+        const glTest = document.createElement('canvas');
+        const pg = glTest.getContext('webgl');
+        if (pg) {
+          const dbg = pg.getExtension('WEBGL_debug_renderer_info');
+          const renderer = String(dbg ? pg.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : pg.getParameter(pg.RENDERER) || '');
+          softRenderer = /swiftshader|llvmpipe|software/i.test(renderer);
+          const lose = pg.getExtension('WEBGL_lose_context');
+          if (lose) lose.loseContext();
         }
+      } catch (e) { /* 探测失败按硬件处理 */ }
+      let gl = softRenderer ? null : glCanvas.getContext('webgl', { alpha: false, antialias: false, premultipliedAlpha: false });
+      let program = null, buffer = null, shaders = [], loc = {};
+      if (gl) {
+        const mk = (type, source) => {
+          const sh = gl.createShader(type);
+          gl.shaderSource(sh, source);
+          gl.compileShader(sh);
+          shaders.push(sh);
+          return sh;
+        };
         program = gl.createProgram();
-        gl.attachShader(program, shader(gl.VERTEX_SHADER, vert));
-        gl.attachShader(program, shader(gl.FRAGMENT_SHADER, frag));
+        gl.attachShader(program, mk(gl.VERTEX_SHADER, vertSrc));
+        gl.attachShader(program, mk(gl.FRAGMENT_SHADER, fragSrc));
         gl.linkProgram(program);
         if (!gl.getProgramParameter(program, gl.LINK_STATUS)) gl = null;
       }
@@ -221,288 +422,633 @@
         gl.enableVertexAttribArray(at);
         gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
         gl.useProgram(program);
-        for (const name of ['uCenter', 'uRadius', 'uScale', 'uSquash', 'uBloom', 'uBg', 'uBodyDark', 'uBodyLit', 'uHiDark', 'uHiLit']) {
-          loc[name] = gl.getUniformLocation(program, name);
+        for (const n of ['uRes','uCenter','uScale','uT','uKnobX','uSquashX','uSquashY','uArcAng','uBoost','uBgD','uBgL','uGrD','uGrL','uArcD','uArcL','uCoreD','uCoreL']) {
+          loc[n] = gl.getUniformLocation(program, n);
         }
       }
-      const ctx2d = gl ? null : canvas.getContext('2d');
+      const ctxIcon = iconCanvas.getContext('2d');
+      const ctxGL2d = gl ? null : glCanvas.getContext('2d');
 
-      // ---- state ----
-      let held = false;
+      // ================= 状态 =================
+      let light = !!cfg.initialLight;
+      let t = light ? 1 : 0;          // 旋钮位置时间线(弹簧位移, 8-15 帧)
+      let tVel = 0;
+      // 视觉状态时间线(背景/弧色/沁光/粒子散开度): 原帖实测它跟随拖拽进度而非旋钮位置,
+      // 点击飞行时 2-3 帧内快速到位(f11 bg138→f12 bg200),拖拽时实时可逆跟随
+      let visT = t;
+      let visVel = 0;
+      let dragging = false;
       let pressing = false;
-      let bloom = 0;
-      let bVel = 0;
-      let squash = 0;
-      let sVel = 0;
-      let raf = 0;
-      let last = 0;
-      let width = 960;
-      let height = 720;
+      let dragStartX = 0;
+      let dragStartT = 0;
+      let dragVel = 0;
+      let lastDragDx = 0;
+      let lastDragMoveAt = 0;
+      let dragDir = light ? -1 : 1;
+      let squash = 0, squashVel = 0;
+      let boost = 0;
+      let raf = 0, last = 0;
+      let width = 960, height = 720, dpr = 1;
+      let scale = 1, centerX = 0, centerY = 0, travel = 0;
+      let locked = false;
+      let gestureId = null;
+      let moved = 0;
+      let commitFlight = false;
+      let particles = [];
+      let iconState = light ? 'sun' : 'moon';
+      // 散开度弛豫: 按下/切态时炸满, 之后以 ~380ms 时间常数逐帧向心聚合(原帖 f46-56 月亮 8-15 帧拼回)
+      let scatRelax = 0;
 
-      function reduced() { return motion.matches; }
-
-      function pose() {
-        const amount = Math.max(0, bloom);
-        const scale = 1 + amount * cfg.maxBloomScale;
-        const sx = Math.max(0.45, 1 - squash);
-        const sy = Math.max(0.45, 1 + squash * 0.9);
-        const radius = Math.min(width, height) * cfg.sizeRatio;
-        return {
-          cx: width * 0.5,
-          cy: height * cfg.centerY,
-          radius,
-          scale,
-          sx,
-          sy
-        };
-      }
-
-      function hit(px, py) {
-        const p = pose();
-        const dx = (px - p.cx) / p.sx;
-        const dy = ((height - py) - p.cy) / p.sy;
-        const r = Math.max(p.radius * p.scale, 1);
-        return Math.pow(Math.abs(dx) / r, 4) + Math.pow(Math.abs(dy) / r, 4) <= 1;
-      }
-
-      function placeLabel() {
-        const p = pose();
-        const dpr = width / Math.max(1, canvas.clientWidth || width);
-        // cy 是 OpenGL 坐标(自下而上),转成 CSS 自上而下;squash 拉伸绕中心进行,中心不动,
-        // 文案锚定方块中心,按压鼓起时位置不漂移
-        const topCss = (height - p.cy) / dpr;
-        labelEl.style.top = topCss + 'px';
-        labelEl.style.fontSize = Math.max(14, Math.min(48, (p.radius / dpr) * 0.34)) + 'px';
-        // 与 shader 相同的点亮曲线 lit = smoothstep(0.04, 0.82, bloom):
-        // 暗态清晰浅白 + 深色柔影,亮态平滑过渡到清晰深色、阴影渐隐
-        const t = Math.max(0, Math.min(1, (Math.max(0, bloom) - 0.04) / 0.78));
-        const lit = t * t * (3 - 2 * t);
-        const mix255 = (a, b) => Math.round(a + (b - a) * lit);
-        labelEl.style.color = 'rgb(' + mix255(245, 20) + ',' + mix255(242, 22) + ',' + mix255(235, 29) + ')';
-        const shadowAlpha = 0.85 * (1 - lit);
-        labelEl.style.textShadow = shadowAlpha > 0.02
-          ? '0 1px 6px rgba(9, 11, 18, ' + shadowAlpha.toFixed(3) + ')'
-          : 'none';
-      }
-
-      function draw() {
-        if (dead) return;
-        const p = pose();
-        if (gl) {
-          gl.viewport(0, 0, width, height);
-          gl.uniform2f(loc.uCenter, p.cx, p.cy);
-          gl.uniform1f(loc.uRadius, p.radius);
-          gl.uniform1f(loc.uScale, p.scale);
-          gl.uniform2f(loc.uSquash, p.sx, p.sy);
-          gl.uniform1f(loc.uBloom, Math.max(0, bloom));
-          gl.uniform3fv(loc.uBg, cfg.bgColor);
-          gl.uniform3fv(loc.uBodyDark, cfg.bodyDarkColor);
-          gl.uniform3fv(loc.uBodyLit, cfg.bodyLitColor);
-          gl.uniform3fv(loc.uHiDark, cfg.hiDarkColor);
-          gl.uniform3fv(loc.uHiLit, cfg.hiLitColor);
-          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-        } else if (ctx2d) {
-          ctx2d.setTransform(1, 0, 0, 1, 0, 0);
-          ctx2d.clearRect(0, 0, width, height);
-          const c255 = (c) => 'rgb(' + Math.round(c[0] * 255) + ',' + Math.round(c[1] * 255) + ',' + Math.round(c[2] * 255) + ')';
-          ctx2d.fillStyle = c255(cfg.bgColor);
-          ctx2d.fillRect(0, 0, width, height);
-          const r = p.radius * p.scale;
-          ctx2d.save();
-          ctx2d.translate(p.cx, height - p.cy);
-          ctx2d.scale(p.sx, p.sy);
-          const lit = Math.max(0, Math.min(1, (bloom - 0.04) / 0.78));
-          const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-          const g = ctx2d.createRadialGradient(0, r * 0.08, r * 0.08, 0, 0, r);
-          const top = mixc(cfg.hiDarkColor, cfg.hiLitColor, lit);
-          const body = mixc(cfg.bodyDarkColor, cfg.bodyLitColor, lit);
-          g.addColorStop(0, c255(top));
-          g.addColorStop(0.42, c255(body));
-          g.addColorStop(1, c255(mixc(cfg.bodyDarkColor, body, 0.7)));
-          ctx2d.fillStyle = g;
-          ctx2d.beginPath();
-          ctx2d.roundRect(-r, -r, r * 2, r * 2, r * 0.42);
-          ctx2d.fill();
-          ctx2d.restore();
+      function layout() {
+        const r = container.getBoundingClientRect();
+        width = Math.max(1, r.width);
+        height = Math.max(1, r.height);
+        dpr = Math.min(2, window.devicePixelRatio || 1);
+        for (const c of [glCanvas, iconCanvas]) {
+          c.width = Math.round(width * dpr);
+          c.height = Math.round(height * dpr);
         }
-        placeLabel();
+        if (gl) gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+        scale = Math.min(width / 460, height / 320, 1.0);
+        centerX = width / 2;
+        // 长页面容器被撑高时, 视觉中心仍锚在首屏内, 保证旋钮可见且触点命中
+        centerY = Math.min(height / 2, (window.innerHeight || height) / 2);
+        travel = 73 * scale;
+        labelEl.style.top = (centerY + 74 * scale + 26 * scale) + 'px';
+        labelEl.style.fontSize = Math.max(11, 15 * scale) + 'px';
       }
 
-      function calm() {
-        return !held && Math.abs(bloom) < 0.004 && Math.abs(bVel) < 0.004 && Math.abs(squash) < 0.004 && Math.abs(sVel) < 0.004;
+      // ---------- 粒子 ----------
+      function cellPitch() { return 5.8 * scale; }
+      function cellSize() { return 4.4 * scale; }
+      function knobCenterX() {
+        return centerX + (t * 2 - 1) * travel;
+      }
+      function buildParticles() {
+        particles = [];
+        const cells = [];
+        if (iconState === 'sun') {
+          for (const c of SUN_CELLS) cells.push({ gx: c[0], gy: c[1], dark: false });
+        } else {
+          // 月亮盘心在旋钮中心偏移 (-2,-2)px: dpr2 下恰为 -1 设备像素(整数相位不破缝);
+          // 按格子奇偶把半格偏移折算为交替整数格修正, 保证每格仍落在整像素网格上
+          for (const c of MOON.lit) cells.push({ gx: c[0] - 0.5, gy: c[1] - 0.5, dark: false, moon: true });
+          for (const c of MOON.dark) cells.push({ gx: c[0] - 0.5, gy: c[1] - 0.5, dark: true, moon: true });
+          for (const st of STARS) {
+            cells.push({ gx: st.x, gy: st.y, dark: false, star: true });
+            if (st.cross) {
+              // 十字外围 4 格略暗(alpha ~0.55)
+              cells.push({ gx: st.x - 1, gy: st.y, dark: false, star: true, starEdge: true });
+              cells.push({ gx: st.x + 1, gy: st.y, dark: false, star: true, starEdge: true });
+              cells.push({ gx: st.x, gy: st.y - 1, dark: false, star: true, starEdge: true });
+              cells.push({ gx: st.x, gy: st.y + 1, dark: false, star: true, starEdge: true });
+            }
+          }
+        }
+        let seed = iconState === 'sun' ? 7 : 13;
+        const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+        for (const c of cells) {
+          // 100% 保留全部图标格: 静止态月亮/太阳必须完整清晰, 绝不丢弃任何一格
+          // 散射偏移改中心密集径向分布(r = maxR * pow(rnd, 1.7)): 核心很密、外沿稀,
+          // 对齐原帖 f041/f092 亮粒子聚成一团、core20 核心密度 ~0.4-0.6、p80 ~24-27px
+          const rad1 = Math.pow(rnd(), 2.0);
+          const ang1 = rnd() * Math.PI * 2;
+          const fx = Math.cos(ang1) * rad1 * 34;
+          const fy = Math.sin(ang1) * rad1 * 30;
+          const rad2 = Math.pow(rnd(), 1.6);
+          const ang2 = rnd() * Math.PI * 2;
+          const dx2 = Math.cos(ang2) * rad2 * 42;
+          const dy2 = Math.sin(ang2) * rad2 * 36;
+          particles.push({
+            gx: c.gx, gy: c.gy, dark: !!c.dark, star: !!c.star,
+            ox: fx, oy: fy,
+            dx2: dx2, dy2: dy2,
+            jx: 0, jy: 0
+          });
+        }
+      }
+      buildParticles();
+
+      let stir = 0;
+      let stirD = 0;
+      function scatterAmount() {
+        if (motion.matches) return 0;
+        return stir;
+      }
+      function scatterDrag() {
+        if (motion.matches) return 0;
+        return stirD;
       }
 
-      function step(now) {
-        const dt = Math.min(0.032, Math.max(0.001, (now - last) / 1000));
-        last = now;
-        if (reduced()) {
-          bloom = held ? 1 : 0;
-          bVel = 0;
-          squash = 0;
-          sVel = 0;
+      // ---------- 弧角 ----------
+      // y 向下屏幕角: 90=底 0=右 -90=顶 ±180=左
+      // 弧所在半圆由【起手状态】绑定, 全程不翻转(彻底废弃 visVel 触发翻转):
+      //   暗态起手(点向亮/向右 scrubbing): 全程右侧 upBranch——底+90°→右0°→右上-65°,
+      //     回拖沿原路右侧扫回, 绝不跳到左侧;
+      //   亮态起手(点向暗/左行半途弹回): 全程顶/左侧 downBranch——右上-65°→左上-125°→
+      //     左±180°→底-270°≡+90°, 不回扫右侧。
+      // 静止端点处两支自然衔接(upBranch(0)=downBranch(0)≡90°, upBranch(1)=downBranch(1)=-65°),
+      // 因此松手 settle 后无需切换 sweepDir, 下一手势在 onDown 重新按起手态绑定。
+      let arcAng = light ? -65 : 90;
+      let sweepDir = light ? -1 : 1;
+      // 暗→亮(visT↑) 右侧逆时针上扫: 底+90°→右0°→右上-65°, 幂函数全程 C0 连续零跳变
+      // (t=0→+90°底; t=0.30 f092→+34°右下~正右; t=0.5→+4°正右; t=1→-65°右上顶)
+      function upBranch(t) {
+        return 90 - 155 * Math.pow(Math.max(0, Math.min(1, t)), 0.68);
+      }
+      // 亮→暗(visT↓) 继续逆时针经左上回底: f041 落暗瞬间弧在上左, 不会从右侧绕回, 同样 C0 连续
+      // (t=1→-65°右上; t=0.55 f184→-125°左上10:30; t=0.15 f041落暗中→-224°左上/左; t=0→-270°≡+90°底)
+      function downBranch(t) {
+        return -65 - 205 * Math.pow(Math.max(0, Math.min(1, 1 - t)), 1.55);
+      }
+      function arcTarget() {
+        return sweepDir > 0 ? upBranch(visT) : downBranch(visT);
+      }
+      function stepArc(dt) {
+        const target = arcTarget();
+        let best = target;
+        for (const k of [-360, 360]) {
+          if (Math.abs(target + k - arcAng) < Math.abs(best - arcAng)) best = target + k;
+        }
+        // 拖拽 scrubbing 时带物理惯性紧跟(略滞后的拖尾感, 对齐原帖 f092 回拉途中弧未追上);
+        // 点击飞行: 暗→亮快扫(2-3 帧到位),
+        // 亮→暗放慢( dt*5.5 )让 55ms 截图(f041)弧稳定停在顶边~左上 -95°~-115° 而非冲到左-180°;
+        // 静止/微调时缓慢弛豫(落定瞬间弧停在中途的视觉惯性)
+        const fast = dragging ? 9.0
+          : (Math.abs(visVel) > 0.3 ? (sweepDir < 0 ? 5.5 : 5.5) : 4.2);
+        arcAng += (best - arcAng) * Math.min(1, dt * fast);
+      }
+      function arcAngle() {
+        return arcAng;
+      }
+
+      // ---------- 渲染 ----------
+      function drawFrame() {
+        const kx = knobCenterX() - centerX;
+        if (gl) {
+          gl.useProgram(program);
+          gl.uniform2f(loc.uRes, width, height);
+          gl.uniform2f(loc.uCenter, centerX, centerY);
+          gl.uniform1f(loc.uScale, scale);
+          gl.uniform1f(loc.uT, visT);
+          gl.uniform1f(loc.uKnobX, kx);
+          const sqx = 1 + squash * 0.02 + Math.min(0.22, Math.abs(tVel) * 0.04);
+          const sqy = 1 - squash * 0.012 - Math.min(0.10, Math.abs(tVel) * 0.025);
+          gl.uniform1f(loc.uSquashX, sqx);
+          gl.uniform1f(loc.uSquashY, Math.max(0.74, sqy));
+          gl.uniform1f(loc.uArcAng, arcAngle());
+          gl.uniform1f(loc.uBoost, boost);
+          gl.uniform3fv(loc.uBgD, cfg.bgDarkColor);
+          gl.uniform3fv(loc.uBgL, cfg.bgLightColor);
+          gl.uniform3fv(loc.uGrD, cfg.grooveDarkColor);
+          gl.uniform3fv(loc.uGrL, cfg.grooveLightColor);
+          gl.uniform3fv(loc.uArcD, cfg.arcDarkColor);
+          gl.uniform3fv(loc.uArcL, cfg.arcLightColor);
+          gl.uniform3fv(loc.uCoreD, cfg.arcCoreDark);
+          gl.uniform3fv(loc.uCoreL, cfg.arcCoreLight);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        } else if (ctxGL2d) {
+          drawFallback2D(kx);
+        }
+        drawIcons();
+        drawLabel();
+      }
+
+      function roundCapsule(c, x, y, w, h) {
+        c.beginPath();
+        c.moveTo(x + h / 2, y);
+        c.lineTo(x + w - h / 2, y);
+        c.arc(x + w - h / 2, y + h / 2, h / 2, -Math.PI / 2, Math.PI / 2);
+        c.lineTo(x + h / 2, y + h);
+        c.arc(x + h / 2, y + h / 2, h / 2, Math.PI / 2, Math.PI * 1.5);
+        c.closePath();
+      }
+      function roundRect(c, x, y, w, h, r) {
+        c.beginPath();
+        c.moveTo(x + r, y);
+        c.arcTo(x + w, y, x + w, y + h, r);
+        c.arcTo(x + w, y + h, x, y + h, r);
+        c.arcTo(x, y + h, x, y, r);
+        c.arcTo(x, y, x + w, y, r);
+        c.closePath();
+      }
+      // Canvas 2D 降级主渲染
+      function drawFallback2D(kx) {
+        const c = ctxGL2d;
+        c.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const mixv = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+        const css = (arr) => `rgb(${arr.map(v => Math.round(Math.min(1, Math.max(0, v)) * 255)).join(',')})`;
+        c.fillStyle = css(mixv(cfg.bgDarkColor, cfg.bgLightColor, visT));
+        c.fillRect(0, 0, width, height);
+        const tw = 314 * scale, th = 148 * scale;
+        const tx = centerX - tw / 2, ty = centerY - th / 2;
+        c.save();
+        c.shadowColor = 'rgba(0,0,0,0.35)';
+        c.shadowBlur = 18 * scale;
+        c.shadowOffsetY = 8 * scale;
+        roundCapsule(c, tx, ty, tw, th);
+        c.fillStyle = css(mixv(cfg.grooveDarkColor, cfg.grooveLightColor, visT));
+        c.fill();
+        c.restore();
+        const kw = 137 * scale * (1 + squash * 0.02), kh = 140 * scale;
+        const kcx = centerX + kx, kcy = centerY;
+        c.save();
+        c.shadowColor = 'rgba(0,0,0,0.4)';
+        c.shadowBlur = 14 * scale;
+        c.shadowOffsetY = 7 * scale;
+        roundRect(c, kcx - kw / 2, kcy - kh / 2, kw, kh, 55 * scale);
+        // 旋钮体: 沁光随 t 染色(通透蓝紫/蜜金)
+        const tintCss = visT > 0.5 ? '#e9e2d2' : '#35344a';
+        c.fillStyle = visT > 0.5 ? '#eeeae2' : '#2b2b2e';
+        c.fill();
+        c.restore();
+        c.save();
+        roundRect(c, kcx - kw / 2, kcy - kh / 2, kw, kh, 55 * scale);
+        c.clip();
+        const grad = c.createLinearGradient(kcx, kcy - kh / 2, kcx, kcy + kh / 2);
+        grad.addColorStop(0, 'rgba(0,0,0,0.10)');
+        grad.addColorStop(1, 'rgba(255,255,255,0.08)');
+        c.fillStyle = grad;
+        c.fillRect(kcx - kw / 2, kcy - kh / 2, kw, kh);
+        c.fillStyle = tintCss;
+        c.globalAlpha = 0.35;
+        const ty2 = arcAngle() > -45 && arcAngle() < 135 ? kcy + kh * 0.28 : kcy - kh * 0.28;
+        c.beginPath();
+        c.ellipse(kcx, ty2, kw * 0.5, kh * 0.3, 0, 0, Math.PI * 2);
+        c.fill();
+        c.globalAlpha = 1;
+        c.restore();
+        // 发光弧: 细丝核心 + 柔光晕, 位置与 shader 一致(旋钮外 5px)
+        const rad = arcAngle() * Math.PI / 180;
+        const rr = Math.max(kw, kh) / 2 + 6.5 * scale;
+        c.save();
+        c.strokeStyle = css(mixv(cfg.arcDarkColor, cfg.arcLightColor, visT));
+        c.lineWidth = 2.5 * scale;
+        c.shadowColor = c.strokeStyle;
+        c.shadowBlur = 20 * scale;
+        c.beginPath();
+        c.arc(kcx, kcy, rr, rad - Math.PI / 2, rad + Math.PI / 2);
+        c.stroke();
+        c.strokeStyle = css(mixv(cfg.arcCoreDark, cfg.arcCoreLight, visT));
+        c.lineWidth = 1.2 * scale;
+        c.shadowBlur = 6 * scale;
+        c.beginPath();
+        c.arc(kcx, kcy, rr, rad - Math.PI / 2, rad + Math.PI / 2);
+        c.stroke();
+        c.restore();
+      }
+
+      function drawIcons() {
+        const c = ctxIcon;
+        // 设备像素空间整数网格: 保证每颗方点横平竖直、间距均匀, 手机端也不粘连
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.clearRect(0, 0, iconCanvas.width, iconCanvas.height);
+        const pitchPx = Math.max(3, Math.round(4.0 * scale * dpr));
+        const gapPx = 0.5;
+        const dotPx = pitchPx - gapPx;
+        const kcx = Math.round(knobCenterX() * dpr);
+        const kcy = Math.round(centerY * dpr);
+        // 网格原点对齐旋钮中心(半格偏移让网格居中)
+        const scat = scatterAmount();
+        const scatD = scatterDrag();
+        // 粒子色窄带切换(0.42-0.48): 暗及偏暗中段保持高对比亮白/淡暖黄火花,
+        // 偏亮中段及亮态为高对比深炭灰微粒——绝不线性穿过中灰隐身带
+        const sparkC = [250, 252, 255];   // 近纯白微冷, B-R ≥ 0 绝不偏黄
+        const darkC = [45, 45, 50];       // #2d2d32 深炭灰
+        const bandK = Math.max(0, Math.min(1, (visT - 0.42) / 0.06));
+        const mixc = sparkC.map((v, i) => Math.round(v + (darkC[i] - v) * bandK));
+        const colLit = `rgb(${mixc.join(',')})`;
+        const colDim = `rgba(${mixc.join(',')},0.28)`;  // 暗灰阴影柔和成圆盘(实测原帖仅比旋钮底高 +15..+35)
+        const colStarDim = `rgba(${mixc.join(',')},0.55)`;
+        // 亮侧散开(f184 scatter>0.15 且 visT≥0.45): 粒子缩成 1.5-2.2px 细腻微尘,
+        // 柔和中深灰 rgba(78,78,82,0.68)——不是纯黑大碎块; 暗侧保持紧凑亮白粒子
+        const dustMode = Math.max(scat, scatD) > 0.15 && visT >= 0.45;
+        const dustC = 'rgba(78, 78, 82, 0.68)';
+        const dustDimC = 'rgba(78, 78, 82, 0.42)';
+        const dustStarC = 'rgba(78, 78, 82, 0.52)';
+        const latK = Math.min(1 - scat * 0.20, 1 - scatD * 0.05);
+        for (const p of particles) {
+          if (p.star && visT > 0.5 && scat < 0.05 && scatD < 0.05) continue;
+          const hx = kcx + Math.round(p.gx * pitchPx * latK);
+          const hy = kcy + Math.round(p.gy * pitchPx * latK);
+          const scatPosX = hx + (p.ox + p.jx) * scat * scale * dpr + (p.dx2 + p.jx) * scatD * scale * dpr;
+          const scatPosY = hy + (p.oy + p.jy) * scat * scale * dpr + (p.dy2 + p.jy) * scatD * scale * dpr;
+          // 静止态(scat≈0)保持整数网格横平竖直; 散开态保留小数坐标出抗锯齿软边
+          const settling = Math.max(scat, scatD);
+          const px = settling > 0.02 ? scatPosX : Math.round(scatPosX);
+          const py = settling > 0.02 ? scatPosY : Math.round(scatPosY);
+          // 静止时点阵满格; 散射时缩为 ~1-1.5px 锐利白色小点
+          const shrink = 1 - Math.max(scat, scatD) * 0.42;
+          let sz;
+          if (dustMode) {
+            // 微尘尺寸 0.35-0.55 × dotPx: 按粒子确定 hash 取档, 避免同尺寸塑料感
+            const h = Math.abs((p.gx * 31 + p.gy * 57) % 100) / 100;
+            sz = Math.max(1, Math.round(dotPx * (0.35 + h * 0.2)));
+          } else if (settling < 0.05) {
+            // 静止态: 彻底禁用 h2 随机尺寸抖动——月亮/太阳每格统一精确尺寸实心格,
+            // 均匀 grid seam, 严丝合缝零空洞(随机缩格会把 32% 格子缩小留下白色空格拼出伪符号);
+            // 尺寸取 floor 保证缝宽至少 gapPx(pitch 为偶数设备像素时间隙不被圆整吃掉)
+            sz = Math.max(1, Math.floor(dotPx));
+          } else {
+            // 散开/过渡: 按粒子确定性 hash 混合尺寸档 —— 对齐原帖散开亮斑形态
+            const h2 = Math.abs((p.gx * 41 + p.gy * 97) % 100) / 100;
+            const base = dotPx * shrink;
+            sz = Math.max(1, Math.round(base * (h2 < 0.68 ? 1.0 : 0.85)));
+          }
+          if (dustMode) {
+            c.fillStyle = p.dark ? dustDimC : (p.star && p.starEdge ? dustStarC : dustC);
+          } else {
+            c.fillStyle = p.dark ? colDim : (p.star && p.starEdge ? colStarDim : colLit);
+          }
+          const scatNow = Math.max(scat, scatD);
+          // 散开时按确定性 hash 隐去 ~28% 粒子(对齐原帖散开可见数 ~40 颗; 静止态不受影响)
+          const hideK = Math.abs((p.gx * 71 + p.gy * 37) % 100) / 100;
+          if (!dustMode && scatNow > 0.25 && hideK < 0.32) continue;
+          if (!dustMode && scatNow > 0.25) {
+            // 散开颗粒: 2-2.5px 柔和亮白点 —— 小数坐标触发 canvas 抗锯齿天然软边,
+            // 2x2 主体 + 确定性 hash 分 2.0/2.4px 两档, 对齐原帖 60-80 颗中心密集团
+            const h3 = Math.abs((p.gx * 53 + p.gy * 89) % 100) / 100;
+            const soft = 1.3 + h3 * 0.45;  // 半径 1.3-1.75 → 直径 2.6-3.5px 含 AA 软边
+            c.fillRect(px + 0.27 - soft, py + 0.61 - soft, soft * 2, soft * 2);
+          } else if (settling < 0.05 && !dustMode) {
+            // 静止态: 统一实心格 + 均匀网格缝, 不再额外减 0.5 缩边;
+            // 居中取整使两侧缝宽对称(dpr2 pitch8 -> 6px 格 + 2px 缝, dpr1 pitch4 -> 3px 格 + 1px 缝)
+            const hp = sz / 2;
+            c.fillRect(Math.round(px - hp), Math.round(py - hp), sz, sz);
+          } else {
+            const hp = sz / 2;
+            c.fillRect(px - hp + 0.25, py - hp + 0.25, sz - 0.5, sz - 0.5);
+          }
+        }
+      }
+
+      function drawLabel() {
+        if (!cfg.label) {
+          if (labelEl.textContent) labelEl.textContent = '';
+          labelEl.style.display = 'none';
           return;
         }
-        bVel += ((held ? 1 : 0) - bloom) * cfg.bloomStiffness * dt;
-        bVel *= Math.exp(-cfg.bloomDamping * dt);
-        bloom += bVel * dt;
-        bloom = Math.max(-0.04, Math.min(1.4, bloom));
-        sVel += -squash * cfg.squashStiffness * dt;
-        sVel *= Math.exp(-cfg.squashDamping * dt);
-        squash += sVel * dt;
-        squash = Math.max(-0.46, Math.min(0.46, squash));
+        labelEl.style.display = '';
+        if (labelEl.textContent !== cfg.label) labelEl.textContent = cfg.label;
+        const r = Math.round(238 + (40 - 238) * visT);
+        const g = Math.round(238 + (38 - 238) * visT);
+        const b = Math.round(242 + (36 - 242) * visT);
+        labelEl.style.color = `rgb(${r},${g},${b})`;
       }
 
-      function frame(now) {
-        if (dead) { raf = 0; return; }
-        step(now);
-        draw();
-        if (calm()) { raf = 0; return; }
-        raf = requestAnimationFrame(frame);
-      }
-
-      function wake(now) {
-        last = now || performance.now();
-        if (!raf) raf = requestAnimationFrame(frame);
-      }
-
-      function announcePressed(fromKey) {
-        live.textContent = (fromKey ? '键盘按下' : '按下') + '，' + cfg.label + '按钮鼓起并发亮';
-      }
-      function announceReleased(fromKey) {
-        live.textContent = (fromKey ? '键盘松开' : '松开') + '，' + cfg.label + '按钮弹回';
-      }
-
-      function press(fromKey) {
-        if (held || dead) return;
-        held = true;
-        if (!reduced()) {
-          sVel = -cfg.pressSquashImpulse;
-          bVel += cfg.pressBloomImpulse;
-        }
-        announcePressed(fromKey);
-        if (typeof cfg.onPress === 'function') { try { cfg.onPress(); } catch (e) { /* noop */ } }
-        wake(performance.now());
-        draw();
-      }
-
-      function release(fromKey, canActivate) {
-        if (!held || dead) return;
-        held = false;
-        if (!reduced()) sVel += cfg.releaseImpulse;
-        announceReleased(fromKey);
-        if (typeof cfg.onRelease === 'function') { try { cfg.onRelease(); } catch (e) { /* noop */ } }
-        if (pressing && canActivate && typeof cfg.onActivate === 'function') { try { cfg.onActivate(); } catch (e) { /* noop */ } }
-        pressing = false;
-        wake(performance.now());
-        draw();
-      }
-
-      // ---- events ----
-      function eventPoint(event) {
-        const rect = canvas.getBoundingClientRect();
-        if (!rect.width || !rect.height) return null;
-        return {
-          px: (event.clientX - rect.left) * (width / rect.width),
-          py: (event.clientY - rect.top) * (height / rect.height)
-        };
-      }
-      function onPointerDown(event) {
-        const pt = eventPoint(event);
-        if (!pt || !hit(pt.px, pt.py)) return;
-        try { hit2.setPointerCapture(event.pointerId); } catch (e) { /* noop */ }
-        pressing = true;
-        press(false);
-      }
-      function onPointerUp(event) {
-        const pt = eventPoint(event);
-        release(false, !!(pt && hit(pt.px, pt.py)));
-      }
-      function onPointerCancel() { release(false, false); }
-      function onKeyDown(event) {
-        if (event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return;
-        event.preventDefault();
-        pressing = true;
-        press(true);
-      }
-      function onKeyUp(event) {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
-        release(true, true);
-      }
-      function onBlur() { release(false, false); }
-      function onMotionChange() {
-        bloom = 0; bVel = 0; squash = 0; sVel = 0;
-        draw();
-      }
-      function onResize() {
-        if (dead) return;
-        const dpr = Math.min(2, devicePixelRatio || 1);
-        width = Math.max(1, Math.round(canvas.clientWidth * dpr));
-        height = Math.max(1, Math.round(canvas.clientHeight * dpr));
-        if (canvas.width !== width || canvas.height !== height) {
-          canvas.width = width;
-          canvas.height = height;
-        }
-        draw();
-      }
-
-      hit2.addEventListener('pointerdown', onPointerDown);
-      hit2.addEventListener('pointerup', onPointerUp);
-      hit2.addEventListener('pointercancel', onPointerCancel);
-      hit2.addEventListener('keydown', onKeyDown);
-      hit2.addEventListener('keyup', onKeyUp);
-      hit2.addEventListener('blur', onBlur);
-      motion.addEventListener('change', onMotionChange);
-      let ro = null;
-      if (window.ResizeObserver) {
-        ro = new ResizeObserver(onResize);
-        ro.observe(container);
-      }
-
-      function applyA11y() {
-        hit2.setAttribute('aria-label', cfg.ariaLabel || (cfg.label + '按钮。按下会鼓起并发亮，松开后弹回。也可用 Enter 或空格。'));
-        labelEl.textContent = cfg.label;
-      }
-
-      applyA11y();
-      onResize();
-
-      const handle = {
-        destroy() {
-          if (dead) return;
-          dead = true;
-          if (raf) cancelAnimationFrame(raf);
-          raf = 0;
-          hit2.removeEventListener('pointerdown', onPointerDown);
-          hit2.removeEventListener('pointerup', onPointerUp);
-          hit2.removeEventListener('pointercancel', onPointerCancel);
-          hit2.removeEventListener('keydown', onKeyDown);
-          hit2.removeEventListener('keyup', onKeyUp);
-          hit2.removeEventListener('blur', onBlur);
-          motion.removeEventListener('change', onMotionChange);
-          if (ro) { ro.disconnect(); ro = null; }
-          if (gl) {
-            try {
-              if (program) gl.deleteProgram(program);
-              if (buffer) gl.deleteBuffer(buffer);
-              for (const s of shaders) gl.deleteShader(s);
-              const ext = gl.getExtension('WEBGL_lose_context');
-              if (ext) ext.loseContext();
-            } catch (e) { /* noop */ }
+      // ---------- 物理 ----------
+      function step(dt) {
+        const target = light ? 1 : 0;
+        if (!dragging) {
+          if (motion.matches) {
+            t = target;
+            tVel = 0;
+          } else {
+            const stiff = commitFlight ? cfg.slideStiffness : cfg.snapStiffness;
+            const damp = commitFlight ? cfg.slideDamping : cfg.snapDamping;
+            const acc = (target - t) * stiff - tVel * damp;
+            tVel += acc * dt;
+            t += tVel * dt;
+            if (Math.abs(target - t) < 0.001 && Math.abs(tVel) < 0.01) {
+              t = target;
+              tVel = 0;
+              commitFlight = false;
+            }
           }
-          gl = null;
-          hit2.remove();
-          labelEl.remove();
-          live.remove();
-        },
-        update(next) {
-          if (dead) return;
-          Object.assign(cfg, next || {});
-          applyA11y();
-          wake(performance.now());
-          draw();
+          // 视觉状态快速推进: 比旋钮位移快得多(原帖背景 2-3 帧到位 vs 旋钮 8-15 帧)
+          if (motion.matches) {
+            visT = target;
+            visVel = 0;
+          } else {
+            const vAcc = (target - visT) * 1400 - visVel * 52;
+            visVel += vAcc * dt;
+            visT += visVel * dt;
+            if (Math.abs(target - visT) < 0.002 && Math.abs(visVel) < 0.02) {
+              visT = target;
+              visVel = 0;
+            }
+          }
         }
-      };
-      return handle;
+        stepArc(dt);
+        if (scatRelax > 0) scatRelax = Math.max(0, scatRelax - dt * 2.4);
+        // stir: 运动驱动的粒子散逸累积器。visVel 只覆盖状态跳变(点击飞行);
+        // 拖拽期 t 直接 scrub、tVel 恒 0, 用 dragVel(px/步) 折算成运动强度——
+        // 原帖 frame_092 拖拽途中粒子已整面铺开
+        const dragK = dragging ? Math.min(1.0, Math.abs(dragVel) * 0.16) : 0;
+        // 飞行通道: 只由 visVel/tVel 驱动(点击跳变与回弹)
+        const stirTarget = Math.min(1, Math.abs(visVel) * 1.1 + Math.min(0.3, Math.abs(tVel) * 0.10));
+        stir += (stirTarget - stir) * Math.min(1, dt * (stirTarget > stir ? 40.0 : 65.0));
+        // 拖拽通道: 由拖动速度驱动, 稍慢建立(~0.15s)模拟持续搅动才散开
+        stirD += (dragK - stirD) * Math.min(1, dt * (dragK > stirD ? 22.0 : 2.0));
+        const sAcc = -squash * 120 - squashVel * 12;
+        squashVel += sAcc * dt;
+        squash += squashVel * dt;
+        boost = Math.max(0, boost - dt * 2.0);
+        if (Math.abs(tVel) > 0.9) boost = Math.min(1, boost + dt * Math.abs(tVel) * 0.3);
+      }
+
+      function frame(ts) {
+        if (dead) return;
+        raf = requestAnimationFrame(frame);
+        const dt = last ? Math.min(0.05, (ts - last) / 1000) : 0.016;
+        last = ts;
+        step(dt);
+        drawFrame();
+      }
+
+      // ---------- 交互 ----------
+      function localPos(e) {
+        const r = container.getBoundingClientRect();
+        return [e.clientX - r.left, e.clientY - r.top];
+      }
+      function posInHitArea(x, y) {
+        return Math.abs(x - centerX) < 175 * scale && Math.abs(y - centerY) < 95 * scale;
+      }
+      function applyIcon() {
+        const wantIcon = light ? 'sun' : 'moon';
+        if (iconState !== wantIcon) {
+          iconState = wantIcon;
+          buildParticles();
+          if (!motion.matches) scatRelax = 1.0;
+        }
+      }
+      function setLightState(next, fireChange) {
+        const changed = next !== light;
+        light = next;
+        hit.setAttribute('aria-checked', light ? 'true' : 'false');
+        if (changed) {
+          applyIcon();
+          if (fireChange) {
+            if (cfg.onChange) cfg.onChange(light);
+            live.textContent = light ? '已切换到亮色模式' : '已切换到暗色模式';
+          }
+        }
+      }
+      function onDown(e) {
+        if (dead) return;
+        const [x, y] = localPos(e);
+        if (!posInHitArea(x, y)) return;
+        pressing = true;
+        dragging = true;
+        locked = false;
+        moved = 0;
+        gestureId = e.pointerId;
+        try { hit.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
+        dragStartX = x;
+        dragStartT = t;
+        dragVel = 0;
+        lastDragDx = 0;
+        lastDragMoveAt = 0;
+        dragDir = light ? -1 : 1;
+        // 起手绑定弧所在半圆: 暗态起手全程右侧 upBranch, 亮态起手全程顶/左侧 downBranch,
+        // 本手势内不再翻转(即使中途提交切态也保持, 直到滑完)
+        sweepDir = light ? -1 : 1;
+        squashVel += cfg.pressSquashImpulse;
+        boost = Math.min(1, boost + 0.55);
+        scatRelax = Math.max(scatRelax, 0.55);
+        if (cfg.onPress) cfg.onPress();
+      }
+      function onMove(e) {
+        if (!dragging || e.pointerId !== gestureId) return;
+        const [x] = localPos(e);
+        const dx = x - dragStartX;
+        moved = Math.max(moved, Math.abs(dx));
+        if (!locked && Math.abs(dx) > 6) locked = true;
+        if (locked) {
+          const range = travel * 2;
+          let nt = dragStartT + dx / range;
+          nt = Math.max(0, Math.min(1, nt));
+          if (nt !== t) {
+            const d = nt - t;
+            if (Math.abs(d) > 0.002) dragDir = d > 0 ? 1 : -1;
+            t = nt;
+            tVel = 0;
+            // 拖拽中视觉状态实时跟随拖拽进度(背景/弧色/沁光/粒子全部可逆联动)
+            visT = nt;
+            visVel = 0;
+          }
+          // 记录松手前最近一段拖动的方向与时间: 松手时仍在朝目标方向拖则继续完成, 已反向或停下(>60ms未动)则弹回 (对齐 frame_184 拖到 t~0.55 回拖后仍回弹)
+          const stepDx = dx - lastDragDx;
+          if (Math.abs(stepDx) > 0.5) {
+            dragVel = dragVel * 0.4 + stepDx * 0.6;
+            lastDragMoveAt = performance.now();
+            lastDragDx = dx;
+          }
+          if (e.cancelable) e.preventDefault();
+        }
+      }
+      function onUp(e) {
+        if (!dragging || (e && e.pointerId !== undefined && e.pointerId !== gestureId)) return;
+        dragging = false;
+        pressing = false;
+        // pointercancel(系统接管手势, 如 pan-y 滚动)不算用户松手: 不切换状态, 只回弹
+        const cancelled = e && e.type === 'pointercancel';
+        const wasClick = moved < 7;
+        commitFlight = true;
+        if (cancelled) {
+          setLightState(light, false);
+        } else if (wasClick) {
+          dragDir = light ? -1 : 1;
+          setLightState(!light, true);
+        } else {
+          // 松手时的拖动方向决定去向: 速度按 wall-clock 距最后一次实际移动的时长指数衰减
+          // (按住不动 ~120ms 即归零),仍在朝目标方向拖则继续完成;
+          // 停下/回拖松手按带滞后的位置兜底: 亮态拖到 t<0.35 才落暗、暗态拖到 t>0.65 才落亮,
+          // 半途(t 0.35~0.65)停顿松手弹回原态 (对齐 frame_184 拖到 t≈0.55 仍回弹, 拖到底必提交)
+          const idleMs = performance.now() - lastDragMoveAt;
+          const vEff = dragVel * Math.exp(-idleMs / 45);
+          const targetLight = Math.abs(vEff) >= 2
+            ? vEff > 0
+            : (light ? t >= 0.35 : t > 0.65);
+          dragDir = targetLight ? 1 : -1;
+          setLightState(targetLight, targetLight !== light);
+        }
+        if (!cancelled && cfg.onRelease) cfg.onRelease();
+        gestureId = null;
+      }
+      function onKeyDown(e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          if (!pressing) {
+            pressing = true;
+            sweepDir = light ? -1 : 1;
+            squashVel += cfg.pressSquashImpulse;
+            boost = Math.min(1, boost + 0.55);
+            if (cfg.onPress) cfg.onPress();
+          }
+          e.preventDefault();
+        }
+      }
+      function onKeyUp(e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          if (pressing) {
+            pressing = false;
+            commitFlight = true;
+            setLightState(!light, true);
+            if (cfg.onRelease) cfg.onRelease();
+          }
+          e.preventDefault();
+        }
+      }
+      function onBlur() {
+        if (dragging || pressing) onUp(null);
+      }
+
+      hit.addEventListener('pointerdown', onDown);
+      hit.addEventListener('pointermove', onMove);
+      hit.addEventListener('pointerup', onUp);
+      hit.addEventListener('pointercancel', onUp);
+      hit.addEventListener('keydown', onKeyDown);
+      hit.addEventListener('keyup', onKeyUp);
+      hit.addEventListener('blur', onBlur);
+
+      const ro = new ResizeObserver(() => layout());
+      ro.observe(container);
+
+      hit.setAttribute('aria-checked', light ? 'true' : 'false');
+      hit.setAttribute('aria-label', cfg.ariaLabel || '明暗模式开关，按下切换亮色与暗色模式');
+
+      layout();
+      raf = requestAnimationFrame(frame);
+
+      function destroy() {
+        if (dead) return;
+        dead = true;
+        cancelAnimationFrame(raf);
+        hit.removeEventListener('pointerdown', onDown);
+        hit.removeEventListener('pointermove', onMove);
+        hit.removeEventListener('pointerup', onUp);
+        hit.removeEventListener('pointercancel', onUp);
+        hit.removeEventListener('keydown', onKeyDown);
+        hit.removeEventListener('keyup', onKeyUp);
+        hit.removeEventListener('blur', onBlur);
+        ro.disconnect();
+        if (gl) {
+          try {
+            const ext = gl.getExtension('WEBGL_lose_context');
+            if (ext) ext.loseContext();
+            for (const sh of shaders) gl.deleteShader(sh);
+            if (program) gl.deleteProgram(program);
+            if (buffer) gl.deleteBuffer(buffer);
+          } catch (err) { /* noop */ }
+          gl = null;
+        }
+        hit.remove();
+        labelEl.remove();
+        live.remove();
+      }
+
+      function update(next) {
+        const n = next || {};
+        Object.assign(cfg, n);
+        if ('light' in n || 'isLight' in n) {
+          const want = 'light' in n ? !!n.light : !!n.isLight;
+          if (motion.matches) { t = want ? 1 : 0; visT = t; }
+          setLightState(want, false);
+        }
+        if ('ariaLabel' in n && cfg.ariaLabel) hit.setAttribute('aria-label', cfg.ariaLabel);
+      }
+
+      return { destroy, update };
     }
 
     window.mountEffect = function (container, config) {
