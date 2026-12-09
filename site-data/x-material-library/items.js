@@ -8079,5 +8079,48 @@ window.ITEMS=[
     "effect_zh": "设计师 @rahulluthra22 做的跨链平台 Mayan 产品官网：浅色落地页上，彩虹膜一样的渐变托着兑换模块和功能卡片，SDK 代码块、用例分区也嵌在同一套光感里。做产品官网、功能分区或开发者文档入口时，可以看它怎么把组件预览和标题排在一起。帖子里没有给出可打开的站点链接，这条只有静帧，没有视频；不要伪造代码。",
     "platform": "x",
     "title": "Mayan 产品官网：浅色落地页上，彩虹膜渐变托着兑换模块和功能卡片"
+  },
+  {
+    "id": "2104139709756657931",
+    "url": "https://x.com/sucodeee/status/2104139709756657931",
+    "author": "sucodeee",
+    "author_name": "sucode",
+    "created_at": "2026-10-24T00:00:00.000Z",
+    "lang": "en",
+    "text": "Holographic material card switcher",
+    "sources": [
+      "bookmark"
+    ],
+    "category": "品牌 · 网页交互",
+    "tags": [
+      "全息",
+      "卡片",
+      "材质切换",
+      "WebGL",
+      "bookmark"
+    ],
+    "metrics": {
+      "bookmark_count": 0,
+      "impression_count": 0,
+      "like_count": 0,
+      "quote_count": 0,
+      "reply_count": 0,
+      "repost_count": 0
+    },
+    "links": [],
+    "code_links": [],
+    "code_snippets": [],
+    "images": [],
+    "poster": null,
+    "video": null,
+    "preview": null,
+    "duration_s": null,
+    "has_animation": true,
+    "code_status": "video_recreated",
+    "code": "effects/holo-material-card/code/index.html",
+    "added_at": "2026-12-08T23:00:00+08:00",
+    "effect_zh": "一张角色卡悬在深色底上，点下方圆点切换全息镀层：虹彩色带随倾斜流转、银缎是低饱和液态金属皱褶、星闪铺蜂窝亮片、菱镜切成金字塔方砖交替反光。移动指针时卡片像薄膜一样弯曲而不是整块平转。做集换卡、角色图鉴或稀有度展示时，可以参考这种「膜面弯曲 + 材质预设切换」的处理。",
+    "platform": "x",
+    "title": "全息材质切换卡片：膜面弯曲流转虹彩、银缎、星闪与菱镜"
   }
 ];
