@@ -149,10 +149,10 @@
       hueBlend: 0.5,        // 相邻步色相渐变宽度（0-1，相对 pill 宽）
     };
 
-    /* 色相定义：core 内部、edge 边缘深色、rim 轮廓光、sheen 高光 */
+    /* 色相定义：core 内部、edge 边缘深色、rim 轮廓光、sheen 高光（按原帖取样对齐） */
     const HUES = [
-      { core: [232, 56, 177],  edge: [150, 24, 116], rim: [255, 210, 246], sheen: [245, 138, 234], glow: [255, 60, 190] },
-      { core: [112, 17, 96],   edge: [64, 7, 56],    rim: [228, 165, 248], sheen: [214, 148, 250], glow: [190, 60, 230] },
+      { core: [232, 56, 177],  edge: [150, 24, 116], rim: [255, 214, 248], sheen: [246, 163, 251], glow: [255, 60, 190] },
+      { core: [163, 59, 198],  edge: [101, 0, 78],   rim: [230, 170, 250], sheen: [220, 150, 252], glow: [190, 60, 230] },
     ];
 
     /* ---------- 小工具 ---------- */
@@ -170,8 +170,8 @@
       const cfg = Object.assign({}, DEFAULTS, window.EFFECT_CONFIG || {}, userConfig || {});
       cfg.steps = (cfg.steps || DEFAULTS.steps).slice(0, 5);
       if (cfg.steps.length < 2) cfg.steps = DEFAULTS.steps.slice();
-      const N = cfg.steps.length;
-      const HOME = clamp(cfg.homeStep | 0, 0, N - 1);
+      let N = cfg.steps.length;
+      let HOME = clamp(cfg.homeStep | 0, 0, N - 1);
       const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
       /* ---------- DOM ---------- */
@@ -230,34 +230,43 @@
         c.scale(dpr, dpr);
         c.fillStyle = '#070608';
         c.fillRect(0, 0, w, h);
-        // 波浪天鹅绒褶：每条褶用一串竖向波纹切片横向渐变拼成，棱线受光、褶间近黑
-        const folds = [
-          { cx: 0.02, wd: 0.16, amp: 0.05, ph: 0.0, rot: 0.34, lit: '#23191a', mid: '#0c0706' },
-          { cx: 0.17, wd: 0.12, amp: 0.04, ph: 1.7, rot: 0.26, lit: '#1d1416', mid: '#090505' },
-          { cx: 0.34, wd: 0.11, amp: 0.045, ph: 3.1, rot: 0.15, lit: '#180f11', mid: '#070404' },
-          { cx: 0.60, wd: 0.13, amp: 0.05, ph: 4.4, rot: -0.1, lit: '#150d0f', mid: '#060303' },
-          { cx: 0.86, wd: 0.17, amp: 0.04, ph: 5.6, rot: -0.24, lit: '#1a1113', mid: '#080404' },
+        // 斜向大折面板（对照原帖 f000）：宽大柔软的天鹅绒布褶，受光棱线宽而柔和、褶间近黑、
+        // 下半部衰减到近黑；褶 spine 沿 y 带长波正弦弯曲（布褶的自然摆）。预烘焙一次，不进循环。
+        const panels = [
+          { cx: -0.06, slope: 0.42, half: 0.150, lit: '#2b1e20', mid: '#120a09', phase: 0.4, amp: 0.030 },
+          { cx: 0.24,  slope: 0.38, half: 0.170, lit: '#332427', mid: '#140c0b', phase: 2.1, amp: 0.038 },
+          { cx: 0.55,  slope: 0.34, half: 0.155, lit: '#281c1e', mid: '#100807', phase: 4.0, amp: 0.030 },
+          { cx: 0.86,  slope: 0.30, half: 0.140, lit: '#241a1c', mid: '#0e0706', phase: 5.6, amp: 0.026 },
         ];
-        const slices = 72;
-        for (const f of folds) {
-          const cxPx = f.cx * w, wdPx = f.wd * w, ampPx = f.amp * h;
-          for (let s = 0; s <= slices; s++) {
-            const ty = s / slices;
+        const slices = 110;
+        for (const pn of panels) {
+          const halfW = pn.half * w;
+          for (let si = 0; si <= slices; si++) {
+            const ty = si / slices;
             const y = ty * h;
-            const sway = Math.sin(ty * Math.PI * 2.2 + f.ph) * ampPx
-              + Math.sin(ty * Math.PI * 5.1 + f.ph * 2.3) * ampPx * 0.35;
-            const cxx = cxPx + sway + (ty - 0.5) * Math.tan(f.rot) * h * 0.35;
-            const half = wdPx * (0.72 + 0.28 * Math.sin(ty * Math.PI + f.ph * 0.7));
+            const bend = Math.sin(ty * Math.PI * 1.35 + pn.phase) * w * pn.amp;
+            const cxx = pn.cx * w + y * pn.slope + bend;
+            const fade = 1 - Math.max(0, (ty - 0.55) / 0.45) * 0.85;
+            if (fade <= 0.02) continue;
+            const half = halfW * (1 + 0.10 * Math.sin(ty * Math.PI * 2 + pn.phase));
             const g = c.createLinearGradient(cxx - half, 0, cxx + half, 0);
-            g.addColorStop(0, 'rgba(0,0,0,0)');
-            g.addColorStop(0.22, f.mid);
-            g.addColorStop(0.46, f.lit);
-            g.addColorStop(0.62, f.mid);
-            g.addColorStop(1, 'rgba(0,0,0,0)');
+            g.addColorStop(0, 'rgba(6,3,3,0)');
+            g.addColorStop(0.28, pn.mid);
+            g.addColorStop(0.5, pn.lit);
+            g.addColorStop(0.72, pn.mid);
+            g.addColorStop(1, 'rgba(6,3,3,0)');
+            c.globalAlpha = fade;
             c.fillStyle = g;
-            c.fillRect(cxx - half, y - 2, half * 2, h / slices + 4);
+            c.fillRect(cxx - half, y - 2.5, half * 2, h / slices + 5);
+            c.globalAlpha = 1;
           }
         }
+        // 径向暗角：四角压暗
+        const vg = c.createRadialGradient(w / 2, h * 0.42, Math.min(w, h) * 0.32, w / 2, h * 0.5, Math.max(w, h) * 0.85);
+        vg.addColorStop(0, 'rgba(0,0,0,0)');
+        vg.addColorStop(1, 'rgba(2,1,1,0.55)');
+        c.fillStyle = vg;
+        c.fillRect(0, 0, w, h);
       }
 
       /* ---------- 度量 ---------- */
@@ -284,14 +293,13 @@
         sizeCanvases();
       }
 
-      /* ---------- 离屏场画布 ---------- */
-      const low = document.createElement('canvas');
-      const lowCtx = low.getContext('2d', { willReadFrequently: false });
-      const lowB = document.createElement('canvas');
-      const lowBCtx = lowB.getContext('2d');
-      let img = null;
+      /* ---------- 场网格（只用于求等值线，不做像素渲染） ---------- */
       const ctx = canvas.getContext('2d');
-      const SCALE = 0.25;
+      const SCALE = 0.38;              // 场网格分辨率：格宽约 2.6px，marching squares 线性插值后轮廓亚像素光滑
+      let field = null;                // Float32Array 场强
+      let hueF = null;                 // Float32Array 色相累计（hn1/hw 的分子）
+      let wF = null;                   // Float32Array 色相权重累计
+      let GW = 0, GH = 0;
 
       function sizeCanvases() {
         const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -300,12 +308,13 @@
         if (canvas.width !== w || canvas.height !== h) {
           canvas.width = w; canvas.height = h;
         }
-        const lw = Math.max(8, Math.round(dockW * SCALE));
-        const lh = Math.max(8, Math.round(dockH * SCALE));
-        if (low.width !== lw || low.height !== lh) {
-          low.width = lw; low.height = lh;
-          lowB.width = lw; lowB.height = lh;
-          img = lowCtx.createImageData(lw, lh);
+        const gw = Math.max(8, Math.round(dockW * SCALE) + 1);
+        const gh = Math.max(8, Math.round(dockH * SCALE) + 1);
+        if (gw !== GW || gh !== GH) {
+          GW = gw; GH = gh;
+          field = new Float32Array(gw * gh);
+          hueF = new Float32Array(gw * gh);
+          wF = new Float32Array(gw * gh);
         }
       }
 
@@ -315,12 +324,13 @@
       let engaged = false;
       let headX = 0, headV = 0;
       let holdIndex = -1, holdTime = 0;
-      const shown = new Array(N).fill(0);   // 视觉填充量 0..1
-      const marks = new Array(N).fill(0);
-      const darks = new Array(N).fill(false);
+      let shown = new Array(N).fill(0);   // 视觉填充量 0..1
+      let marks = new Array(N).fill(0);
+      let darks = new Array(N).fill(false);
       // 撤退拉丝/断颈状态（相邻对 i,i+1）
-      const drainPhase = new Array(N).fill(0);   // 0=无, 撤退开始时刻 time
-      const wasHigh = new Array(N).fill(false);
+      let drainPhase = new Array(N).fill(0);   // 0=无, 撤退开始时刻 time
+      let wasHigh = new Array(N).fill(false);
+      let satT = new Array(N).fill(0);   // 灌满持续时长(对勾延迟出现)
       // 游离卫星珠
       let sat = null;  // {x,y,r,t}
       let beadCooldown = 0;
@@ -374,8 +384,6 @@
 
       let rafId = 0;
       let destroyed = false;
-      let perfAccum = 0, perfCount = 0, perfMax = 0;
-      const perfSamples = [];
 
       // 低频噪声（静止微颤 ±3-6% 量级）
       function wobbleX(t) {
@@ -387,7 +395,6 @@
 
       function frame(now) {
         if (destroyed) return;
-        const t0 = performance.now();
         const dt = clamp((now - last) / 1000, 0.001, 0.05);
         last = now;
         time += dt;
@@ -443,7 +450,7 @@
           if (!engaged) return 0;
           if (!inside) return i === HOME ? 1 : 0;
           const start = b.left - b.width * 0.08;
-          const end = b.left + b.width * 0.92;
+          const end = b.left + b.width * 1.02;
           const t = clamp((headX - start) / (end - start), 0, 1);
           const prog = t * t * (3 - 2 * t);
           if (under >= 0) {
@@ -456,7 +463,7 @@
               }
               return prog * 0.82;
             }
-            if (i === under + 1) return prog * 0.12;  // 前方一枚只被前沿轻触
+            if (i === under + 1) return prog * 0.05;  // 前方一枚只被前沿擦入浅口(对照原帖 f140 只有一点溅入)
             return 0;
           }
           return prog;                                // gap：纯跟随液头
@@ -497,8 +504,9 @@
         /* --- 文字/对勾状态 --- */
         for (let i = 0; i < N; i++) {
           const covered = shown[i] > 0.8;
-          const isCurrent = inside && under === i;
-          const mkT = covered && !isCurrent ? 1 : 0;
+          // 原帖:灌满后文字转深色、再静止约 0.5s 才收成深色对勾;与指针是否停留无关(f030 深色文字无勾、f115 Review 灌满中深色文字、f120 起双对勾)
+          satT[i] = covered ? satT[i] + dt : 0;
+          const mkT = satT[i] > 0.5 ? 1 : 0;
           marks[i] += (mkT - marks[i]) * (reduce ? 1 : 1 - Math.exp(-dt * 14));
           if (Math.abs(marks[i] - mkT) < 0.004) marks[i] = mkT;
           const dk = shown[i] > 0.45;   // 被液体覆盖的文字一律转深色（原帖当前枚也一样）
@@ -518,30 +526,203 @@
         /* --- 场渲染 --- */
         renderField(dt);
 
-        const cost = performance.now() - t0;
-        perfAccum += cost; perfCount++;
-        if (perfSamples.length < 4096) perfSamples.push(cost);
-        if (cost > perfMax) perfMax = cost;
-
         rafId = requestAnimationFrame(frame);
       }
 
-      /* ---------- metaball 场 ---------- */
-      function renderField(dt) {
-        if (!img) return;
-        const LW = low.width, LH = low.height;
+      /* ---------- metaball 场 → marching squares 矢量轮廓 ---------- */
+      // 低分辨率网格只用来求场强等值线；轮廓线性插值后在全分辨率画布用 Path2D 渲染，
+      // 边缘抗锯齿光滑、rim-light 是连续矢量描边，不再有低分辨率放大锯齿。
+
+      function evalField(x, y, parts) {
+        // parts: {fills, necks, droplet, satC, hPill, invK, time, wx, wy}
+        let F = 0, hn = 0, hw = 0;
+        const { fills, necks, droplet, satC, hPill, invK, time, wx, wy } = parts;
+        for (const f of fills) {
+          const b = f.b;
+          const cy = b.cy + wy * 0.35;
+          const dy = y - cy;
+          const dxq = Math.max(Math.abs(x - b.cx) - (b.width / 2 - b.r), 0);
+          const capD = Math.sqrt(dxq * dxq + dy * dy) - b.r + 1.5;
+          let d = capD;
+          if (f.g < 0.985) {
+            // 前缘：胶囊 ∩ 前缘切割，弯月面向前鼓出
+            const bulge = (hPill * 0.16) * (1 - (dy / (b.r * 1.05)) * (dy / (b.r * 1.05)));
+            const fxw = f.fx + (bulge > 0 ? bulge : 0) + wobbleX(time * 1.7 + f.i) * 0.8;
+            const fd = (x - fxw) * 0.9;
+            d = Math.max(capD, fd) - 1.5;
+          }
+          const v = 0.5 - d * invK;
+          if (v > 0) {
+            F += v;
+            // 色相按胶囊内水平位置在相邻枚间渐变
+            const u = clamp((x - b.left) / b.width, 0, 1);
+            const hb = Math.max(0.05, cfg.hueBlend || 0.5);
+            const prevHue = f.i > 0 ? parts.hueArr[f.i - 1] : parts.hueArr[f.i];
+            const nextHue = f.i < N - 1 ? parts.hueArr[f.i + 1] : parts.hueArr[f.i];
+            const ownHue = parts.hueArr[f.i];
+            let hu = ownHue;
+            hu = lerp(hu, prevHue, clamp(1 - u / hb, 0, 1) * 0.85);
+            hu = lerp(hu, nextHue, clamp((u - (1 - hb)) / hb, 0, 1) * 0.85);
+            hn += v * hu; hw += v;
+          }
+        }
+        for (const nk of necks) {
+          const dx = x - nk.x, dy = y - nk.y;
+          const d = Math.sqrt(dx * dx + dy * dy) - nk.r;
+          const v = 0.5 - d * invK * 1.35;
+          if (v > 0) {
+            F += v * 0.9;
+            const a = pills[nk.i], b = pills[nk.i + 1];
+            const t = clamp((x - a.cx) / (b.cx - a.cx), 0, 1);
+            const hh = lerp(parts.hueArr[nk.i], parts.hueArr[nk.i + 1], t);
+            hn += v * 0.9 * hh; hw += v * 0.9;
+          }
+        }
+        if (droplet) {
+          const b0 = pills[HOME];
+          const dx = x - droplet.x, dy = y - droplet.y;
+          const dd = Math.sqrt(dx * dx + dy * dy) - droplet.r;
+          const dy0 = y - (b0.cy + wy * 0.3);
+          const dxq0 = Math.max(Math.abs(x - b0.cx) - (b0.width / 2 - b0.r), 0);
+          const capD0 = Math.sqrt(dxq0 * dxq0 + dy0 * dy0) - b0.r + 1.5;
+          const d = Math.max(dd, capD0) - 1;
+          const v = 0.5 - d * invK * 1.2;
+          if (v > 0) { F += v; hn += v * parts.hueArr[HOME]; hw += v; }
+        }
+        if (satC) {
+          const dx = x - satC.x, dy = y - satC.y;
+          const d = Math.sqrt(dx * dx + dy * dy) - satC.r;
+          const v = 0.5 - d * invK * 1.2;
+          if (v > 0) { F += v * 0.95; hn += v * 0.95 * parts.hueArr[HOME]; hw += v * 0.95; }
+        }
+        return [F, hw > 0 ? hn / hw : 0];
+      }
+
+      /* marching squares：F=0.5 等值线 → 闭合轮廓数组（CSS 像素坐标） */
+      function extractContours() {
         const inv = 1 / SCALE;
-        const data = img.data;
-        data.fill(0);
-        if (!pills.length) { ctx.clearRect(0, 0, canvas.width, canvas.height); return; }
+        const segs = [];
+        for (let cyi = 0; cyi < GH - 1; cyi++) {
+          for (let cxi = 0; cxi < GW - 1; cxi++) {
+            const i00 = cyi * GW + cxi, i10 = i00 + 1, i01 = i00 + GW, i11 = i01 + 1;
+            const v00 = field[i00], v10 = field[i10], v01 = field[i01], v11 = field[i11];
+            let idx = 0;
+            if (v00 > 0.5) idx |= 1;
+            if (v10 > 0.5) idx |= 2;
+            if (v11 > 0.5) idx |= 4;
+            if (v01 > 0.5) idx |= 8;
+            if (idx === 0 || idx === 15) continue;
+            const x0 = cxi * inv, y0 = cyi * inv;
+            // 边交点（线性插值，亚格精度）：上 / 右 / 下 / 左
+            const top = () => {
+              const t = (0.5 - v00) / (v10 - v00);
+              return [x0 + t * inv, y0];
+            };
+            const right = () => {
+              const t = (0.5 - v10) / (v11 - v10);
+              return [x0 + inv, y0 + t * inv];
+            };
+            const bottom = () => {
+              const t = (0.5 - v01) / (v11 - v01);
+              return [x0 + t * inv, y0 + inv];
+            };
+            const left = () => {
+              const t = (0.5 - v00) / (v01 - v00);
+              return [x0, y0 + t * inv];
+            };
+            const lazy = {};
+            const T = () => lazy.T || (lazy.T = top());
+            const R = () => lazy.R || (lazy.R = right());
+            const B = () => lazy.B || (lazy.B = bottom());
+            const L = () => lazy.L || (lazy.L = left());
+            // 标准 marching squares 连线（鞍点按中心值选连通方向）
+            switch (idx) {
+              case 1: case 14: segs.push([L(), T()]); break;
+              case 2: case 13: segs.push([T(), R()]); break;
+              case 3: case 12: segs.push([L(), R()]); break;
+              case 4: case 11: segs.push([R(), B()]); break;
+              case 5: {
+                const center = (v00 + v10 + v01 + v11) / 4;
+                if (center > 0.5) { segs.push([L(), T()]); segs.push([R(), B()]); }
+                else { segs.push([L(), B()]); segs.push([T(), R()]); }
+                break;
+              }
+              case 6: case 9: segs.push([T(), B()]); break;
+              case 7: case 8: segs.push([L(), B()]); break;
+              case 10: {
+                const center = (v00 + v10 + v01 + v11) / 4;
+                if (center > 0.5) { segs.push([L(), B()]); segs.push([T(), R()]); }
+                else { segs.push([L(), T()]); segs.push([R(), B()]); }
+                break;
+              }
+            }
+          }
+        }
+        // 缝合线段成闭合环：端点按 0.01px 量化建图
+        const key = (pt) => Math.round(pt[0] * 100) * 100000 + Math.round(pt[1] * 100);
+        const adj = new Map();
+        for (const sg of segs) {
+          for (const end of [0, 1]) {
+            const k = key(sg[end]);
+            if (!adj.has(k)) adj.set(k, []);
+            adj.get(k).push(sg);
+          }
+        }
+        const used = new Set();
+        const loops = [];
+        for (const sg of segs) {
+          if (used.has(sg)) continue;
+          used.add(sg);
+          const loop = [sg[0], sg[1]];
+          // 向前延展
+          for (let guard = 0; guard < 4000; guard++) {
+            const tailK = key(loop[loop.length - 1]);
+            const cands = (adj.get(tailK) || []).filter((c) => !used.has(c));
+            if (!cands.length) break;
+            const nx = cands[0];
+            used.add(nx);
+            const sameStart = key(nx[0]) === tailK;
+            loop.push(sameStart ? nx[1] : nx[0]);
+          }
+          // 闭合判定
+          if (loop.length > 2 && key(loop[0]) === key(loop[loop.length - 1])) loop.pop();
+          if (loop.length >= 4) loops.push(loop);
+        }
+        return loops;
+      }
+
+      function loopPath(loop) {
+        // 中点二次平滑：首尾点为中点，顶点是控制点——闭合环
+        const path = new Path2D();
+        const n = loop.length;
+        const mx = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        const m0 = mx(loop[n - 1], loop[0]);
+        path.moveTo(m0[0], m0[1]);
+        for (let i = 0; i < n; i++) {
+          const p = loop[i];
+          const m = mx(p, loop[(i + 1) % n]);
+          path.quadraticCurveTo(p[0], p[1], m[0], m[1]);
+        }
+        path.closePath();
+        return path;
+      }
+
+      const rgb = (c) => 'rgb(' + (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0) + ')';
+      const rgba = (c, a) => 'rgba(' + (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0) + ',' + a + ')';
+
+      function renderField(dt) {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, dockW, dockH);
+        if (!pills.length || !field) return;
 
         const hPill = pills[0].height;
-        const kR = hPill * 0.5;   // 场半径参考
+        const kR = hPill * 0.5;
         const wx = reduce ? 0 : wobbleX(time);
         const wy = reduce ? 0 : wobbleY(time);
+        const hueArr = cfg.steps.map((st) => (st.hue ? 1 : 0));
 
-        /* --- 构件收集（全部在 dock 坐标系，后转低分辨率） --- */
-        // 胶囊填充：每枚 pill 的液体前缘 fx（stadium 约束 + 弯月凸出）
+        /* --- 构件收集 --- */
         const fills = pills.map((b, i) => {
           const g = shown[i];
           if (g < 0.015) return null;
@@ -549,7 +730,6 @@
           return { b, fx, g, i };
         }).filter(Boolean);
 
-        // 颈部：相邻对
         const necks = [];
         for (let i = 0; i < N - 1; i++) {
           const a = pills[i], b = pills[i + 1];
@@ -557,210 +737,153 @@
           const joined = Math.min(shown[i], shown[i + 1]);
           const near = shown[i] > 0.6 ? clamp(1 - Math.abs(headX - mid) / (a.height * 1.1), 0, 1) : 0;
           let w = 0;
-          if (joined > 0.5) w = hPill * (0.26 + 0.03 * Math.sin(time * 4.2 + i * 2.1));  // 连通稳定 ~21px 半径 + 微颤
-          else if (near > 0.05) w = hPill * (0.045 + 0.09 * near); // 伸展 8-14px
-          // 撤退拉丝：变细游丝
+          if (joined > 0.5) w = hPill * (0.26 + 0.03 * Math.sin(time * 4.2 + i * 2.1));
+          else if (near > 0.05) w = hPill * (0.045 + 0.09 * near);
           if (drainPhase[i + 1] > 0) {
             const el = time - drainPhase[i + 1];
-            const thin = clamp(1 - el / 0.22, 0, 1);
-            w = Math.max(w * 0.4, hPill * 0.05 * thin + hPill * 0.015);
+            const thin = clamp(1 - el / 0.34, 0, 1);
+            w = Math.max(w * 0.55, hPill * 0.10 * thin + hPill * 0.022);
           }
-          if (w > 0.5) {
-            necks.push({ x: mid, y: a.cy + wy * 0.4, r: w + 1.5, i, stretch: w / (hPill * 0.22) });
-          }
+          if (w > 0.5) necks.push({ x: mid, y: a.cy + wy * 0.4, r: w * 0.82, i, stretch: w / (hPill * 0.22) });
         }
 
-        // 初始水滴（从未 engage 过）
         let droplet = null;
         if (!engaged) {
           const b = pills[HOME];
           droplet = { x: b.left + b.r * 0.78 + wx * 0.4, y: b.cy + wy * 0.3, r: b.height * 0.22 };
         }
-
-        // 卫星珠
         const satC = sat ? { x: sat.x + wx * 0.3, y: sat.y + wy * 0.3, r: sat.r } : null;
 
-        /* --- 逐像素求场 --- */
+        if (!fills.length && !necks.length && !droplet && !satC) return;
+
+        /* --- 场强 + 色相格点采样 --- */
+        const inv = 1 / SCALE;
         const invK = 1 / (kR * SCALE) * 2.2;
-        const hue0 = cfg.steps.map((s) => (s.hue || 0));
-        for (let py = 0; py < LH; py++) {
-          const y = (py + 0.5) * inv;
-          const rowOff = py * LW;
-          for (let px = 0; px < LW; px++) {
-            const x = (px + 0.5) * inv;
-            let F = 0, hn0 = 0, hn1 = 0, hw = 0, glowW = 0;
-
-            // 胶囊填充（stadium SDF + 前缘切割，smin 弯月）
-            for (const f of fills) {
-              const b = f.b;
-              const cy = b.cy + wy * 0.35;
-              const dy = y - cy;
-              const dxq = Math.max(Math.abs(x - b.cx) - (b.width / 2 - b.r), 0);
-              const capD = Math.sqrt(dxq * dxq + dy * dy) - b.r + 1.5;
-              let d = capD;
-              let frontStreak = 0;
-              if (f.g < 0.985) {
-                // 前缘：胶囊与前缘切割的交集（液体约束在胶囊内），弯月向前鼓出
-                const bulge = (hPill * 0.16) * (1 - (dy / (b.r * 1.05)) * (dy / (b.r * 1.05)));
-                const fxw = f.fx + (bulge > 0 ? bulge : 0) + wobbleX(time * 1.7 + f.i) * 0.8;
-                const fd = (x - fxw) * 0.9;
-                d = Math.max(capD, fd) - 1.5;  // 交集 + 少许软化
-                const behind = fxw - x;
-                if (behind > -2 && behind < hPill * 0.3) {
-                  const wave = Math.sin(y * 0.62 + x * 0.18 + time * 9.5 + f.i * 1.7)
-                    + Math.sin((y - x) * 0.31 + time * 5.8);
-                  if (wave > 0.72) {
-                    frontStreak = clamp(1 - Math.abs(behind - hPill * 0.1) / (hPill * 0.22), 0, 1) * 0.55;
-                  }
-                }
-              }
-              const v = 0.5 - d * invK;
-              if (v > 0) {
-                F += v;
-                // 色相按胶囊内水平位置在「本枚色相 ↔ 相邻枚色相」间渐变（腰部渐变）：
-                // 向左借前一枚的色相、向右借后一枚的色相，跨越 hueBlend 宽度过渡
-                const b2 = f.b;
-                const u = clamp((x - b2.left) / b2.width, 0, 1);
-                const hb = Math.max(0.05, cfg.hueBlend || 0.5);
-                const prevHue = f.i > 0 ? (hue0[f.i - 1] ? 1 : 0) : (hue0[f.i] ? 1 : 0);
-                const nextHue = f.i < N - 1 ? (hue0[f.i + 1] ? 1 : 0) : (hue0[f.i] ? 1 : 0);
-                const ownHue = hue0[f.i] ? 1 : 0;
-                let hu = ownHue;
-                const wl = clamp(1 - u / hb, 0, 1);          // 左端混入前一枚
-                const wr = clamp((u - (1 - hb)) / hb, 0, 1); // 右端混入后一枚
-                hu = lerp(hu, prevHue, wl * 0.85);
-                hu = lerp(hu, nextHue, wr * 0.85);
-                hn1 += v * hu; hn0 += v * (1 - hu);
-                hw += v;
-                if (frontStreak > 0) glowW += v * frontStreak;
-                // 前缘发光
-                if (f.g < 0.985) {
-                  const dfx = Math.abs(x - f.fx);
-                  if (dfx < hPill * 0.3) glowW += v * (1 - dfx / (hPill * 0.3)) * 0.65;
-                }
-              }
-            }
-
-            // 颈部（gap 自由 metaball，穿出胶囊）
-            for (const nk of necks) {
-              const dx = x - nk.x, dy = y - nk.y;
-              const d = Math.sqrt(dx * dx + dy * dy) - nk.r;
-              const v = 0.5 - d * invK * 1.35;
-              if (v > 0) {
-                F += v * 0.9;
-                // 颈部色相按 x 在两侧胶囊中心间渐变
-                const a = pills[nk.i], b = pills[nk.i + 1];
-                const t = clamp((x - a.cx) / (b.cx - a.cx), 0, 1);
-                const h0 = hue0[nk.i] ? 0 : 1, h1 = hue0[nk.i + 1] ? 0 : 1;
-                const hh = lerp(h0, h1, t);
-                hn1 += v * 0.9 * hh;
-                hn0 += v * 0.9 * (1 - hh);
-                hw += v * 0.9;
-                glowW += v * nk.stretch * 0.9;
-              }
-            }
-
-            // 初始水滴（贴内壁，约束在胶囊内不外溢）
-            if (droplet) {
-              const b0 = pills[HOME];
-              const dx = x - droplet.x, dy = y - droplet.y;
-              const dd = Math.sqrt(dx * dx + dy * dy) - droplet.r;
-              const dy0 = y - (b0.cy + wy * 0.3);
-              const dxq0 = Math.max(Math.abs(x - b0.cx) - (b0.width / 2 - b0.r), 0);
-              const capD0 = Math.sqrt(dxq0 * dxq0 + dy0 * dy0) - b0.r + 1.5;
-              const d = Math.max(dd, capD0) - 1;
-              const v = 0.5 - d * invK * 1.2;
-              if (v > 0) { F += v; hn0 += v; hw += v; }
-            }
-            // 卫星珠
-            if (satC) {
-              const dx = x - satC.x, dy = y - satC.y;
-              const d = Math.sqrt(dx * dx + dy * dy) - satC.r;
-              const v = 0.5 - d * invK * 1.2;
-              if (v > 0) { F += v * 0.95; hn0 += v; hw += v; glowW += v * 0.3; }
-            }
-
-            if (F <= 0.5) continue;
-
-            /* --- 上色 --- */
-            const hueT = hw > 0 ? clamp(hn1 / hw, 0, 1) : 0;
-            const H0 = HUES[0], H1 = HUES[1];
-            const core = mix3(H0.core, H1.core, hueT);
-            const edge = mix3(H0.edge, H1.edge, hueT);
-            const rimC = mix3(H0.rim, H1.rim, hueT);
-            const sheenC = mix3(H0.sheen, H1.sheen, hueT);
-
-            // 体色：边缘(edge)→核心(core)，垂直上亮下暗（凝胶厚度）
-            const depth = clamp((F - 0.5) * 1.35, 0, 1);
-            let r = lerp(edge[0], core[0], depth);
-            let g = lerp(edge[1], core[1], depth);
-            let bl = lerp(edge[2], core[2], depth);
-
-            // 垂直厚度渐变：顶部偏亮、底部偏暗（对所在胶囊）
-            for (const f of fills) {
-              const b = f.b;
-              if (x >= b.left - 6 && x <= b.right + 6) {
-                const yRel = clamp((y - b.top) / b.height, 0, 1);
-                const dark = clamp((yRel - 0.55) * 0.5, 0, 0.3);
-                if (dark > 0) {
-                  r *= 1 - dark; g *= 1 - dark; bl *= 1 - dark;
-                }
-                break;
-              }
-            }
-
-            // sheen：沿各枚胶囊上缘的连续柔和高光带（跨枚连续，由颈部段共享同一 y 区间）
-            for (const f of fills) {
-              const b = f.b;
-              if (x < b.left - 8 || x > Math.min(f.fx + 10, b.right + 14)) continue;
-              const yRel = (y - b.top) / b.height;
-              if (yRel > 0.06 && yRel < 0.58) {
-                const sb = 1 - Math.abs(yRel - 0.25) / 0.24;
-                const s = clamp(sb, 0, 1) * clamp(depth + 0.25, 0, 1) * 0.78;
-                r = lerp(r, sheenC[0], s);
-                g = lerp(g, sheenC[1], s);
-                bl = lerp(bl, sheenC[2], s);
-              }
-            }
-
-            // rim-light：最外缘 1-2px 轮廓亮线（细而收敛，偏粉白的液体色）
-            const rimT = clamp((F - 0.5) / 0.16, 0, 1) * clamp(1 - (F - 0.66) / 0.22, 0, 1);
-            if (rimT > 0) {
-              const rr = Math.min(0.85, rimT * 0.95);
-              r = lerp(r, rimC[0], rr);
-              g = lerp(g, rimC[1], rr);
-              bl = lerp(bl, rimC[2], rr);
-            }
-
-            // 前沿/颈部发光增亮（代替 CSS drop-shadow，发光收敛在颈部/前沿）
-            if (glowW > 0) {
-              const gw = clamp(glowW * 0.35, 0, 0.5);
-              const glC = mix3(HUES[0].glow, HUES[1].glow, hueT);
-              r = lerp(r, Math.min(255, glC[0] * 1.15), gw);
-              g = lerp(g, glC[1], gw * 0.5);
-              bl = lerp(bl, glC[2], gw);
-            }
-
-            const o = (rowOff + px) * 4;
-            data[o] = r;
-            data[o + 1] = g;
-            data[o + 2] = bl;
-            data[o + 3] = 255;
+        const parts = { fills, necks, droplet, satC, hPill, invK, time, wx, wy, hueArr };
+        const res = [0, 0];
+        for (let gy = 0; gy < GH; gy++) {
+          const y = (gy + 0.5) * inv;
+          const rowOff = gy * GW;
+          for (let gx = 0; gx < GW; gx++) {
+            const x = (gx + 0.5) * inv;
+            const r = evalField(x, y, parts);
+            field[rowOff + gx] = r[0];
+            // 色相沿 x 的参考值（用于渲染渐变取样，不影响轮廓）
+            hueF[rowOff + gx] = r[1];
           }
         }
 
-        lowCtx.putImageData(img, 0, 0);
-        // 低成本 1px 模糊：收缩 1px 再放大回，去掉低分辨率场计算的像素颗粒感
-        lowBCtx.clearRect(0, 0, low.width, low.height);
-        lowBCtx.imageSmoothingEnabled = true;
-        lowBCtx.drawImage(low, 0, 0, low.width, low.height, 0.6, 0.6, low.width - 1.2, low.height - 1.2);
-        lowBCtx.drawImage(lowB, 0.6, 0.6, low.width - 1.2, low.height - 1.2, 0, 0, low.width, low.height);
-        const dpr = Math.min(2, window.devicePixelRatio || 1);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, dockW, dockH);
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(lowB, 0, 0, lowB.width, lowB.height, 0, 0, dockW, dockH);
+        /* --- 提取轮廓 --- */
+        const loops = extractContours();
+        if (!loops.length) return;
+        const paths = loops.map(loopPath);
+        const unionPath = new Path2D();
+        for (const lp of paths) unionPath.addPath(lp);
+
+        // 轮廓包围盒（渐变范围）
+        let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+        for (const loop of loops) for (const pt of loop) {
+          if (pt[0] < minX) minX = pt[0];
+          if (pt[0] > maxX) maxX = pt[0];
+          if (pt[1] < minY) minY = pt[1];
+          if (pt[1] > maxY) maxY = pt[1];
+        }
+
+        /* --- 色相场 → 沿 x 的渐变取样 --- */
+        const hueAt = (x) => {
+          // 在液体垂直中心行采样色相格点
+          const gy = clamp(Math.round(((minY + maxY) / 2) * SCALE - 0.5), 0, GH - 1);
+          const gx = clamp(Math.round(x * SCALE - 0.5), 0, GW - 1);
+          return hueF[gy * GW + gx] || 0;
+        };
+        const stops = [];
+        const nStops = Math.max(4, Math.min(9, Math.round((maxX - minX) / 60) + 2));
+        for (let i = 0; i <= nStops; i++) {
+          const t = i / nStops;
+          const x = lerp(minX, maxX, t);
+          const h = hueAt(x);
+          stops.push([t, mix3(HUES[0].core, HUES[1].core, h), mix3(HUES[0].edge, HUES[1].edge, h),
+            mix3(HUES[0].rim, HUES[1].rim, h), mix3(HUES[0].sheen, HUES[1].sheen, h),
+            mix3(HUES[0].glow, HUES[1].glow, h)]);
+        }
+
+        /* --- 1) 凝胶体填充：水平 hue 渐变 + 垂直厚度 --- */
+        const bodyGrad = ctx.createLinearGradient(minX, 0, maxX, 0);
+        for (const st of stops) bodyGrad.addColorStop(st[0], rgb(st[1]));
+        ctx.save();
+        ctx.clip(unionPath);
+        ctx.fillStyle = bodyGrad;
+        ctx.fillRect(minX - 2, minY - 2, maxX - minX + 4, maxY - minY + 4);
+        // 垂直厚度：底部压暗（凝胶厚度感）
+        const vGrad = ctx.createLinearGradient(0, minY, 0, maxY);
+        vGrad.addColorStop(0, 'rgba(0,0,0,0)');
+        vGrad.addColorStop(0.55, 'rgba(0,0,0,0)');
+        vGrad.addColorStop(1, 'rgba(20,0,14,0.34)');
+        ctx.fillStyle = vGrad;
+        ctx.fillRect(minX - 2, minY - 2, maxX - minX + 4, maxY - minY + 4);
+
+        /* --- 2) sheen：沿上缘连续柔光带（跨枚连续） --- */
+        for (const f of fills) {
+          const b = f.b;
+          const x0 = b.left + 2, x1 = Math.min(f.fx + 12, b.right + 16);
+          if (x1 - x0 < 6) continue;
+          const sheenH = b.height * 0.34;
+          const sy = b.top + b.height * 0.08;
+          const sg = ctx.createLinearGradient(0, sy, 0, sy + sheenH);
+          const sg2 = ctx.createLinearGradient(x0, 0, x1, 0);
+          // 水平：两端淡出；垂直：上强下淡
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(x0, sy, x1 - x0, sheenH);
+          ctx.clip();
+          sg.addColorStop(0, 'rgba(255,255,255,0)');
+          sg.addColorStop(0.35, rgba(mix3(HUES[0].sheen, HUES[1].sheen, hueAt((x0 + x1) / 2)), 0.85));
+          sg.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = sg;
+          ctx.globalAlpha = 0.9;
+          ctx.fillRect(x0, sy, x1 - x0, sheenH);
+          ctx.restore();
+          void sg2;
+        }
+
+        /* --- 3) 前缘白色流纹：弯月后的湍流短笔触 --- */
+        ctx.lineCap = 'round';
+        for (const f of fills) {
+          if (f.g >= 0.985) continue;
+          const b = f.b;
+          for (let k = 0; k < 4; k++) {
+            const yy = b.cy - b.r * 0.55 + k * b.r * 0.36;
+            const dy = yy - b.cy;
+            const bulge = (hPill * 0.16) * (1 - (dy / (b.r * 1.05)) * (dy / (b.r * 1.05)));
+            const fxw = f.fx + (bulge > 0 ? bulge : 0);
+            const wave = Math.sin(yy * 0.62 + time * 9.5 + f.i * 1.7 + k) + Math.sin((yy - fxw) * 0.31 + time * 5.8);
+            if (wave < 0.6) continue;
+            const len = 8 + 7 * Math.sin(time * 7 + k * 2.4 + f.i);
+            const x0 = fxw - hPill * 0.22 + k * 2;
+            ctx.strokeStyle = 'rgba(255,236,255,' + (0.5 + 0.3 * Math.sin(time * 11 + k)) + ')';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(x0, yy + Math.sin(time * 8 + k) * 1.5);
+            ctx.quadraticCurveTo(x0 + len * 0.5, yy - 2.5, x0 + len, yy + Math.sin(time * 6 + k * 3) * 1.5);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+
+        /* --- 4) rim-light：全分辨率矢量描边，沿轮廓 1-2px 连续亮线 --- */
+        const rimGrad = ctx.createLinearGradient(minX, 0, maxX, 0);
+        for (const st of stops) rimGrad.addColorStop(st[0], rgb(st[3]));
+        ctx.save();
+        ctx.lineWidth = Math.max(1.4, hPill * 0.032);
+        ctx.strokeStyle = rimGrad;
+        ctx.globalAlpha = 0.92;
+        ctx.lineJoin = 'round';
+        for (const path of paths) ctx.stroke(path);
+        // 内侧再叠一道半透明白粉，加强凝胶边缘透光
+        ctx.lineWidth = Math.max(0.8, hPill * 0.016);
+        ctx.strokeStyle = 'rgba(255,235,252,0.55)';
+        for (const path of paths) ctx.stroke(path);
+        ctx.restore();
       }
 
       /* ---------- 启动 ---------- */
@@ -784,34 +907,53 @@
         root.remove();
       }
 
+      function rebuildButtons(stepDefs) {
+        // 步数变化时原地重建按钮行与全部状态数组（同一实例持续有效）
+        row.innerHTML = '';
+        buttons.length = 0;
+        stepDefs.forEach((sd, i) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.dataset.step = String(i);
+          b.setAttribute('aria-pressed', 'false');
+          b.innerHTML = '<span class="ls-glass" aria-hidden="true"></span><span class="ls-face">' +
+            '<span class="ls-label"></span>' + TICK + '</span>';
+          b.querySelector('.ls-label').textContent = sd.label;
+          row.appendChild(b);
+          buttons.push(b);
+        });
+        N = stepDefs.length;
+        shown = new Array(N).fill(0);
+        marks = new Array(N).fill(0);
+        darks = new Array(N).fill(false);
+        drainPhase = new Array(N).fill(0);
+        wasHigh = new Array(N).fill(false);
+        satT = new Array(N).fill(0);
+        HOME = clamp(cfg.homeStep | 0, 0, N - 1);
+        engaged = false; headX = 0; headV = 0; sat = null;
+        measure();
+      }
+
       function update(nextConfig) {
-        // 文案/色相可热更新；结构变化（步数）需要重建，交由调用方 destroy+mount
         const nc = Object.assign({}, cfg, nextConfig || {});
         if (nc.steps) {
-          nc.steps.slice(0, N).forEach((s, i) => {
-            buttons[i].querySelector('.ls-label').textContent = s.label;
-            cfg.steps[i] = s;
+          const defs = nc.steps.slice(0, 5);
+          if (defs.length !== N) {
+            // 步数变化是结构变化：实例内部原地重建，调用方拿到的实例持续有效
+            cfg.steps = defs;
+            Object.assign(cfg, nc);
+            rebuildButtons(defs);
+            return;
+          }
+          defs.forEach((sd, i) => {
+            buttons[i].querySelector('.ls-label').textContent = sd.label;
+            cfg.steps[i] = sd;
           });
         }
         Object.assign(cfg, nc);
       }
 
-      return {
-        destroy,
-        update,
-        // 供验收测量（非契约必需，但不依赖它工作）
-        get perf() {
-          const sorted = [...perfSamples].sort((a, b) => a - b);
-          const q = (p) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] : 0;
-          return {
-            avg: perfCount ? perfAccum / perfCount : 0,
-            p50: q(0.5),
-            p95: q(0.95),
-            max: perfMax,
-            count: perfCount,
-          };
-        },
-      };
+      return { destroy, update };
     }
 
     window.mountEffect = mountEffect;
