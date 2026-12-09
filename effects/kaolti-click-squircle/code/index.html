@@ -11,8 +11,9 @@
   渲染架构: 单 fragment shader 超椭圆(pow4)SDF:深色底 + 鼓起变亮的主体 +
     中心高光斑 + 边缘镜斑；按下压扁、随即鼓起发亮铺满，松开弹回。
     WebGL 不可用时 Canvas 2D 径向渐变降级，同一套弹簧驱动。
-    「立即预约」文案是 DOM 覆盖层(mix-blend-mode: difference),不画进 shader,
-    随方块尺寸自适应，pointer-events: none 不挡命中。
+    「立即预约」文案是 DOM 覆盖层,不画进 shader,锚定方块中心、字号随方块尺寸自适应,
+    pointer-events: none 不挡命中;颜色按与 shader 相同的 lit 曲线在浅白(带深色柔影)
+    与深色之间平滑过渡,保证暗态/亮态都可读。
   配置: window.EFFECT_CONFIG 或 mountEffect 第二参,字段及默认值
     label          按钮文案(默认 '立即预约')
     ariaLabel      无障碍名称(默认含 label 的操作说明)
@@ -83,8 +84,8 @@
       font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
       font-weight: 600;
       letter-spacing: .12em;
-      color: #ffffff;
-      mix-blend-mode: difference;
+      color: rgb(245, 242, 235);
+      text-shadow: 0 1px 6px rgba(9, 11, 18, 0.85);
     }
     .ks-live {
       position: absolute;
@@ -267,12 +268,21 @@
       function placeLabel() {
         const p = pose();
         const dpr = width / Math.max(1, canvas.clientWidth || width);
-        // cy 是 OpenGL 坐标(自下而上),转成 CSS 自上而下;squash 拉伸绕中心进行,中心不动。
-        // 高光斑在场坐标内上移 r*0.06,文案同向避开白斑中心,保证亮起时仍然可读
-        const topCss = (height - p.cy - (p.radius * p.scale) * 0.06 * p.sy) / dpr;
+        // cy 是 OpenGL 坐标(自下而上),转成 CSS 自上而下;squash 拉伸绕中心进行,中心不动,
+        // 文案锚定方块中心,按压鼓起时位置不漂移
+        const topCss = (height - p.cy) / dpr;
         labelEl.style.top = topCss + 'px';
-        const rCss = (p.radius * p.scale) / dpr;
         labelEl.style.fontSize = Math.max(14, Math.min(48, (p.radius / dpr) * 0.34)) + 'px';
+        // 与 shader 相同的点亮曲线 lit = smoothstep(0.04, 0.82, bloom):
+        // 暗态清晰浅白 + 深色柔影,亮态平滑过渡到清晰深色、阴影渐隐
+        const t = Math.max(0, Math.min(1, (Math.max(0, bloom) - 0.04) / 0.78));
+        const lit = t * t * (3 - 2 * t);
+        const mix255 = (a, b) => Math.round(a + (b - a) * lit);
+        labelEl.style.color = 'rgb(' + mix255(245, 20) + ',' + mix255(242, 22) + ',' + mix255(235, 29) + ')';
+        const shadowAlpha = 0.85 * (1 - lit);
+        labelEl.style.textShadow = shadowAlpha > 0.02
+          ? '0 1px 6px rgba(9, 11, 18, ' + shadowAlpha.toFixed(3) + ')'
+          : 'none';
       }
 
       function draw() {
@@ -375,30 +385,39 @@
         draw();
       }
 
-      function release(fromKey) {
+      function release(fromKey, canActivate) {
         if (!held || dead) return;
         held = false;
         if (!reduced()) sVel += cfg.releaseImpulse;
         announceReleased(fromKey);
         if (typeof cfg.onRelease === 'function') { try { cfg.onRelease(); } catch (e) { /* noop */ } }
-        if (pressing && typeof cfg.onActivate === 'function') { try { cfg.onActivate(); } catch (e) { /* noop */ } }
+        if (pressing && canActivate && typeof cfg.onActivate === 'function') { try { cfg.onActivate(); } catch (e) { /* noop */ } }
         pressing = false;
         wake(performance.now());
         draw();
       }
 
       // ---- events ----
-      function onPointerDown(event) {
+      function eventPoint(event) {
         const rect = canvas.getBoundingClientRect();
-        const px = (event.clientX - rect.left) * (width / rect.width);
-        const py = (event.clientY - rect.top) * (height / rect.height);
-        if (!hit(px, py)) return;
-        hit2.setPointerCapture(event.pointerId);
+        if (!rect.width || !rect.height) return null;
+        return {
+          px: (event.clientX - rect.left) * (width / rect.width),
+          py: (event.clientY - rect.top) * (height / rect.height)
+        };
+      }
+      function onPointerDown(event) {
+        const pt = eventPoint(event);
+        if (!pt || !hit(pt.px, pt.py)) return;
+        try { hit2.setPointerCapture(event.pointerId); } catch (e) { /* noop */ }
         pressing = true;
         press(false);
       }
-      function onPointerUp() { release(false); }
-      function onPointerCancel() { release(false); }
+      function onPointerUp(event) {
+        const pt = eventPoint(event);
+        release(false, !!(pt && hit(pt.px, pt.py)));
+      }
+      function onPointerCancel() { release(false, false); }
       function onKeyDown(event) {
         if (event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return;
         event.preventDefault();
@@ -407,9 +426,9 @@
       }
       function onKeyUp(event) {
         if (event.key !== 'Enter' && event.key !== ' ') return;
-        release(true);
+        release(true, true);
       }
-      function onBlur() { release(false); }
+      function onBlur() { release(false, false); }
       function onMotionChange() {
         bloom = 0; bVel = 0; squash = 0; sVel = 0;
         draw();
@@ -491,7 +510,7 @@
     };
 
     (function () {
-      const stage = document.getElementById('stage');
+      const stage = document.querySelector('.effect-stage');
       if (stage) window.mountEffect(stage, window.EFFECT_CONFIG || {});
     })();
   </script>

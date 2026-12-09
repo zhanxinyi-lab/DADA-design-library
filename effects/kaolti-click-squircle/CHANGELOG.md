@@ -3,7 +3,7 @@
 ## 1.1.0 — 2026-12-08
 
 - 补齐统一 gameweb 组件契约：顶部 GAMEWEB-CONTRACT 注释、集中 DEFAULTS 配置（文案/颜色/弹性参数/回调全可替换）、window.mountEffect 返回 { destroy(), update() }；destroy 彻底释放 rAF、WebGL 上下文、事件与 ResizeObserver，可重复调用。
-- 默认按钮文案「立即预约」以 DOM 覆盖层叠在方块中心，不画进 shader，pointer-events 不挡命中，字号随方块自适应；颜色经 mix-blend-mode: difference 保持可读。shader 主体/高光/背景色改由 uniform 传入。
+- 默认按钮文案「立即预约」以 DOM 覆盖层锚定方块中心，不画进 shader，pointer-events 不挡命中，字号随方块自适应；颜色按与 shader 相同的点亮曲线在浅白（带深色柔影）与深色之间平滑过渡，暗态亮态都可读。shader 主体/高光/背景色改由 uniform 传入。
 - 交互与手感不变：命中判定、按压弹簧参数、prefers-reduced-motion 降级、DPR 上限全部保持原值；改造前后用同一时序截图与帧耗时脚本对照。
 
 
