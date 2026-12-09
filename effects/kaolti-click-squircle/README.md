@@ -23,7 +23,7 @@
 
 渲染分两层：WebGL 片元着色器用 SDF 画背景渐晕、凹槽内外阴影、旋钮投影、弧泛光、磨砂玻璃体、1px 玻璃高光细边和弧核心亮线（第 0-6 层）；Canvas 2D 逐像素画点阵图标和粒子（第 7 层）。软渲染环境（SwiftShader/llvmpipe）自动整条退到 Canvas 2D 近似绘制。
 
-`prefers-reduced-motion` 时点击/键盘瞬时切换、无弹簧无飞行。`role="switch"` + `aria-checked`，Tab 聚焦后 Enter/空格切换。竖向页面滚动不被拦（touch-action: pan-y）。无外链，DPR 上限 2。
+`prefers-reduced-motion` 时点击/键盘瞬时切换、无弹簧无飞行。`role="switch"` + `aria-checked`，Tab 聚焦后 Enter/空格切换。竖向页面滚动不被拦（touch-action: pan-y；浏览器接管滚动触发 pointercancel 时不视为松手，不切状态只回弹）。拖行方向的色相在中段有偏置：暗起手右拖弧仍偏蓝紫、亮起手左拖偏暖金（对齐原作 frame_092/184）。容器被长页面撑高时视觉中心锚在首屏内。点阵图标按设备像素整数网格绘制，移动端不粘连。无外链，DPR 上限 2。
 
 「立即预约」类文案默认不显示；配置 `label` 后显示在滑轨外下方、不挡命中，颜色跟随明暗态。
 
