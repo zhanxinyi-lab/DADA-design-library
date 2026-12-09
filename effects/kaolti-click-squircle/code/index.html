@@ -338,8 +338,8 @@
         '  float kMask = smoothstep(1.1*s, -1.1*s, dK);',
         // 原帖旋钮在过渡态依然明亮发光(f041/f092/f184 玻璃体近乎乳白),不是线性变灰:
         // 主体基础亮度用快速上升曲线,中段已接近亮态乳白
-        '  float kbT = pow(clamp(uT*1.05, 0.0, 1.0), 0.85);',
-        '  vec3 bodyBase = mix(vec3(0.165,0.16,0.175), vec3(0.955,0.94,0.905), kbT);',
+        '  float kbT = pow(clamp(uT*1.15, 0.0, 1.0), 0.62);',
+        '  vec3 bodyBase = mix(vec3(0.165,0.16,0.175), vec3(0.965,0.955,0.935), kbT);',
         '  float vy = clamp(kpSq.y/(knobHH*1.4)+0.5, 0.0, 1.0);',
         '  bodyBase *= mix(0.86, 1.14, vy);',
         // 体积沁光:朝向弧一侧,覆盖该侧 60% 面积的磨砂透光照明
@@ -347,10 +347,17 @@
         '  float proj = dot(kpSq/(vec2(knobHW,knobHH)+vec2(0.001)), arcDir);',
         '  float tint = arcMask * smoothstep(0.02, 0.68, proj);',
         // 沁光色: 暗端通透淡紫白(接近 #c8d2ff) / 亮端饱和暖蜜金 / 中段炽白化
-        '  vec3 tintBase = mix(vec3(0.784,0.824,1.0), vec3(0.98,0.775,0.42), wL);',
-        '  vec3 tintCol = mix(tintBase, vec3(1.0,0.985,0.96), whiten*0.8);',
-        '  float tintAmtK = 0.46 + 0.20*(1.0-abs(uT*2.0-1.0)) + 0.12*(1.0-uT);',
+        // 沁光色贴弧色分段: 暗端通透蓝紫 #c8d2ff / 中段淡蓝紫白 #9aa6ff→#e8eeff / 偏亮暖白 / 亮端蜜金
+        '  vec3 tintMidA = mix(vec3(0.784,0.824,1.0), vec3(0.80,0.86,1.0), smoothstep(0.06, 0.34, uT));',
+        '  vec3 tintMidB = mix(vec3(0.80,0.86,1.0), vec3(1.0,0.965,0.93), smoothstep(0.38, 0.58, uT));',
+        '  vec3 tintHi  = mix(vec3(1.0,0.965,0.93), vec3(0.98,0.78,0.44), smoothstep(0.68, 0.94, uT));',
+        '  vec3 tintCol = uT < 0.38 ? tintMidA : (uT < 0.68 ? tintMidB : tintHi);',
+        // 过渡态沁光量大增: 旋钮朝弧一侧明显被照亮发光, 不发灰米
+        '  float tintAmtK = 0.52 + 0.30*(1.0-abs(uT*2.0-1.0)) + 0.14*(1.0-uT);',
         '  vec3 body = mix(bodyBase, tintCol, clamp(tint*tintAmtK, 0.0, 1.0));',
+        // 中段额外抬亮: 通透奶白感(f184) / 淡蓝紫白(f092)
+        '  float midGlow = pow(1.0 - abs(uT*2.0-1.0), 2.0) * 0.10;',
+        '  body += tintCol * midGlow * tint;',
         '  body += vec3(0.045)*uT*smoothstep(0.0, knobHH, kpSq.y);',
         '  col = mix(col, body, kMask);',
         // ---- 旋钮 1px 玻璃高光细边 ----
@@ -506,20 +513,27 @@
 
       // ---------- 弧角 ----------
       // y 向下屏幕角: 90=底 0=右 -90=顶 ±180=左
-      // 向亮(右行)顺时针: 底(90)→右(0)→右上(-65); 向暗(左行)逆时针: 右上(-65)→左(±180)→底(-270≡90)
-      // 弧角有惯性弛豫: 拖拽时紧贴, 飞行时滞后——原帖 f041 落定瞬间弧仍停在左上, 回稳期才扫到底边
+      // 原帖实测: 弧单向连续逆时针旋转——向亮(右行) 底(90)→右(0)→右上(-65),
+      // 向暗(左行)继续逆时针 右上(-65)→左上(±180)→底(-270≡90),不回扫。
+      // 驱动源是视觉状态 visT: 点击飞行 2-3 帧内扫完全程(f040→f041 弧 66ms 内已从顶扫到左上),
+      // 拖拽 scrubbing 时实时可逆跟随。弛豫项让落定后略微滞缓归位。
       let arcAng = light ? -65 : 90;
       function arcTarget() {
-        return dragDir >= 0 ? 90 - 155 * t : -65 - 205 * (1 - t);
+        if (visT >= 0.5) return -65 - 310 * (1 - visT);
+        // 0→90°(底静止) 平滑接入线性扫掠段: t=0.15→76°, t=0.3→10°(f092 右缘), t=0.5→-70°(f182 顶偏左)
+        const lin = 110 - 240 * visT;
+        const ease = Math.min(1, visT / 0.3);
+        return 90 + (lin - 90) * ease;
       }
       function stepArc(dt) {
         const target = arcTarget();
-        // 目标分支连续性: 选离当前角最近的同模分支,避免跨圈瞬跳
         let best = target;
         for (const k of [-360, 360]) {
           if (Math.abs(target + k - arcAng) < Math.abs(best - arcAng)) best = target + k;
         }
-        arcAng += (best - arcAng) * Math.min(1, dt * 4.2);
+        // visT 快速变化(点击飞行)时紧跟; 静止/微调时缓慢弛豫(落定瞬间弧停在中途的视觉惯性)
+        const fast = Math.abs(visVel) > 0.3 || dragging ? 14.0 : 4.2;
+        arcAng += (best - arcAng) * Math.min(1, dt * fast);
       }
       function arcAngle() {
         return arcAng;
@@ -653,12 +667,12 @@
         const kcy = Math.round(centerY * dpr);
         // 网格原点对齐旋钮中心(半格偏移让网格居中)
         const scat = scatterAmount();
-        const white = [255, 255, 255];
-        const darkC = [22, 20, 18];
-        // 粒子色随视觉状态: 暗/中暗底上亮白(散射时带微暖黄), 亮白旋钮上细密深灰微粒
-        const base = white.map((v, i) => v + (darkC[i] - v) * visT);
-        const lift = scat * 0.72;
-        const mixc = base.map((v) => Math.round(v + (255 - v) * lift * (1 - visT)));
+        // 粒子色窄带切换(0.42-0.48): 暗及偏暗中段保持高对比亮白/淡暖黄火花,
+        // 偏亮中段及亮态为高对比深炭灰微粒——绝不线性穿过中灰隐身带
+        const sparkC = [255, 246, 220];   // #fff6dc 亮白带淡暖黄
+        const darkC = [45, 45, 50];       // #2d2d32 深炭灰
+        const bandK = Math.max(0, Math.min(1, (visT - 0.42) / 0.06));
+        const mixc = sparkC.map((v, i) => Math.round(v + (darkC[i] - v) * bandK));
         const colLit = `rgb(${mixc.join(',')})`;
         const colDim = `rgba(${mixc.join(',')},0.4)`;
         const colStarDim = `rgba(${mixc.join(',')},0.55)`;
