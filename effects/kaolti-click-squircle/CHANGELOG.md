@@ -1,5 +1,14 @@
 # 更新记录
 
+## 2.0.0 — 2026-12-09
+
+- 按原帖逐帧重做：原作是亮/暗双态拟物开关（314×148 胶囊凹槽 + 137×140 pow4 超椭圆旋钮，净行程约 146px），不是 1.x 理解的按压玩具。推翻重写渲染与交互。
+- 新增悬浮发光弧：旋钮外 3-5px 缝隙、约 180°，暗态蓝紫在 6 点钟、亮态暖金在 12 点钟，随行程沿圆周连续旋转；亮度/色相与背景、沁光、粒子散射全部由连续参数 t 驱动。
+- 像素点阵图标：暗态月亮（12×12 咬角圆盘 + 棋盘抖动暗格 + 十字星/单星）、亮态太阳（7×7 去角 45 格 + 正交 3 格/对角 2 格光芒），飞行途中粒子炸开重组。
+- 交互三种齐备：点击切换（过冲 8-12px 果冻回弹）、按住无级 scrubbing（松手过半 commit、未过半回弹）、键盘 Enter/空格；触摸竖向滚动不拦（touch-action: pan-y）。
+- 渲染分层：WebGL SDF 片元着色器画第 0-6 层（背景渐晕/凹槽/投影/泛光/磨砂体/玻璃细边/弧核心），Canvas 2D 画第 7 层点阵粒子；软渲染（SwiftShader/llvmpipe）自动整条退 Canvas 2D。prefers-reduced-motion 瞬时切换。
+- 契约更新：label 默认空不显示，配置后渲染在滑轨外下方、pointer-events 不挡命中、颜色跟随明暗；onChange 回调参数改为 isLight 布尔；mountEffect 返回仅 { destroy, update }。
+
 ## 1.1.0 — 2026-12-08
 
 - 补齐统一 gameweb 组件契约：顶部 GAMEWEB-CONTRACT 注释、集中 DEFAULTS 配置（文案/颜色/弹性参数/回调全可替换）、window.mountEffect 返回 { destroy(), update() }；destroy 彻底释放 rAF、WebGL 上下文、事件与 ResizeObserver，可重复调用。
