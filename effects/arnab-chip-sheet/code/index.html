@@ -57,7 +57,7 @@ GAMEWEB-CONTRACT:
   .cs-hint { margin: 0 2px 12px; color: #8a857e; font-size: 12.5px; line-height: 1.5; }
 
   /* ---------- 场景层：角色卡池 ---------- */
-  .cs-scene { position: relative; }
+  .cs-scene { position: relative; padding-top: 68px; }
   .cs-grid {
     display: grid;
     grid-template-columns: minmax(0,1fr) minmax(0,1fr);
@@ -102,10 +102,12 @@ GAMEWEB-CONTRACT:
 
   /* ---------- 停靠组：FAB + 胶囊条 ---------- */
   .cs-dock {
+    position: absolute;
+    top: 0; left: 12px; right: 12px;
+    z-index: 2;
     display: flex;
     align-items: center;
     gap: 10px;
-    margin: 0 12px 16px;
     min-width: 0;
   }
   .cs-fab {
@@ -391,12 +393,14 @@ GAMEWEB-CONTRACT:
       var root = document.createElement("div");
       root.className = "cs-root";
       root.innerHTML =
-        (cfg.hint ? '<p class="cs-hint"></p>' : '') +
-        '<div class="cs-dock">' +
-          '<button type="button" class="cs-fab" aria-label="筛选"><span class="cs-fab-ic">' + SLIDERS_ICON + '</span><i class="cs-fab-badge" aria-hidden="true"></i></button>' +
-          '<div class="cs-bar" role="toolbar" aria-label="筛选维度"></div>' +
+        '<div class="cs-scene">' +
+          '<div class="cs-dock">' +
+            '<button type="button" class="cs-fab" aria-label="筛选"><span class="cs-fab-ic">' + SLIDERS_ICON + '</span><i class="cs-fab-badge" aria-hidden="true"></i></button>' +
+            '<div class="cs-bar" role="toolbar" aria-label="筛选维度"></div>' +
+          '</div>' +
+          (cfg.hint ? '<p class="cs-hint"></p>' : '') +
+          '<div class="cs-grid"></div>' +
         '</div>' +
-        '<div class="cs-scene"><div class="cs-grid"></div></div>' +
         '<div class="cs-morph" aria-hidden="true">' +
           '<div class="cs-sheet" role="dialog" aria-modal="false">' +
             '<h2 class="cs-sheet-title"></h2>' +
@@ -691,15 +695,20 @@ GAMEWEB-CONTRACT:
       }
 
       function setContentOpacity(t) {
-        // t: 展开进度 0..1；标题先行、行 stagger、按钮最后
-        sheetTitle.style.opacity = clamp01((t - 0.12) / 0.25);
+        // t: 展开进度 0..1（按时间）；标题先行、行 stagger、按钮最后
+        sheetTitle.style.opacity = clamp01((t - 0.1) / 0.18);
         var chips = chipsBox.querySelectorAll(".cs-chip");
         for (var i = 0; i < chips.length; i++) {
           var row = parseInt(chips[i].getAttribute("data-row") || "0", 10);
-          var start = 0.22 + row * 0.14;
-          chips[i].style.opacity = clamp01((t - start) / 0.24);
+          var start = 0.22 + row * 0.17;
+          chips[i].style.opacity = clamp01((t - start) / 0.2);
         }
-        root.querySelector(".cs-actions").style.opacity = clamp01((t - 0.55) / 0.3);
+        root.querySelector(".cs-actions").style.opacity = clamp01((t - 0.62) / 0.28);
+      }
+
+      function setContentOpacityTime(elapsedMs) {
+        // 展开总时长 ~600ms 的时间轴版本
+        setContentOpacity(clamp01(elapsedMs / 600));
       }
 
       function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
@@ -806,9 +815,8 @@ GAMEWEB-CONTRACT:
             height: Math.max(20, bot - top),
             radius: springs.radius.x
           });
-          // 展开进度：以高度为主 0..1
-          var prog = clamp01(((bot - top) - g.height) / Math.max(1, (tg.bottom - tg.top) - g.height));
-          setContentOpacity(prog);
+          // 展开内容 stagger 按时间推进（标题先出、按排依次）
+          setContentOpacityTime(elapsed);
           var done = ["left", "width", "top", "bottom"].every(function (k) {
             return springDone(springs[k], 0.6, 2);
           });
