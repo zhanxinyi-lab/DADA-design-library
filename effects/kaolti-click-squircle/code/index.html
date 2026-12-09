@@ -429,6 +429,9 @@
       let pressing = false;
       let dragStartX = 0;
       let dragStartT = 0;
+      let dragVel = 0;
+      let lastDragDx = 0;
+      let lastDragMoveAt = 0;
       let dragDir = light ? -1 : 1;
       let squash = 0, squashVel = 0;
       let boost = 0;
@@ -518,12 +521,20 @@
       // 驱动源是视觉状态 visT: 点击飞行 2-3 帧内扫完全程(f040→f041 弧 66ms 内已从顶扫到左上),
       // 拖拽 scrubbing 时实时可逆跟随。弛豫项让落定后略微滞缓归位。
       let arcAng = light ? -65 : 90;
+      let sweepDir = light ? 1 : -1;
+      // 暗→亮(visT↑) 全程右侧逆时针上扫: 底90°→右30°(f092)→顶-65°; visT<0.5 段指数趋近保持 f092 右缘低位
+      function upBranch(t) {
+        if (t >= 0.5) return -65 - 310 * (1 - t);
+        return -65 + 155 * Math.exp(-t / 0.115);
+      }
+      // 亮→暗(visT↓) 走左侧镜像路径原路返回: f041 落暗瞬间弧在上左, 不会从右侧绕回
+      function downBranch(t) {
+        if (t >= 0.5) return -65 + 310 * (1 - t);
+        return -65 - 155 * Math.exp(-t / 0.115);
+      }
       function arcTarget() {
-        if (visT >= 0.5) return -65 - 310 * (1 - visT);
-        // 0→90°(底静止) 平滑接入线性扫掠段: t=0.15→76°, t=0.3→10°(f092 右缘), t=0.5→-70°(f182 顶偏左)
-        const lin = 110 - 240 * visT;
-        const ease = Math.min(1, visT / 0.3);
-        return 90 + (lin - 90) * ease;
+        if (visVel > 0.25) sweepDir = 1; else if (visVel < -0.25) sweepDir = -1;
+        return sweepDir > 0 ? upBranch(visT) : downBranch(visT);
       }
       function stepArc(dt) {
         const target = arcTarget();
@@ -794,6 +805,9 @@
         try { hit.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
         dragStartX = x;
         dragStartT = t;
+        dragVel = 0;
+        lastDragDx = 0;
+        lastDragMoveAt = 0;
         dragDir = light ? -1 : 1;
         squashVel += cfg.pressSquashImpulse;
         boost = Math.min(1, boost + 0.55);
@@ -819,6 +833,13 @@
             visT = nt;
             visVel = 0;
           }
+          // 记录松手前最近一段拖动的方向与时间: 松手时仍在朝目标方向拖则继续完成, 已反向或停下(>60ms未动)则弹回 (对齐 frame_184 拖到 t~0.55 回拖后仍回弹)
+          const stepDx = dx - lastDragDx;
+          if (Math.abs(stepDx) > 0.5) {
+            dragVel = dragVel * 0.4 + stepDx * 0.6;
+            lastDragMoveAt = performance.now();
+            lastDragDx = dx;
+          }
           if (e.cancelable) e.preventDefault();
         }
       }
@@ -836,7 +857,13 @@
           dragDir = light ? -1 : 1;
           setLightState(!light, true);
         } else {
-          const targetLight = t >= cfg.commitThreshold;
+          // 松手时的拖动方向决定去向: 最近 60ms 内仍在朝目标方向拖则继续完成, 已反向或停下则弹回原态
+          // 松手时的拖动方向决定去向: 速度按 wall-clock 距最后一次实际移动的时长指数衰减
+          // (按住不动 ~120ms 即归零),仍在朝目标方向拖则继续完成、已反向或停下则弹回原态
+          // (对齐 frame_184 拖到 t~0.55 回拖后仍回弹)
+          const idleMs = performance.now() - lastDragMoveAt;
+          const vEff = dragVel * Math.exp(-idleMs / 45);
+          const targetLight = Math.abs(vEff) < 2 ? light : vEff > 0;
           dragDir = targetLight ? 1 : -1;
           setLightState(targetLight, targetLight !== light);
         }
