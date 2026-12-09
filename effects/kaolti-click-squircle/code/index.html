@@ -1,28 +1,93 @@
 <!doctype html>
-<html lang="zh">
+<html lang="zh-CN">
 <head>
+<!-- GAMEWEB-CONTRACT: DADA 立即预约按钮(原生 WebGL SDF 弹性按压版)
+  挂载: 单文件直接打开时自动挂载到页面 .effect-stage；嵌入时用
+    const handle = window.mountEffect(container, config)
+    返回 { destroy(), update(nextConfig) }
+    destroy() 释放 WebGL 上下文/程序/缓冲、取消 rAF、解绑全部 pointer/keyboard/blur/
+    matchMedia 事件与 ResizeObserver、移除实例创建的全部 DOM，可重复调用，切路由零泄漏。
+    update(nextConfig) 合并配置后即时生效：文案、颜色、弹性参数都可在不重挂的情况下替换。
+  渲染架构: 单 fragment shader 超椭圆(pow4)SDF:深色底 + 鼓起变亮的主体 +
+    中心高光斑 + 边缘镜斑；按下压扁、随即鼓起发亮铺满，松开弹回。
+    WebGL 不可用时 Canvas 2D 径向渐变降级，同一套弹簧驱动。
+    「立即预约」文案是 DOM 覆盖层,不画进 shader,锚定方块中心、字号随方块尺寸自适应,
+    pointer-events: none 不挡命中;颜色按与 shader 相同的 lit 曲线在浅白(带深色柔影)
+    与深色之间平滑过渡,保证暗态/亮态都可读。
+  配置: window.EFFECT_CONFIG 或 mountEffect 第二参,字段及默认值
+    label          按钮文案(默认 '立即预约')
+    ariaLabel      无障碍名称(默认含 label 的操作说明)
+    bgColor        背景色 rgb 数组(默认 [0.035, 0.043, 0.071])
+    bodyDarkColor  主体暗态色(默认 [0.105, 0.112, 0.128])
+    bodyLitColor   主体亮态色(默认 [0.855, 0.835, 0.792])
+    hiDarkColor    高光斑暗态色(默认 [0.62, 0.64, 0.67])
+    hiLitColor     高光斑亮态色(默认 [0.98, 0.96, 0.92])
+    bloomStiffness 鼓起弹簧刚度(默认 46)
+    bloomDamping   鼓起弹簧阻尼(默认 6.4)
+    squashStiffness 压扁弹簧刚度(默认 78)
+    squashDamping  压扁弹簧阻尼(默认 8.2)
+    pressSquashImpulse 按下时压扁速度冲量(默认 8.2)
+    pressBloomImpulse  按下时鼓起速度冲量(默认 3.4)
+    releaseImpulse 松开时回弹冲量(默认 7.4)
+    maxBloomScale  鼓起放大系数(默认 4.2)
+    sizeRatio      方块半径相对容器短边比例(默认 0.17)
+    centerY        方块中心纵向位置(0~1,默认 0.43,OpenGL 坐标自下而上)
+    onPress()      按下回调
+    onRelease()    松开回调
+    onActivate()   在方块内松开一次算激活(点击/触屏/键盘通用)
+  推荐容器尺寸: 建议不小于 320×240,短边 200~800px 观感最佳；组件充满容器。
+  交互: 命中判定沿 shader 同一 pow4 场;鼠标/触屏 pointer 事件带 setPointerCapture,
+    Tab 聚焦后 Enter / Space 按下与松开;移出焦点自动松开。
+    aria-live 播报「按下，立即预约按钮鼓起并发亮 / 松开，立即预约按钮弹回」。
+  无障碍与降级: prefers-reduced-motion: reduce 时不跑弹簧,按住直接亮起、松开直接熄灭;
+    WebGL 缺失时用 Canvas 2D 近似;DPR 上限 2。
+  零外链零 CDN 零外部字体,不监听 wheel,自适应父容器与 DPR。
+-->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>圆角点击玩具</title>
+  <title>DADA 立即预约按钮</title>
   <style>
     * { box-sizing: border-box; margin: 0; }
     html, body { height: 100%; background: #090b12; }
-    #toy {
-      position: fixed;
+    .effect-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: 240px;
+      overflow: hidden;
+    }
+    .ks-hit {
+      position: absolute;
       inset: 0;
       display: block;
       width: 100%;
       height: 100%;
       padding: 0;
       border: 0;
-      background: #090b12;
+      background: transparent;
       color: inherit;
       cursor: pointer;
       touch-action: manipulation;
+      font: inherit;
     }
-    #toy:focus-visible { outline: 2px solid #f3efe6; outline-offset: -6px; }
-    canvas { display: block; width: 100%; height: 100%; }
-    .sr-only {
+    .ks-hit:focus-visible { outline: 2px solid #f3efe6; outline-offset: -6px; }
+    .ks-hit canvas { display: block; width: 100%; height: 100%; }
+    .ks-label {
+      position: absolute;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 3;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-select: none;
+      white-space: nowrap;
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      font-weight: 600;
+      letter-spacing: .12em;
+      color: rgb(245, 242, 235);
+      text-shadow: 0 1px 6px rgba(9, 11, 18, 0.85);
+    }
+    .ks-live {
       position: absolute;
       width: 1px;
       height: 1px;
@@ -36,237 +101,418 @@
   </style>
 </head>
 <body>
-  <button id="toy" type="button" aria-describedby="live" aria-label="圆角点击玩具。按下会鼓起并发亮，松开后弹回。也可用 Enter 或空格。">
-    <canvas id="view" width="960" height="720" aria-hidden="true"></canvas>
-  </button>
-  <p id="live" class="sr-only" role="status" aria-live="polite"></p>
+  <div class="effect-stage" id="stage"></div>
   <script>
-    const toy = document.getElementById('toy');
-    const canvas = document.getElementById('view');
-    const live = document.getElementById('live');
-    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    'use strict';
 
-    const vert = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.0,1.0);}';
-    const frag = [
-      'precision mediump float;',
-      'uniform vec2 uCenter;',
-      'uniform float uRadius;',
-      'uniform float uScale;',
-      'uniform vec2 uSquash;',
-      'uniform float uBloom;',
-      'float field(vec2 p){',
-      '  vec2 q=abs(p);',
-      '  return pow(pow(q.x,4.0)+pow(q.y,4.0),0.25);',
-      '}',
-      'void main(){',
-      '  vec2 p=(gl_FragCoord.xy-uCenter)/max(uSquash,vec2(0.35));',
-      '  float r=max(uRadius*uScale,1.0);',
-      '  float dist=(field(p/r)-1.0)*r;',
-      '  float edge=smoothstep(1.6,-1.2,dist);',
-      '  vec3 bg=vec3(0.035,0.043,0.071);',
-      '  float lit=smoothstep(0.04,0.82,uBloom);',
-      '  vec3 body=mix(vec3(0.105,0.112,0.128),vec3(0.855,0.835,0.792),lit);',
-      '  vec2 spot=p-vec2(0.0,r*0.06);',
-      '  float disc=smoothstep(r*0.34,r*0.12,length(spot));',
-      '  vec3 hi=mix(vec3(0.62,0.64,0.67),vec3(0.98,0.96,0.92),clamp(uBloom,0.0,1.0));',
-      '  vec2 specP=p-vec2(-r*0.1,r*0.2);',
-      '  float spec=smoothstep(r*0.16,0.0,length(specP));',
-      '  vec3 col=mix(bg,body,edge);',
-      '  col=mix(col,hi,disc*edge*0.85);',
-      '  col+=spec*edge*vec3(0.18+0.4*clamp(uBloom,0.0,1.0));',
-      '  gl_FragColor=vec4(col,1.0);',
-      '}'
-    ].join('');
+    const DEFAULTS = {
+      label: '立即预约',
+      ariaLabel: '',
+      bgColor: [0.035, 0.043, 0.071],
+      bodyDarkColor: [0.105, 0.112, 0.128],
+      bodyLitColor: [0.855, 0.835, 0.792],
+      hiDarkColor: [0.62, 0.64, 0.67],
+      hiLitColor: [0.98, 0.96, 0.92],
+      bloomStiffness: 46,
+      bloomDamping: 6.4,
+      squashStiffness: 78,
+      squashDamping: 8.2,
+      pressSquashImpulse: 8.2,
+      pressBloomImpulse: 3.4,
+      releaseImpulse: 7.4,
+      maxBloomScale: 4.2,
+      sizeRatio: 0.17,
+      centerY: 0.43,
+      onPress: null,
+      onRelease: null,
+      onActivate: null
+    };
 
-    let gl = canvas.getContext('webgl', { alpha: false, antialias: false, premultipliedAlpha: false });
-    let program = null;
-    let buffer = null;
-    let loc = {};
-    if (gl) {
-      function shader(type, source) {
-        const s = gl.createShader(type);
-        gl.shaderSource(s, source);
-        gl.compileShader(s);
-        return s;
+    function createEffect(container, config) {
+      const cfg = Object.assign({}, DEFAULTS, window.EFFECT_CONFIG || {}, config || {});
+      if (getComputedStyle(container).position === 'static') {
+        container.style.position = 'relative';
       }
-      program = gl.createProgram();
-      gl.attachShader(program, shader(gl.VERTEX_SHADER, vert));
-      gl.attachShader(program, shader(gl.FRAGMENT_SHADER, frag));
-      gl.linkProgram(program);
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) gl = null;
-    }
-    if (gl) {
-      buffer = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-      const at = gl.getAttribLocation(program, 'a');
-      gl.enableVertexAttribArray(at);
-      gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
-      gl.useProgram(program);
-      for (const name of ['uCenter', 'uRadius', 'uScale', 'uSquash', 'uBloom']) loc[name] = gl.getUniformLocation(program, name);
-    }
-    const ctx2d = gl ? null : canvas.getContext('2d');
 
-    let held = false;
-    let bloom = 0;
-    let bVel = 0;
-    let squash = 0;
-    let sVel = 0;
-    let raf = 0;
-    let last = 0;
-    let width = 960;
-    let height = 720;
+      // ---- DOM(全部实例内创建,不用 getElementById,多实例互不干扰) ----
+      const hit2 = document.createElement('button');
+      hit2.type = 'button';
+      hit2.className = 'ks-hit';
+      const canvas = document.createElement('canvas');
+      canvas.width = 960;
+      canvas.height = 720;
+      canvas.setAttribute('aria-hidden', 'true');
+      hit2.appendChild(canvas);
+      const labelEl = document.createElement('span');
+      labelEl.className = 'ks-label';
+      const live = document.createElement('p');
+      live.className = 'ks-live';
+      live.setAttribute('role', 'status');
+      live.setAttribute('aria-live', 'polite');
+      container.appendChild(hit2);
+      container.appendChild(labelEl);
+      container.appendChild(live);
 
-    function reduced() { return motion.matches; }
+      let dead = false;
+      const motion = matchMedia('(prefers-reduced-motion: reduce)');
 
-    function pose() {
-      const amount = Math.max(0, bloom);
-      const scale = 1 + amount * 4.2;
-      const sx = Math.max(0.45, 1 - squash);
-      const sy = Math.max(0.45, 1 + squash * 0.9);
-      const radius = Math.min(width, height) * 0.17;
-      return {
-        cx: width * 0.5,
-        cy: height * 0.43,
-        radius,
-        scale,
-        sx,
-        sy
-      };
-    }
+      // ---- shader ----
+      const vert = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.0,1.0);}';
+      const frag = [
+        'precision mediump float;',
+        'uniform vec2 uCenter;',
+        'uniform float uRadius;',
+        'uniform float uScale;',
+        'uniform vec2 uSquash;',
+        'uniform float uBloom;',
+        'uniform vec3 uBg;',
+        'uniform vec3 uBodyDark;',
+        'uniform vec3 uBodyLit;',
+        'uniform vec3 uHiDark;',
+        'uniform vec3 uHiLit;',
+        'float field(vec2 p){',
+        '  vec2 q=abs(p);',
+        '  return pow(pow(q.x,4.0)+pow(q.y,4.0),0.25);',
+        '}',
+        'void main(){',
+        '  vec2 p=(gl_FragCoord.xy-uCenter)/max(uSquash,vec2(0.35));',
+        '  float r=max(uRadius*uScale,1.0);',
+        '  float dist=(field(p/r)-1.0)*r;',
+        '  float edge=smoothstep(1.6,-1.2,dist);',
+        '  vec3 bg=uBg;',
+        '  float lit=smoothstep(0.04,0.82,uBloom);',
+        '  vec3 body=mix(uBodyDark,uBodyLit,lit);',
+        '  vec2 spot=p-vec2(0.0,r*0.06);',
+        '  float disc=smoothstep(r*0.34,r*0.12,length(spot));',
+        '  vec3 hi=mix(uHiDark,uHiLit,clamp(uBloom,0.0,1.0));',
+        '  vec2 specP=p-vec2(-r*0.1,r*0.2);',
+        '  float spec=smoothstep(r*0.16,0.0,length(specP));',
+        '  vec3 col=mix(bg,body,edge);',
+        '  col=mix(col,hi,disc*edge*0.85);',
+        '  col+=spec*edge*vec3(0.18+0.4*clamp(uBloom,0.0,1.0));',
+        '  gl_FragColor=vec4(col,1.0);',
+        '}'
+      ].join('');
 
-    function hit(px, py) {
-      const p = pose();
-      const dx = (px - p.cx) / p.sx;
-      const dy = ((height - py) - p.cy) / p.sy;
-      const r = Math.max(p.radius * p.scale, 1);
-      return Math.pow(Math.abs(dx) / r, 4) + Math.pow(Math.abs(dy) / r, 4) <= 1;
-    }
-
-    function resize() {
-      const dpr = Math.min(2, devicePixelRatio || 1);
-      width = Math.max(1, Math.round(canvas.clientWidth * dpr));
-      height = Math.max(1, Math.round(canvas.clientHeight * dpr));
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width;
-        canvas.height = height;
-      }
-      draw();
-    }
-
-    function draw() {
-      const p = pose();
+      let gl = canvas.getContext('webgl', { alpha: false, antialias: false, premultipliedAlpha: false });
+      let program = null;
+      let buffer = null;
+      let shaders = [];
+      let loc = {};
       if (gl) {
-        gl.viewport(0, 0, width, height);
-        gl.uniform2f(loc.uCenter, p.cx, p.cy);
-        gl.uniform1f(loc.uRadius, p.radius);
-        gl.uniform1f(loc.uScale, p.scale);
-        gl.uniform2f(loc.uSquash, p.sx, p.sy);
-        gl.uniform1f(loc.uBloom, Math.max(0, bloom));
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-        return;
+        function shader(type, source) {
+          const s = gl.createShader(type);
+          gl.shaderSource(s, source);
+          gl.compileShader(s);
+          shaders.push(s);
+          return s;
+        }
+        program = gl.createProgram();
+        gl.attachShader(program, shader(gl.VERTEX_SHADER, vert));
+        gl.attachShader(program, shader(gl.FRAGMENT_SHADER, frag));
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) gl = null;
       }
-      ctx2d.setTransform(1, 0, 0, 1, 0, 0);
-      ctx2d.clearRect(0, 0, width, height);
-      ctx2d.fillStyle = '#090b12';
-      ctx2d.fillRect(0, 0, width, height);
-      const r = p.radius * p.scale;
-      ctx2d.save();
-      ctx2d.translate(p.cx, height - p.cy);
-      ctx2d.scale(p.sx, p.sy);
-      const lit = Math.max(0, Math.min(1, (bloom - 0.04) / 0.78));
-      const g = ctx2d.createRadialGradient(0, r * 0.08, r * 0.08, 0, 0, r);
-      const body = Math.round(27 + lit * 190);
-      g.addColorStop(0, 'rgb(' + (210 + lit * 30) + ',' + (206 + lit * 30) + ',' + (198 + lit * 28) + ')');
-      g.addColorStop(0.42, 'rgb(' + body + ',' + (body - 4) + ',' + (body - 10) + ')');
-      g.addColorStop(1, 'rgb(' + Math.max(18, body - 28) + ',' + Math.max(20, body - 26) + ',' + Math.max(24, body - 20) + ')');
-      ctx2d.fillStyle = g;
-      ctx2d.beginPath();
-      ctx2d.roundRect(-r, -r, r * 2, r * 2, r * 0.42);
-      ctx2d.fill();
-      ctx2d.restore();
-    }
-
-    function calm() {
-      return !held && Math.abs(bloom) < 0.004 && Math.abs(bVel) < 0.004 && Math.abs(squash) < 0.004 && Math.abs(sVel) < 0.004;
-    }
-
-    function step(now) {
-      const dt = Math.min(0.032, Math.max(0.001, (now - last) / 1000));
-      last = now;
-      if (reduced()) {
-        bloom = held ? 1 : 0;
-        bVel = 0;
-        squash = 0;
-        sVel = 0;
-        return;
+      if (gl) {
+        buffer = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        const at = gl.getAttribLocation(program, 'a');
+        gl.enableVertexAttribArray(at);
+        gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+        gl.useProgram(program);
+        for (const name of ['uCenter', 'uRadius', 'uScale', 'uSquash', 'uBloom', 'uBg', 'uBodyDark', 'uBodyLit', 'uHiDark', 'uHiLit']) {
+          loc[name] = gl.getUniformLocation(program, name);
+        }
       }
-      bVel += ((held ? 1 : 0) - bloom) * 46 * dt;
-      bVel *= Math.exp(-6.4 * dt);
-      bloom += bVel * dt;
-      bloom = Math.max(-0.04, Math.min(1.4, bloom));
-      sVel += -squash * 78 * dt;
-      sVel *= Math.exp(-8.2 * dt);
-      squash += sVel * dt;
-      squash = Math.max(-0.46, Math.min(0.46, squash));
-    }
+      const ctx2d = gl ? null : canvas.getContext('2d');
 
-    function frame(now) {
-      step(now);
-      draw();
-      if (calm()) { raf = 0; return; }
-      raf = requestAnimationFrame(frame);
-    }
+      // ---- state ----
+      let held = false;
+      let pressing = false;
+      let bloom = 0;
+      let bVel = 0;
+      let squash = 0;
+      let sVel = 0;
+      let raf = 0;
+      let last = 0;
+      let width = 960;
+      let height = 720;
 
-    function wake(now) {
-      last = now || performance.now();
-      if (!raf) raf = requestAnimationFrame(frame);
-    }
+      function reduced() { return motion.matches; }
 
-    function press(fromKey) {
-      if (held) return;
-      held = true;
-      if (!reduced()) {
-        sVel = -8.2;
-        bVel += 3.4;
+      function pose() {
+        const amount = Math.max(0, bloom);
+        const scale = 1 + amount * cfg.maxBloomScale;
+        const sx = Math.max(0.45, 1 - squash);
+        const sy = Math.max(0.45, 1 + squash * 0.9);
+        const radius = Math.min(width, height) * cfg.sizeRatio;
+        return {
+          cx: width * 0.5,
+          cy: height * cfg.centerY,
+          radius,
+          scale,
+          sx,
+          sy
+        };
       }
-      live.textContent = fromKey ? '键盘按下，圆角方块鼓起并发亮' : '按下，圆角方块鼓起并发亮';
-      wake(performance.now());
-      draw();
+
+      function hit(px, py) {
+        const p = pose();
+        const dx = (px - p.cx) / p.sx;
+        const dy = ((height - py) - p.cy) / p.sy;
+        const r = Math.max(p.radius * p.scale, 1);
+        return Math.pow(Math.abs(dx) / r, 4) + Math.pow(Math.abs(dy) / r, 4) <= 1;
+      }
+
+      function placeLabel() {
+        const p = pose();
+        const dpr = width / Math.max(1, canvas.clientWidth || width);
+        // cy 是 OpenGL 坐标(自下而上),转成 CSS 自上而下;squash 拉伸绕中心进行,中心不动,
+        // 文案锚定方块中心,按压鼓起时位置不漂移
+        const topCss = (height - p.cy) / dpr;
+        labelEl.style.top = topCss + 'px';
+        labelEl.style.fontSize = Math.max(14, Math.min(48, (p.radius / dpr) * 0.34)) + 'px';
+        // 与 shader 相同的点亮曲线 lit = smoothstep(0.04, 0.82, bloom):
+        // 暗态清晰浅白 + 深色柔影,亮态平滑过渡到清晰深色、阴影渐隐
+        const t = Math.max(0, Math.min(1, (Math.max(0, bloom) - 0.04) / 0.78));
+        const lit = t * t * (3 - 2 * t);
+        const mix255 = (a, b) => Math.round(a + (b - a) * lit);
+        labelEl.style.color = 'rgb(' + mix255(245, 20) + ',' + mix255(242, 22) + ',' + mix255(235, 29) + ')';
+        const shadowAlpha = 0.85 * (1 - lit);
+        labelEl.style.textShadow = shadowAlpha > 0.02
+          ? '0 1px 6px rgba(9, 11, 18, ' + shadowAlpha.toFixed(3) + ')'
+          : 'none';
+      }
+
+      function draw() {
+        if (dead) return;
+        const p = pose();
+        if (gl) {
+          gl.viewport(0, 0, width, height);
+          gl.uniform2f(loc.uCenter, p.cx, p.cy);
+          gl.uniform1f(loc.uRadius, p.radius);
+          gl.uniform1f(loc.uScale, p.scale);
+          gl.uniform2f(loc.uSquash, p.sx, p.sy);
+          gl.uniform1f(loc.uBloom, Math.max(0, bloom));
+          gl.uniform3fv(loc.uBg, cfg.bgColor);
+          gl.uniform3fv(loc.uBodyDark, cfg.bodyDarkColor);
+          gl.uniform3fv(loc.uBodyLit, cfg.bodyLitColor);
+          gl.uniform3fv(loc.uHiDark, cfg.hiDarkColor);
+          gl.uniform3fv(loc.uHiLit, cfg.hiLitColor);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        } else if (ctx2d) {
+          ctx2d.setTransform(1, 0, 0, 1, 0, 0);
+          ctx2d.clearRect(0, 0, width, height);
+          const c255 = (c) => 'rgb(' + Math.round(c[0] * 255) + ',' + Math.round(c[1] * 255) + ',' + Math.round(c[2] * 255) + ')';
+          ctx2d.fillStyle = c255(cfg.bgColor);
+          ctx2d.fillRect(0, 0, width, height);
+          const r = p.radius * p.scale;
+          ctx2d.save();
+          ctx2d.translate(p.cx, height - p.cy);
+          ctx2d.scale(p.sx, p.sy);
+          const lit = Math.max(0, Math.min(1, (bloom - 0.04) / 0.78));
+          const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+          const g = ctx2d.createRadialGradient(0, r * 0.08, r * 0.08, 0, 0, r);
+          const top = mixc(cfg.hiDarkColor, cfg.hiLitColor, lit);
+          const body = mixc(cfg.bodyDarkColor, cfg.bodyLitColor, lit);
+          g.addColorStop(0, c255(top));
+          g.addColorStop(0.42, c255(body));
+          g.addColorStop(1, c255(mixc(cfg.bodyDarkColor, body, 0.7)));
+          ctx2d.fillStyle = g;
+          ctx2d.beginPath();
+          ctx2d.roundRect(-r, -r, r * 2, r * 2, r * 0.42);
+          ctx2d.fill();
+          ctx2d.restore();
+        }
+        placeLabel();
+      }
+
+      function calm() {
+        return !held && Math.abs(bloom) < 0.004 && Math.abs(bVel) < 0.004 && Math.abs(squash) < 0.004 && Math.abs(sVel) < 0.004;
+      }
+
+      function step(now) {
+        const dt = Math.min(0.032, Math.max(0.001, (now - last) / 1000));
+        last = now;
+        if (reduced()) {
+          bloom = held ? 1 : 0;
+          bVel = 0;
+          squash = 0;
+          sVel = 0;
+          return;
+        }
+        bVel += ((held ? 1 : 0) - bloom) * cfg.bloomStiffness * dt;
+        bVel *= Math.exp(-cfg.bloomDamping * dt);
+        bloom += bVel * dt;
+        bloom = Math.max(-0.04, Math.min(1.4, bloom));
+        sVel += -squash * cfg.squashStiffness * dt;
+        sVel *= Math.exp(-cfg.squashDamping * dt);
+        squash += sVel * dt;
+        squash = Math.max(-0.46, Math.min(0.46, squash));
+      }
+
+      function frame(now) {
+        if (dead) { raf = 0; return; }
+        step(now);
+        draw();
+        if (calm()) { raf = 0; return; }
+        raf = requestAnimationFrame(frame);
+      }
+
+      function wake(now) {
+        last = now || performance.now();
+        if (!raf) raf = requestAnimationFrame(frame);
+      }
+
+      function announcePressed(fromKey) {
+        live.textContent = (fromKey ? '键盘按下' : '按下') + '，' + cfg.label + '按钮鼓起并发亮';
+      }
+      function announceReleased(fromKey) {
+        live.textContent = (fromKey ? '键盘松开' : '松开') + '，' + cfg.label + '按钮弹回';
+      }
+
+      function press(fromKey) {
+        if (held || dead) return;
+        held = true;
+        if (!reduced()) {
+          sVel = -cfg.pressSquashImpulse;
+          bVel += cfg.pressBloomImpulse;
+        }
+        announcePressed(fromKey);
+        if (typeof cfg.onPress === 'function') { try { cfg.onPress(); } catch (e) { /* noop */ } }
+        wake(performance.now());
+        draw();
+      }
+
+      function release(fromKey, canActivate) {
+        if (!held || dead) return;
+        held = false;
+        if (!reduced()) sVel += cfg.releaseImpulse;
+        announceReleased(fromKey);
+        if (typeof cfg.onRelease === 'function') { try { cfg.onRelease(); } catch (e) { /* noop */ } }
+        if (pressing && canActivate && typeof cfg.onActivate === 'function') { try { cfg.onActivate(); } catch (e) { /* noop */ } }
+        pressing = false;
+        wake(performance.now());
+        draw();
+      }
+
+      // ---- events ----
+      function eventPoint(event) {
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return null;
+        return {
+          px: (event.clientX - rect.left) * (width / rect.width),
+          py: (event.clientY - rect.top) * (height / rect.height)
+        };
+      }
+      function onPointerDown(event) {
+        const pt = eventPoint(event);
+        if (!pt || !hit(pt.px, pt.py)) return;
+        try { hit2.setPointerCapture(event.pointerId); } catch (e) { /* noop */ }
+        pressing = true;
+        press(false);
+      }
+      function onPointerUp(event) {
+        const pt = eventPoint(event);
+        release(false, !!(pt && hit(pt.px, pt.py)));
+      }
+      function onPointerCancel() { release(false, false); }
+      function onKeyDown(event) {
+        if (event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return;
+        event.preventDefault();
+        pressing = true;
+        press(true);
+      }
+      function onKeyUp(event) {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        release(true, true);
+      }
+      function onBlur() { release(false, false); }
+      function onMotionChange() {
+        bloom = 0; bVel = 0; squash = 0; sVel = 0;
+        draw();
+      }
+      function onResize() {
+        if (dead) return;
+        const dpr = Math.min(2, devicePixelRatio || 1);
+        width = Math.max(1, Math.round(canvas.clientWidth * dpr));
+        height = Math.max(1, Math.round(canvas.clientHeight * dpr));
+        if (canvas.width !== width || canvas.height !== height) {
+          canvas.width = width;
+          canvas.height = height;
+        }
+        draw();
+      }
+
+      hit2.addEventListener('pointerdown', onPointerDown);
+      hit2.addEventListener('pointerup', onPointerUp);
+      hit2.addEventListener('pointercancel', onPointerCancel);
+      hit2.addEventListener('keydown', onKeyDown);
+      hit2.addEventListener('keyup', onKeyUp);
+      hit2.addEventListener('blur', onBlur);
+      motion.addEventListener('change', onMotionChange);
+      let ro = null;
+      if (window.ResizeObserver) {
+        ro = new ResizeObserver(onResize);
+        ro.observe(container);
+      }
+
+      function applyA11y() {
+        hit2.setAttribute('aria-label', cfg.ariaLabel || (cfg.label + '按钮。按下会鼓起并发亮，松开后弹回。也可用 Enter 或空格。'));
+        labelEl.textContent = cfg.label;
+      }
+
+      applyA11y();
+      onResize();
+
+      const handle = {
+        destroy() {
+          if (dead) return;
+          dead = true;
+          if (raf) cancelAnimationFrame(raf);
+          raf = 0;
+          hit2.removeEventListener('pointerdown', onPointerDown);
+          hit2.removeEventListener('pointerup', onPointerUp);
+          hit2.removeEventListener('pointercancel', onPointerCancel);
+          hit2.removeEventListener('keydown', onKeyDown);
+          hit2.removeEventListener('keyup', onKeyUp);
+          hit2.removeEventListener('blur', onBlur);
+          motion.removeEventListener('change', onMotionChange);
+          if (ro) { ro.disconnect(); ro = null; }
+          if (gl) {
+            try {
+              if (program) gl.deleteProgram(program);
+              if (buffer) gl.deleteBuffer(buffer);
+              for (const s of shaders) gl.deleteShader(s);
+              const ext = gl.getExtension('WEBGL_lose_context');
+              if (ext) ext.loseContext();
+            } catch (e) { /* noop */ }
+          }
+          gl = null;
+          hit2.remove();
+          labelEl.remove();
+          live.remove();
+        },
+        update(next) {
+          if (dead) return;
+          Object.assign(cfg, next || {});
+          applyA11y();
+          wake(performance.now());
+          draw();
+        }
+      };
+      return handle;
     }
 
-    function release(fromKey) {
-      if (!held) return;
-      held = false;
-      if (!reduced()) sVel += 7.4;
-      live.textContent = fromKey ? '键盘松开，圆角方块弹回' : '松开，圆角方块弹回';
-      wake(performance.now());
-      draw();
-    }
+    window.mountEffect = function (container, config) {
+      return createEffect(container, config);
+    };
 
-    toy.addEventListener('pointerdown', (event) => {
-      const rect = canvas.getBoundingClientRect();
-      const px = (event.clientX - rect.left) * (width / rect.width);
-      const py = (event.clientY - rect.top) * (height / rect.height);
-      if (!hit(px, py)) return;
-      toy.setPointerCapture(event.pointerId);
-      press(false);
-    });
-    toy.addEventListener('pointerup', () => release(false));
-    toy.addEventListener('pointercancel', () => release(false));
-    toy.addEventListener('keydown', (event) => {
-      if (event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return;
-      event.preventDefault();
-      press(true);
-    });
-    toy.addEventListener('keyup', (event) => {
-      if (event.key !== 'Enter' && event.key !== ' ') return;
-      release(true);
-    });
-    toy.addEventListener('blur', () => release(false));
-    motion.addEventListener('change', () => { bloom = 0; bVel = 0; squash = 0; sVel = 0; draw(); });
-    addEventListener('resize', resize);
-    resize();
+    (function () {
+      const stage = document.querySelector('.effect-stage');
+      if (stage) window.mountEffect(stage, window.EFFECT_CONFIG || {});
+    })();
   </script>
 </body>
 </html>
