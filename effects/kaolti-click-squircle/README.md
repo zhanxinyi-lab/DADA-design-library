@@ -27,4 +27,4 @@
 
 「立即预约」类文案默认不显示；配置 `label` 后显示在滑轨外下方、不挡命中，颜色跟随明暗态。
 
-自包含单个 `code/index.html`：挂载 `.effect-stage` 或调 `window.mountEffect(el, opts)`，`opts` 含 initialLight / label / ariaLabel / 颜色与弹簧参数 / onChange(isLight) / onPress / onRelease；返回 `{ destroy, update }`。
+自包含单个 `code/index.html`：挂载 `.effect-stage` 或调 `window.mountEffect(el, opts)`，`opts` 含 initialLight / label / ariaLabel / 颜色与弹簧参数 / onChange(isLight) / onPress / onRelease；返回 `{ destroy, update }`（另附只读的 `debugState()` 调试探针，供 QA 像素测量对照内部 t/visT/弧角/旋钮位置，不影响交互，生产可不使用）。

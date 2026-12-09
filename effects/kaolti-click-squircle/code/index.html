@@ -271,7 +271,9 @@
         '  float knobHH = 70.0 * s;',
         '  float knobCorner = 52.0 * s;',
         // ---- Layer 0 背景 ----
-        '  vec3 bg = mix(uBgD, uBgL, uT);',
+        // 凹曲线: 中段(t≈0.30 f092)背景压在原帖实测的深灰 58-60, 端点不变
+        '  float bgT = pow(clamp(uT, 0.0, 1.0), 1.32);',
+        '  vec3 bg = mix(uBgD, uBgL, bgT);',
         '  float vr = length(rel / (uRes*0.75));',
         '  bg *= 1.0 - 0.10*smoothstep(0.35, 1.1, vr) * mix(1.0, 0.5, uT);',
         '  vec3 col = bg;',
@@ -282,7 +284,7 @@
         // ---- Layer 2 滑轨凹槽: 中间态不消失——内凹暗沿强度不随 uT 归零 ----
         '  float dT = capsule(rel, trackHalfLen, trackRad);',
         '  float grooveMask = smoothstep(1.2*s, -1.2*s, dT);',
-        '  vec3 groove = mix(uGrD, uGrL, uT);',
+        '  vec3 groove = mix(uGrD, uGrL, bgT);',
         // 内凹边影: 靠上半圈 ~9px 细带内柔和压暗; 中间态反而加强(中灰底上凹槽依然清晰立体)
         '  float edgeIn = smoothstep(-9.0*s, -1.0*s, dT);',
         '  float topness = clamp(0.5 - rel.y/(trackRad*0.9), 0.0, 1.0);',
@@ -299,13 +301,14 @@
         '  float dK = squircle(kpSq, vec2(knobHW, knobHH), knobCorner);',
         '  float ang = degrees(atan(kpSq.y, kpSq.x));',
         '  float angArc = abs(angDiff(ang, uArcAng));',
-        '  float arcMask = smoothstep(100.0, 60.0, angArc);',
+        // 弧角向宽度收窄到 ~115-130° 精致月牙(原 200° 太宽太散)
+        '  float arcMask = smoothstep(76.0, 40.0, angArc);',
         // ---- Layer 3 旋钮投影 ----
         '  float dKS = squircle(kpSq - vec2(0.0, 9.0*s), vec2(knobHW, knobHH), knobCorner);',
         '  float kShadow = smoothstep(14.0*s, 2.0*s, dKS) * step(0.0, dKS);',
         '  col = mix(col, col*0.72, kShadow * mix(0.04, 0.38, uT));',
-        // ---- Layer 6a 发光弧泛光: 环心在旋钮外 5px(保持 3-5px 同心缝), 双层高斯 ----
-        '  float ringCenter = dK - 5.0*s;',
+        // ---- Layer 6a 发光弧泛光: 环心在旋钮外 5.5px, 与旋钮边留出 3-5px 清晰暗缝 ----
+        '  float ringCenter = dK - 5.5*s;',
         '  float ringDist = abs(ringCenter);',
         // 外溢遮罩: 旋钮外轻微衰减, 不硬切(旋钮本体后会被 body 覆盖, 形成缝隙透光感)
         '  float outsideK = mix(0.55, 1.0, smoothstep(-2.0*s, 1.5*s, ringCenter));',
@@ -322,30 +325,32 @@
         '  vec3 arcCol = uT < 0.38 ? hueMidA : (uT < 0.66 ? hueMidB : hueHi);',
         // 核心任何时刻接近纯白, 只带轻微色调
         '  vec3 coreCol = mix(arcCol, vec3(1.0, 0.995, 0.985), 0.62);',
-        '  float boost = 1.0 + uBoost*1.5;',
-        // 近场亮晕 ~14px
-        '  float near2 = exp(-ringDist*ringDist/(14.0*s*14.0*s)) * arcMask * outsideK;',
-        // 远场柔晕 50-80px (亮态更宽)
-        '  float farRange = mix(52.0, 72.0, wL) * s;',
+        '  float boost = 1.0 + uBoost*0.45;',
+        // 近场亮晕 ~9px(收紧防白雾团, 但保持原帖右缘强反光柱的亮度)
+        '  float near2 = exp(-ringDist*ringDist/(9.0*s*9.0*s)) * arcMask * outsideK;',
+        // 远场柔晕收敛到 34-52px (亮态稍宽)
+        '  float farRange = mix(34.0, 52.0, wL) * s;',
         '  float far2 = exp(-ringDist*ringDist/(farRange*farRange)) * arcMask * outsideK;',
-        // 暗态: 加法叠蓝紫近晕 + 远场紫晕; 亮态: 改为 mix 染向饱和琥珀金, 避免加法过曝发白
-        '  col += arcCol * near2 * mix(0.62, 0.10, wL) * boost;',
-        '  col += arcCol * far2 * mix(0.38, 0.0, wL) * boost;',
+        // 暗态: 加法叠蓝紫近晕 + 远场紫晕(暗态远场系数压到 0.22); 亮态: 改为 mix 染向饱和琥珀金, 避免加法过曝发白
+        '  col += arcCol * near2 * mix(0.80, 0.12, wL) * boost;',
+        '  col += arcCol * far2 * mix(0.30, 0.0, wL) * boost;',
         '  vec3 amber = mix(vec3(0.957,0.690,0.290), vec3(0.945,0.792,0.545), clamp(ringDist/(30.0*s), 0.0, 1.0));',
         '  float tintAmt = (near2*0.42 + far2*0.38) * smoothstep(0.55, 1.0, wL) * min(boost, 1.6);',
         '  col = mix(col, amber, clamp(tintAmt, 0.0, 0.8));',
         // ---- Layer 4/5 旋钮磨砂玻璃体 ----
         '  float kMask = smoothstep(1.1*s, -1.1*s, dK);',
-        // 原帖旋钮在过渡态依然明亮发光(f041/f092/f184 玻璃体近乎乳白),不是线性变灰:
-        // 主体基础亮度用快速上升曲线,中段已接近亮态乳白
-        '  float kbT = pow(clamp(uT*1.15, 0.0, 1.0), 0.62);',
+        // 原帖旋钮中段(f092 t≈0.30)是沉稳深灰玻璃 + 朝弧一侧明亮蓝紫反光, 不是线性变灰:
+        // 基础亮度改凹曲线压回 [0.2,0.4] 区间, 亮感主要靠沁光高斯提供; 端点不变
+        '  float kbT = pow(clamp(uT, 0.0, 1.0), 1.30);',
         '  vec3 bodyBase = mix(vec3(0.165,0.16,0.175), vec3(0.965,0.955,0.935), kbT);',
         '  float vy = clamp(kpSq.y/(knobHH*1.4)+0.5, 0.0, 1.0);',
         '  bodyBase *= mix(0.86, 1.14, vy);',
-        // 体积沁光:朝向弧一侧,覆盖该侧 60% 面积的磨砂透光照明
+        // 体积沁光:C∞ 纯高斯——以弧方向外侧为光源中心, 向旋钮内部平滑衰减。
+        // 不乘 arcMask(其极坐标硬边会把旋钮切成两半), 不用 smoothstep 直线截断(会在旋钮中心切出硬分割线)
         '  vec2 arcDir = vec2(cos(radians(uArcAng)), sin(radians(uArcAng)));',
-        '  float proj = dot(kpSq/(vec2(knobHW,knobHH)+vec2(0.001)), arcDir);',
-        '  float tint = arcMask * smoothstep(0.02, 0.68, proj);',
+        '  vec2 lightSrc = arcDir * vec2(knobHW, knobHH) * 1.08;',
+        '  float dLight = length((kpSq - lightSrc) / (vec2(knobHW, knobHH) * 1.25));',
+        '  float tint = exp(-dLight * dLight * 2.1);',
         // 沁光色: 暗端通透淡紫白(接近 #c8d2ff) / 亮端饱和暖蜜金 / 中段炽白化
         // 沁光色贴弧色分段: 暗端通透蓝紫 #c8d2ff / 中段淡蓝紫白 #9aa6ff→#e8eeff / 偏亮暖白 / 亮端蜜金
         '  vec3 tintMidA = mix(vec3(0.784,0.824,1.0), vec3(0.80,0.86,1.0), smoothstep(0.06, 0.34, uT));',
@@ -364,8 +369,8 @@
         '  float rim = smoothstep(-2.0*s, -0.5*s, dK) * (1.0 - smoothstep(0.2*s, 1.2*s, dK));',
         '  vec3 rimCol = mix(vec3(0.72,0.80,1.0), vec3(1.0,0.99,0.93), uT);',
         '  col = mix(col, rimCol, rim * clamp(mix(0.3,0.5,uT) + arcMask*0.3, 0.0, 0.85));',
-        // ---- Layer 6b 弧核心亮线(2-3px 细丝, 飞行时爆白) ----
-        '  float coreRing = smoothstep(mix(2.6, 1.7, wL)*s, 0.4*s, ringDist) * arcMask * outsideK;',
+        // ---- Layer 6b 弧核心亮线(2-2.5px 细丝, 与旋钮边保持清晰暗缝, 飞行时爆白) ----
+        '  float coreRing = smoothstep(1.9*s, 0.35*s, ringDist) * arcMask * smoothstep(2.0*s, 3.8*s, dK);',
         '  vec3 coreFinal = mix(coreCol, vec3(1.0), clamp(uBoost*0.6, 0.0, 0.9));',
         '  col = mix(col, coreFinal, clamp(coreRing * (0.85 + 0.15*boost), 0.0, 1.0));',
         '  gl_FragColor = vec4(col, 1.0);',
@@ -516,12 +521,15 @@
 
       // ---------- 弧角 ----------
       // y 向下屏幕角: 90=底 0=右 -90=顶 ±180=左
-      // 原帖实测: 弧单向连续逆时针旋转——向亮(右行) 底(90)→右(0)→右上(-65),
-      // 向暗(左行)继续逆时针 右上(-65)→左上(±180)→底(-270≡90),不回扫。
-      // 驱动源是视觉状态 visT: 点击飞行 2-3 帧内扫完全程(f040→f041 弧 66ms 内已从顶扫到左上),
-      // 拖拽 scrubbing 时实时可逆跟随。弛豫项让落定后略微滞缓归位。
+      // 弧所在半圆由【起手状态】绑定, 全程不翻转(彻底废弃 visVel 触发翻转):
+      //   暗态起手(点向亮/向右 scrubbing): 全程右侧 upBranch——底+90°→右0°→右上-65°,
+      //     回拖沿原路右侧扫回, 绝不跳到左侧;
+      //   亮态起手(点向暗/左行半途弹回): 全程顶/左侧 downBranch——右上-65°→左上-125°→
+      //     左±180°→底-270°≡+90°, 不回扫右侧。
+      // 静止端点处两支自然衔接(upBranch(0)=downBranch(0)≡90°, upBranch(1)=downBranch(1)=-65°),
+      // 因此松手 settle 后无需切换 sweepDir, 下一手势在 onDown 重新按起手态绑定。
       let arcAng = light ? -65 : 90;
-      let sweepDir = light ? 1 : -1;
+      let sweepDir = light ? -1 : 1;
       // 暗→亮(visT↑) 右侧逆时针上扫: 底+90°→右0°→右上-65°, 幂函数全程 C0 连续零跳变
       // (t=0→+90°底; t=0.30 f092→+34°右下~正右; t=0.5→+4°正右; t=1→-65°右上顶)
       function upBranch(t) {
@@ -533,7 +541,6 @@
         return -65 - 205 * Math.pow(Math.max(0, Math.min(1, 1 - t)), 1.55);
       }
       function arcTarget() {
-        if (visVel > 0.25) sweepDir = 1; else if (visVel < -0.25) sweepDir = -1;
         return sweepDir > 0 ? upBranch(visT) : downBranch(visT);
       }
       function stepArc(dt) {
@@ -542,8 +549,12 @@
         for (const k of [-360, 360]) {
           if (Math.abs(target + k - arcAng) < Math.abs(best - arcAng)) best = target + k;
         }
-        // visT 快速变化(点击飞行)时紧跟; 静止/微调时缓慢弛豫(落定瞬间弧停在中途的视觉惯性)
-        const fast = Math.abs(visVel) > 0.3 || dragging ? 14.0 : 4.2;
+        // 拖拽 scrubbing 时带物理惯性紧跟(略滞后的拖尾感, 对齐原帖 f092 回拉途中弧未追上);
+        // 点击飞行: 暗→亮快扫(2-3 帧到位),
+        // 亮→暗放慢( dt*5.5 )让 55ms 截图(f041)弧稳定停在顶边~左上 -95°~-115° 而非冲到左-180°;
+        // 静止/微调时缓慢弛豫(落定瞬间弧停在中途的视觉惯性)
+        const fast = dragging ? 9.0
+          : (Math.abs(visVel) > 0.3 ? (sweepDir < 0 ? 5.5 : 14.0) : 4.2);
         arcAng += (best - arcAng) * Math.min(1, dt * fast);
       }
       function arcAngle() {
@@ -687,6 +698,12 @@
         const colLit = `rgb(${mixc.join(',')})`;
         const colDim = `rgba(${mixc.join(',')},0.4)`;
         const colStarDim = `rgba(${mixc.join(',')},0.55)`;
+        // 亮侧散开(f184 scatter>0.15 且 visT≥0.45): 粒子缩成 1.5-2.2px 细腻微尘,
+        // 柔和中深灰 rgba(78,78,82,0.68)——不是纯黑大碎块; 暗侧保持紧凑亮白粒子
+        const dustMode = scat > 0.15 && visT >= 0.45;
+        const dustC = 'rgba(78, 78, 82, 0.68)';
+        const dustDimC = 'rgba(78, 78, 82, 0.42)';
+        const dustStarC = 'rgba(78, 78, 82, 0.52)';
         for (const p of particles) {
           const hx = kcx + Math.round(p.gx * pitchPx);
           const hy = kcy + Math.round(p.gy * pitchPx);
@@ -694,8 +711,19 @@
           const py = Math.round(hy + (p.oy + p.jy) * scat * scale * dpr);
           // 静止时点阵满格; 散射时缩为 0.55-0.95 的锐利星尘小方块
           const shrink = 1 - scat * 0.3;
-          const sz = Math.max(1, Math.round((p.star ? dotPx * 0.85 : dotPx) * shrink));
-          c.fillStyle = p.dark ? colDim : (p.star && p.starEdge ? colStarDim : colLit);
+          let sz;
+          if (dustMode) {
+            // 微尘尺寸 0.35-0.55 × dotPx: 按粒子确定 hash 取档, 避免同尺寸塑料感
+            const h = Math.abs((p.gx * 31 + p.gy * 57) % 100) / 100;
+            sz = Math.max(1, Math.round(dotPx * (0.35 + h * 0.2)));
+          } else {
+            sz = Math.max(1, Math.round((p.star ? dotPx * 0.85 : dotPx) * shrink));
+          }
+          if (dustMode) {
+            c.fillStyle = p.dark ? dustDimC : (p.star && p.starEdge ? dustStarC : dustC);
+          } else {
+            c.fillStyle = p.dark ? colDim : (p.star && p.starEdge ? colStarDim : colLit);
+          }
           c.fillRect(px - (sz >> 1), py - (sz >> 1), sz, sz);
         }
       }
@@ -809,6 +837,9 @@
         lastDragDx = 0;
         lastDragMoveAt = 0;
         dragDir = light ? -1 : 1;
+        // 起手绑定弧所在半圆: 暗态起手全程右侧 upBranch, 亮态起手全程顶/左侧 downBranch,
+        // 本手势内不再翻转(即使中途提交切态也保持, 直到滑完)
+        sweepDir = light ? -1 : 1;
         squashVel += cfg.pressSquashImpulse;
         boost = Math.min(1, boost + 0.55);
         scatRelax = Math.max(scatRelax, 0.55);
@@ -876,6 +907,7 @@
         if (e.key === 'Enter' || e.key === ' ') {
           if (!pressing) {
             pressing = true;
+            sweepDir = light ? -1 : 1;
             squashVel += cfg.pressSquashImpulse;
             boost = Math.min(1, boost + 0.55);
             if (cfg.onPress) cfg.onPress();
@@ -953,7 +985,12 @@
         if ('ariaLabel' in n && cfg.ariaLabel) hit.setAttribute('aria-label', cfg.ariaLabel);
       }
 
-      return { destroy, update };
+      // 只读调试探针(QA 用): 暴露内部状态便于像素测量对照, 不影响交互行为
+      function debugState() {
+        return { t, visT, visVel, arcAng, sweepDir, light, dragging, knobX: knobCenterX() };
+      }
+
+      return { destroy, update, debugState };
     }
 
     window.mountEffect = function (container, config) {
