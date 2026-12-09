@@ -151,13 +151,13 @@ GAMEWEB-CONTRACT:
     cardImage: null,
     materials: [
       { id: 'rainbow', label: '虹彩', hueCycling: 1, saturation: 0.95, brightness: 1.05, marbleContrast: 0.72,
-        glitterScale: 0, glitterStrength: 0, sparkleStrength: 0.55, diamondScale: 0, diamondStrength: 0, groutDarkness: 0 },
+        glitterScale: 0, glitterStrength: 0, sparkleStrength: 0.55, diamondScale: 0, diamondStrength: 0, groutDarkness: 0, bloomStrength: 1 },
       { id: 'silver', label: '银缎', hueCycling: 0.12, saturation: 0.1, brightness: 1.04, marbleContrast: 0.72,
-        glitterScale: 0, glitterStrength: 0, sparkleStrength: 0.12, diamondScale: 0, diamondStrength: 0, groutDarkness: 0 },
+        glitterScale: 0, glitterStrength: 0, sparkleStrength: 0.12, diamondScale: 0, diamondStrength: 0, groutDarkness: 0, bloomStrength: 1 },
       { id: 'glitter', label: '星闪', hueCycling: 0.04, saturation: 0.08, brightness: 1.0, marbleContrast: 1.0,
-        glitterScale: 42, glitterStrength: 1, sparkleStrength: 0.3, diamondScale: 0, diamondStrength: 0, groutDarkness: 0 },
+        glitterScale: 64, glitterStrength: 1, sparkleStrength: 0.3, diamondScale: 0, diamondStrength: 0, groutDarkness: 0, bloomStrength: 0.25 },
       { id: 'diamond', label: '菱镜', hueCycling: 0.5, saturation: 0.6, brightness: 1.0, marbleContrast: 0.85,
-        glitterScale: 0, glitterStrength: 0, sparkleStrength: 0.5, diamondScale: 20, diamondStrength: 1, groutDarkness: 0.3 }
+        glitterScale: 0, glitterStrength: 0, sparkleStrength: 0.5, diamondScale: 20, diamondStrength: 1, groutDarkness: 0.3, bloomStrength: 1 }
     ],
     defaultMaterial: 'rainbow',
     transitionMs: 400,
@@ -276,7 +276,10 @@ GAMEWEB-CONTRACT:
     '  vec4 m2 = mix(uMA2, uMB2, uT);',
     '  float hueCycling = m0.x, sat = m0.y, bright = m0.z, mcontrast = m0.w;',
     '  float glitScale = m1.x, glitStr = m1.y, sparkStr = m1.z, diaScale = m1.w;',
-    '  float diaStr = m2.x, groutD = m2.y;',
+    '  float diaStr = m2.x, groutD = m2.y, bloomStr = m2.z;',
+    '',
+    '  // 指针在卡面 uv 空间的距离（glitter 亮片提亮与 bloom 共用）',
+    '  float pd = length(vec2((vUv.x - (uPointer.x * 0.5 + 0.5)) * aspect, vUv.y - (1.0 - (uPointer.y * 0.5 + 0.5))));',
     '',
     '  // 视角流向：倾斜向量驱动色相/相位偏移',
     '  vec2 tiltV = vec2(uRy, -uRx) * 4.0;',
@@ -299,8 +302,11 @@ GAMEWEB-CONTRACT:
     '  foil *= bright * (0.72 + 0.5 * lum);',
     '',
     '  // ---- 脊线网络：细长液态丝纹（silk 主纹理，rainbow 的细脉络） ----',
-    '  // 在主流向正交方向压缩，拉长成丝；warp 两次保持弯曲',
-    '  vec2 sp = vec2(auv.x * 0.62 + auv.y * 0.78, auv.x * 1.05 - auv.y * 0.62);',
+    '  // 拉伸方向本身由低频噪声扰动，丝纹弯曲游走而非固定斜条纹',
+    '  float angJ = (fbm(auv * 1.7) - 0.5) * 1.7;',
+    '  float ca0 = cos(angJ), sa0 = sin(angJ);',
+    '  vec2 sp0 = vec2(auv.x * 0.62 + auv.y * 0.78, auv.x * 1.05 - auv.y * 0.62);',
+    '  vec2 sp = vec2(sp0.x * ca0 - sp0.y * sa0, sp0.x * sa0 + sp0.y * ca0);',
     '  vec2 sw1 = vec2(fbm(sp * 2.1 + vec2(3.1, 0.7)), fbm(sp * 2.1 + vec2(7.9, 4.3)));',
     '  float sn = fbm(sp * vec2(2.6, 9.5) + sw1 * 2.1);',
     '  float ridge = 1.0 - abs(sin(sn * 9.5 + dot(tiltV, vec2(2.2, 1.6))));',
@@ -320,11 +326,14 @@ GAMEWEB-CONTRACT:
     '    // 丝状脊线：暗一点的缎纹',
     '    silk *= 1.0 - ridge2 * 0.52;',
     '    silk *= 1.0 - ridge * 0.3;',
-    '    // 脊缘虹彩：橙/粉/淡紫细边',
+    '    // 脊缘虹彩：只取橙/粉/淡紫/淡蓝，色相带跳过绿色区',
     '    float iedge = smoothstep(0.06, 0.3, ridge2) * (1.0 - smoothstep(0.4, 0.85, ridge2));',
-    '    vec3 irid = pal(fract(sn * 1.4 + dot(tiltV, vec2(0.35, 0.25))), vec3(0.72, 0.55, 0.62), vec3(0.22, 0.16, 0.2), vec3(1.0), vec3(0.0, 0.1, 0.25));',
+    '    float th = fract(sn * 1.4 + dot(tiltV, vec2(0.35, 0.25)));',
+    '    float hh = th < 0.34 ? 0.015 + th / 0.34 * 0.055 : th < 0.67 ? 0.78 + (th - 0.34) / 0.33 * 0.17 : 0.62 + (th - 0.67) / 0.33 * 0.1;',
+    '    vec3 irid = hsv2rgb(vec3(hh, 0.38, 0.98));',
     '    silk = mix(silk, irid, iedge * 0.85);',
-    '    foil = mix(foil, silk, silkness);',
+    '    // 覆盖率放大：低 hueCycling 的丝缎材质铺满，不让底层含绿的油膜箔色透出',
+    '    foil = mix(foil, silk, clamp(silkness * 1.5, 0.0, 1.0));',
     '  }',
     '',
     '  // 彩虹模式的细脉络（红橙丝线）',
@@ -347,17 +356,17 @@ GAMEWEB-CONTRACT:
     '    float rndA = hash21(cell * 4.0 + q + 0.5);',
     '    float rndB = hash21(cell * 7.0 + q * 3.0 + 2.1);',
     '    vec3 diaCol;',
-    '    if (rndA < 0.42) {',
-    '      // 粉/品红谱系',
-    '      diaCol = hsv2rgb(vec3(0.83 + rndB * 0.14, 0.55 + rndB * 0.35, 0.9 + rndB * 0.1));',
-    '    } else if (rndA < 0.58) {',
-    '      diaCol = hsv2rgb(vec3(0.42 + rndB * 0.06, 0.5, 0.88)); // 薄荷',
-    '    } else if (rndA < 0.72) {',
-    '      diaCol = hsv2rgb(vec3(0.52 + rndB * 0.05, 0.55, 0.9)); // 青',
-    '    } else if (rndA < 0.82) {',
-    '      diaCol = hsv2rgb(vec3(0.12 + rndB * 0.04, 0.6, 0.95)); // 黄橙',
+    '    if (rndA < 0.40) {',
+    '      // 粉/品红谱系（降饱和，去糖果感）',
+    '      diaCol = hsv2rgb(vec3(0.83 + rndB * 0.14, 0.42 + rndB * 0.3, 0.9 + rndB * 0.1));',
+    '    } else if (rndA < 0.53) {',
+    '      diaCol = hsv2rgb(vec3(0.42 + rndB * 0.06, 0.38, 0.88)); // 薄荷',
+    '    } else if (rndA < 0.65) {',
+    '      diaCol = hsv2rgb(vec3(0.52 + rndB * 0.05, 0.42, 0.9)); // 青',
+    '    } else if (rndA < 0.75) {',
+    '      diaCol = hsv2rgb(vec3(0.12 + rndB * 0.04, 0.5, 0.95)); // 黄橙',
     '    } else {',
-    '      diaCol = vec3(0.88, 0.88, 0.92) * (0.8 + rndB * 0.3); // 灰白',
+    '      diaCol = vec3(0.88, 0.88, 0.93) * (0.75 + rndB * 0.35); // 银灰/半透白，约 25%',
     '    }',
     '    // 锥面定向光照：瓣朝向 vs 视线方向',
     '    vec2 fnorm = q < 0.5 ? vec2(0.0, 1.0) : q < 1.5 ? vec2(1.0, 0.0) : q < 2.5 ? vec2(0.0, -1.0) : vec2(-1.0, 0.0);',
@@ -389,14 +398,17 @@ GAMEWEB-CONTRACT:
     '    // 每颗随机法线，随倾斜独立明暗',
     '    vec2 snorm = (hash22(lid) - 0.5) * 2.2;',
     '    float facing = clamp(0.5 + dot(snorm, vec2(uRy, -uRx) * 3.2), 0.0, 1.0);',
-    '    // 大尺度软 fbm 调制亮度',
+    '    // 大尺度软 fbm 调制亮度：一片片亮区/暗区交替，幅度大',
     '    float modu = fbm(auv * 2.2 + tiltV * 0.1);',
-    '    float lum2 = clamp((0.35 + 1.05 * facing) * (0.6 + 0.85 * modu), 0.0, 1.6);',
-    '    // 底盘银粉/淡紫/白',
+    '    float lum2 = clamp((0.35 + 1.05 * facing) * (0.3 + 1.5 * modu), 0.0, 1.6);',
+    '    // 指针附近的亮片提亮（不整片叠白）',
+    '    float pGlow = exp(-pd * pd / (2.0 * 0.30 * 0.30 * aspect * aspect));',
+    '    // 底盘银粉/粉紫/白',
     '    float trnd = hash21(lid + 11.3);',
-    '    vec3 base = mix(vec3(0.93, 0.93, 0.97), vec3(0.86, 0.8, 0.95), step(0.6, trnd));',
+    '    vec3 base = mix(vec3(0.93, 0.92, 0.97), vec3(0.92, 0.8, 0.94), step(0.5, trnd));',
     '    base = mix(base, vec3(1.0), step(0.85, trnd));',
     '    vec3 seq = base * lum2;',
+    '    seq *= 1.0 + pGlow * 0.85;',
     '    // 凸面反光点',
     '    float dome = smoothstep(0.55, 0.0, r);',
     '    seq += vec3(1.0) * pow(dome, 2.5) * facing * 0.8;',
@@ -431,13 +443,11 @@ GAMEWEB-CONTRACT:
     '    foil = mix(foil, img.rgb * (0.8 + 0.35 * lum), 0.72);',
     '  }',
     '',
-    '  // ---- 镜面高光：跟随指针的大片软白 bloom（半径约卡宽 35%） ----',
-    '  vec2 hp = vec2(uPointer.x * ca, uPointer.y);',
-    '  float hd = length(vec2((vUv.x - (uPointer.x * 0.5 + 0.5)) * aspect, vUv.y - (1.0 - (uPointer.y * 0.5 + 0.5))));',
+    '  // ---- 镜面高光：跟随指针的大片软白 bloom（半径约卡宽 35%，强度按材质预设） ----',
     '  float bloomOn = smoothstep(1.28, 0.95, length(uPointer));',
-    '  float glare = exp(-hd * hd / (2.0 * 0.16 * 0.16 * aspect * aspect));',
-    '  float halo = exp(-hd * hd / (2.0 * 0.35 * 0.35 * aspect * aspect));',
-    '  foil += vec3(1.0) * (glare * 0.42 + halo * 0.3) * bloomOn;',
+    '  float glare = exp(-pd * pd / (2.0 * 0.16 * 0.16 * aspect * aspect));',
+    '  float halo = exp(-pd * pd / (2.0 * 0.35 * 0.35 * aspect * aspect));',
+    '  foil += vec3(1.0) * (glare * 0.42 + halo * 0.3) * bloomOn * bloomStr;',
     '',
     '  // ---- 光照：随倾斜的整体明暗 ----',
     '  float light = dot(normalize(vec2(-uRy, uRx) + vec2(1e-5)), normalize(e + vec2(1e-5)));',
@@ -757,9 +767,13 @@ GAMEWEB-CONTRACT:
         var disc = b.querySelector('.disc');
         if (disc) { disc.style.width = d + 'px'; disc.style.height = d + 'px'; }
       });
-      swRow.style.bottom = '2%';
-      var stripCss = d + 26; // 直径 + 标签 + 间距
-      hintEl.style.bottom = 'calc(2% + ' + stripCss + 'px)';
+      var li = layoutInfo();
+      var dpr = state.dpr || 1;
+      var marginCss = li.marginPx / dpr;
+      var stripZoneCss = li.stripZonePx / dpr;
+      var hintZoneCss = li.hintZonePx / dpr;
+      swRow.style.bottom = marginCss + 'px';
+      hintEl.style.bottom = (marginCss + stripZoneCss + hintZoneCss * 0.35) + 'px';
       needRender = true;
       render();
     }
@@ -769,15 +783,12 @@ GAMEWEB-CONTRACT:
       ro.observe(stage);
     }
 
-    // 卡几何（单位：设备像素）：色板直径 ≈ 卡宽 13%，色板区高度 ≈ 直径的 1.5 倍；
+    // 卡几何（单位：设备像素）：色板直径 ≈ 卡宽 13%；
     // 卡高取「(容器高 - 色板区) 的 85%」，同时受卡宽 ≤ 容器宽 82% 约束。
-    // 布局：卡顶贴画布顶留 3%，色板条贴底 2%。
     function cardGeom() {
       var W = state.w, H = state.h, ar = cfg.aspectRatio;
       // 宽度上限
       var cwW = W * cfg.cardScale;
-      // 高度上限：cardH = (H - strip) * 0.85，strip = 0.13 * cardW * 1.5，cardW = cardH * ar
-      // => cardH * (1 + 0.85 * 1.5 * 0.13 * ar / H * H) … 直接迭代两次收敛
       var cardH = H * 0.7;
       for (var it = 0; it < 3; it++) {
         var stripH = cardH * ar * 0.13 * 1.5;
@@ -787,6 +798,25 @@ GAMEWEB-CONTRACT:
       var ch = cw / ar;
       return { hwPx: cw / 2, hhPx: ch / 2 };
     }
+
+    // 「卡 + 提示 + 色板」作为一组垂直居中：上下留白均分，组内间距各处一致。
+    // 返回设备像素单位的布局量。
+    function layoutInfo() {
+      var W = state.w, H = state.h, dpr = state.dpr || 1;
+      var g = cardGeom();
+      var stripZonePx = (swatchDiam() + 26) * dpr; // 色板直径 + 标签/间距
+      var hintZonePx = 34 * dpr;                   // 提示语一区
+      var groupH = g.hhPx * 2 + hintZonePx + stripZonePx;
+      var freePx = Math.max(0, H - groupH);
+      var marginPx = freePx / 2;
+      return {
+        g: g, marginPx: marginPx,
+        stripZonePx: stripZonePx, hintZonePx: hintZonePx,
+        // 卡中心 ndc（向上为正，画布中心为 0）
+        cyNdc: 1 - 2 * (marginPx + g.hhPx) / H
+      };
+    }
+    function cardCenterNdc() { return layoutInfo().cyNdc; }
     // 色板直径（CSS px）：卡宽 13% 与配置下限取大
     function swatchDiam() {
       var g = cardGeom();
@@ -807,7 +837,7 @@ GAMEWEB-CONTRACT:
       return {
         v0: [m.hueCycling, m.saturation, m.brightness, m.marbleContrast],
         v1: [m.glitterScale, m.glitterStrength, m.sparkleStrength, m.diamondScale],
-        v2: [m.diamondStrength, m.groutDarkness, 0, 0]
+        v2: [m.diamondStrength, m.groutDarkness, m.bloomStrength, 0]
       };
     }
 
@@ -829,10 +859,8 @@ GAMEWEB-CONTRACT:
       var worldHW = ndcHalfW * FOV * dist * ca2;
       var worldHH = worldHW / cfg.aspectRatio;
       gl.uniform2f(uni.uScale, worldHW, worldHH);
-      // 卡中心 NDC：卡顶贴画布顶（留 3%），向下平移
-      var hhNdc = g.hhPx / (state.h / 2);
-      var topNdc = 0.97;
-      gl.uniform2f(uni.uCenter, 0, -(topNdc - hhNdc));
+      // 卡中心 NDC：组垂直居中
+      gl.uniform2f(uni.uCenter, 0, -cardCenterNdc());
       gl.uniform2f(uni.uCanvas, state.w, state.h);
       gl.uniform1f(uni.uAspect, cfg.aspectRatio);
       gl.uniform2f(uni.uPointer, state.px, state.py);
@@ -847,8 +875,8 @@ GAMEWEB-CONTRACT:
       gl.uniform4f(uni.uMB0, mB.v0[0], mB.v0[1], mB.v0[2], mB.v0[3]);
       gl.uniform4f(uni.uMA1, mA.v1[0], mA.v1[1], mA.v1[2], mA.v1[3]);
       gl.uniform4f(uni.uMB1, mB.v1[0], mB.v1[1], mB.v1[2], mB.v1[3]);
-      gl.uniform4f(uni.uMA2, mA.v2[0], mA.v2[1], 0, 0);
-      gl.uniform4f(uni.uMB2, mB.v2[0], mB.v2[1], 0, 0);
+      gl.uniform4f(uni.uMA2, mA.v2[0], mA.v2[1], mA.v2[2], 0);
+      gl.uniform4f(uni.uMB2, mB.v2[0], mB.v2[1], mB.v2[2], 0);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, textTex);
       gl.uniform1i(uni.uText, 0);
@@ -869,7 +897,7 @@ GAMEWEB-CONTRACT:
       ctx.clearRect(0, 0, W, H);
       var g = cardGeom();
       var cw = g.hwPx * 2, ch = g.hhPx * 2;
-      var cx = W / 2, cy = H / 2 - H * 0.06;
+      var cx = W / 2, cy = H / 2 - cardCenterNdc() * H / 2;
       var x0 = cx - cw / 2, y0 = cy - ch / 2;
       var rad = 0.045 * cw;
       var m = cfg.materials[state.matB];
@@ -978,7 +1006,7 @@ GAMEWEB-CONTRACT:
       var hwCss = g.hwPx / dpr, hhCss = g.hhPx / dpr;
       var ndcHW = hwCss / (r.width / 2);
       var ndcHH = hhCss / (r.height / 2);
-      var cyNdc = 0.97 - ndcHH; // 卡中心 ndc（向上为正）
+      var cyNdc = cardCenterNdc(); // 卡中心 ndc（向上为正）
       return { x: nx / ndcHW, y: (ny - cyNdc) / ndcHH };
     }
     function onMove(ev) {
