@@ -49,6 +49,7 @@
       position: absolute; inset: 0;
       width: 100%; height: 100%;
       pointer-events: none;
+      filter: drop-shadow(0 0 9px rgba(255, 60, 190, 0.38)) saturate(1.12);
     }
     .ls-row { position: relative; display: flex; gap: 14px; align-items: center; }
     .ls-row button {
@@ -374,6 +375,7 @@
       let rafId = 0;
       let destroyed = false;
       let perfAccum = 0, perfCount = 0, perfMax = 0;
+      const perfSamples = [];
 
       // 低频噪声（静止微颤 ±3-6% 量级）
       function wobbleX(t) {
@@ -400,8 +402,12 @@
           inside = true; under = keyIndex; target = pills[keyIndex].cx;
         } else if (pointer) {
           const dr = dock.getBoundingClientRect();
+          // 「离开整排」按胶囊行的垂直范围判断，不按 dock 的内边距大盒子——
+          // 原帖里光标滑到行下方远处液体就缩回第一枚
+          const rowT = pills[0].el.getBoundingClientRect();
+          const rowTop = rowT.top - 46, rowBot = rowT.bottom + 34;
           inside = pointer.x >= dr.left - 8 && pointer.x <= dr.right + 8
-            && pointer.y >= dr.top && pointer.y <= dr.bottom;
+            && pointer.y >= rowTop && pointer.y <= rowBot;
           if (inside) {
             target = clamp(pointer.x - dr.left, pills[0].left, pills[N - 1].right);
             under = pills.findIndex((b) => {
@@ -430,14 +436,30 @@
         }
 
         /* --- 填充量插值：灌慢退快 --- */
+        // 灌注始终跟随液头走过的连续进度（原帖液体是物理连续体，前沿不会超过光标走过的位置）：
+        // 指针在枚上停稳只保证「光标身后」的枚满灌；光标所在枚按液头局部进度灌，
+        // 光标只走到某枚边缘时那枚只会被前沿擦入浅口，不会整枚漫灌。
         const fillTargets = pills.map((b, i) => {
           if (!engaged) return 0;
           if (!inside) return i === HOME ? 1 : 0;
-          if (settled) return i <= under ? 1 : 0;
           const start = b.left - b.width * 0.08;
-          const end = b.left + b.width * 0.7;
+          const end = b.left + b.width * 0.92;
           const t = clamp((headX - start) / (end - start), 0, 1);
-          return t * t * (3 - 2 * t);
+          const prog = t * t * (3 - 2 * t);
+          if (under >= 0) {
+            if (i < under) return 1;                  // 光标身后的枚满灌
+            if (i === under) {
+              if (settled) {
+                // 停稳后液体继续漫过光标位置，灌到全枚（原帖 hover 停稳后该枚满灌、文字转深色）
+                const local = clamp((headX - b.left) / b.width, 0, 1);
+                return local > 0.42 ? 1 : prog * 0.82;
+              }
+              return prog * 0.82;
+            }
+            if (i === under + 1) return prog * 0.12;  // 前方一枚只被前沿轻触
+            return 0;
+          }
+          return prog;                                // gap：纯跟随液头
         });
         for (let i = 0; i < N; i++) {
           const tg = fillTargets[i];
@@ -454,7 +476,7 @@
           }
           if (drainPhase[i] > 0) {
             const el = time - drainPhase[i];
-            if (el > 0.16 && !sat && time > beadCooldown && i === 1) {
+            if (el > 0.04 && !sat && time > beadCooldown && i === 1) {
               // 断颈：在 gap 里凝出卫星珠
               const a = pills[i - 1], b = pills[i];
               sat = { x: (a.right + b.left) / 2 + 2, y: a.cy, r: 1, t: time };
@@ -479,7 +501,7 @@
           const mkT = covered && !isCurrent ? 1 : 0;
           marks[i] += (mkT - marks[i]) * (reduce ? 1 : 1 - Math.exp(-dt * 14));
           if (Math.abs(marks[i] - mkT) < 0.004) marks[i] = mkT;
-          const dk = shown[i] > 0.45 && !isCurrent;
+          const dk = shown[i] > 0.45;   // 被液体覆盖的文字一律转深色（原帖当前枚也一样）
           if (dk !== darks[i]) {
             darks[i] = dk;
             buttons[i].classList.toggle('ls-dark', dk);
@@ -498,6 +520,7 @@
 
         const cost = performance.now() - t0;
         perfAccum += cost; perfCount++;
+        if (perfSamples.length < 4096) perfSamples.push(cost);
         if (cost > perfMax) perfMax = cost;
 
         rafId = requestAnimationFrame(frame);
@@ -551,7 +574,7 @@
         let droplet = null;
         if (!engaged) {
           const b = pills[HOME];
-          droplet = { x: b.left + b.r * 0.42 + wx * 0.4, y: b.cy + wy * 0.3, r: b.height * 0.26 };
+          droplet = { x: b.left + b.r * 0.78 + wx * 0.4, y: b.cy + wy * 0.3, r: b.height * 0.22 };
         }
 
         // 卫星珠
@@ -571,28 +594,49 @@
             for (const f of fills) {
               const b = f.b;
               const cy = b.cy + wy * 0.35;
-              const dx = Math.abs(x - b.cx) - (b.width / 2 - b.r);
-              const dxx = dx > 0 ? dx : 0;
               const dy = y - cy;
-              const capD = Math.sqrt(dxx * dxx + dy * dy) - b.r + 1.5;
+              const dxq = Math.max(Math.abs(x - b.cx) - (b.width / 2 - b.r), 0);
+              const capD = Math.sqrt(dxq * dxq + dy * dy) - b.r + 1.5;
               let d = capD;
+              let frontStreak = 0;
               if (f.g < 0.985) {
-                // 前缘：x>fx 裁掉，弯月向前鼓出
+                // 前缘：胶囊与前缘切割的交集（液体约束在胶囊内），弯月向前鼓出
                 const bulge = (hPill * 0.16) * (1 - (dy / (b.r * 1.05)) * (dy / (b.r * 1.05)));
                 const fxw = f.fx + (bulge > 0 ? bulge : 0) + wobbleX(time * 1.7 + f.i) * 0.8;
                 const fd = (x - fxw) * 0.9;
-                d = smin(capD, fd, 4.5);
+                d = Math.max(capD, fd) - 1.5;  // 交集 + 少许软化
+                const behind = fxw - x;
+                if (behind > -2 && behind < hPill * 0.3) {
+                  const wave = Math.sin(y * 0.62 + x * 0.18 + time * 9.5 + f.i * 1.7)
+                    + Math.sin((y - x) * 0.31 + time * 5.8);
+                  if (wave > 0.72) {
+                    frontStreak = clamp(1 - Math.abs(behind - hPill * 0.1) / (hPill * 0.22), 0, 1) * 0.55;
+                  }
+                }
               }
               const v = 0.5 - d * invK;
               if (v > 0) {
                 F += v;
-                const hu = hue0[f.i] ? 1 : 0;
-                if (hu) hn1 += v; else hn0 += v;
+                // 色相按胶囊内水平位置在「本枚色相 ↔ 相邻枚色相」间渐变（腰部渐变）：
+                // 向左借前一枚的色相、向右借后一枚的色相，跨越 hueBlend 宽度过渡
+                const b2 = f.b;
+                const u = clamp((x - b2.left) / b2.width, 0, 1);
+                const hb = Math.max(0.05, cfg.hueBlend || 0.5);
+                const prevHue = f.i > 0 ? (hue0[f.i - 1] ? 1 : 0) : (hue0[f.i] ? 1 : 0);
+                const nextHue = f.i < N - 1 ? (hue0[f.i + 1] ? 1 : 0) : (hue0[f.i] ? 1 : 0);
+                const ownHue = hue0[f.i] ? 1 : 0;
+                let hu = ownHue;
+                const wl = clamp(1 - u / hb, 0, 1);          // 左端混入前一枚
+                const wr = clamp((u - (1 - hb)) / hb, 0, 1); // 右端混入后一枚
+                hu = lerp(hu, prevHue, wl * 0.85);
+                hu = lerp(hu, nextHue, wr * 0.85);
+                hn1 += v * hu; hn0 += v * (1 - hu);
                 hw += v;
+                if (frontStreak > 0) glowW += v * frontStreak;
                 // 前缘发光
                 if (f.g < 0.985) {
                   const dfx = Math.abs(x - f.fx);
-                  if (dfx < hPill * 0.3) glowW += v * (1 - dfx / (hPill * 0.3)) * 0.8;
+                  if (dfx < hPill * 0.3) glowW += v * (1 - dfx / (hPill * 0.3)) * 0.65;
                 }
               }
             }
@@ -616,10 +660,15 @@
               }
             }
 
-            // 初始水滴
+            // 初始水滴（贴内壁，约束在胶囊内不外溢）
             if (droplet) {
+              const b0 = pills[HOME];
               const dx = x - droplet.x, dy = y - droplet.y;
-              const d = Math.sqrt(dx * dx + dy * dy) - droplet.r;
+              const dd = Math.sqrt(dx * dx + dy * dy) - droplet.r;
+              const dy0 = y - (b0.cy + wy * 0.3);
+              const dxq0 = Math.max(Math.abs(x - b0.cx) - (b0.width / 2 - b0.r), 0);
+              const capD0 = Math.sqrt(dxq0 * dxq0 + dy0 * dy0) - b0.r + 1.5;
+              const d = Math.max(dd, capD0) - 1;
               const v = 0.5 - d * invK * 1.2;
               if (v > 0) { F += v; hn0 += v; hw += v; }
             }
@@ -665,9 +714,9 @@
               const b = f.b;
               if (x < b.left - 8 || x > Math.min(f.fx + 10, b.right + 14)) continue;
               const yRel = (y - b.top) / b.height;
-              if (yRel > 0.1 && yRel < 0.52) {
-                const sb = 1 - Math.abs(yRel - 0.27) / 0.21;
-                const s = clamp(sb, 0, 1) * clamp(depth + 0.25, 0, 1) * 0.62;
+              if (yRel > 0.06 && yRel < 0.58) {
+                const sb = 1 - Math.abs(yRel - 0.25) / 0.24;
+                const s = clamp(sb, 0, 1) * clamp(depth + 0.25, 0, 1) * 0.78;
                 r = lerp(r, sheenC[0], s);
                 g = lerp(g, sheenC[1], s);
                 bl = lerp(bl, sheenC[2], s);
@@ -752,8 +801,12 @@
         update,
         // 供验收测量（非契约必需，但不依赖它工作）
         get perf() {
+          const sorted = [...perfSamples].sort((a, b) => a - b);
+          const q = (p) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] : 0;
           return {
             avg: perfCount ? perfAccum / perfCount : 0,
+            p50: q(0.5),
+            p95: q(0.95),
             max: perfMax,
             count: perfCount,
           };
