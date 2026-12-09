@@ -1,0 +1,1017 @@
+<!doctype html>
+<!--
+GAMEWEB-CONTRACT:
+  挂载: window.mountEffect(container, config?) → { destroy(), update(next) }
+        独立打开本文件时自动挂载到 .effect-stage。
+  配置: window.EFFECT_CONFIG（Object.assign 合并默认值），字段：
+        copy:        { serial, name, rarity, badge, hint } 全部文案（改后重烘卡面纹理）
+        cardImage:   卡面贴图 URL / dataURL（null = 纯箔面，可覆盖箔层做角色插画底）
+        materials:   材质预设数组 [{ id,label, hueCycling,saturation,brightness,marbleContrast,
+                     glitterScale,glitterStrength,sparkleStrength,diamondScale,diamondStrength,groutDarkness }]
+        defaultMaterial: 默认材质 id（'rainbow' / 'silver' / 'glitter' / 'diamond'）
+        transitionMs:    材质切换插值时长（reduced-motion 下忽略，直接切）
+        maxTiltDeg:      整卡最大倾斜角（度）
+        bendAmount:      指针软弯曲幅度（世界单位，0 = 不弯）
+        damping:         阻尼跟随系数（0~1，越大越跟手）
+        aspectRatio:     卡宽 / 卡高（默认 0.7）
+        cardScale:       卡宽占容器宽比例（默认 0.56）
+        swatchScale:     色板直径（px）
+  推荐容器高度: 宽度的 1.15~1.3 倍（例如宽 480px → 高 560~620px），最小约 320px。
+  嵌入注意:
+    - 0 外链自包含；WebGL 不可用时降级为 Canvas 2D 静态卡（色板仍可切换材质）。
+    - 倾斜/弯曲由细分网格顶点着色器完成，不用 CSS transform；touch-action:none 只加在画布上，
+      页面滚轮与其它区域不受影响；不监听 wheel。
+    - prefers-reduced-motion: 无自动动画、无过渡，交互时直跳目标值渲染单帧。
+    - destroy() 释放 rAF、WebGL 上下文、全部事件监听、ResizeObserver、matchMedia 监听与自建 DOM。
+    - DPR 上限 2；渲染循环只在有变化时运行，静止时停止。
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>全息材质切换卡片</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: grid; place-items: center;
+    background: #101013;
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .effect-stage {
+    position: relative;
+    width: min(460px, 92vw);
+    height: min(600px, 88vh);
+  }
+  .holo-card-stage {
+    position: relative;
+    width: 100%; height: 100%;
+    min-height: 280px;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .holo-card-canvas {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    display: block;
+    touch-action: none;
+    cursor: grab;
+  }
+  .holo-card-swatches {
+    position: absolute;
+    left: 0; right: 0; bottom: 3.5%;
+    display: flex; justify-content: center; gap: clamp(14px, 4.5%, 30px);
+    pointer-events: none;
+    z-index: 2;
+  }
+  .holo-swatch {
+    pointer-events: auto;
+    display: flex; flex-direction: column; align-items: center; gap: 5px;
+    border: 0; background: transparent; padding: 2px;
+    cursor: pointer;
+    font: 500 11px/1.2 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: rgba(255,255,255,.72);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .holo-swatch:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 8px; }
+  .holo-swatch .disc {
+    position: relative;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.28), 0 1px 4px rgba(0,0,0,.45);
+  }
+  .holo-swatch .disc::after {
+    content: "";
+    position: absolute; inset: 0; margin: auto;
+    width: 34%; height: 34%;
+    background: #101013;
+    clip-path: polygon(50% 0%, 63% 37%, 100% 50%, 63% 63%, 50% 100%, 37% 63%, 0% 50%, 37% 37%);
+  }
+  .holo-swatch[aria-pressed="true"] .disc {
+    box-shadow:
+      0 0 0 2px #101013,
+      0 0 0 3.5px rgba(255,255,255,.92),
+      0 0 0 5px #101013,
+      0 0 0 6.5px rgba(255,255,255,.92),
+      0 1px 4px rgba(0,0,0,.45);
+  }
+  .holo-swatch[data-mat="rainbow"] .disc {
+    background:
+      radial-gradient(circle at 30% 25%, rgba(255,255,255,.85), transparent 42%),
+      conic-gradient(from 210deg, #ff3b30, #ff9500, #ffe920, #34c759, #32ade6, #5856d6, #af52de, #ff2d92, #ff3b30);
+  }
+  .holo-swatch[data-mat="silver"] .disc {
+    background:
+      radial-gradient(circle at 32% 28%, rgba(255,255,255,.95), transparent 46%),
+      linear-gradient(135deg, #e8e9ee, #c3c6d2 30%, #f2f0f4 52%, #b6b9c6 74%, #dfe0e7);
+  }
+  .holo-swatch[data-mat="glitter"] .disc {
+    background:
+      radial-gradient(circle at 30% 25%, rgba(255,255,255,.9), transparent 45%),
+      radial-gradient(circle at 50% 50%, rgba(255,255,255,.85) 1px, transparent 1.6px) 0 0 / 7px 7px,
+      radial-gradient(circle at 50% 50%, rgba(210,213,226,.9) 1px, transparent 1.6px) 3.5px 3.5px / 7px 7px,
+      linear-gradient(135deg, #c9cbd6, #a9adbd);
+  }
+  .holo-swatch[data-mat="diamond"] .disc {
+    background:
+      radial-gradient(circle at 30% 25%, rgba(255,255,255,.75), transparent 45%),
+      repeating-conic-gradient(from 45deg, #ff5f6d 0deg 22deg, #ffc371 22deg 45deg, #38ef7d 45deg 68deg, #43c6f1 68deg 90deg, #a044ff 90deg 112deg, #ff5f9e 112deg 135deg, #ffd166 135deg 158deg, #43e0c0 158deg 180deg, #ff5f6d 180deg 202deg, #ffc371 202deg 225deg, #38ef7d 225deg 248deg, #43c6f1 248deg 270deg, #a044ff 270deg 292deg, #ff5f9e 292deg 315deg, #ffd166 315deg 338deg, #43e0c0 338deg 360deg);
+  }
+  .holo-card-hint {
+    position: absolute;
+    left: 0; right: 0; bottom: 15.5%;
+    text-align: center;
+    font: 500 clamp(10px, 2.6vw, 12.5px)/1.2 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: rgba(255,255,255,.5);
+    pointer-events: none;
+    z-index: 2;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .holo-swatch, .holo-swatch .disc { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="effect-stage"></div>
+<script>
+(function () {
+  'use strict';
+
+  var DEFAULT_CONFIG = {
+    copy: {
+      serial: 'No. 001',
+      name: '星澜',
+      rarity: 'SSR · 限定典藏',
+      badge: 'DADA · 角色图鉴',
+      hint: '移动指针或手指转动卡片'
+    },
+    cardImage: null,
+    materials: [
+      { id: 'rainbow', label: '虹彩', hueCycling: 1, saturation: 0.95, brightness: 1.0, marbleContrast: 0.72,
+        glitterScale: 0, glitterStrength: 0, sparkleStrength: 0.55, diamondScale: 0, diamondStrength: 0, groutDarkness: 0 },
+      { id: 'silver', label: '银缎', hueCycling: 0.1, saturation: 0.1, brightness: 0.86, marbleContrast: 0.72,
+        glitterScale: 0, glitterStrength: 0, sparkleStrength: 0.12, diamondScale: 0, diamondStrength: 0, groutDarkness: 0 },
+      { id: 'glitter', label: '星闪', hueCycling: 0.04, saturation: 0.08, brightness: 1.0, marbleContrast: 1.0,
+        glitterScale: 44, glitterStrength: 1, sparkleStrength: 0.35, diamondScale: 0, diamondStrength: 0, groutDarkness: 0 },
+      { id: 'diamond', label: '菱镜', hueCycling: 0.8, saturation: 0.62, brightness: 1.0, marbleContrast: 0.85,
+        glitterScale: 0, glitterStrength: 0, sparkleStrength: 0.5, diamondScale: 22, diamondStrength: 1, groutDarkness: 0.3 }
+    ],
+    defaultMaterial: 'rainbow',
+    transitionMs: 400,
+    maxTiltDeg: 7.5,
+    bendAmount: 0.16,
+    damping: 0.22,
+    aspectRatio: 0.7,
+    cardScale: 0.62,
+    swatchScale: 44
+  };
+
+  var VERT_SRC = [
+    'attribute vec2 aPos;',
+    'uniform float uRx;', 'uniform float uRy;',
+    'uniform vec2 uBend;',      // 指针位置（卡平面世界坐标）
+    'uniform float uBendAmt;',
+    'uniform float uBendSigma;',
+    'uniform vec2 uScale;',     // 卡半宽半高
+    'uniform vec2 uCenter;',    // 卡中心 NDC 偏移
+    'uniform vec2 uCanvas;',    // 画布像素尺寸
+    'uniform float uAspect;',   // 卡宽/卡高
+    'varying vec2 vUv;',
+    'const float FOV = 0.5;',   // tan(fov/2)，fov 约 53 度
+    'void main() {',
+    '  vUv = vec2(aPos.x * 0.5 + 0.5, 1.0 - (aPos.y * 0.5 + 0.5));',
+    '  vec2 c = aPos;',
+    '  vec2 puv = vec2(c.x * uAspect, c.y);',
+    '  vec2 buv = vec2(uBend.x * uAspect, uBend.y);',
+    '  float dd = length(puv - buv);',
+    '  float bend = uBendAmt * exp(-dd * dd / (2.0 * uBendSigma * uBendSigma));',
+    '  vec3 p = vec3(c.x * uScale.x, c.y * uScale.y, bend);',
+    '  float cx = cos(uRx), sx = sin(uRx);',
+    '  p = vec3(p.x, p.y * cx - p.z * sx, p.y * sx + p.z * cx);',
+    '  float cy = cos(uRy), sy = sin(uRy);',
+    '  p = vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy);',
+    '  p.z -= 1.15;',
+    '  float ca = uCanvas.x / max(uCanvas.y, 1.0);',
+    '  vec2 ndc = vec2(p.x / (FOV * -p.z * ca), p.y / (FOV * -p.z));',
+    '  ndc -= uCenter;',
+    '  gl_Position = vec4(ndc, 0.0, 1.0);',
+    '}'
+  ].join('\n');
+
+  var FRAG_SRC = [
+    'precision highp float;',
+    'varying vec2 vUv;',
+    'uniform vec2 uScale;',
+    'uniform float uAspect;',
+    'uniform vec2 uPointer;',
+    'uniform float uRx;', 'uniform float uRy;',
+    'uniform float uRadius;',   // 圆角半径（卡宽归一）
+    'uniform float uEdgePx;',   // 画布像素对应的归一边宽
+    'uniform sampler2D uText;',
+    'uniform float uHasImage;',
+    'uniform sampler2D uImage;',
+    // 材质参数（A/B 两组，uT 插值）
+    'uniform vec4 uMA0;', 'uniform vec4 uMB0;', // x hueCycling y saturation z brightness w marbleContrast
+    'uniform vec4 uMA1;', 'uniform vec4 uMB1;', // x glitterScale y glitterStrength z sparkleStrength w diamondScale
+    'uniform vec4 uMA2;', 'uniform vec4 uMB2;', // x diamondStrength y groutDarkness
+    'uniform float uT;',
+    'uniform float uTime;',
+    '',
+    'float hash21(vec2 p) { p = fract(p * vec2(234.34, 435.345)); p += dot(p, p + 34.23); return fract(p.x * p.y); }',
+    'vec2 hash22(vec2 p) { float n = hash21(p); return vec2(n, hash21(p + n + 17.17)); }',
+    'float vnoise(vec2 p) {',
+    '  vec2 i = floor(p), f = fract(p);',
+    '  vec2 u = f * f * (3.0 - 2.0 * f);',
+    '  float a = hash21(i), b = hash21(i + vec2(1.0, 0.0)), c = hash21(i + vec2(0.0, 1.0)), d = hash21(i + vec2(1.0, 1.0));',
+    '  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);',
+    '}',
+    'float fbm(vec2 p) {',
+    '  float v = 0.0, a = 0.5;',
+    '  for (int i = 0; i < 4; i++) { v += a * vnoise(p); p = p * 2.03 + vec2(11.7, 5.3); a *= 0.5; }',
+    '  return v;',
+    '}',
+    'vec3 hsv2rgb(vec3 c) {',
+    '  vec3 rgb = clamp(abs(mod(c.x * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);',
+    '  return c.z * mix(vec3(1.0), rgb, c.y);',
+    '}',
+    // 液体大理石流纹相位：大尺度 domain warp + 细褶皱，斜向流动
+    'float marblePhase(vec2 uv, float aspect) {',
+    '  vec2 q = vec2(uv.x * aspect, uv.y) * 2.2;',
+    '  vec2 w = vec2(fbm(q * 1.4 + vec2(0.0, 1.3)), fbm(q * 1.4 + vec2(4.7, 9.1)));',
+    '  vec2 w2 = vec2(fbm(q * 5.6 + vec2(8.2, 1.9)), fbm(q * 5.6 + vec2(2.4, 7.7)));',
+    '  float diag = uv.x * aspect * 1.1 + uv.y * 0.85;',
+    '  return diag + w.x * 1.5 + w.y * 0.8 + w2.x * 0.9 + w2.y * 0.55;',
+    '}',
+    'float sdRRect(vec2 p, vec2 b, float r) {',
+    '  vec2 q = abs(p) - b + r;',
+    '  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;',
+    '}',
+    '',
+    'void main() {',
+    '  vec2 p = (vUv - 0.5) * 2.0;',
+    '  float aspect = uAspect;',
+    '  float ca = uScale.x / max(uScale.y, 1e-4);',
+    '  vec2 e = vec2(p.x * ca, p.y);',
+    '',
+    '  // ---- 阴影（卡外区域） ----',
+    '  vec2 shadowC = e + vec2(-uRy, uRx) * 0.55 + vec2(0.0, 0.035);',
+    '  float shD = sdRRect(shadowC, vec2(ca * 0.985, 0.985), uRadius / ca * 1.4);',
+    '  float shadow = smoothstep(0.42, -0.04, shD) * 0.42;',
+    '',
+    '  // ---- 卡体裁剪 ----',
+    '  float d = sdRRect(e, vec2(ca, 1.0), uRadius / ca);',
+    '  float inEdge = uEdgePx * 2.2;',
+    '  float cardA = smoothstep(0.0, inEdge, -d);',
+    '  if (cardA < 0.004) { gl_FragColor = vec4(0.0, 0.0, 0.0, shadow * 0.9); return; }',
+    '',
+    '  // ---- 材质参数插值 ----',
+    '  vec4 m0 = mix(uMA0, uMB0, uT);',
+    '  vec4 m1 = mix(uMA1, uMB1, uT);',
+    '  vec4 m2 = mix(uMA2, uMB2, uT);',
+    '  float hueCycling = m0.x, sat = m0.y, bright = m0.z, mcontrast = m0.w;',
+    '  float glitScale = m1.x, glitStr = m1.y, sparkStr = m1.z, diaScale = m1.w;',
+    '  float diaStr = m2.x, groutD = m2.y;',
+    '',
+    '  // 视角流向：倾斜向量驱动色相/相位偏移',
+    '  vec2 tiltV = vec2(uRy, -uRx) * 4.0;',
+    '',
+    '  // ---- 基础箔色：液态大理石能带（铬面反射感） ----',
+    '  float ph = marblePhase(vUv, aspect);',
+    '  float hue = fract(ph * (0.5 + hueCycling * 0.9) + dot(tiltV, vec2(0.32, 0.22)));',
+    '  float lum = fbm(vec2(vUv.x * aspect, vUv.y) * 3.1 + tiltV * 0.15);',
+    '  vec3 foil = hsv2rgb(vec3(hue, sat, bright));',
+    '  // 能带明暗：锯齿平滑化 → 宽亮面 + 暗谷，对比度随材质',
+    '  float band = abs(fract(ph * 0.9) - 0.5) * 2.0;',
+    '  float chrome = smoothstep(0.1, 0.92, band);',
+    '  float lumv = mix(0.85 + 0.3 * lum, 0.5 + 0.85 * chrome, clamp(mcontrast, 0.0, 1.2) * 0.85);',
+    '  foil *= lumv;',
+    '  // 谷缘虹彩流苏（低饱和材质也有一点）',
+    '  float fringe = smoothstep(0.32, 0.5, band) * (1.0 - smoothstep(0.55, 0.85, band));',
+    '  foil += hsv2rgb(vec3(fract(hue + 0.13), 0.65, 1.0)) * fringe * 0.22 * (0.25 + hueCycling);',
+    '  // 衍射细纹：沿流纹方向的高频细谱带',
+    '  float diff = sin(ph * 21.0 + dot(tiltV, vec2(3.0, 2.2))) * 0.5 + 0.5;',
+    '  foil += (diff - 0.5) * 0.16 * hueCycling * sat;',
+    '',
+    '  // ---- 菱镜（diamond）：正向方格 + 四瓣锥面碎闪 ----',
+    '  if (diaStr > 0.001) {',
+    '    vec2 rp = vec2(vUv.x * aspect, vUv.y);',
+    '    vec2 grid = rp * diaScale;',
+    '    vec2 cell = floor(grid);',
+    '    vec2 fr = fract(grid);',
+    '    vec2 h = hash22(cell);',
+    '    // 每格随机错位重采样流纹 → 碎裂感',
+    '    vec2 ruv = fract(vUv + (h - 0.5) * 0.55 + tiltV * 0.008);',
+    '    float ph2 = marblePhase(ruv, aspect);',
+    '    float hue2 = fract(ph2 * 0.5 + h.x * 0.35 + dot(tiltV, vec2(0.32, 0.22)));',
+    '    vec3 diaCol = hsv2rgb(vec3(hue2, max(sat, 0.5), bright));',
+    '    diaCol *= 0.8 + 0.38 * fbm(vec2(ruv.x * aspect, ruv.y) * 3.1);',
+    '    // 四瓣锥面：以格心为顶点，按象限定向明暗',
+    '    vec2 ctr = fr - 0.5;',
+    '    float facet = 0.0;',
+    '    if (abs(ctr.x) > abs(ctr.y)) facet = sign(ctr.x) * (0.5 - abs(ctr.x));',
+    '    else facet = sign(ctr.y) * (0.5 - abs(ctr.y));',
+    '    diaCol *= 1.0 + facet * 0.85;',
+    '    // 格心亮点',
+    '    float cr = length(ctr);',
+    '    diaCol += vec3(1.0) * smoothstep(0.28, 0.0, cr) * 0.1;',
+    '    // 格缝凹槽',
+    '    vec2 gw = min(fr, 1.0 - fr);',
+    '    float groove = smoothstep(0.0, 0.09, min(gw.x, gw.y));',
+    '    diaCol *= mix(1.0 - groutD, 1.0, groove);',
+    '    foil = mix(foil, diaCol, diaStr);',
+    '  }',
+    '',
+    '  // ---- 闪粉（glitter）：蜂窝圆亮片点阵 ----',
+    '  if (glitStr > 0.001) {',
+    '    vec2 gp = vec2(vUv.x * aspect, vUv.y) * glitScale;',
+    '    vec2 id = floor(gp);',
+    '    vec2 off = vec2(mod(id.y, 2.0) * 0.5, 0.0);',
+    '    vec2 lid = floor(gp + off);',
+    '    vec2 center = lid - off + 0.5;',
+    '    vec2 dv = gp - center;',
+    '    dv.x /= (aspect * 0.92);',
+    '    float r = length(dv);',
+    '    float rnd = hash21(lid);',
+    '    // 每颗亮片独立法线朝向（半球随机），与视角比较产生独立明暗',
+    '    vec2 snorm = (hash22(lid) - 0.5) * 1.6;',
+    '    vec2 view = vec2(uRy, -uRx) * 2.6;',
+    '    float facing = 0.5 + 0.5 * dot(snorm, view);',
+    '    // 亮片底盘：珍珠银粉，亮度受大尺度流纹调制',
+    '    float modu = fbm(vec2(vUv.x * aspect, vUv.y) * 2.4 + tiltV * 0.1);',
+    '    vec3 seq = vec3(0.78, 0.79, 0.84) * (0.55 + 0.75 * modu);',
+    '    seq = mix(seq, hsv2rgb(vec3(fract(rnd * 0.5 + ph * 0.5), sat * 2.2, 0.95)), sat * 0.3);',
+    '    // 圆片内明暗：压印凸面感',
+    '    float dome = sqrt(max(1.0 - r * r / 0.19, 0.0));',
+    '    float shade = 0.55 + 0.7 * facing;',
+    '    seq *= shade;',
+    '    seq += vec3(1.0) * pow(max(dome - 0.25, 0.0), 2.0) * facing * 0.5;',
+    '    // 缝隙',
+    '    float mask = smoothstep(0.5, 0.44, r);',
+    '    foil = mix(foil * 0.88, seq, mask * glitStr);',
+    '  }',
+    '',
+    '  // ---- 细白闪点（vivid/glitter 撒点） ----',
+    '  if (sparkStr > 0.001) {',
+    '    vec2 sp = vec2(vUv.x * aspect, vUv.y) * 84.0;',
+    '    vec2 sid = floor(sp);',
+    '    vec2 srnd = hash22(sid);',
+    '    vec2 spos = sid + srnd;',
+    '    float sd2 = length(sp - spos);',
+    '    float gate = hash21(sid + vec2(7.3, 3.1));',
+    '    float ang = fract(hash21(sid) * 6.0 + dot(vec2(uRy, -uRx), vec2(2.4, 2.0)) + uTime * 0.0);',
+    '    float tw = smoothstep(0.55, 0.95, 1.0 - abs(ang * 2.0 - 1.0));',
+    '    float dot_ = smoothstep(0.16, 0.02, sd2) * step(0.82, gate) * tw;',
+    '    foil += vec3(1.0) * dot_ * sparkStr * 1.6;',
+    '  }',
+    '',
+    '  // ---- 卡面插画底图（可选） ----',
+    '  if (uHasImage > 0.5) {',
+    '    vec4 img = texture2D(uImage, vUv);',
+    '    foil = mix(foil, img.rgb * (0.8 + 0.35 * lum), 0.72);',
+    '  }',
+    '',
+    '  // ---- 镜面高光：跟随指针的软白 bloom ----',
+    '  vec2 hp = vec2(uPointer.x * ca, uPointer.y);',
+    '  float hd = length(e - hp);',
+    '  float inside = smoothstep(1.4, 0.0, length(vec2(uPointer.x, uPointer.y)));',
+    '  float bloom = exp(-hd * hd / (2.0 * 0.24 * 0.24)) * (0.45 + 0.55 * inside) * inside;',
+    '  foil += vec3(1.0) * bloom * 1.15;',
+    '',
+    '  // ---- 光照：随倾斜的整体明暗 ----',
+    '  float light = dot(normalize(vec2(-uRy, uRx) + vec2(1e-5)), normalize(e + vec2(1e-5)));',
+    '  foil *= 1.0 + light * min(abs(uRx) + abs(uRy), 0.5) * 0.55;',
+    '',
+    '  // ---- 边缘白边（卡纸厚度） ----',
+    '  float edgeDist = -d;',
+    '  float rimLight = smoothstep(0.055, 0.0, edgeDist);',
+    '  vec3 rimCol = vec3(0.96, 0.96, 0.99) * (0.85 + 0.35 * lum);',
+    '  foil = mix(foil, rimCol, rimLight * 0.85);',
+    '',
+    '  // ---- 卡面文字纹理（黑字 + 黑星） ----',
+    '  vec4 tx = texture2D(uText, vUv);',
+    '  float ta = clamp(tx.a, 0.0, 1.0);',
+    '  vec3 tcol = ta > 0.001 ? tx.rgb / ta : vec3(0.0);',
+    '  vec3 outCol = foil * (1.0 - ta) + tcol * ta;',
+    '',
+    '  // 阴影合成（卡外缘 soft shadow 不受卡裁剪）',
+    '  outCol = mix(vec3(0.0), outCol, cardA);',
+    '  float alpha = max(cardA, shadow * (1.0 - cardA));',
+    '  gl_FragColor = vec4(outCol, alpha);',
+    '}'
+  ].join('\n');
+
+  // ---------- 工具 ----------
+  function compileShader(gl, type, src) {
+    var s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      var log = gl.getShaderInfoLog(s);
+      gl.deleteShader(s);
+      throw new Error('shader: ' + log);
+    }
+    return s;
+  }
+
+  function drawStar(ctx, cx, cy, r) {
+    ctx.beginPath();
+    var k = r * 0.18;
+    ctx.moveTo(cx, cy - r);
+    ctx.quadraticCurveTo(cx + k, cy - k, cx + r, cy);
+    ctx.quadraticCurveTo(cx + k, cy + k, cx, cy + r);
+    ctx.quadraticCurveTo(cx - k, cy + k, cx - r, cy);
+    ctx.quadraticCurveTo(cx - k, cy - k, cx, cy - r);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 预烘焙卡面文字纹理（黑字，随网格弯曲）
+  function bakeTextTexture(cfg, w, h) {
+    var cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    var ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#0a0a0c';
+    var heavy = '"Segoe UI", "PingFang SC", "Microsoft YaHei", "Heiti SC", sans-serif';
+    ctx.textBaseline = 'alphabetic';
+    // 左上编号
+    ctx.font = '800 ' + (0.046 * w) + 'px ' + heavy;
+    ctx.fillText(cfg.copy.serial, 0.07 * w, 0.068 * h + 0.046 * w * 0.5);
+    drawStar(ctx, 0.915 * w, 0.052 * h, 0.026 * w);
+    drawStar(ctx, 0.5 * w, 0.38 * h, 0.15 * w);
+    // 大标题（角色名）：撑到卡宽 62%，不够大就放大
+    var name = cfg.copy.name;
+    var size = 0.16 * w;
+    ctx.font = '900 ' + size + 'px ' + heavy;
+    var tw = ctx.measureText(name).width;
+    if (tw > 0) {
+      var target = 0.62 * w;
+      size = size * (target / tw);
+      size = Math.min(size, 0.19 * w);
+      ctx.font = '900 ' + size + 'px ' + heavy;
+    }
+    ctx.textAlign = 'center';
+    ctx.fillText(name, 0.5 * w, 0.66 * h);
+    // 细线
+    ctx.strokeStyle = '#0a0a0c';
+    ctx.lineWidth = Math.max(1.5, 0.004 * w);
+    ctx.beginPath();
+    ctx.moveTo(0.21 * w, 0.705 * h);
+    ctx.lineTo(0.79 * w, 0.705 * h);
+    ctx.stroke();
+    // 稀有度小字（拉开字距）
+    var sub = cfg.copy.rarity;
+    ctx.font = '600 ' + (0.036 * w) + 'px ' + heavy;
+    var spaced = sub.split('').join('  ');
+    ctx.fillText(spaced, 0.5 * w, 0.755 * h);
+    // 底部胶囊
+    var capW = 0.58 * w, capH = 0.052 * h, capX = 0.5 * w - capW / 2, capY = 0.845 * h;
+    ctx.lineWidth = Math.max(1.6, 0.005 * w);
+    var rr = capH / 2;
+    ctx.beginPath();
+    ctx.moveTo(capX + rr, capY);
+    ctx.lineTo(capX + capW - rr, capY);
+    ctx.arc(capX + capW - rr, capY + rr, rr, -Math.PI / 2, Math.PI / 2);
+    ctx.lineTo(capX + rr, capY + capH);
+    ctx.arc(capX + rr, capY + rr, rr, Math.PI / 2, Math.PI * 1.5);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.font = '700 ' + (0.028 * w) + 'px ' + heavy;
+    ctx.fillText(cfg.copy.badge.split('').join(' '), 0.5 * w, capY + capH * 0.66);
+    ctx.textAlign = 'left';
+    return cv;
+  }
+
+  // ---------- 主挂载 ----------
+  window.mountEffect = function (container, userCfg) {
+    var cfg = {};
+    // 深合并一层 + materials 单独处理
+    var base = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+    var ext = Object.assign({}, window.EFFECT_CONFIG || {}, userCfg || {});
+    cfg = Object.assign(base, ext);
+    cfg.copy = Object.assign({}, DEFAULT_CONFIG.copy, (window.EFFECT_CONFIG && window.EFFECT_CONFIG.copy) || {}, (userCfg && userCfg.copy) || {});
+    if (!Array.isArray(cfg.materials) || !cfg.materials.length) cfg.materials = JSON.parse(JSON.stringify(DEFAULT_CONFIG.materials));
+    cfg.materials = cfg.materials.map(function (m) { return Object.assign({}, DEFAULT_CONFIG.materials[0], m); });
+
+    var destroyed = false;
+    var listeners = [];
+    function on(target, type, fn, opts) {
+      target.addEventListener(type, fn, opts);
+      listeners.push([target, type, fn, opts]);
+    }
+
+    // DOM
+    var stage = document.createElement('div');
+    stage.className = 'holo-card-stage';
+    var canvas = document.createElement('canvas');
+    canvas.className = 'holo-card-canvas';
+    stage.appendChild(canvas);
+    var swRow = document.createElement('div');
+    swRow.className = 'holo-card-swatches';
+    stage.appendChild(swRow);
+    var hintEl = document.createElement('div');
+    hintEl.className = 'holo-card-hint';
+    hintEl.textContent = cfg.copy.hint || '';
+    if (!cfg.copy.hint) hintEl.style.display = 'none';
+    stage.appendChild(hintEl);
+    container.appendChild(stage);
+
+    // 状态
+    var state = {
+      rx: 0, ry: 0, trx: 0, try_: 0,
+      px: 0, py: 0, tpx: 0, tpy: 0,
+      hover: false,
+      matA: 0, matB: 0, t: 1, transT0: 0, transitioning: false,
+      w: 0, h: 0, dpr: 1,
+      textTexVersion: 0
+    };
+    function matIndex(id) {
+      for (var i = 0; i < cfg.materials.length; i++) if (cfg.materials[i].id === id) return i;
+      return 0;
+    }
+    state.matA = state.matB = matIndex(cfg.defaultMaterial);
+
+    var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var reduced = mq.matches;
+
+    // ---- 色板 ----
+    var swButtons = [];
+    var swListeners = [];
+    function clearSwatches() {
+      swListeners.forEach(function (rec) {
+        try { rec[0].removeEventListener(rec[1], rec[2]); } catch (e) {}
+      });
+      swListeners.length = 0;
+      swRow.innerHTML = '';
+      swButtons = [];
+    }
+    function buildSwatches() {
+      clearSwatches();
+      cfg.materials.forEach(function (m, i) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'holo-swatch';
+        b.setAttribute('data-mat', m.id);
+        b.setAttribute('aria-pressed', i === state.matB ? 'true' : 'false');
+        b.setAttribute('aria-label', '切换材质：' + (m.label || m.id));
+        var disc = document.createElement('span');
+        disc.className = 'disc';
+        var sz = cfg.swatchScale + 'px';
+        disc.style.width = sz; disc.style.height = sz;
+        b.appendChild(disc);
+        var lab = document.createElement('span');
+        lab.textContent = m.label || m.id;
+        b.appendChild(lab);
+        (function (idx) {
+          var fn = function () { setMaterial(idx); };
+          b.addEventListener('click', fn);
+          swListeners.push([b, 'click', fn]);
+        })(i);
+        swRow.appendChild(b);
+        swButtons.push(b);
+      });
+    }
+    function markSwatches() {
+      swButtons.forEach(function (b, i) { b.setAttribute('aria-pressed', i === state.matB ? 'true' : 'false'); });
+    }
+
+    function setMaterial(idx) {
+      if (idx === state.matB && !state.transitioning) return;
+      state.matA = state.matB;
+      state.matB = idx;
+      if (reduced) { state.t = 1; state.transitioning = false; needRender = true; render(); }
+      else { state.t = 0; state.transT0 = performance.now(); state.transitioning = true; ensureLoop(); }
+      markSwatches();
+    }
+
+    // ---- WebGL ----
+    var gl = null, prog = null, glOkay = false;
+    var uni = {};
+    var textTex = null, imgTex = null, meshIndices = 0;
+    var use2d = false, ctx2d = null;
+
+    function tryInitGL() {
+      try {
+        gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: true })
+          || canvas.getContext('experimental-webgl', { alpha: true, antialias: true, premultipliedAlpha: true });
+      } catch (e) { gl = null; }
+      if (!gl) return false;
+      try {
+        var vs = compileShader(gl, gl.VERTEX_SHADER, VERT_SRC);
+        var fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG_SRC);
+        prog = gl.createProgram();
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
+        gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('link: ' + gl.getProgramInfoLog(prog));
+        gl.useProgram(prog);
+        ['uRx','uRy','uBend','uBendAmt','uBendSigma','uScale','uCenter','uCanvas','uAspect','uPointer','uRadius','uEdgePx',
+         'uText','uHasImage','uImage','uMA0','uMB0','uMA1','uMB1','uMA2','uMB2','uT','uTime'].forEach(function (n) {
+          uni[n] = gl.getUniformLocation(prog, n);
+        });
+        // 网格 34×48
+        var NX = 34, NY = 48;
+        var verts = new Float32Array((NX + 1) * (NY + 1) * 2);
+        var k = 0;
+        for (var y = 0; y <= NY; y++) for (var x = 0; x <= NX; x++) {
+          verts[k++] = (x / NX) * 2 - 1;
+          verts[k++] = (y / NY) * 2 - 1;
+        }
+        var idx = [];
+        for (var yy = 0; yy < NY; yy++) for (var xx = 0; xx < NX; xx++) {
+          var a = yy * (NX + 1) + xx, b = a + 1, c = a + NX + 1, d2 = c + 1;
+          idx.push(a, c, b, b, c, d2);
+        }
+        meshIndices = idx.length;
+        var ibuf = new Uint16Array(idx);
+        var vbuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, vbuf);
+        gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+        var loc = gl.getAttribLocation(prog, 'aPos');
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+        var ebuf = gl.createBuffer();
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebuf);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ibuf, gl.STATIC_DRAW);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.clearColor(0, 0, 0, 0);
+        // 文字纹理
+        textTex = gl.createTexture();
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+        imgTex = gl.createTexture();
+        return true;
+      } catch (e) {
+        try { gl.getExtension('WEBGL_lose_context').loseContext(); } catch (e2) {}
+        gl = null;
+        return false;
+      }
+    }
+
+    function uploadTextTexture() {
+      if (!gl) return;
+      var px = Math.max(2, Math.round(520 * state.dpr));
+      var texW = px, texH = Math.round(px / cfg.aspectRatio);
+      var texCv = bakeTextTexture(cfg, texW, texH);
+      gl.bindTexture(gl.TEXTURE_2D, textTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, texCv);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+
+    function uploadImageTexture(img) {
+      if (!gl) return;
+      gl.bindTexture(gl.TEXTURE_2D, imgTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      hasImage = true;
+      render();
+    }
+    var hasImage = false;
+    function loadCardImage() {
+      hasImage = false;
+      if (!cfg.cardImage) return;
+      var img = new Image();
+      img.onload = function () { if (!destroyed) uploadImageTexture(img); };
+      img.onerror = function () {};
+      img.src = cfg.cardImage;
+    }
+
+    // ---- 尺寸 ----
+    function resize() {
+      var r = stage.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) return;
+      state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      state.w = Math.max(2, Math.round(r.width * state.dpr));
+      state.h = Math.max(2, Math.round(r.height * state.dpr));
+      canvas.width = state.w;
+      canvas.height = state.h;
+      needRender = true;
+      render();
+    }
+    var ro = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(function () { if (!destroyed) resize(); });
+      ro.observe(stage);
+    }
+
+    // 卡几何（单位：设备像素）；卡顶贴 ndc 0.97，底部留 22% 给色板
+    function cardGeom() {
+      var hwPx = state.w * cfg.cardScale / 2;
+      var hhPx = hwPx / cfg.aspectRatio;
+      var maxHhPx = (0.97 + 0.78) / 2 * state.h / 2;
+      if (hhPx > maxHhPx) { hhPx = maxHhPx; hwPx = hhPx * cfg.aspectRatio; }
+      return { hwPx: hwPx, hhPx: hhPx };
+    }
+
+    // ---- 渲染 ----
+    var needRender = true;
+    function render() {
+      if (destroyed || !needRender) return;
+      needRender = false;
+      if (gl) renderGL();
+      else render2D();
+    }
+
+    function matVec(m) {
+      return {
+        v0: [m.hueCycling, m.saturation, m.brightness, m.marbleContrast],
+        v1: [m.glitterScale, m.glitterStrength, m.sparkleStrength, m.diamondScale],
+        v2: [m.diamondStrength, m.groutDarkness, 0, 0]
+      };
+    }
+
+    function renderGL() {
+      var g = cardGeom();
+      gl.viewport(0, 0, state.w, state.h);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      var maxTilt = cfg.maxTiltDeg * Math.PI / 180;
+      gl.uniform1f(uni.uRx, state.rx * maxTilt);
+      gl.uniform1f(uni.uRy, state.ry * maxTilt);
+      gl.uniform2f(uni.uBend, state.px, state.py);
+      gl.uniform1f(uni.uBendAmt, cfg.bendAmount * (state.hover || Math.abs(state.rx) + Math.abs(state.ry) > 0.02 ? 1 : 0));
+      gl.uniform1f(uni.uBendSigma, 0.5);
+      // 卡半宽/半高（世界单位：让 NDC 吻合）
+      // 世界单位定义：canvas 半宽 = ca * FOV * dist；用投影反推使卡半宽像素 = g.hwPx
+      var dist = 1.15, FOV = 0.5;
+      var ca2 = state.w / state.h;
+      var ndcHalfW = g.hwPx / (state.w / 2);
+      var worldHW = ndcHalfW * FOV * dist * ca2;
+      var worldHH = worldHW / cfg.aspectRatio;
+      gl.uniform2f(uni.uScale, worldHW, worldHH);
+      // 卡中心 NDC：卡顶贴画布顶（留 3%），向下平移
+      var hhNdc = g.hhPx / (state.h / 2);
+      var topNdc = 0.97;
+      gl.uniform2f(uni.uCenter, 0, -(topNdc - hhNdc));
+      gl.uniform2f(uni.uCanvas, state.w, state.h);
+      gl.uniform1f(uni.uAspect, cfg.aspectRatio);
+      gl.uniform2f(uni.uPointer, state.px, state.py);
+      gl.uniform1f(uni.uRadius, 0.045);
+      gl.uniform1f(uni.uEdgePx, 1.8 / (state.h / 2));
+      gl.uniform1f(uni.uTime, performance.now() / 1000);
+      gl.uniform1f(uni.uT, state.t);
+      gl.uniform1f(uni.uHasImage, hasImage ? 1 : 0);
+      var mA = matVec(cfg.materials[state.matA]);
+      var mB = matVec(cfg.materials[state.matB]);
+      gl.uniform4f(uni.uMA0, mA.v0[0], mA.v0[1], mA.v0[2], mA.v0[3]);
+      gl.uniform4f(uni.uMB0, mB.v0[0], mB.v0[1], mB.v0[2], mB.v0[3]);
+      gl.uniform4f(uni.uMA1, mA.v1[0], mA.v1[1], mA.v1[2], mA.v1[3]);
+      gl.uniform4f(uni.uMB1, mB.v1[0], mB.v1[1], mB.v1[2], mB.v1[3]);
+      gl.uniform4f(uni.uMA2, mA.v2[0], mA.v2[1], 0, 0);
+      gl.uniform4f(uni.uMB2, mB.v2[0], mB.v2[1], 0, 0);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, textTex);
+      gl.uniform1i(uni.uText, 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, imgTex);
+      gl.uniform1i(uni.uImage, 1);
+      // 卡中心纵向偏移：整体下移顶点（简单平移投影后做）——用 uRy 旋转外加 NDC 平移不可行，
+      // 直接在 canvas 高度里布局：卡中心位于 cyNdc，通过平移投影矩阵近似：
+      gl.drawElements(gl.TRIANGLES, meshIndices, gl.UNSIGNED_SHORT, 0);
+    }
+
+    // ---- Canvas 2D 降级 ----
+    function render2D() {
+      if (!ctx2d) ctx2d = canvas.getContext('2d');
+      if (!ctx2d) return;
+      var ctx = ctx2d;
+      var W = state.w, H = state.h;
+      ctx.clearRect(0, 0, W, H);
+      var g = cardGeom();
+      var cw = g.hwPx * 2, ch = g.hhPx * 2;
+      var cx = W / 2, cy = H / 2 - H * 0.06;
+      var x0 = cx - cw / 2, y0 = cy - ch / 2;
+      var rad = 0.045 * cw;
+      var m = cfg.materials[state.matB];
+      ctx.save();
+      // 圆角裁剪
+      ctx.beginPath();
+      ctx.moveTo(x0 + rad, y0);
+      ctx.arcTo(x0 + cw, y0, x0 + cw, y0 + ch, rad);
+      ctx.arcTo(x0 + cw, y0 + ch, x0, y0 + ch, rad);
+      ctx.arcTo(x0, y0 + ch, x0, y0, rad);
+      ctx.arcTo(x0, y0, x0 + cw, y0, rad);
+      ctx.closePath();
+      ctx.clip();
+      // 静态箔：斜向渐变色带模拟
+      var grad = ctx.createLinearGradient(x0, y0, x0 + cw * 0.7, y0 + ch);
+      if (m.hueCycling > 0.5) {
+        grad.addColorStop(0, '#ff5f6d'); grad.addColorStop(0.2, '#ffc371');
+        grad.addColorStop(0.4, '#38ef7d'); grad.addColorStop(0.6, '#43c6f1');
+        grad.addColorStop(0.8, '#a044ff'); grad.addColorStop(1, '#ff5f9e');
+      } else if (m.glitterStrength > 0.5) {
+        grad.addColorStop(0, '#cfd2dc'); grad.addColorStop(0.5, '#b3b7c5'); grad.addColorStop(1, '#d8dae2');
+      } else {
+        grad.addColorStop(0, '#e9eaef'); grad.addColorStop(0.35, '#c7cad6');
+        grad.addColorStop(0.6, '#f0eef3'); grad.addColorStop(1, '#c2c5d1');
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(x0, y0, cw, ch);
+      // glitter 静态点阵
+      if (m.glitterStrength > 0.5) {
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        var step = Math.max(4, cw / 58);
+        for (var gy = y0; gy < y0 + ch; gy += step) {
+          var rowOff = (Math.round((gy - y0) / step) % 2) * step / 2;
+          for (var gx = x0 + rowOff; gx < x0 + cw; gx += step) {
+            ctx.beginPath();
+            ctx.arc(gx, gy, step * 0.32, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+      // 静态高光
+      var rg = ctx.createRadialGradient(cx - cw * 0.1, cy - ch * 0.15, 0, cx - cw * 0.1, cy - ch * 0.15, cw * 0.55);
+      rg.addColorStop(0, 'rgba(255,255,255,0.4)');
+      rg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(x0, y0, cw, ch);
+      // 白边
+      ctx.strokeStyle = 'rgba(250,250,253,0.9)';
+      ctx.lineWidth = Math.max(2, 0.012 * cw);
+      ctx.strokeRect(x0 + ctx.lineWidth / 2, y0 + ctx.lineWidth / 2, cw - ctx.lineWidth, ch - ctx.lineWidth);
+      // 文字
+      var texCv = bakeTextTexture(cfg, Math.round(cw), Math.round(ch));
+      ctx.drawImage(texCv, x0, y0, cw, ch);
+      ctx.restore();
+    }
+
+    // ---- 动画循环 ----
+    var rafId = 0, looping = false;
+    function tick(now) {
+      rafId = 0;
+      if (destroyed) return;
+      var conv = true;
+      if (!reduced) {
+        var k = cfg.damping;
+        var drx = state.trx - state.rx, dry = state.try_ - state.ry;
+        var dpx = state.tpx - state.px, dpy = state.tpy - state.py;
+        state.rx += drx * k; state.ry += dry * k;
+        state.px += dpx * k; state.py += dpy * k;
+        conv = Math.abs(drx) + Math.abs(dry) + Math.abs(dpx) + Math.abs(dpy) < 0.0006;
+        if (state.transitioning) {
+          var el = now - state.transT0;
+          state.t = Math.min(1, el / Math.max(1, cfg.transitionMs));
+          state.t = state.t * state.t * (3 - 2 * state.t); // smoothstep
+          if (el >= cfg.transitionMs) { state.t = 1; state.transitioning = false; state.matA = state.matB; }
+          conv = false;
+        }
+      } else {
+        state.rx = state.trx; state.ry = state.try_;
+        state.px = state.tpx; state.py = state.tpy;
+      }
+      needRender = true;
+      render();
+      if (!conv || state.transitioning) {
+        rafId = requestAnimationFrame(tick);
+        looping = true;
+      } else {
+        looping = false;
+      }
+    }
+    function ensureLoop() {
+      if (!looping && !rafId && !destroyed) {
+        rafId = requestAnimationFrame(tick);
+        looping = true;
+      }
+    }
+
+    // ---- 交互 ----
+    function pointerToCard(ev) {
+      var r = canvas.getBoundingClientRect();
+      if (r.width < 2) return null;
+      var nx = ((ev.clientX - r.left) / r.width) * 2 - 1;
+      var ny = 1 - ((ev.clientY - r.top) / r.height) * 2;
+      // 卡尺寸换算回 CSS 像素（canvas CSS 尺寸 = r）
+      var dpr = state.dpr || 1;
+      var g = cardGeom();
+      var hwCss = g.hwPx / dpr, hhCss = g.hhPx / dpr;
+      var ndcHW = hwCss / (r.width / 2);
+      var ndcHH = hhCss / (r.height / 2);
+      var cyNdc = 0.97 - ndcHH; // 卡中心 ndc（向上为正）
+      return { x: nx / ndcHW, y: (ny - cyNdc) / ndcHH };
+    }
+    function onMove(ev) {
+      var p = pointerToCard(ev);
+      if (!p) return;
+      state.hover = Math.abs(p.x) <= 1.15 && Math.abs(p.y) <= 1.15;
+      if (state.hover) {
+        state.tpx = Math.max(-1, Math.min(1, p.x));
+        state.tpy = Math.max(-1, Math.min(1, p.y));
+        state.try_ = state.tpx;
+        state.trx = -state.tpy;
+      }
+      if (reduced) { needRender = true; render(); }
+      else ensureLoop();
+    }
+    function onLeave() {
+      state.hover = false;
+      state.trx = 0; state.try_ = 0;
+      if (reduced) { needRender = true; render(); }
+      else ensureLoop();
+    }
+    on(canvas, 'pointermove', onMove);
+    on(canvas, 'pointerdown', onMove);
+    on(canvas, 'pointerleave', onLeave);
+    on(canvas, 'pointercancel', onLeave);
+    on(window, 'blur', onLeave);
+    // 色板条 / 提示覆盖区域也保持倾斜跟随（按钮点击不受影响）
+    on(swRow, 'pointermove', onMove);
+    on(hintEl, 'pointermove', onMove);
+
+    function onMq(ev) {
+      reduced = ev.matches;
+      if (reduced) {
+        state.t = 1; state.transitioning = false;
+        state.rx = state.trx; state.ry = state.try_;
+        state.px = state.tpx; state.py = state.tpy;
+      }
+      needRender = true; render();
+    }
+    if (mq.addEventListener) on(mq, 'change', onMq);
+    else if (mq.addListener) { mq.addListener(onMq); listeners.push([mq, 'change', onMq, 'legacy']); }
+
+    // ---- 初始化 ----
+    glOkay = tryInitGL();
+    use2d = !glOkay;
+    buildSwatches();
+    resize();
+    if (glOkay) { uploadTextTexture(); loadCardImage(); }
+    render();
+    if (!reduced) {
+      // 初始迎客倾角（一次性，归中后停止）
+      state.rx = 0.3; state.ry = -0.35;
+      state.trx = 0; state.try_ = 0;
+      ensureLoop();
+    } else {
+      needRender = true; render();
+    }
+
+    // ---- 对外接口 ----
+    function update(next) {
+      if (destroyed || !next) return;
+      var rebake = false, rebuildSw = false;
+      if (next.copy) { cfg.copy = Object.assign({}, cfg.copy, next.copy); rebake = true; }
+      if (next.cardImage !== undefined) { cfg.cardImage = next.cardImage; loadCardImage(); rebake = false; needRender = true; }
+      if (next.materials) {
+        cfg.materials = next.materials.map(function (m) { return Object.assign({}, DEFAULT_CONFIG.materials[0], m); });
+        state.matA = state.matB = matIndex(cfg.defaultMaterial);
+        state.t = 1; state.transitioning = false;
+        rebuildSw = true;
+      }
+      if (next.defaultMaterial !== undefined) {
+        cfg.defaultMaterial = next.defaultMaterial;
+        setMaterial(matIndex(cfg.defaultMaterial));
+      }
+      ['transitionMs','maxTiltDeg','bendAmount','damping','aspectRatio','cardScale','swatchScale'].forEach(function (f) {
+        if (next[f] !== undefined) { cfg[f] = next[f]; if (f === 'aspectRatio') rebake = true; if (f === 'swatchScale') rebuildSw = true; }
+      });
+      if (rebuildSw) buildSwatches();
+      if (rebake && glOkay) uploadTextTexture();
+      resize();
+      needRender = true; render();
+    }
+
+    function destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      looping = false;
+      listeners.forEach(function (rec) {
+        var t = rec[0], type = rec[1], fn = rec[2];
+        try {
+          if (t && t.removeEventListener) t.removeEventListener(type, fn);
+          else if (t && t.removeListener) t.removeListener(fn);
+        } catch (e) {}
+      });
+      listeners.length = 0;
+      clearSwatches();
+      if (ro) { try { ro.disconnect(); } catch (e) {} ro = null; }
+      if (gl) {
+        try {
+          gl.deleteTexture(textTex);
+          gl.deleteTexture(imgTex);
+          var ext = gl.getExtension('WEBGL_lose_context');
+          if (ext) ext.loseContext();
+        } catch (e) {}
+        gl = null;
+      }
+      if (stage.parentNode) stage.parentNode.removeChild(stage);
+    }
+
+    return { destroy: destroy, update: update };
+  };
+
+  // ---- 独立打开自动挂载 ----
+  if (typeof document !== 'undefined') {
+    var autoStage = document.querySelector('.effect-stage');
+    if (autoStage) window.mountEffect(autoStage);
+  }
+})();
+</script>
+</body>
+</html>
