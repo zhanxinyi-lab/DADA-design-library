@@ -88,6 +88,12 @@
       var BAND_Y0 = 240, BAND_Y1 = 253;       // 顶部高光带纵向范围
       var REST_OFFSET = 16;                  // 静止时灯珠前缘超出高光带前缘的距离
       var FALL_MIN = 14, FALL_MAX = 40;      // 渐隐带宽度动态范围(随速度扩张)
+      // 逐帧合成的纵向工作区:动态内容只出现在 rows 190-330 之间
+      // (bloom 辉光顶 195、基座底 305、数字 ~315 都在内)。scratch 画布只开
+      // 这一段的高度,合成前把 ctx 平移 -BAND_T*BAKE,坐标仍按全帧写、超界由
+      // 画布边缘裁掉 —— 整帧 1080 行 → 280 行,合成像素量降到 1/4
+      var BAND_T = 190, BAND_H = 140;
+
       // 端头穹顶逐行内收量(px,按行索引,行 0 = HOUSE_Y0):
       // 行 5..14(原帖 lum60 亮缘行 241..250)取自 frame_168 实测,左右不对称是原帖实况;
       // 行 0..4 是穹顶弧向上收拢的平滑外延(亮缘在该区低于阈值,形状自由但需圆润)。
@@ -731,18 +737,49 @@
         bakeLeds();
         bakeBloom();
 
+        // 静态层(背景 vignette + 环境雾 + 未点亮槽)内容逐帧不变,
+        // 预合成到灯带纵向区的一张小快照:整帧只在画布重置后画一次,
+        // 之后每帧只把动态区恢复成静态底再叠加动态层
+        var stc = document.createElement('canvas');
+        stc.width = DW * BAKE; stc.height = BAND_H * BAKE;
+        var stcg = stc.getContext('2d');
+        (function bakeStatic() {
+          stcg.setTransform(BAKE, 0, 0, BAKE, 0, -BAND_T * BAKE);
+          var bg = stcg.createRadialGradient(DW / 2, 200, 60, DW / 2, 200, 460);
+          bg.addColorStop(0, '#030104');
+          bg.addColorStop(0.45, '#030105');
+          bg.addColorStop(1, '#000000');
+          stcg.fillStyle = bg;
+          stcg.fillRect(0, BAND_T, DW, BAND_H);
+          var amb = stcg.createRadialGradient(560, 150, 40, 560, 150, 235);
+          amb.addColorStop(0, 'rgba(26,16,38,0.5)');
+          amb.addColorStop(0.6, 'rgba(18,10,28,0.28)');
+          amb.addColorStop(1, 'rgba(0,0,0,0)');
+          stcg.fillStyle = amb;
+          stcg.fillRect(0, BAND_T, DW, BAND_H);
+          stcg.drawImage(strip, 0, 0, strip.width, strip.height, 0, 0, DW, DH);
+        })();
+
         // ---- 布局 ----
         function resize() {
           var rect = container.getBoundingClientRect();
           cw = Math.max(1, rect.width);
           chh = Math.max(1, rect.height);
           dpr = Math.min(2, window.devicePixelRatio || 1);
-          cv.width = Math.round(cw * dpr);
-          cv.height = Math.round(chh * dpr);
+          var pw = Math.round(cw * dpr), ph = Math.round(chh * dpr);
+          if (cv.width !== pw || cv.height !== ph) {
+            cv.width = pw;
+            cv.height = ph;
+            // 画布像素内容被重置,下一次 draw 需要整帧重绘静态层
+            if (draw) draw._full = true;
+          }
           scale = cw / DW;
           if (DH * scale > chh) scale = chh / DH;
           ox = (cw - DW * scale) / 2;
           oy = (chh - DH * scale) / 2;
+          // 变换参数变化时已有像素按旧变换画成,也需要整帧重绘
+          if (draw && (resize._ps !== scale || resize._px !== ox || resize._py !== oy)) draw._full = true;
+          resize._ps = scale; resize._px = ox; resize._py = oy;
         }
         var ro = new ResizeObserver(function () { resize(); draw(); });
         ro.observe(container);
@@ -832,6 +869,28 @@
           ctx.translate(ox, oy);
           ctx.scale(s, s);
 
+          // 整帧重绘:仅画布重置/变换变化后一次。之后每帧静态层不重画,
+          // 只在动态区恢复静态底并叠加动态层(动态内容全部在 BAND_T..+BAND_H 内)
+          if (draw._full) {
+            draw._full = false;
+            var bg = ctx.createRadialGradient(DW / 2, 200, 60, DW / 2, 200, 460);
+            bg.addColorStop(0, '#030104');
+            bg.addColorStop(0.45, '#030105');
+            bg.addColorStop(1, '#000000');
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, DW, DH);
+            var amb = ctx.createRadialGradient(560, 150, 40, 560, 150, 235);
+            amb.addColorStop(0, 'rgba(26,16,38,0.5)');
+            amb.addColorStop(0.6, 'rgba(18,10,28,0.28)');
+            amb.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = amb;
+            ctx.fillRect(0, 0, DW, DH);
+            // 未点亮槽(近黑刻度+轨线)
+            ctx.drawImage(strip, 0, 0, strip.width, strip.height, 0, 0, DW, DH);
+          }
+          // 动态区恢复静态底(预烘焙快照,源已按 BAKE 缩放并裁剪纵向)
+          ctx.drawImage(stc, 0, 0, stc.width, stc.height, 0, BAND_T, DW, BAND_H);
+
           var v = clamp(dispValue, 0, 1);
           var ex = edgeX(v);            // 灯珠前缘位置
           var fw = fallW;
@@ -839,23 +898,6 @@
           var fullX = adv ? ex - fw : ex;
           var hlX = clamp(hlDisp, BAR_X0 - 3, ex);
           var coverEnd = adv ? ex : Math.min(ex + fw, BAR_X1);
-
-          // 背景 vignette + 右上紫色环境雾(原帖实拍背景的 x 向不对称亮度)
-          var bg = ctx.createRadialGradient(DW / 2, 200, 60, DW / 2, 200, 460);
-          bg.addColorStop(0, '#030104');
-          bg.addColorStop(0.45, '#030105');
-          bg.addColorStop(1, '#000000');
-          ctx.fillStyle = bg;
-          ctx.fillRect(0, 0, DW, DH);
-          var amb = ctx.createRadialGradient(560, 150, 40, 560, 150, 235);
-          amb.addColorStop(0, 'rgba(26,16,38,0.5)');
-          amb.addColorStop(0.6, 'rgba(18,10,28,0.28)');
-          amb.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = amb;
-          ctx.fillRect(0, 0, DW, DH);
-
-          // 未点亮槽(近黑刻度+轨线)
-          ctx.drawImage(strip, 0, 0, strip.width, strip.height, 0, 0, DW, DH);
 
           // 分段:左段 [BAR_X0, min(coverEnd,GAP_X0)],右段 [GAP_X1, coverEnd]
           var segs = [];
@@ -872,13 +914,15 @@
             var blEnd = v > 0.995 ? BAR_X1 : fullX;
             if (!draw._sc) {
               draw._sc = document.createElement('canvas');
-              draw._sc.width = DW * BAKE; draw._sc.height = DH * BAKE;
+              draw._sc.width = DW * BAKE; draw._sc.height = BAND_H * BAKE;
               draw._scg = draw._sc.getContext('2d');
             }
             var scg = draw._scg;
+            // 平移 -BAND_T:擦除/覆盖坐标仍按全帧写,画布只存灯带纵向区
             scg.setTransform(1, 0, 0, 1, 0, 0);
             scg.globalCompositeOperation = 'source-over';
             scg.clearRect(0, 0, draw._sc.width, draw._sc.height);
+            scg.setTransform(1, 0, 0, 1, 0, -BAND_T * BAKE);
             scg.drawImage(bloom, 0, 0);
             scg.globalCompositeOperation = 'destination-out';
             // 满格时羽化宽度收窄到 3px:34px 的羽化会把右端头整片穹顶辉光擦光,
@@ -888,13 +932,13 @@
             bf.addColorStop(0, 'rgba(0,0,0,0)');
             bf.addColorStop(1, 'rgba(0,0,0,1)');
             scg.fillStyle = bf;
-            scg.fillRect((blEnd - fw2) * BAKE, 0, fw2 * BAKE + 4, draw._sc.height);
+            scg.fillRect((blEnd - fw2) * BAKE, 0, fw2 * BAKE + 4, (BAND_T + BAND_H) * BAKE);
             // 揭示区右端以外的部分全部擦除
             scg.fillStyle = 'rgba(0,0,0,1)';
-            scg.fillRect(blEnd * BAKE, 0, draw._sc.width, draw._sc.height);
-            scg.fillRect(0, 0, Math.max(0, (BAR_X0 - 30) * BAKE), draw._sc.height);
+            scg.fillRect(blEnd * BAKE, 0, draw._sc.width, (BAND_T + BAND_H) * BAKE);
+            scg.fillRect(0, 0, Math.max(0, (BAR_X0 - 30) * BAKE), (BAND_T + BAND_H) * BAKE);
             scg.globalCompositeOperation = 'source-over';
-            ctx.drawImage(draw._sc, 0, 0, draw._sc.width, draw._sc.height, 0, 0, DW, DH);
+            ctx.drawImage(draw._sc, 0, 0, draw._sc.width, draw._sc.height, 0, BAND_T, DW, BAND_H);
           }
 
           // 灯珠矩阵+描边辉光:整层一次性绘制,端部渐隐用 scratch 画布的
@@ -903,34 +947,27 @@
           if (coverEnd > BAR_X0 + 2) {
             if (!draw._sc3) {
               draw._sc3 = document.createElement('canvas');
-              draw._sc3.width = DW * BAKE; draw._sc3.height = DH * BAKE;
+              draw._sc3.width = DW * BAKE; draw._sc3.height = BAND_H * BAKE;
               draw._scg3 = draw._sc3.getContext('2d');
-              draw._lc = document.createElement('canvas');
-              draw._lc.width = DW * BAKE; draw._lc.height = DH * BAKE;
-              draw._lcg = draw._lc.getContext('2d');
             }
-            // 合成层:rim 垫底 + 舱体裁剪灯珠盖在上面
-            var lg = draw._lcg;
-            lg.setTransform(1, 0, 0, 1, 0, 0);
-            lg.globalCompositeOperation = 'source-over';
-            lg.clearRect(0, 0, draw._lc.width, draw._lc.height);
-            for (var si2 = 0; si2 < segs.length; si2++) {
-              var sx0 = segs[si2][0], sx1 = segs[si2][1];
-              lg.save();
-              lg.scale(BAKE, BAKE);
-              lg.beginPath();
-              housePath(lg, sx0, sx1, sx0 <= BAR_X0 + 1, sx1 >= BAR_X1 - 2);
-              lg.clip();
-              lg.setTransform(1, 0, 0, 1, 0, 0);
-              lg.drawImage(led, 0, 0);
-              lg.restore();
-            }
-            // scratch:合层 → 分段渐变擦除端部 → 合成
+            // 直接在 scratch 内做舱体裁剪灯珠合层,再分段渐变擦除端部 —
+            // 原来的「合层画布 → 整画布复制」中间环节消除,每帧少搬 4MB 像素
             var g3 = draw._scg3;
             g3.setTransform(1, 0, 0, 1, 0, 0);
             g3.globalCompositeOperation = 'source-over';
             g3.clearRect(0, 0, draw._sc3.width, draw._sc3.height);
-            g3.drawImage(draw._lc, 0, 0);
+            g3.setTransform(1, 0, 0, 1, 0, -BAND_T * BAKE);
+            for (var si2 = 0; si2 < segs.length; si2++) {
+              var sx0 = segs[si2][0], sx1 = segs[si2][1];
+              g3.save();
+              g3.scale(BAKE, BAKE);
+              g3.beginPath();
+              housePath(g3, sx0, sx1, sx0 <= BAR_X0 + 1, sx1 >= BAR_X1 - 2);
+              g3.clip();
+              g3.setTransform(1, 0, 0, 1, 0, -BAND_T * BAKE);
+              g3.drawImage(led, 0, 0);
+              g3.restore();
+            }
             g3.globalCompositeOperation = 'destination-out';
             var fadeEnd = adv ? ex : Math.min(ex + fw, BAR_X1);
             var fadeStart = adv ? ex - fw : ex;
@@ -945,12 +982,12 @@
                 grad.addColorStop(t, 'rgba(0,0,0,' + rem.toFixed(3) + ')');
               }
               g3.fillStyle = grad;
-              g3.fillRect(fadeStart * BAKE - 2, 0, (fadeEnd - fadeStart) * BAKE + 4, draw._sc3.height);
+              g3.fillRect(fadeStart * BAKE - 2, 0, (fadeEnd - fadeStart) * BAKE + 4, (BAND_T + BAND_H) * BAKE);
             }
             // reveal 范围之外全部擦除
             g3.fillStyle = 'rgba(0,0,0,1)';
-            g3.fillRect(fadeEnd * BAKE, 0, draw._sc3.width, draw._sc3.height);
-            g3.fillRect(0, 0, BAR_X0 * BAKE, draw._sc3.height);
+            g3.fillRect(fadeEnd * BAKE, 0, draw._sc3.width, (BAND_T + BAND_H) * BAKE);
+            g3.fillRect(0, 0, BAR_X0 * BAKE, (BAND_T + BAND_H) * BAKE);
             // 纵向收敛:上下各只外溢 3px,羽化 2px —— 原帖辉光紧贴舱体边缘
             g3.fillStyle = 'rgba(0,0,0,1)';
             g3.fillRect(0, 0, draw._sc3.width, (HOUSE_Y0 + 1) * BAKE);
@@ -963,26 +1000,27 @@
             vb3.addColorStop(0, 'rgba(0,0,0,0)');
             vb3.addColorStop(1, 'rgba(0,0,0,1)');
             g3.fillStyle = vb3;
-            g3.fillRect(0, (HOUSE_Y1 - 1) * BAKE, draw._sc3.width, draw._sc3.height);
+            g3.fillRect(0, (HOUSE_Y1 - 1) * BAKE, draw._sc3.width, (BAND_T + BAND_H) * BAKE);
             g3.fillStyle = 'rgba(0,0,0,1)';
-            g3.fillRect(0, (HOUSE_Y1 + 1) * BAKE, draw._sc3.width, draw._sc3.height);
+            g3.fillRect(0, (HOUSE_Y1 + 1) * BAKE, draw._sc3.width, (BAND_T + BAND_H) * BAKE);
             g3.globalCompositeOperation = 'source-over';
-            ctx.drawImage(draw._sc3, 0, 0, draw._sc3.width, draw._sc3.height, 0, 0, DW, DH);
+            ctx.drawImage(draw._sc3, 0, 0, draw._sc3.width, draw._sc3.height, 0, BAND_T, DW, BAND_H);
             // 霓虹外沿:rim 沿舱体外轮廓发光,延伸到舱体外几 px(原帖整圈亮品红)。
             // 与灯珠同一 reveal 窗口,但保留端头外溢部分
             if (!draw._rc4) {
               draw._rc4 = document.createElement('canvas');
-              draw._rc4.width = DW * BAKE; draw._rc4.height = DH * BAKE;
+              draw._rc4.width = DW * BAKE; draw._rc4.height = BAND_H * BAKE;
               draw._rcg4 = draw._rc4.getContext('2d');
             }
             var g4 = draw._rcg4;
             g4.setTransform(1, 0, 0, 1, 0, 0);
             g4.globalCompositeOperation = 'source-over';
             g4.clearRect(0, 0, draw._rc4.width, draw._rc4.height);
+            g4.setTransform(1, 0, 0, 1, 0, -BAND_T * BAKE);
             g4.drawImage(rim, 0, 0);
             g4.globalCompositeOperation = 'destination-out';
             g4.fillStyle = 'rgba(0,0,0,1)';
-            g4.fillRect(fadeEnd * BAKE, 0, draw._rc4.width, draw._rc4.height);
+            g4.fillRect(fadeEnd * BAKE, 0, draw._rc4.width, (BAND_T + BAND_H) * BAKE);
             // 纵向收敛:与灯珠层一致,上下只外溢 ~2px
             g4.fillRect(0, 0, draw._rc4.width, (HOUSE_Y0 - 2) * BAKE);
             var vr = g4.createLinearGradient(0, (HOUSE_Y0 - 2) * BAKE, 0, (HOUSE_Y0 - 0.5) * BAKE);
@@ -991,29 +1029,31 @@
             g4.fillStyle = vr;
             g4.fillRect(0, (HOUSE_Y0 + 0.5) * BAKE, draw._rc4.width, 1 * BAKE);
             g4.fillStyle = 'rgba(0,0,0,1)';
-            g4.fillRect(0, (HOUSE_Y1 + 1) * BAKE, draw._rc4.width, draw._rc4.height);
+            g4.fillRect(0, (HOUSE_Y1 + 1) * BAKE, draw._rc4.width, (BAND_T + BAND_H) * BAKE);
             var vr2 = g4.createLinearGradient(0, (HOUSE_Y1 - 1) * BAKE, 0, (HOUSE_Y1 + 1) * BAKE);
             vr2.addColorStop(0, 'rgba(0,0,0,0)');
             vr2.addColorStop(1, 'rgba(0,0,0,1)');
             g4.fillStyle = vr2;
             g4.fillRect(0, (HOUSE_Y1 - 1) * BAKE, draw._rc4.width, 2 * BAKE);
             g4.globalCompositeOperation = 'source-over';
-            ctx.drawImage(draw._rc4, 0, 0, draw._rc4.width, draw._rc4.height, 0, 0, DW, DH);
+            ctx.drawImage(draw._rc4, 0, 0, draw._rc4.width, draw._rc4.height, 0, BAND_T, DW, BAND_H);
           }
 
           // 数字凹槽:横向+纵向双羽化的柔和暗带,灯珠透过半暗槽底仍可见,无实心盒边缘
           if (GAP_X1 - GAP_X0 > 4) {
             if (!draw._rcs) {
               draw._rcs = document.createElement('canvas');
-              draw._rcs.width = DW * BAKE; draw._rcs.height = DH * BAKE;
+              draw._rcs.width = DW * BAKE; draw._rcs.height = BAND_H * BAKE;
               draw._rcg = draw._rcs.getContext('2d');
             }
             var rc = draw._rcg;
+            // 凹槽内容逐帧不变:只构建一次,之后每帧直接 blit
+            if (!draw._rcsBuilt) {
+              draw._rcsBuilt = true;
             rc.setTransform(1, 0, 0, 1, 0, 0);
             rc.globalCompositeOperation = 'source-over';
             rc.clearRect(0, 0, draw._rcs.width, draw._rcs.height);
-            rc.save();
-            rc.scale(BAKE, BAKE);
+            rc.setTransform(BAKE, 0, 0, BAKE, 0, -BAND_T * BAKE);
             var ry0 = MAT_Y0 - 5, ry1 = HOUSE_Y1 + 1;
             var rpGrad = rc.createLinearGradient(GAP_X0 - 14, 0, GAP_X1 + 14, 0);
             rpGrad.addColorStop(0, 'rgba(2,0,4,0)');
@@ -1040,34 +1080,35 @@
             ryf.addColorStop(1, 'rgba(0,0,0,0)');
             rc.fillStyle = ryf;
             rc.fillRect(GAP_X0 - 14, ry0 - 4, GAP_X1 - GAP_X0 + 28, ry1 - ry0 + 8);
-            rc.restore();
             rc.globalCompositeOperation = 'source-over';
-            ctx.drawImage(draw._rcs, 0, 0, draw._rcs.width, draw._rcs.height, 0, 0, DW, DH);
+            }
+            ctx.drawImage(draw._rcs, 0, 0, draw._rcs.width, draw._rcs.height, 0, BAND_T, DW, BAND_H);
           }
 
           // 顶部高光带:跨缺口连续 reveal(滞后灯珠前缘)
           if (hlX > BAR_X0) {
             if (!draw._sc2) {
               draw._sc2 = document.createElement('canvas');
-              draw._sc2.width = DW * BAKE; draw._sc2.height = DH * BAKE;
+              draw._sc2.width = DW * BAKE; draw._sc2.height = BAND_H * BAKE;
               draw._scg2 = draw._sc2.getContext('2d');
             }
             var sc2 = draw._scg2;
             sc2.setTransform(1, 0, 0, 1, 0, 0);
             sc2.globalCompositeOperation = 'source-over';
             sc2.clearRect(0, 0, draw._sc2.width, draw._sc2.height);
+            sc2.setTransform(1, 0, 0, 1, 0, -BAND_T * BAKE);
             sc2.drawImage(hl, 0, 0);
             sc2.globalCompositeOperation = 'destination-out';
             var hf = sc2.createLinearGradient((hlX - 16) * BAKE, 0, hlX * BAKE, 0);
             hf.addColorStop(0, 'rgba(0,0,0,0)');
             hf.addColorStop(1, 'rgba(0,0,0,1)');
             sc2.fillStyle = hf;
-            sc2.fillRect((hlX - 16) * BAKE, 0, 16 * BAKE + 4, draw._sc2.height);
+            sc2.fillRect((hlX - 16) * BAKE, 0, 16 * BAKE + 4, (BAND_T + BAND_H) * BAKE);
             sc2.fillStyle = 'rgba(0,0,0,1)';
-            sc2.fillRect(hlX * BAKE, 0, draw._sc2.width, draw._sc2.height);
+            sc2.fillRect(hlX * BAKE, 0, draw._sc2.width, (BAND_T + BAND_H) * BAKE);
             // 上下只保留高光带纵向范围
             sc2.fillRect(0, 0, draw._sc2.width, (BAND_Y0 - 3) * BAKE);
-            sc2.fillRect(0, (BAND_Y1 + 2) * BAKE, draw._sc2.width, draw._sc2.height);
+            sc2.fillRect(0, (BAND_Y1 + 2) * BAKE, draw._sc2.width, (BAND_T + BAND_H) * BAKE);
             // 端头轮廓内收:逐行按 DOME_L/DOME_R 曲线刻掉带外区域(行索引对齐 HOUSE_Y0,
             // 与 housePath/bloom/rim 的穹顶行完全一致,不再用错位的均匀插值)
             function domeInset(arr, row) {
@@ -1098,7 +1139,7 @@
             sc2.restore();
             sc2.globalCompositeOperation = 'source-over';
             // 端头斜收边轻羽化:直线斜切在 1x 下出锯齿,轻糊 1px 让边缘读作圆润收口
-            ctx.drawImage(draw._sc2, 0, 0, draw._sc2.width, draw._sc2.height, 0, 0, DW, DH);
+            ctx.drawImage(draw._sc2, 0, 0, draw._sc2.width, draw._sc2.height, 0, BAND_T, DW, BAND_H);
           }
 
           // 数字:始终显示,直接画在槽上
