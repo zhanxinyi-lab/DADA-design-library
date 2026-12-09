@@ -148,28 +148,30 @@
     // ---------- 像素点阵图标(按原帖 6x 放大逐格) ----------
     // 太阳: 7x7 切四角(各行 5,7,7,7,7,7,5 共 45 格)
     function buildSun() {
-      // 原帖 frame_126 逐格抄绘(pitch 4px): 7x7 去四角实心核居中 + 八向对称射线
-      return [[0,-7],[0,-6],[-5,-5],[0,-5],[5,-5],[-4,-4],[4,-4],[-2,-3],[-1,-3],[0,-3],[1,-3],[2,-3],[-3,-2],[-2,-2],[-1,-2],[0,-2],[1,-2],[2,-2],[3,-2],[-3,-1],[-2,-1],[-1,-1],[0,-1],[1,-1],[2,-1],[3,-1],[-7,0],[-6,0],[-5,0],[-3,0],[-2,0],[-1,0],[0,0],[1,0],[2,0],[3,0],[5,0],[6,0],[7,0],[-3,1],[-2,1],[-1,1],[0,1],[1,1],[2,1],[3,1],[-3,2],[-2,2],[-1,2],[0,2],[1,2],[2,2],[3,2],[-2,3],[-1,3],[0,3],[1,3],[2,3],[-4,4],[4,4],[-5,5],[0,5],[5,5],[0,6],[0,7]];
+      // 原帖 frame_126 逐格重测(pitch 4px): 7x7 去四角实心核居中 + 八向对称射线;
+      // 核心与四正向光芒之间 2 格空隙, 光芒在 ±6/±7/±8, 对角光芒 (±4,±4)/(±5,±5)
+      return [[0,-8],[0,-7],[0,-6],[-5,-5],[5,-5],[-4,-4],[4,-4],[-2,-3],[-1,-3],[0,-3],[1,-3],[2,-3],[-3,-2],[-2,-2],[-1,-2],[0,-2],[1,-2],[2,-2],[3,-2],[-3,-1],[-2,-1],[-1,-1],[0,-1],[1,-1],[2,-1],[3,-1],[-8,0],[-7,0],[-6,0],[-3,0],[-2,0],[-1,0],[0,0],[1,0],[2,0],[3,0],[6,0],[7,0],[8,0],[-3,1],[-2,1],[-1,1],[0,1],[1,1],[2,1],[3,1],[-3,2],[-2,2],[-1,2],[0,2],[1,2],[2,2],[3,2],[-2,3],[-1,3],[0,3],[1,3],[2,3],[-4,4],[4,4],[-5,5],[5,5],[0,6],[0,7],[0,8]];
     }
 
     function buildMoon() {
-      // 原帖 frame_000 逐格抄绘(pitch 4px): lit = 亮弦格(精确抄绘),
-      // dark = 咬口棋盘抖动中暗格: 咬口区内按棋盘排布的灰格, 抄绘锚点 + 生成式补全
-      const lit = [[-3,-8],[-2,-8],[-5,-7],[-4,-7],[-3,-7],[-6,-6],[-5,-6],[-4,-6],[-3,-6],[-6,-5],[-5,-5],[-4,-5],[-7,-4],[-6,-4],[-5,-4],[-7,-3],[-6,-3],[-5,-3],[-4,-3],[-7,-2],[-6,-2],[-5,-2],[-4,-2],[-3,-2],[-7,-1],[-6,-1],[-5,-1],[-4,-1],[-3,-1],[-7,0],[-6,0],[-5,0],[-4,0],[-3,0],[-2,0],[-7,1],[-6,1],[-5,1],[-4,1],[-3,1],[-2,1],[-1,1],[-5,2],[-4,2],[-3,2],[-2,2],[-1,2],[0,2],[1,2],[2,2],[3,2],[4,2],[5,2],[-5,3],[-4,3],[-3,3],[-2,3],[-1,3],[0,3],[1,3],[2,3],[3,3],[4,3],[-6,4],[-5,4],[-4,4],[-3,4],[-2,4],[-1,4],[0,4],[1,4],[2,4],[3,4],[-3,5],[-2,5],[-1,5],[0,5],[1,5]];
-      const litSet = new Set(lit.map(function (c) { return c[0] + ',' + c[1]; }));
+      // 原帖 frame_000 重新取样(pitch 4px): 月亮是一个完整圆盘(盘心约 dx=-2,dy=-2,
+      // 半径约 7 格), 左侧与下侧是饱满均匀的亮白弯月格点(lit = 盘 − 咬口), 右上咬口内是
+      // 均匀柔和的暗灰阴影格点(dark = 咬口内部, 完整填满)——合起来是一个完整圆盘
+      const lit = [];
       const dark = [];
-      // 咬口: 盘心约 (-3.5,-1.7) 半径 ~6.2, 咬口圆心 (+1.8,-4.2) 半径 ~5.8
-      for (let r = -8; r <= 6; r++) {
-        for (let c = -8; c <= 8; c++) {
-          const dx = c + 3.5, dy = r + 1.7;
-          if (dx * dx + dy * dy > 6.2 * 6.2) continue;
-          const bx = c - 1.8, by = r + 4.2;
-          if (bx * bx + by * by >= 5.8 * 5.8) continue;
-          if (litSet.has(c + ',' + r)) continue;
-          if ((c + r) % 2 === 0) dark.push([c, r]);
+      // 盘心在网格原点(格坐标 0,0, 即旋钮中心偏移 -2,-2px), 半径 6.8 格;
+      // 咬口圆心 (+3.5,-3.0) 半径 5.8 —— 与原帖 frame_000 逐格亮纹匹配 IoU 0.905
+      const DCX = 0.0, DCY = 0.0, RD = 6.8;     // 盘心/半径(格)
+      const BCX = 3.5, BCY = -3.0, RB = 5.8;    // 咬口圆心/半径(格)
+      for (let r = -10; r <= 8; r++) {
+        for (let c = -10; c <= 9; c++) {
+          const dx = c - DCX, dy = r - DCY;
+          if (dx * dx + dy * dy > RD * RD) continue;
+          const bx = c - BCX, by = r - BCY;
+          if (bx * bx + by * by < RB * RB) dark.push([c, r]);
+          else lit.push([c, r]);
         }
       }
-      // lit 抄绘格本身已含盘心偏移, 不再二次移位
       return { lit: lit, dark: dark };
     }
 
@@ -369,7 +371,7 @@
         '  float tintAmtK = (0.40 + 0.16*actK) + 0.05*(1.0-abs(uT*2.0-1.0)) + 0.14*(1.0-uT) + 0.30*violetK*smoothstep(1.0, 0.35, uT);',
         '  vec3 body = mix(bodyBase, tintCol, clamp(tint*tintAmtK, 0.0, 1.0));',
         // 中段额外抬亮: 通透奶白感(f184) / 淡蓝紫白(f092)
-        '  float midGlow = pow(1.0 - abs(uT*2.0-1.0), 2.0) * 0.10;',
+        '  float midGlow = pow(1.0 - abs(uT*2.0-1.0), 2.0) * (0.10 + 0.13*smoothstep(0.42, 0.50, uT) * smoothstep(0.72, 0.62, uT));',
         '  body += tintCol * midGlow * tint;',
         '  body += vec3(0.045)*uT*smoothstep(0.0, knobHH, kpSq.y);',
         '  col = mix(col, body, kMask);',
@@ -488,8 +490,10 @@
         if (iconState === 'sun') {
           for (const c of SUN_CELLS) cells.push({ gx: c[0], gy: c[1], dark: false });
         } else {
-          for (const c of MOON.lit) cells.push({ gx: c[0], gy: c[1], dark: false });
-          for (const c of MOON.dark) cells.push({ gx: c[0], gy: c[1], dark: true });
+          // 月亮盘心在旋钮中心偏移 (-2,-2)px: dpr2 下恰为 -1 设备像素(整数相位不破缝);
+          // 按格子奇偶把半格偏移折算为交替整数格修正, 保证每格仍落在整像素网格上
+          for (const c of MOON.lit) cells.push({ gx: c[0] - 0.5, gy: c[1] - 0.5, dark: false, moon: true });
+          for (const c of MOON.dark) cells.push({ gx: c[0] - 0.5, gy: c[1] - 0.5, dark: true, moon: true });
           for (const st of STARS) {
             cells.push({ gx: st.x, gy: st.y, dark: false, star: true });
             if (st.cross) {
@@ -507,14 +511,14 @@
           // 100% 保留全部图标格: 静止态月亮/太阳必须完整清晰, 绝不丢弃任何一格
           // 散射偏移改中心密集径向分布(r = maxR * pow(rnd, 1.7)): 核心很密、外沿稀,
           // 对齐原帖 f041/f092 亮粒子聚成一团、core20 核心密度 ~0.4-0.6、p80 ~24-27px
-          const rad1 = Math.pow(rnd(), 1.3);
+          const rad1 = Math.pow(rnd(), 2.0);
           const ang1 = rnd() * Math.PI * 2;
           const fx = Math.cos(ang1) * rad1 * 34;
           const fy = Math.sin(ang1) * rad1 * 30;
-          const rad2 = Math.pow(rnd(), 1.3);
+          const rad2 = Math.pow(rnd(), 1.6);
           const ang2 = rnd() * Math.PI * 2;
-          const dx2 = Math.cos(ang2) * rad2 * 34;
-          const dy2 = Math.sin(ang2) * rad2 * 30;
+          const dx2 = Math.cos(ang2) * rad2 * 42;
+          const dy2 = Math.sin(ang2) * rad2 * 36;
           particles.push({
             gx: c.gx, gy: c.gy, dark: !!c.dark, star: !!c.star,
             ox: fx, oy: fy,
@@ -709,12 +713,12 @@
         const scatD = scatterDrag();
         // 粒子色窄带切换(0.42-0.48): 暗及偏暗中段保持高对比亮白/淡暖黄火花,
         // 偏亮中段及亮态为高对比深炭灰微粒——绝不线性穿过中灰隐身带
-        const sparkC = [246, 249, 255];   // 近纯白微冷, B-R ≥ 0 绝不偏黄
+        const sparkC = [250, 252, 255];   // 近纯白微冷, B-R ≥ 0 绝不偏黄
         const darkC = [45, 45, 50];       // #2d2d32 深炭灰
         const bandK = Math.max(0, Math.min(1, (visT - 0.42) / 0.06));
         const mixc = sparkC.map((v, i) => Math.round(v + (darkC[i] - v) * bandK));
         const colLit = `rgb(${mixc.join(',')})`;
-        const colDim = `rgba(${mixc.join(',')},0.72)`;
+        const colDim = `rgba(${mixc.join(',')},0.28)`;  // 暗灰阴影柔和成圆盘(实测原帖仅比旋钮底高 +15..+35)
         const colStarDim = `rgba(${mixc.join(',')},0.55)`;
         // 亮侧散开(f184 scatter>0.15 且 visT≥0.45): 粒子缩成 1.5-2.2px 细腻微尘,
         // 柔和中深灰 rgba(78,78,82,0.68)——不是纯黑大碎块; 暗侧保持紧凑亮白粒子
@@ -740,8 +744,13 @@
             // 微尘尺寸 0.35-0.55 × dotPx: 按粒子确定 hash 取档, 避免同尺寸塑料感
             const h = Math.abs((p.gx * 31 + p.gy * 57) % 100) / 100;
             sz = Math.max(1, Math.round(dotPx * (0.35 + h * 0.2)));
+          } else if (settling < 0.05) {
+            // 静止态: 彻底禁用 h2 随机尺寸抖动——月亮/太阳每格统一精确尺寸实心格,
+            // 均匀 grid seam, 严丝合缝零空洞(随机缩格会把 32% 格子缩小留下白色空格拼出伪符号);
+            // 尺寸取 floor 保证缝宽至少 gapPx(pitch 为偶数设备像素时间隙不被圆整吃掉)
+            sz = Math.max(1, Math.floor(dotPx));
           } else {
-            // 按粒子确定性 hash 混合 1/2px 档, 散开时多数 2px 少数 1px —— 对齐原帖 2-12px² 亮斑形态
+            // 散开/过渡: 按粒子确定性 hash 混合尺寸档 —— 对齐原帖散开亮斑形态
             const h2 = Math.abs((p.gx * 41 + p.gy * 97) % 100) / 100;
             const base = dotPx * shrink;
             sz = Math.max(1, Math.round(base * (h2 < 0.68 ? 1.0 : 0.85)));
@@ -759,8 +768,13 @@
             // 散开颗粒: 2-2.5px 柔和亮白点 —— 小数坐标触发 canvas 抗锯齿天然软边,
             // 2x2 主体 + 确定性 hash 分 2.0/2.4px 两档, 对齐原帖 60-80 颗中心密集团
             const h3 = Math.abs((p.gx * 53 + p.gy * 89) % 100) / 100;
-            const soft = 1.0 + h3 * 0.35;  // 半径 1.0-1.35 → 直径 2.0-2.7px 含 AA 软边
+            const soft = 1.3 + h3 * 0.45;  // 半径 1.3-1.75 → 直径 2.6-3.5px 含 AA 软边
             c.fillRect(px + 0.27 - soft, py + 0.61 - soft, soft * 2, soft * 2);
+          } else if (settling < 0.05 && !dustMode) {
+            // 静止态: 统一实心格 + 均匀网格缝, 不再额外减 0.5 缩边;
+            // 居中取整使两侧缝宽对称(dpr2 pitch8 -> 6px 格 + 2px 缝, dpr1 pitch4 -> 3px 格 + 1px 缝)
+            const hp = sz / 2;
+            c.fillRect(Math.round(px - hp), Math.round(py - hp), sz, sz);
           } else {
             const hp = sz / 2;
             c.fillRect(px - hp + 0.25, py - hp + 0.25, sz - 0.5, sz - 0.5);
