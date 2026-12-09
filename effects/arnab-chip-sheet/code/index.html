@@ -7,13 +7,14 @@ GAMEWEB-CONTRACT:
         独立打开本文件时自动挂载到 .effect-stage。
   配置: window.EFFECT_CONFIG（Object.assign 合并默认值），字段：
         dimensions: 筛选维度数组 [{ key, label, icon, sheetTitle, type }]
-          type: 'sort' 按 power 数值排序 / 'filter' 按字段过滤；label 即胶囊条上的段名。
+          type: 'sort' 按选项序切换排序（稀有度档/战力/入手序号/图鉴编号）/ 'filter' 按字段过滤；label 即胶囊条上的段名。
         options:    { <dimensionKey>: string[] } 每维度芯片选项，第 1 项为默认（不占筛选）。
         defaultSelected: { <dimensionKey>: string } 初始默认项（缺省为各维度第 1 项）。
         multi:      false = 单选互斥（原帖行为）/ true = 同维度多选。
         applyLabel / clearLabel: 底部按钮文案。
-        characters: 角色卡池 [{ id, name, rarity, element, role, power, tone }]
-          rarity 决定稀有度色（SSR 金 / SR 紫 / R 蓝）；tone 为立绘占位色。
+        characters: 角色卡池 [{ id, name, rarity, element, role, power, tone, dex, obtained }]
+          rarity 决定稀有度色（SSR 金 / SR 紫 / R 蓝）；tone 为立绘占位色；
+          dex 为图鉴编号、obtained 为入手序号（大 = 后入手），缺失时排序回退到 id。
         hint:       独立打开时的说明文案（嵌入时不渲染）。
         accent:     选中蓝（默认 '#4a9fe8'）。
   推荐容器: 宽 320~480px、高 ≥ 640px（场景 + 底部停靠组 + 面板动画空间）。
@@ -342,7 +343,7 @@ GAMEWEB-CONTRACT:
           icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 20 4M20 4l-3-.5L15.5 5 14 8l2 2 3-1.5 1.5-1.5zM4 20l2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' }
       ],
       options: {
-        sort:    ["推荐排序", "价格从低到高", "价格从高到低", "评价最高", "最新上架", "折扣最大"],
+        sort:    ["推荐排序", "稀有度优先", "战力从高到低", "战力从低到高", "最新入手", "图鉴编号"],
         rarity:  ["不限", "SSR", "SR", "R", "限定"],
         element: ["不限", "火", "水", "风", "雷", "光", "暗"],
         role:    ["不限", "输出", "坦克", "辅助", "治疗", "控制"]
@@ -354,14 +355,14 @@ GAMEWEB-CONTRACT:
       hint: "点胶囊条上的维度，FAB 和胶囊一起长成面板；选完点「应用筛选」折回去，已选项留在胶囊上。",
       accent: "#4a9fe8",
       characters: [
-        { id: 1, name: "霜羽·绫", rarity: "SSR", element: "水", role: "输出", power: 9240, tone: "#5b7fa6" },
-        { id: 2, name: "焰心·烈", rarity: "SSR", element: "火", role: "输出", power: 9110, tone: "#b06a4e" },
-        { id: 3, name: "青梧·瑶", rarity: "SR",  element: "风", role: "辅助", power: 7430, tone: "#7f9278" },
-        { id: 4, name: "霆光·澈", rarity: "SR",  element: "雷", role: "控制", power: 7680, tone: "#8d7fb8" },
-        { id: 5, name: "岩铠·磐", rarity: "R",   element: "火", role: "坦克", power: 6120, tone: "#a08a68" },
-        { id: 6, name: "月祷·汐", rarity: "SR",  element: "光", role: "治疗", power: 7240, tone: "#c2a86e" },
-        { id: 7, name: "影刃·刹", rarity: "R",   element: "暗", role: "输出", power: 6540, tone: "#5d5d72" },
-        { id: 8, name: "星弦·缪", rarity: "SSR", element: "光", role: "辅助", power: 8870, tone: "#c9846c" }
+        { id: 1, name: "霜羽·绫", rarity: "SSR", element: "水", role: "输出", power: 9240, tone: "#5b7fa6", dex: 104, obtained: 3 },
+        { id: 2, name: "焰心·烈", rarity: "SSR", element: "火", role: "输出", power: 9110, tone: "#b06a4e", dex: 101, obtained: 1 },
+        { id: 3, name: "青梧·瑶", rarity: "SR",  element: "风", role: "辅助", power: 7680, tone: "#7f9278", dex: 107, obtained: 6 },
+        { id: 4, name: "霆光·澈", rarity: "SR",  element: "雷", role: "控制", power: 7430, tone: "#8d7fb8", dex: 102, obtained: 2 },
+        { id: 5, name: "岩铠·磐", rarity: "R",   element: "火", role: "坦克", power: 6120, tone: "#a08a68", dex: 108, obtained: 8 },
+        { id: 6, name: "月祷·汐", rarity: "SR",  element: "光", role: "治疗", power: 7240, tone: "#c2a86e", dex: 105, obtained: 5 },
+        { id: 7, name: "影刃·刹", rarity: "R",   element: "暗", role: "输出", power: 6540, tone: "#5d5d72", dex: 103, obtained: 7 },
+        { id: 8, name: "星弦·缪", rarity: "SSR", element: "光", role: "辅助", power: 7660, tone: "#c9846c", dex: 106, obtained: 4 }
       ]
     };
 
@@ -516,10 +517,31 @@ GAMEWEB-CONTRACT:
           var opts = cfg.options[sortDim.key] || [];
           var val = sel[0];
           var idx = opts.indexOf(val);
-          if (idx === 1) ordered.sort(function (a, b) { return a.power - b.power; });
-          else if (idx === 2) ordered.sort(function (a, b) { return b.power - a.power; });
-          else if (idx >= 3) ordered.sort(function (a, b) { return b.id - a.id; });
-          else ordered.sort(function (a, b) { return a.id - b.id; });
+          var RARITY_RANK = { SSR: 0, SR: 1, R: 2 };
+          var byId = function (a, b) { return a.id - b.id; };
+          // 推荐排序 = 初始顺序；稀有度优先 = SSR→SR→R、同档按战力降序；
+          // 战力两项按 power；最新入手按 obtained 序号倒序（大 = 后入手）；图鉴编号按 dex 升序。
+          // 缺失 obtained/dex 的旧配置回退到 id。
+          var cmp = byId;
+          if (idx === 1) cmp = function (a, b) {
+            var ra = RARITY_RANK[a.rarity] != null ? RARITY_RANK[a.rarity] : 9;
+            var rb = RARITY_RANK[b.rarity] != null ? RARITY_RANK[b.rarity] : 9;
+            if (ra !== rb) return ra - rb;
+            return b.power - a.power;
+          };
+          else if (idx === 2) cmp = function (a, b) { return b.power - a.power; };
+          else if (idx === 3) cmp = function (a, b) { return a.power - b.power; };
+          else if (idx === 4) cmp = function (a, b) {
+            var oa = a.obtained != null ? a.obtained : a.id;
+            var ob = b.obtained != null ? b.obtained : b.id;
+            return ob - oa;
+          };
+          else if (idx === 5) cmp = function (a, b) {
+            var da = a.dex != null ? a.dex : a.id;
+            var db = b.dex != null ? b.dex : b.id;
+            return da - db;
+          };
+          ordered.sort(function (a, b) { return cmp(a, b) || byId(a, b); });
         }
         ordered.forEach(function (c) { grid.appendChild(cardEls[c.id]); });
       }
@@ -625,6 +647,8 @@ GAMEWEB-CONTRACT:
         var dimKey = state.dim;
         if (renderedDim === dimKey) return;
         renderedDim = dimKey;
+        // 芯片组重建后旧行数缓存失效，下次 targetGeom 会同步重测
+        measuredRowCount = 0;
         var dim = cfg.dimensions.filter(function (d) { return d.key === dimKey; })[0];
         sheetTitle.textContent = dim.sheetTitle || dim.label;
         chipsBox.innerHTML = "";
@@ -693,6 +717,9 @@ GAMEWEB-CONTRACT:
          高按内容（标题 + 芯片排数 + 按钮 + 余量）。 */
       function targetGeom(g) {
         var w = root.clientWidth;
+        // 面板 DOM 常驻（visibility 隐藏），行数过期时同步重测一次，
+        // 保证目标高度按真实行数；已测过则直接用缓存，不重复强制布局
+        if (measuredRowCount === 0 && chipsBox.querySelector(".cs-chip")) assignRows();
         var rows = chipRows(state.dim).length;
         var h = 16 + 20 + 10 + rows * 35 + (rows - 1) * 10 + 12 + 34 + 14 + 16;
         var grow = h - g.height;
@@ -1100,6 +1127,8 @@ GAMEWEB-CONTRACT:
       if (typeof ResizeObserver === "function") {
         ro = new ResizeObserver(function () {
           fitBarCutoff();
+          // 宽度变化会改变芯片换行，行数缓存作废，由 targetGeom 按需重测
+          measuredRowCount = 0;
           if (state.phase === "open") {
             var g = geom();
             var tg = targetGeom(g);
