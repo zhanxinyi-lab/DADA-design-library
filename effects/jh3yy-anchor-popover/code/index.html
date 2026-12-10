@@ -68,8 +68,9 @@
         linear-gradient(rgba(255,255,255,0.055) 1px, transparent 1px),
         linear-gradient(90deg, rgba(255,255,255,0.055) 1px, transparent 1px);
       background-size: 54px 54px;
-      -webkit-mask-image: radial-gradient(ellipse 62% 52% at 12% 6%, #000 0%, transparent 78%);
-      mask-image: radial-gradient(ellipse 62% 52% at 12% 6%, #000 0%, transparent 78%);
+      /* 原帖网格铺满整幅, 边缘略淡 */
+      -webkit-mask-image: radial-gradient(ellipse 120% 100% at 50% 40%, #000 55%, rgba(0,0,0,0.45) 100%);
+      mask-image: radial-gradient(ellipse 120% 100% at 50% 40%, #000 55%, rgba(0,0,0,0.45) 100%);
     }
     .ap-morph {
       position: absolute;
@@ -153,7 +154,7 @@
     }
     .ap-divider {
       height: 1px;
-      margin: 7px 14px;
+      margin: 7px 0;
       background: var(--ap-divider, #4a4a4a);
       flex: none;
     }
@@ -208,10 +209,11 @@
       bgColor: "#000000",
       dotColor: "#d8d8d8",
       hoverBg: "rgba(255,255,255,0.09)",
-      springStiffness: 260,
-      springDamping: 24,
-      closeStiffness: 340,
-      closeDamping: 34,
+      springStiffness: 300,
+      springDamping: 26,
+      heightSpringBoost: 1.7,
+      closeStiffness: 260,
+      closeDamping: 32,
       edgeFallbacks: ["top-right", "top-center"],
       draggable: true,
       gridBackdrop: true,
@@ -338,8 +340,7 @@
       var state = "closed";        // closed | opening | open | closing
       var raf = 0;
       var lastT = 0;
-      var morphModel;              // {w,h,cx,cy,r,dotA,contentA} 当前值
-      var springs = null;
+            var springs = null;
       var pressT = 0;              // 按压形变进度 0-1
       var pressSpring = null;
       var reduced = false;
@@ -398,14 +399,14 @@
       /* ---------- morph 模型合成 ---------- */
       var M = {
         w: cfg.fabSize, h: cfg.fabSize, cx: fabC.x, cy: fabC.y,
-        r: cfg.fabSize / 2, dotA: 1, contentA: 0, x: 0, y: 0
+        r: cfg.fabSize / 2, x: 0, y: 0
       };
 
       function targetFor(targetState) {
         if (targetState === "open") {
-          return { w: cfg.menuWidth, h: cfg.menuHeight, r: cfg.cornerRadius, dotA: 0, contentA: 1 };
+          return { w: cfg.menuWidth, h: cfg.menuHeight, r: cfg.cornerRadius };
         }
-        return { w: cfg.fabSize, h: cfg.fabSize, r: cfg.fabSize / 2, dotA: 1, contentA: 0 };
+        return { w: cfg.fabSize, h: cfg.fabSize, r: cfg.fabSize / 2 };
       }
 
       function makeSpringsFor(targetState) {
@@ -416,14 +417,14 @@
         // beside: 目标中心 x = left + w/2; above: 中心亦同 —— 统一用 box 求目标中心
         var tx = box.left + t.w / 2;
         var ty = box.top + t.h / 2;
+        var boost = cfg.heightSpringBoost || 1.7;
         return {
           w: Object.assign(makeSpring(M.w, k, c), { t: t.w }),
-          h: Object.assign(makeSpring(M.h, k, c), { t: t.h }),
+          // 高度弹簧更快: 先拉成竖胶囊, 宽度再跟上 (原帖 morph 顺序)
+          h: Object.assign(makeSpring(M.h, k * boost, c * Math.sqrt(boost)), { t: t.h }),
           cx: Object.assign(makeSpring(M.cx, k, c), { t: tx }),
-          cy: Object.assign(makeSpring(M.cy, k, c), { t: ty }),
+          cy: Object.assign(makeSpring(M.cy, k * boost, c * Math.sqrt(boost)), { t: ty }),
           r: Object.assign(makeSpring(M.r, k, c), { t: t.r }),
-          dotA: Object.assign(makeSpring(M.dotA, k * 1.4, c * 1.6), { t: t.dotA }),
-          contentA: Object.assign(makeSpring(M.contentA, k * 1.1, c * 1.5), { t: t.contentA }),
           done: false
         };
       }
@@ -436,7 +437,21 @@
         springs.cx.t = box.left + t.w / 2;
         springs.cy.t = box.top + t.h / 2;
         springs.w.t = t.w; springs.h.t = t.h; springs.r.t = t.r;
-        springs.dotA.t = t.dotA; springs.contentA.t = t.contentA;
+      }
+
+      /* 开合进度 0=圆钮 1=菜单: 以宽度为主轴。点与内容的透明度由进度推导,
+         打开时圆点在前 12% 内迅速消失(原帖), 内容在 40% 后随形体浮现;
+         收回时反向。 */
+      function openProgress() {
+        var span = cfg.menuWidth - cfg.fabSize;
+        if (span <= 0) return 0;
+        var pr = (M.w - cfg.fabSize) / span;
+        return Math.max(0, Math.min(1, pr));
+      }
+      function fadeRange(pr, a, b) {
+        if (pr <= a) return 0;
+        if (pr >= b) return 1;
+        return (pr - a) / (b - a);
       }
 
       function render() {
@@ -453,13 +468,15 @@
         morph.style.borderRadius = Math.max(0, Math.min(M.r, Math.min(M.w, M.h) / 2)) + "px";
         morph.style.background = cfg.menuColor;
         morph.style.filter = bright ? ("brightness(" + (1 + bright) + ")") : "";
-        dots.style.opacity = Math.max(0, Math.min(1, M.dotA));
-        dots.style.display = M.dotA < 0.02 ? "none" : "";
+        var pr = openProgress();
+        var dotAlpha = 1 - fadeRange(pr, 0, 0.15);
+        dots.style.opacity = dotAlpha;
+        dots.style.display = dotAlpha < 0.02 ? "none" : "";
         // 内容: 非等比 scale 挤压, 随容器实时尺寸
         var sx = M.w / cfg.menuWidth;
         var sy = M.h / cfg.menuHeight;
         content.style.transform = "scale(" + sx + "," + sy + ")";
-        content.style.opacity = Math.max(0, Math.min(1, M.contentA));
+        content.style.opacity = fadeRange(pr, 0.4, 0.9);
         content.classList.toggle("is-open", state === "open" || state === "opening");
         morph.classList.toggle("is-menu", state === "open" || state === "opening");
         hit.style.pointerEvents = (state === "open") ? "none" : "";
@@ -473,7 +490,7 @@
         var active = false;
 
         if (springs) {
-          var keys = ["w", "h", "cx", "cy", "r", "dotA", "contentA"];
+          var keys = ["w", "h", "cx", "cy", "r"];
           var allDone = true;
           for (var i = 0; i < keys.length; i++) {
             var s = springs[keys[i]];
@@ -483,7 +500,6 @@
           M.w = springs.w.x; M.h = springs.h.x;
           M.cx = springs.cx.x; M.cy = springs.cy.x;
           M.r = springs.r.x;
-          M.dotA = springs.dotA.x; M.contentA = springs.contentA.x;
           if (allDone) {
             for (var j = 0; j < keys.length; j++) {
               var s2 = springs[keys[j]];
@@ -491,7 +507,7 @@
             }
             M.w = springs.w.x; M.h = springs.h.x;
             M.cx = springs.cx.x; M.cy = springs.cy.x;
-            M.r = springs.r.x; M.dotA = springs.dotA.x; M.contentA = springs.contentA.x;
+            M.r = springs.r.x;
             if (state === "opening") {
               state = "open";
               hit.setAttribute("aria-expanded", "true");
@@ -543,7 +559,6 @@
           var box = placeBox(fabC.x, fabC.y, t.w, t.h);
           M.w = t.w; M.h = t.h; M.r = t.r;
           M.cx = box.left + t.w / 2; M.cy = box.top + t.h / 2;
-          M.dotA = 0; M.contentA = 1;
           hit.setAttribute("aria-expanded", "true");
           render();
           focusFirstItem();
@@ -564,7 +579,6 @@
           var t = targetFor("closed");
           M.w = t.w; M.h = t.h; M.r = t.r;
           M.cx = fabC.x; M.cy = fabC.y;
-          M.dotA = 1; M.contentA = 0;
           hit.setAttribute("aria-expanded", "false");
           clearItemFocus();
           render();
