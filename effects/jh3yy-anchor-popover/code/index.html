@@ -25,6 +25,7 @@
     springStiffness/springDamping  展开弹簧参数
     closeDuration/closeEasePow  收回时长(ms)与幂次缓动(原帖等比收敛,非弹簧)
     edgeFallbacks    position-try 翻转顺序(默认 ['top-right','top-center'])
+    edgeFlipOverflow top-right 档右缘允许越界量(px,默认 40),超过才翻下一档
     draggable        FAB 是否可拖(默认 true)
     gridBackdrop     左上淡网格(默认 true)
     initialX/initialY  FAB 初始中心(容器比例 0-1,默认 0.45/0.53)
@@ -242,6 +243,9 @@
       closeDuration: 230,
       closeEasePow: 1.4,
       edgeFallbacks: ["top-right", "top-center"],
+      /* top-right 档右缘允许越界量(px),超过才翻下一档;
+         按原帖 f226(右缘被裁仍保持)/f227(翻转)推断的近似阈值,视频无法逐帧还原精确值 */
+      edgeFlipOverflow: 40,
       draggable: true,
       gridBackdrop: true,
       initialX: 0.451,
@@ -402,16 +406,19 @@
         }
         var chain = cfg.edgeFallbacks;
         if (chain[0] === "top-right" && aboveFits) {
-          // top-right ("above, running right"): 框底贴锚点顶, 左缘对齐锚点左缘, 向右排;
-          // 右缘出界即触发下一档 fallback, 不收敛(原帖 f226 框右缘被裁掉 → f227 翻 top-center)
+          // top-right ("above, running right"): 框底贴锚点顶, 左缘对齐锚点左缘, 向右排。
+          // 右缘允许越界(原帖 f172-f226 占位框右缘被视口裁掉仍保持该档),
+          // 越界量超过 cfg.edgeFlipOverflow 才翻到下一档(原帖 f226→f227 实测推断,
+          // 见 verify.md §9;精确阈值视频无法逐帧还原,暴露为参数)。
           var left = cx - half;
-          if (left >= 2 && left + w <= W - 2) {
+          var overflow = (left + w) - (W - 2);
+          if (left >= 2 && overflow <= cfg.edgeFlipOverflow) {
             out.left = left;
             out.top = cy - half - gap - h;
             out.mode = "top-right";
             return out;
           }
-          // 右缘或左缘出界 -> top-center
+          // 左缘出界或右缘越界超阈 -> top-center
         }
         if (aboveFits) {
           out.left = cx - w / 2;
@@ -424,6 +431,14 @@
         out.top = Math.max(2, Math.min(cy - h / 2, H - h - 2));
         out.mode = "clamped";
         return out;
+      }
+
+      /* 当前布局档位: placeBox 每次求解后同步到容器 dataset,
+         供测试与验收脚本直接读取,不必从坐标反推 */
+      function placeBoxSolved(cx, cy, w, h) {
+        var box = placeBox(cx, cy, w, h);
+        container.dataset.placeMode = box.mode;
+        return box;
       }
 
       /* ---------- morph 模型合成 ---------- */
@@ -451,7 +466,7 @@
         // 只有展开走弹簧; 收回在 closeMenu 里用 duration+easing,不会进这里
         var k = cfg.springStiffness;
         var c = cfg.springDamping;
-        var box = placeBox(fabC.x, fabC.y, t.w, t.h);
+        var box = placeBoxSolved(fabC.x, fabC.y, t.w, t.h);
         // beside: 目标中心 x = left + w/2; above: 中心亦同 —— 统一用 box 求目标中心
         var tx = box.left + t.w / 2;
         var ty = box.top + t.h / 2;
@@ -471,7 +486,7 @@
         if (!springs) return;
         var targetState = (state === "opening" || state === "open") ? "open" : "closed";
         var t = targetFor(targetState);
-        var box = placeBox(fabC.x, fabC.y, t.w, t.h);
+        var box = placeBoxSolved(fabC.x, fabC.y, t.w, t.h);
         springs.cx.t = box.left + t.w / 2;
         springs.cy.t = box.top + t.h / 2;
         springs.w.t = t.w; springs.h.t = t.h; springs.r.t = t.r;
@@ -631,7 +646,7 @@
         if (reduced) {
           state = "open";
           var t = targetFor("open");
-          var box = placeBox(fabC.x, fabC.y, t.w, t.h);
+          var box = placeBoxSolved(fabC.x, fabC.y, t.w, t.h);
           M.w = t.w; M.h = t.h; M.r = t.r;
           M.cx = box.left + t.w / 2; M.cy = box.top + t.h / 2;
           hit.setAttribute("aria-expanded", "true");
@@ -803,7 +818,7 @@
           syncSpringsTarget();
         } else if (state === "open") {
           var t = targetFor("open");
-          var box = placeBox(fabC.x, fabC.y, t.w, t.h);
+          var box = placeBoxSolved(fabC.x, fabC.y, t.w, t.h);
           M.cx = box.left + t.w / 2;
           M.cy = box.top + t.h / 2;
         } else if (state === "closed") {
