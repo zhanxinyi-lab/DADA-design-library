@@ -12,7 +12,7 @@
     都可在不重挂的情况下替换。
   渲染架构(按原帖逐帧拆解):
     Layer 0 页面背景:暗 #141414(四角暗角)↔亮 #d8d8d8,随进度 t 连续插值。
-    Layer 1/2 圆角矩形凹槽滑轨:296×154 比例、四角 R45 圆弧(非胶囊,对照原帖 L212/R508/T191/B345 实测),亮态槽内 #e6e4e0、顶部内凹影、底部接触影;
+    Layer 1/2 圆角矩形凹槽滑轨:296×154 比例、四角 R50 圆弧(非胶囊,对照原帖 L212/R508/T191/B345 实测),亮态槽内 #e6e4e0、顶部内凹影、底部接触影;
       暗态深井 #0b0a0f。底部柔和外投影。
     Layer 3/4 磨砂 squircle 旋钮(pow4 超椭圆 ~137×140,净行程 ~146px) + 1px 清晰
       玻璃高光细边 + 旋钮投影;按下横向拉宽、飞行/过冲果冻形变。
@@ -259,7 +259,7 @@
         '  vec2 rel = frag - uCenter;',
         '  float s = uScale;',
         '  vec2 trackHalf = vec2(296.0/2.0, 154.0/2.0) * s;',
-        '  float trackCorner = 45.0 * s;',
+        '  float trackCorner = 50.0 * s;',
         '  vec2 relT = rel + vec2(0.0, 2.0*s);',
         '  float knobHW = 68.5 * s;',
         '  float knobHH = 70.0 * s;',
@@ -273,11 +273,11 @@
         '  vec3 col = bg;',
         // ---- Layer 1 滑轨外投影: 任何中间态都保持可见(原帖 f092/f184 槽体始终立体) ----
         '  float dSh = roundBox(relT - vec2(0.0, 4.0*s), trackHalf, trackCorner + 1.0*s);',
-        '  float outShadow = (1.0 - smoothstep(0.0, 26.0*s, dSh)) * step(0.0, dSh);',
+        '  float outShadow = 1.0 - smoothstep(0.0, 26.0*s, max(dSh + 5.0*s, 0.0));',
         '  col = mix(col, col*0.66, outShadow * (0.30 + 0.30*uT));',
         // ---- Layer 2 滑轨凹槽: 中间态不消失——内凹暗沿强度不随 uT 归零 ----
         '  float dT = roundBox(relT, trackHalf, trackCorner);',
-        '  float grooveMask = smoothstep(1.2*s, -1.2*s, dT);',
+        '  float grooveMask = smoothstep(1.6*s, -1.6*s, dT);',
         '  vec3 groove = mix(uGrD, uGrL, bgT);',
         // 内凹边影: 靠上半圈 ~9px 细带内柔和压暗; 中间态反而加强(中灰底上凹槽依然清晰立体)
         '  float edgeIn = smoothstep(-5.0*s, -0.5*s, dT);',
@@ -593,11 +593,11 @@
         const kx = knobCenterX() - centerX;
         if (gl) {
           gl.useProgram(program);
-          gl.uniform2f(loc.uRes, width, height);
-          gl.uniform2f(loc.uCenter, centerX, centerY);
-          gl.uniform1f(loc.uScale, scale);
+          gl.uniform2f(loc.uRes, width * dpr, height * dpr);
+          gl.uniform2f(loc.uCenter, centerX * dpr, centerY * dpr);
+          gl.uniform1f(loc.uScale, scale * dpr);
           gl.uniform1f(loc.uT, visT);
-          gl.uniform1f(loc.uKnobX, kx);
+          gl.uniform1f(loc.uKnobX, kx * dpr);
           const sqx = 1 + squash * 0.02 + Math.min(0.22, Math.abs(tVel) * 0.04);
           const sqy = 1 - squash * 0.012 - Math.min(0.10, Math.abs(tVel) * 0.025);
           gl.uniform1f(loc.uSquashX, sqx);
@@ -652,7 +652,7 @@
         c.shadowColor = 'rgba(0,0,0,0.35)';
         c.shadowBlur = 18 * scale;
         c.shadowOffsetY = 8 * scale;
-        roundRect(c, tx, ty - 2 * scale, tw, th, 45 * scale);
+        roundRect(c, tx, ty - 2 * scale, tw, th, 50 * scale);
         c.fillStyle = css(mixv(cfg.grooveDarkColor, cfg.grooveLightColor, visT));
         c.fill();
         c.restore();
