@@ -20,7 +20,7 @@
     5) 纯黑底 + 左上淡网格(可关);菜单细分隔线分组、图标+文字列表。
   配置: window.EFFECT_CONFIG 或 mountEffect 第二参,字段及默认值见 DEFAULTS:
     items            菜单项 [{label, icon, action}], 字符串 "divider" 为分隔线
-    menuWidth/menuHeight/cornerRadius  菜单尺寸与圆角(px)
+    menuWidth/menuHeight/cornerRadius  菜单尺寸与圆角;menuHeight 默认 "auto" 按内容自适应,可给数字固定
     fabSize/fabColor/menuColor/textColor/mutedColor/dividerColor/bgColor
     springStiffness/springDamping  展开弹簧参数
     closeDuration/closeEasePow  收回时长(ms)与幂次缓动(原帖等比收敛,非弹簧)
@@ -61,17 +61,42 @@
       -webkit-user-select: none;
       user-select: none;
     }
+    /* x 向渐隐套在整个网格容器上,对横线竖线同时生效
+       (实测原帖横线也是全宽但向右衰减: x702 仅余微弱亮度)。
+       mask 沿嵌套链 alpha 相乘,不需要 mask-composite。 */
     .ap-grid {
       position: absolute;
       inset: 0;
       pointer-events: none;
-      background-image:
-        linear-gradient(rgba(255,255,255,0.07) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255,255,255,0.07) 1px, transparent 1px);
+      -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 20%, rgba(0,0,0,0.9) 38%, rgba(0,0,0,0.74) 55%, rgba(0,0,0,0.5) 72%, rgba(0,0,0,0.16) 88%, rgba(0,0,0,0.08) 100%);
+      mask-image: linear-gradient(90deg, #000 0%, #000 20%, rgba(0,0,0,0.9) 38%, rgba(0,0,0,0.74) 55%, rgba(0,0,0,0.5) 72%, rgba(0,0,0,0.16) 88%, rgba(0,0,0,0.08) 100%);
+    }
+    /* 原帖网格实测(f0 逐行逐列): 水平线 y>350(≈49%) 基本消失, 竖线延伸更低且双向变淡。
+       拆两层分别套各自的渐隐 mask: */
+    .ap-grid-h, .ap-grid-v {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .ap-grid-h {
+      background-image: linear-gradient(rgba(255,255,255,0.07) 1px, transparent 1px);
       background-size: 54px 54px;
-      /* 原帖网格集中在左上, 向右下渐隐 */
-      -webkit-mask-image: linear-gradient(135deg, #000 0%, rgba(0,0,0,0.55) 42%, rgba(0,0,0,0.12) 75%, transparent 92%);
-      mask-image: linear-gradient(135deg, #000 0%, rgba(0,0,0,0.55) 42%, rgba(0,0,0,0.12) 75%, transparent 92%);
+      -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,0.62) 20%, rgba(0,0,0,0.26) 31%, rgba(0,0,0,0.05) 39%, transparent 46%);
+      mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,0.62) 20%, rgba(0,0,0,0.26) 31%, rgba(0,0,0,0.05) 39%, transparent 46%);
+    }
+    /* 竖线: y 向在 55% 高度前降到 0(实测原帖 y>400 基本消失);
+       x 向衰减由 .ap-grid 容器统一提供。 */
+    .ap-grid-v {
+      position: absolute;
+      inset: 0;
+    }
+    .ap-grid-v-i {
+      position: absolute;
+      inset: 0;
+      background-image: linear-gradient(90deg, rgba(255,255,255,0.07) 1px, transparent 1px);
+      background-size: 54px 54px;
+      -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,0.6) 22%, rgba(0,0,0,0.2) 30%, rgba(0,0,0,0.04) 38%, transparent 46%);
+      mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,0.6) 22%, rgba(0,0,0,0.2) 30%, rgba(0,0,0,0.04) 38%, transparent 46%);
     }
     .ap-morph {
       position: absolute;
@@ -101,14 +126,14 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 5px;
+      gap: 4px;
       pointer-events: none;
       z-index: 2;
     }
     .ap-dots i {
-      width: 4px; height: 4px;
+      width: 3px; height: 3px;
       border-radius: 50%;
-      background: #d8d8d8;
+      background: #f2f2f2;
     }
     .ap-content {
       position: absolute;
@@ -133,8 +158,8 @@
       padding: 0 18px;
       border: 0;
       background: transparent;
-      color: var(--ap-text, #ececec);
-      font: 500 15px/1.3 inherit;
+      color: var(--ap-text, #f5f5f5);
+      font: 600 16px/1.3 inherit;
       text-align: left;
       cursor: pointer;
       white-space: nowrap;
@@ -154,7 +179,7 @@
     }
     .ap-divider {
       height: 2px;
-      margin: 7px 9px;
+      margin: 12px 9px;
       background: var(--ap-divider, #565656);
       flex: none;
     }
@@ -199,15 +224,15 @@
         { label: "隐藏悬浮球", icon: "eyeoff" }
       ],
       menuWidth: 259,
-      menuHeight: 304,
+      menuHeight: "auto",
       cornerRadius: 13,
       fabSize: 47,
       fabColor: "#373737",
       menuColor: "#363636",
-      textColor: "#ececec",
+      textColor: "#ffffff",
       dividerColor: "#565656",
       bgColor: "#000000",
-      dotColor: "#b4b4b4",
+      dotColor: "#f2f2f2",
       hoverBg: "rgba(255,255,255,0.09)",
       springStiffness: 240,
       springDamping: 20,
@@ -263,6 +288,7 @@
 
       var grid = document.createElement("div");
       grid.className = "ap-grid";
+      grid.innerHTML = '<div class="ap-grid-h"></div><div class="ap-grid-v"><div class="ap-grid-v-i"></div></div>';
       if (!cfg.gridBackdrop) grid.style.display = "none";
       root.appendChild(grid);
 
@@ -273,7 +299,7 @@
       content.className = "ap-content";
       content.setAttribute("role", "menu");
       content.style.width = cfg.menuWidth + "px";
-      content.style.height = cfg.menuHeight + "px";
+      content.style.height = "auto";
 
       var dots = document.createElement("div");
       dots.className = "ap-dots";
@@ -406,9 +432,16 @@
         r: cfg.fabSize / 2, x: 0, y: 0
       };
 
+      /* 菜单实际高度: "auto" 时按内容实测(上下内边距一致、内容占满),
+         morph 目标高度跟着实际高度走;给定数字则固定 */
+      function effMenuH() {
+        if (typeof cfg.menuHeight === "number") return cfg.menuHeight;
+        var h = content.offsetHeight;
+        return h > 0 ? h : 304;
+      }
       function targetFor(targetState) {
         if (targetState === "open") {
-          return { w: cfg.menuWidth, h: cfg.menuHeight, r: cfg.cornerRadius };
+          return { w: cfg.menuWidth, h: effMenuH(), r: cfg.cornerRadius };
         }
         return { w: cfg.fabSize, h: cfg.fabSize, r: cfg.fabSize / 2 };
       }
@@ -486,10 +519,10 @@
         dots.style.opacity = dotAlpha;
         dots.style.display = dotAlpha < 0.02 ? "none" : "";
         // 内容: 非等比 scale 挤压, 随容器实时尺寸
+        var ch = effMenuH();
         var sx = M.w / cfg.menuWidth;
-        var sy = M.h / cfg.menuHeight;
+        var sy = M.h / ch;
         content.style.width = cfg.menuWidth + "px";
-        content.style.height = cfg.menuHeight + "px";
         content.style.transform = "scale(" + sx + "," + sy + ")";
         content.style.opacity = fadeRange(pr, 0.3, 0.75);
         content.classList.toggle("is-open", state === "open" || state === "opening");
@@ -805,7 +838,6 @@
         root.style.setProperty("--ap-divider", cfg.dividerColor);
         grid.style.display = cfg.gridBackdrop ? "" : "none";
         content.style.width = cfg.menuWidth + "px";
-        content.style.height = cfg.menuHeight + "px";
         for (var di = 0; di < dots.children.length; di++) {
           dots.children[di].style.background = cfg.dotColor;
         }
