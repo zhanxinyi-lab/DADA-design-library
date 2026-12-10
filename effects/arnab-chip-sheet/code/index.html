@@ -1163,18 +1163,22 @@ GAMEWEB-CONTRACT:
 
       function entryIntro() {
         if (reduced()) { state.phase = "closed"; return; }
+        if (state.phase !== "closed" && state.phase !== "entering") return;
+        cancelAnim();
         state.phase = "entering";
         var hm = ballHome();
         var d = hm.ballD;
-        // 升起时间轴（ms，按原帖 30fps 帧序）：0-200 升起，200-300 静置，300-460 拉伸，
-        // 400-540 胶囊条淡入 + 球淡出，430-570 FAB 滑入
-        var rise = 200, holdEnd = 300, stretchEnd = 470, contentEnd = 560, fabEnd = 590;
+        // 升起时间轴（ms，按原帖 30fps 帧序实测）：f009 起播，
+        // f010 露头(333ms) → f016 正圆就位(533ms) → f019–f022 拉伸(633–733ms) →
+        // 文字 f023–f026 淡入(767–867ms) → f027–f033 FAB 左滑贴合(900–1100ms)，
+        // 总时长约 1130ms；落座后胶囊整体还有轻微回弹（f024–f033 宽 401→426），由 dock 布局自身承担。
+        var rise = 500, holdEnd = 633, stretchEnd = 733;
+        var textStart = 767, textEnd = 900;
+        var fabStart = 900, fabEnd = 1130;
         var cyLocal = hm.top; // 球静置 top = 胶囊 top
-        // 展开轴：左端 = 胶囊条左缘（球的初始中心也在这条轴线上开始拉伸，
-        // 球心先到轴线再沿轴展开——原帖球静置位置即胶囊左端附近，展开偏右）
-        var axisX = hm.cx;
         ball.style.width = d + "px";
         ball.style.height = d + "px";
+        ball.style.opacity = "1";
         ball.style.visibility = "visible";
         // dock 整体先藏（visibility 不影响 geom 测量）
         dock.style.visibility = "";
@@ -1184,12 +1188,11 @@ GAMEWEB-CONTRACT:
         bar.style.transition = "none";
         fab.style.transition = "none";
         var t0 = performance.now();
-        var last = t0;
         anim = { kind: "enter" };
         function frame(now) {
           if (destroyed || !anim || anim.kind !== "enter") return;
           var elapsed = now - t0;
-          // 球几何：升起（y）+ 拉伸（w，沿胶囊轴线向两侧偏右展开）
+          // 球几何：升起（y）+ 拉伸（w，沿胶囊轴线展开）
           var riseT = clamp01(elapsed / rise);
           var stretchT = clamp01((elapsed - holdEnd) / (stretchEnd - holdEnd));
           var topNow = cyLocal + (1 - easeOutCubic(riseT)) * 34; // 从下方 34px 升上来
@@ -1198,11 +1201,12 @@ GAMEWEB-CONTRACT:
           ball.style.left = (cxNow - wNow / 2) + "px";
           ball.style.top = topNow + "px";
           ball.style.width = wNow + "px";
-          ball.style.opacity = String(1 - clamp01((elapsed - 480) / 90));
-          // 胶囊条在球拉伸完成后淡入（球的形体就是它），FAB 随后滑入
-          bar.style.opacity = String(clamp01((elapsed - 470) / 110));
-          var fabT = easeOutCubic(clamp01((elapsed - 480) / 120));
-          fab.style.opacity = String(clamp01((elapsed - 480) / 100));
+          // 胶囊条在球拉伸完成后淡入（球的形体就是它），球随之交出形体；
+          // FAB 最后从左侧滑入贴合（原帖 f027–f033）
+          ball.style.opacity = String(1 - clamp01((elapsed - textStart) / (textEnd - textStart)));
+          bar.style.opacity = String(clamp01((elapsed - textStart) / (textEnd - textStart)));
+          var fabT = easeOutCubic(clamp01((elapsed - fabStart) / (fabEnd - fabStart)));
+          fab.style.opacity = String(clamp01((elapsed - fabStart) / 110));
           fab.style.transform = "translateX(" + (-14 * (1 - fabT)).toFixed(2) + "px) scale(" + (0.8 + 0.2 * fabT).toFixed(3) + ")";
           if (elapsed >= fabEnd) {
             finishEntry();
@@ -1226,7 +1230,41 @@ GAMEWEB-CONTRACT:
         fab.style.transition = "";
         state.phase = "closed";
       }
-      entryIntro();
+
+      // 入场播放控制：
+      // - cfg.entryIntro !== false（默认）时，挂载后自动播一次；
+      // - 长页里效果挂载时不在视口内（IntersectionObserver，视口 30% 可见阈值），
+      //   不空播：等它第一次进入视口才播。判断依据：球从列表底部升起，若播放时
+      //   用户看不到该区域，编排等于没播；进入视口再播才能保证「从无到有」被看到。
+      // - update({ action: "replayIntro" }) 可随时重播（面板开着则先收起）。
+      var entryPlayed = false;
+      function playEntryOnce() {
+        if (entryPlayed || reduced()) { if (reduced()) state.phase = "closed"; return; }
+        entryPlayed = true;
+        entryIntro();
+      }
+      if (cfg.entryIntro === false || reduced()) {
+        state.phase = "closed";
+      } else if (typeof IntersectionObserver === "function") {
+        var rect0 = root.getBoundingClientRect();
+        var vh = window.innerHeight || document.documentElement.clientHeight;
+        if (rect0.bottom > vh * 0.3 && rect0.top < vh) {
+          playEntryOnce(); // 挂载即在视口内（或大部分在内）：立即播
+        } else {
+          var io = new IntersectionObserver(function (entries) {
+            for (var i = 0; i < entries.length; i++) {
+              if (entries[i].isIntersecting) {
+                io.disconnect();
+                playEntryOnce();
+                break;
+              }
+            }
+          }, { threshold: 0.3 });
+          io.observe(root);
+        }
+      } else {
+        playEntryOnce(); // 无 IO 支持：直接播
+      }
 
       /* ---------- ResizeObserver ---------- */
       var ro = null;
@@ -1263,6 +1301,15 @@ GAMEWEB-CONTRACT:
 
       function update(next) {
         if (destroyed) return;
+        // 重播入场编排：面板开着先收起再播；reduced-motion 下重播也直接终态
+        if (next && next.action === "replayIntro") {
+          if (state.phase === "open" || state.phase === "opening") closeSheet(false);
+          if (state.phase === "entering") finishEntry();
+          if (reduced()) { state.phase = "closed"; return; }
+          entryPlayed = true;
+          entryIntro();
+          return;
+        }
         cfg = Object.assign(cfg, next || {});
         if (next && next.characters) { renderCards(); applyGrid(); }
         if (next && (next.dimensions || next.options)) {
