@@ -192,6 +192,16 @@ GAMEWEB-CONTRACT:
     pointer-events: none;
   }
   .cs-morph.is-open { pointer-events: auto; }
+  /* 圆球：入场升起与面板收起的中间形态。不吃 dimmer 滤镜，与 morph 同层 */
+  .cs-ball {
+    position: absolute;
+    z-index: 1;
+    background: #101210;
+    border-radius: 999px;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
   .cs-sheet {
     position: absolute;
     left: 0; right: 0; top: 0; bottom: 0;
@@ -417,6 +427,7 @@ GAMEWEB-CONTRACT:
             '</div>' +
           '</div>' +
         '</div>' +
+        '<div class="cs-ball" aria-hidden="true"></div>' +
         '<div class="cs-morph" aria-hidden="true">' +
           '<div class="cs-sheet" role="dialog" aria-modal="false">' +
             '<h2 class="cs-sheet-title"></h2>' +
@@ -436,6 +447,7 @@ GAMEWEB-CONTRACT:
       var fab = root.querySelector(".cs-fab");
       var bar = root.querySelector(".cs-bar");
       var morph = root.querySelector(".cs-morph");
+      var ball = root.querySelector(".cs-ball");
       var sheet = root.querySelector(".cs-sheet");
       var sheetTitle = root.querySelector(".cs-sheet-title");
       var chipsBox = root.querySelector(".cs-chips");
@@ -949,9 +961,11 @@ GAMEWEB-CONTRACT:
         var chipNodes = chipsBox.querySelectorAll(".cs-chip");
         for (var i = 0; i < chipNodes.length; i++) chipNodes[i].style.opacity = "0";
 
+        // 原帖收起宽度走弹簧（面板近似宽度守恒地收矮，无圆球中间态；
+        // 逐帧复核：f194-f207 宽 432→426、f208 起 369 为 FAB 贴合重叠，从未收成球）
         var springs = {
           left:   makeSpring(tg.left,   1.0, 30),
-          width:  makeSpring(tg.width,  0.55, 17),  // 欠阻尼 + 初速度 → 宽度过冲回摆
+          width:  makeSpring(tg.width,  1.0, 30),
           top:    makeSpring(tg.top,    1.0, 30),
           bottom: makeSpring(tg.bottom, 1.0, 30),
           radius: makeSpring(23, 1.0, 24)
@@ -963,7 +977,7 @@ GAMEWEB-CONTRACT:
         springs.radius.target = 26;
         springs.top.v = (home.top - tg.top) * 1.6;
         springs.bottom.v = (home.bottom - tg.bottom) * 0.9;
-        // 宽度额外向内初速度：冲过目标再回摆（原帖 459→412→459 的过冲性格，约 29px@414 摆幅）
+        // 宽度额外向内初速度：冲过目标再回摆（原帖 459→412→459 的过冲性格）
         springs.width.v = (home.width - tg.width) * 2.2 - 2000;
 
         var sceneAnim = { blur: 1, dim: 1 };
@@ -1009,6 +1023,10 @@ GAMEWEB-CONTRACT:
         state.raf = requestAnimationFrame(frame);
       }
 
+      function fabWidth() {
+        return fab.getBoundingClientRect().width || 52;
+      }
+
       function finishClose() {
         cancelAnim();
         // 面板 DOM 常驻布局：收回后保持 visibility 隐藏而非 display:none，下次打开无需重建布局
@@ -1028,11 +1046,13 @@ GAMEWEB-CONTRACT:
 
       /* ---------- 交互 ---------- */
       on(fab, "click", function () {
+        if (state.phase === "entering") finishEntry();
         if (state.phase === "open" || state.phase === "opening") closeSheet(false);
         else openSheet(state.dim);
       });
 
       on(bar, "click", function (e) {
+        if (state.phase === "entering") finishEntry();
         var seg = e.target.closest(".cs-seg");
         if (!seg) return;
         var dimKey = seg.getAttribute("data-dim");
@@ -1121,6 +1141,92 @@ GAMEWEB-CONTRACT:
       paintChips();
       // 布局完成后重算横滑暗示（首渲染时 CSS 未必已应用）
       requestAnimationFrame(function () { if (!destroyed) fitBarCutoff(); });
+
+      /* ---------- 入场圆球编排 ----------
+         原帖：黑球（直径=胶囊高）从列表底部升起 → 静置 → 水平拉伸成胶囊，
+         胶囊内容淡入，FAB 最后从左侧滑入贴合。reduced-motion 直接终态。 */
+      function ballHome() {
+        // 胶囊条的静态几何（dock 常驻布局，visibility 不影响测量）
+        var colRect = root.getBoundingClientRect();
+        var barRect = bar.getBoundingClientRect();
+        var fabRect = fab.getBoundingClientRect();
+        return {
+          ballD: fabRect.height,
+          cx: barRect.left - colRect.left + barRect.width / 2,
+          top: barRect.top - colRect.top,
+          barW: barRect.width,
+          barLeft: barRect.left - colRect.left
+        };
+      }
+      function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+      function easeInOutCubic(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+
+      function entryIntro() {
+        if (reduced()) { state.phase = "closed"; return; }
+        state.phase = "entering";
+        var hm = ballHome();
+        var d = hm.ballD;
+        // 升起时间轴（ms，按原帖 30fps 帧序）：0-200 升起，200-300 静置，300-460 拉伸，
+        // 400-540 胶囊条淡入 + 球淡出，430-570 FAB 滑入
+        var rise = 200, holdEnd = 300, stretchEnd = 470, contentEnd = 560, fabEnd = 590;
+        var cyLocal = hm.top; // 球静置 top = 胶囊 top
+        // 展开轴：左端 = 胶囊条左缘（球的初始中心也在这条轴线上开始拉伸，
+        // 球心先到轴线再沿轴展开——原帖球静置位置即胶囊左端附近，展开偏右）
+        var axisX = hm.cx;
+        ball.style.width = d + "px";
+        ball.style.height = d + "px";
+        ball.style.visibility = "visible";
+        // dock 整体先藏（visibility 不影响 geom 测量）
+        dock.style.visibility = "";
+        bar.style.opacity = "0";
+        fab.style.opacity = "0";
+        fab.style.transform = "translateX(-14px) scale(.8)";
+        bar.style.transition = "none";
+        fab.style.transition = "none";
+        var t0 = performance.now();
+        var last = t0;
+        anim = { kind: "enter" };
+        function frame(now) {
+          if (destroyed || !anim || anim.kind !== "enter") return;
+          var elapsed = now - t0;
+          // 球几何：升起（y）+ 拉伸（w，沿胶囊轴线向两侧偏右展开）
+          var riseT = clamp01(elapsed / rise);
+          var stretchT = clamp01((elapsed - holdEnd) / (stretchEnd - holdEnd));
+          var topNow = cyLocal + (1 - easeOutCubic(riseT)) * 34; // 从下方 34px 升上来
+          var wNow = d + (hm.barW - d) * easeInOutCubic(stretchT);
+          var cxNow = hm.cx;
+          ball.style.left = (cxNow - wNow / 2) + "px";
+          ball.style.top = topNow + "px";
+          ball.style.width = wNow + "px";
+          ball.style.opacity = String(1 - clamp01((elapsed - 480) / 90));
+          // 胶囊条在球拉伸完成后淡入（球的形体就是它），FAB 随后滑入
+          bar.style.opacity = String(clamp01((elapsed - 470) / 110));
+          var fabT = easeOutCubic(clamp01((elapsed - 480) / 120));
+          fab.style.opacity = String(clamp01((elapsed - 480) / 100));
+          fab.style.transform = "translateX(" + (-14 * (1 - fabT)).toFixed(2) + "px) scale(" + (0.8 + 0.2 * fabT).toFixed(3) + ")";
+          if (elapsed >= fabEnd) {
+            finishEntry();
+            return;
+          }
+          state.raf = requestAnimationFrame(frame);
+        }
+        state.raf = requestAnimationFrame(frame);
+      }
+
+      // 入场编排立即落到终态（用户在动画中操作时调用，保证交互不被动画期吃掉）
+      function finishEntry() {
+        if (state.phase !== "entering") return;
+        cancelAnim();
+        ball.style.opacity = "0";
+        ball.style.visibility = "hidden";
+        bar.style.opacity = "";
+        bar.style.transition = "";
+        fab.style.opacity = "";
+        fab.style.transform = "";
+        fab.style.transition = "";
+        state.phase = "closed";
+      }
+      entryIntro();
 
       /* ---------- ResizeObserver ---------- */
       var ro = null;
