@@ -22,7 +22,8 @@
     items            菜单项 [{label, icon, action}], 字符串 "divider" 为分隔线
     menuWidth/menuHeight/cornerRadius  菜单尺寸与圆角(px)
     fabSize/fabColor/menuColor/textColor/mutedColor/dividerColor/bgColor
-    springStiffness/springDamping/closeStiffness/closeDamping  弹簧参数
+    springStiffness/springDamping  展开弹簧参数
+    closeDuration/closeEasePow  收回时长(ms)与幂次缓动(原帖等比收敛,非弹簧)
     edgeFallbacks    position-try 翻转顺序(默认 ['top-right','top-center'])
     draggable        FAB 是否可拖(默认 true)
     gridBackdrop     左上淡网格(默认 true)
@@ -209,11 +210,13 @@
       bgColor: "#000000",
       dotColor: "#d8d8d8",
       hoverBg: "rgba(255,255,255,0.09)",
-      springStiffness: 300,
-      springDamping: 24,
+      springStiffness: 240,
+      springDamping: 20,
       heightSpringBoost: 1.0,
-      closeStiffness: 190,
-      closeDamping: 20.5,
+      /* 收回: 原帖 f68-f75 是等比收敛曲线(非弹簧), 用 duration+easing 驱动;
+         closeEasePow 为幂指数, p = 1-(1-t)^pow, 1=线性 */
+      closeDuration: 230,
+      closeEasePow: 1.4,
       edgeFallbacks: ["top-right", "top-center"],
       draggable: true,
       gridBackdrop: true,
@@ -340,7 +343,8 @@
       var state = "closed";        // closed | opening | open | closing
       var raf = 0;
       var lastT = 0;
-            var springs = null;
+      var springs = null;
+      var timed = null;   // 收回用 duration+easing 驱动: {t0, dur, pow, from{w,h,cx,cy,r}}
       var pressT = 0;              // 按压形变进度 0-1
       var pressSpring = null;
       var reduced = false;
@@ -412,8 +416,9 @@
 
       function makeSpringsFor(targetState) {
         var t = targetFor(targetState);
-        var k = targetState === "open" ? cfg.springStiffness : cfg.closeStiffness;
-        var c = targetState === "open" ? cfg.springDamping : cfg.closeDamping;
+        // 只有展开走弹簧; 收回在 closeMenu 里用 duration+easing,不会进这里
+        var k = cfg.springStiffness;
+        var c = cfg.springDamping;
         var box = placeBox(fabC.x, fabC.y, t.w, t.h);
         // beside: 目标中心 x = left + w/2; above: 中心亦同 —— 统一用 box 求目标中心
         var tx = box.left + t.w / 2;
@@ -466,7 +471,15 @@
         morph.style.width = M.w + "px";
         morph.style.height = M.h + "px";
         morph.style.transform = "translate(" + (M.cx - M.w / 2) + "px," + (M.cy - M.h / 2) + "px) scale(" + squishX + "," + squishY + ")";
-        morph.style.borderRadius = Math.max(0, Math.min(M.r, Math.min(M.w, M.h) / 2)) + "px";
+        /* 圆角: 无状态分段映射——进度 ≤82% 时半径=短边一半(圆/椭圆),
+           >82% 后线性压到菜单圆角;展开收起走同一条曲线,方向相反 */
+        var rr = Math.min(M.w, M.h) / 2;
+        var prr = openProgress();
+        if ((state === "opening" || state === "closing" || state === "open") && prr > 0.82) {
+          var rrSpan = Math.max(1, Math.min(M.w, M.h) / 2 - cfg.cornerRadius);
+          rr = Math.max(cfg.cornerRadius, Math.min(M.w, M.h) / 2 - rrSpan * ((prr - 0.82) / 0.18));
+        }
+        morph.style.borderRadius = Math.max(0, rr) + "px";
         morph.style.background = cfg.menuColor;
         morph.style.filter = bright ? ("brightness(" + (1 + bright) + ")") : "";
         var pr = openProgress();
@@ -479,7 +492,7 @@
         content.style.width = cfg.menuWidth + "px";
         content.style.height = cfg.menuHeight + "px";
         content.style.transform = "scale(" + sx + "," + sy + ")";
-        content.style.opacity = fadeRange(pr, 0.15, 0.55);
+        content.style.opacity = fadeRange(pr, 0.3, 0.75);
         content.classList.toggle("is-open", state === "open" || state === "opening");
         morph.classList.toggle("is-menu", state === "open" || state === "opening");
         hit.style.pointerEvents = (state === "open") ? "none" : "";
@@ -491,6 +504,18 @@
         var dt = Math.min(0.05, (ts - lastT) / 1000);
         lastT = ts;
         var active = false;
+
+        function finishMorphAnim() {
+          if (state === "opening") {
+            state = "open";
+            hit.setAttribute("aria-expanded", "true");
+            focusFirstItem();
+          } else if (state === "closing") {
+            state = "closed";
+            hit.setAttribute("aria-expanded", "false");
+            morph.style.zIndex = "";
+          }
+        }
 
         if (springs) {
           var keys = ["w", "h", "cx", "cy", "r"];
@@ -511,17 +536,30 @@
             M.w = springs.w.x; M.h = springs.h.x;
             M.cx = springs.cx.x; M.cy = springs.cy.x;
             M.r = springs.r.x;
-            if (state === "opening") {
-              state = "open";
-              hit.setAttribute("aria-expanded", "true");
-              focusFirstItem();
-            } else if (state === "closing") {
-              state = "closed";
-              hit.setAttribute("aria-expanded", "false");
-              morph.style.zIndex = "";
-            }
             springs = null;
+            finishMorphAnim();
           } else {
+            active = true;
+          }
+        }
+
+        if (timed) {
+          if (timed.t0 === null) timed.t0 = ts;
+          var e = (ts - timed.t0) / timed.dur;
+          if (e >= 1) {
+            M.w = timed.from.w + (cfg.fabSize - timed.from.w);
+            M.w = cfg.fabSize; M.h = cfg.fabSize;
+            M.cx = fabC.x; M.cy = fabC.y;
+            M.r = cfg.fabSize / 2;
+            timed = null;
+            finishMorphAnim();
+          } else {
+            var p = 1 - Math.pow(1 - Math.max(0, e), timed.pow);
+            M.w = timed.from.w + (cfg.fabSize - timed.from.w) * p;
+            M.h = timed.from.h + (cfg.fabSize - timed.from.h) * p;
+            M.cx = timed.from.cx + (fabC.x - timed.from.cx) * p;
+            M.cy = timed.from.cy + (fabC.y - timed.from.cy) * p;
+            M.r = timed.from.r + (cfg.fabSize / 2 - timed.from.r) * p;
             active = true;
           }
         }
@@ -538,7 +576,7 @@
         }
 
         render();
-        if (active || springs) {
+        if (active || springs || timed) {
           raf = requestAnimationFrame(frame);
         } else {
           raf = 0;
@@ -548,7 +586,9 @@
 
       function kick() {
         if (!raf) {
-          lastT = 0;
+          /* 空闲后重启 rAF 时,用当前时刻作 dt 基准:
+             否则第一帧 dt = ts-0 被钳到 50ms,首帧步长随机且与触发时刻无关 */
+          lastT = (typeof performance !== "undefined" && performance.now) ? performance.now() : 0;
           raf = requestAnimationFrame(frame);
         }
       }
@@ -590,10 +630,13 @@
           return;
         }
         state = "closing";
-        // 收回目标中心 = FAB 中心 (原位重现)
-        springs = makeSpringsFor("closed");
-        springs.cx.t = fabC.x;
-        springs.cy.t = fabC.y;
+        // 收回: duration+easing 等比收敛回 FAB 原位 (原帖 f68-f75 非弹簧)
+        timed = {
+          t0: null,   // 第一帧 ts 归零起算,避免时钟源差
+          dur: Math.max(1, cfg.closeDuration),
+          pow: Math.max(0.5, cfg.closeEasePow),
+          from: { w: M.w, h: M.h, cx: M.cx, cy: M.cy, r: M.r }
+        };
         clearItemFocus();
         kick();
         if (restoreFocus) hit.focus();
@@ -769,12 +812,13 @@
         }
         if (itemsChanged) buildItems();
         if (springs) {
-          var ks = cfg.springStiffness, kd = cfg.springDamping;
-          if (state === "closing") { ks = cfg.closeStiffness; kd = cfg.closeDamping; }
           ["w", "h", "cx", "cy", "r"].forEach(function (key) {
-            springs[key].k = ks; springs[key].c = kd;
+            springs[key].k = cfg.springStiffness; springs[key].c = cfg.springDamping;
           });
           syncSpringsTarget();
+        } else if (timed) {
+          timed.dur = Math.max(1, cfg.closeDuration);
+          timed.pow = Math.max(0.5, cfg.closeEasePow);
         } else {
           onResize();
         }
