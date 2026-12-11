@@ -610,25 +610,45 @@
         }
         for (let ni = 0; ni < necks.length; ni++) {
           const nk = necks[ni];
-          let d;
-          if (nk.x2 !== undefined) {
-            // 双满联颈:横贯 gap 的体育场形桥(两端深插入两侧端帽内),
-            // 与端帽场融合成单一平滑内凹沙漏,不再有独立圆球在腰心叠出 M 形凸包
-            const px = x - nk.x, py2 = y - nk.y;
-            const ax = Math.abs(px) - (nk.x2 - nk.x);
-            const dxs = Math.max(ax, 0);
-            d = Math.sqrt(dxs * dxs + py2 * py2) - nk.r;
+          let vs = 0;
+          if (nk.chain !== undefined) {
+            // 双满联颈:沿桥铺连续锥段链,半径按余弦剖面两端粗中心细,逐段线性插值;
+            // 段间取平滑最大(非求和)保持剖面本身形状,避免相邻段场叠加把腰心充气
+            const nseg = nk.chain, segW = (nk.x2 - nk.x) / nseg;
+            const rel = x - nk.x, dy = y - nk.y;
+            let v1 = 0, v2 = 0;
+            for (let k = 0; k < nseg; k++) {
+              const t0 = k / nseg, t1 = (k + 1) / nseg;
+              // 剖面:两端 rE、中心 rC,half-cosine(1+cos(2πt))/2——t=0/1 为 1(端部)、t=0.5 为 0(腰心)
+              const c0 = 0.5 * (1 + Math.cos(2 * Math.PI * t0)), c1 = 0.5 * (1 + Math.cos(2 * Math.PI * t1));
+              const r0 = nk.rC + (nk.rE - nk.rC) * Math.pow(c0, 1.6);
+              const r1 = nk.rC + (nk.rE - nk.rC) * Math.pow(c1, 1.6);
+              let u = (rel - k * segW) / segW;
+              if (u < 0) u = 0; else if (u > 1) u = 1;
+              const sx = k * segW + u * segW;
+              const dx = rel - sx;
+              const d = Math.sqrt(dx * dx + dy * dy) - (r0 + (r1 - r0) * u);
+              const v = 0.5 - d * invK * 1.35;
+              if (v > v1) { v2 = v1; v1 = v; } else if (v > v2) v2 = v;
+            }
+            if (v1 > 0) {
+              // 平滑最大:v1 加上次高峰的小幅贡献,段衔接处圆顺
+              vs = v1 + (v2 > 0 ? v2 * v2 * 0.25 : 0);
+              if (vs > 1.1) vs = 1.1;
+              vs *= 0.9;
+            }
           } else {
             const dx = x - nk.x, dy = y - nk.y;
-            d = Math.sqrt(dx * dx + dy * dy) - nk.r;
+            const d = Math.sqrt(dx * dx + dy * dy) - nk.r;
+            const v = 0.5 - d * invK * 1.35;
+            if (v > 0) vs = v * 0.9;
           }
-          const v = 0.5 - d * invK * 1.35;
-          if (v > 0) {
-            F += v * 0.9;
+          if (vs > 0) {
+            F += vs;
             const a = pills[nk.i], b = pills[nk.i + 1];
             const t = clamp((x - a.cx) / (b.cx - a.cx), 0, 1);
             const hh = lerp(parts.hueArr[nk.i], parts.hueArr[nk.i + 1], t);
-            hn += v * 0.9 * hh; hw += v * 0.9;
+            hn += vs * hh; hw += vs;
           }
         }
         if (droplet) {
@@ -868,11 +888,13 @@
                 necks.push({ x: lerp(gapL, anchorX, tt), y: a.cy + wy * 0.4, r: rr * (0.75 + 0.5 * tt), i, stretch: 1 });
               }
             } else if (joined > 0.5) {
-              // 体育场桥:中心在 gap 正中,端点各深插两侧胶囊端帽内 hPill*0.18,
-              // 半径 rr(腰高 2rr 落在原帖 18-24px 规格);与两端帽场叠加成单一平滑内凹曲线
-              necks.push({ x: mid, x2: mid, y: a.cy + wy * 0.4, r: rr, i, stretch: w / (hPill * 0.22) });
-              necks[necks.length - 1].x = a.right - hPill * 0.18;
-              necks[necks.length - 1].x2 = b.left + hPill * 0.18;
+              // 余弦剖面圆链桥:端点各深插两侧胶囊端帽内,半径两端粗(rE)中心细(rC),
+              // 与两端帽场叠加出从端帽连续下滑、腰心唯一最低点的平滑沙漏曲线
+              necks.push({
+                x: a.right - hPill * 0.62, x2: b.left + hPill * 0.62,
+                y: a.cy + wy * 0.4, i, chain: 7,
+                rE: hPill * 0.40, rC: hPill * 0.175
+              });
             } else {
               necks.push({ x: mid, y: a.cy + wy * 0.4, r: rr, i, stretch: w / (hPill * 0.22) });
             }
