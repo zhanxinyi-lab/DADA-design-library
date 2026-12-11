@@ -1,67 +1,64 @@
 <!doctype html>
 <html lang="zh">
 <head>
+  <!-- GAMEWEB-CONTRACT:
+    液态步骤条（指针 hover 驱动的凝胶里程碑步骤条）
+    - 挂载：window.mountEffect(container, config) -> { destroy(), update(nextConfig) }
+      destroy() 彻底释放 rAF / Canvas / 事件 / ResizeObserver；同页可挂多个互不影响的实例。
+    - 独立打开本文件时自动挂载到 .effect-stage（撑满视口，仅作演示）。
+    - 嵌入：推荐容器高度 160–260px、宽度 ≥ 420px（窄屏自动压缩胶囊尺寸）；组件自适应父容器宽高与 DPR。
+      背景折面是组件内预烘焙底图，若 gameweb 已有深色场景背景可传 background:false 关掉。
+    - 配置：window.EFFECT_CONFIG（需在加载本页前声明）或 mountEffect 的 config，Object.assign 浅合并默认值：
+      steps: 2–5 步 [{label, hue}]，hue 0 = 品红系、1 = 紫罗兰系（默认第 2 步起紫罗兰，腰部自动渐变）；
+      homeStep 回缩停留步（默认 0）；fillSeconds/drainSeconds 灌注/撤退时长；background 是否画深色折面底。
+    - 约束：0 外链；鼠标/触屏/键盘（Tab + 方向键）等价；prefers-reduced-motion 时液体直接到位；
+      不劫持 wheel/touchmove；Canvas 循环内无 ctx.filter / ctx.shadowBlur：低分辨率场网格只用于
+      marching squares 求等值线，轮廓经边线性插值与中点二次平滑后在全分辨率画布按 Path2D 填充/描边，
+      外发光为同轮廓多层递减透明度 stroke（canvas 内自绘，不依赖 CSS 合成器）。
+  -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>液态步骤</title>
+  <title>液态步骤条</title>
   <style>
     * { box-sizing: border-box; margin: 0; }
-    html, body { height: 100%; background: #070608; color: #fff; }
+    html, body { height: 100%; background: #070608; }
     body {
       min-height: 100%;
-      overflow: hidden;
       font-family: "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+      color: #fff;
     }
-    .stage { position: fixed; inset: 0; background: #070608; }
-    .fold {
-      position: absolute;
-      border-radius: 46% 54% 42% 58%;
-      pointer-events: none;
+    .effect-stage { position: fixed; inset: 0; }
+    .ls-root { position: absolute; inset: 0; overflow: hidden; }
+    .ls-bg {
+      position: absolute; inset: 0; pointer-events: none;
+      width: 100%; height: 100%;
     }
-    .f1 { width: 22vw; height: 130vh; left: -4vw; top: -28vh; border-radius: 90px; transform: rotate(22deg);
-      background: linear-gradient(90deg, #3c3438, #161316 55%, #0c0a0c); }
-    .f2 { width: 16vw; height: 120vh; left: 14vw; top: -24vh; border-radius: 80px; transform: rotate(16deg);
-      background: linear-gradient(90deg, #2e282c, #100e11 70%); }
-    .f3 { width: 14vw; height: 110vh; left: 30vw; top: -16vh; border-radius: 70px; transform: rotate(9deg);
-      background: linear-gradient(90deg, #241e22, #0b090c); }
-    .f4 { width: 24vw; height: 120vh; right: -8vw; top: -10vh; border-radius: 100px; transform: rotate(-14deg);
-      background: linear-gradient(90deg, #1a1618, #050405); }
-    .vignette {
+    .ls-vignette {
       position: absolute; inset: 0; pointer-events: none;
       background:
         radial-gradient(90% 70% at 50% 48%, transparent 0%, rgba(0,0,0,0.28) 70%, #000 100%),
         linear-gradient(180deg, rgba(255,255,255,0.04), transparent 28%);
     }
-    .dock {
+    .ls-dock {
       position: absolute;
-      left: 50%;
-      top: 50%;
+      left: 50%; top: 50%;
       transform: translate(-50%, -50%);
       width: min(560px, calc(100% - 28px));
-      padding: 64px 18px;
+      padding: 56px 18px;
       touch-action: manipulation;
     }
-    .row { display: flex; gap: 14px; align-items: center; }
-    .liquid {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      overflow: visible;
+    .ls-canvas {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
       pointer-events: none;
-      filter:
-        drop-shadow(0 0 8px rgba(255, 55, 190, 0.9))
-        drop-shadow(0 0 20px rgba(255, 20, 150, 0.5));
     }
-    button {
-      --fill: 0;
-      --mark: 0;
+    .ls-row { position: relative; display: flex; gap: 14px; align-items: center; }
+    .ls-row button {
       position: relative;
-      z-index: 1;
       flex: 1 1 0;
       min-width: 0;
       height: 54px;
-      padding: 0 10px;
+      padding: 0 8px;
       border: 0;
       border-radius: 999px;
       background: transparent;
@@ -70,314 +67,1348 @@
       letter-spacing: 0.01em;
       cursor: pointer;
       user-select: none;
+      -webkit-tap-highlight-color: transparent;
     }
-    button:focus { outline: none; }
-    button:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
-    .glass {
-      position: absolute;
-      inset: 0;
+    .ls-row button:focus { outline: none; }
+    .ls-row button:focus-visible { outline: 2px solid rgba(255,255,255,0.9); outline-offset: 4px; }
+    .ls-glass {
+      position: absolute; inset: 0;
       border-radius: inherit;
-      opacity: calc(1 - var(--fill));
+      pointer-events: none;
       background:
         linear-gradient(180deg, rgba(255,255,255,0.2), rgba(255,255,255,0.05) 42%, rgba(0,0,0,0.35));
       box-shadow:
         inset 0 1px 0 rgba(255,255,255,0.32),
         inset 0 -10px 16px rgba(0,0,0,0.28);
       border: 1px solid rgba(255,255,255,0.16);
+      transition: opacity 0.18s linear;
     }
-    .face {
+    .ls-face {
       position: relative;
-      z-index: 1;
       display: grid;
       place-items: center;
       height: 100%;
     }
-    .label, .tick { grid-area: 1 / 1; }
-    .label { opacity: calc(1 - var(--mark)); }
-    .tick {
-      width: 22px;
-      height: 22px;
-      opacity: var(--mark);
-      transform: scale(calc(0.86 + var(--mark) * 0.14));
+    .ls-label, .ls-tick { grid-area: 1 / 1; }
+    .ls-label {
+      color: #fff;
+      /* 颜色不加过渡:撤退时液头一退过文字就立即回白,不做 150ms 的深字压深底过渡态 */
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
     }
-    .tick path {
+    .ls-tick {
+      width: 22px; height: 22px;
+      opacity: 0;
+    }
+    .ls-tick path {
       fill: none;
       stroke: #fff;
-      stroke-width: 2.4;
+      stroke-width: 2.6;
       stroke-linecap: round;
       stroke-linejoin: round;
     }
+    /* 液体覆盖的非当前步骤：文字与对勾转深色 */
+    button.ls-dark .ls-label { color: #37002a; }
+    button.ls-dark .ls-tick path { stroke: #2d0a17; }
     .sr-only {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0, 0, 0, 0);
-      white-space: nowrap;
-      border: 0;
+      position: absolute; width: 1px; height: 1px;
+      padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0);
+      white-space: nowrap; border: 0;
     }
     @media (max-width: 420px) {
-      button { height: 48px; font-size: 13px; }
-      .dock { padding: 48px 8px; }
-      .row { gap: 8px; }
+      .ls-row button { height: 46px; font-size: 12.5px; }
+      .ls-dock { padding: 44px 8px; }
+      .ls-row { gap: 8px; }
     }
     @media (prefers-reduced-motion: reduce) {
-      .label, .tick, .glass { transition: none; }
+      .ls-glass, .ls-label, .ls-tick, .ls-tick path { transition: none; }
     }
   </style>
 </head>
 <body>
-  <div class="stage">
-    <div class="fold f1" aria-hidden="true"></div>
-    <div class="fold f2" aria-hidden="true"></div>
-    <div class="fold f3" aria-hidden="true"></div>
-    <div class="fold f4" aria-hidden="true"></div>
-    <div class="vignette" aria-hidden="true"></div>
-    <div class="dock" id="dock">
-      <svg class="liquid" id="liquid" aria-hidden="true"></svg>
-      <div class="row" role="group" aria-label="液态步骤" aria-describedby="hint">
-        <button type="button" data-step="0" aria-pressed="false">
-          <span class="glass" aria-hidden="true"></span>
-          <span class="face"><span class="label">Payment</span><svg class="tick" viewBox="0 0 24 24"><path d="M5 12.5 9.5 17 19 7"/></svg></span>
-        </button>
-        <button type="button" data-step="1" aria-pressed="false">
-          <span class="glass" aria-hidden="true"></span>
-          <span class="face"><span class="label">Review</span><svg class="tick" viewBox="0 0 24 24"><path d="M5 12.5 9.5 17 19 7"/></svg></span>
-        </button>
-        <button type="button" data-step="2" aria-pressed="false">
-          <span class="glass" aria-hidden="true"></span>
-          <span class="face"><span class="label">Confirm</span><svg class="tick" viewBox="0 0 24 24"><path d="M5 12.5 9.5 17 19 7"/></svg></span>
-        </button>
-      </div>
-    </div>
-  </div>
-  <p id="hint" class="sr-only">滑过或聚焦某一步，液体会粘过去。指针还在上面时保留文字，离开后变成对勾。移开后液体缩回 Payment。</p>
+  <div class="effect-stage"></div>
   <script>
-    const dock = document.getElementById('dock');
-    const svg = document.getElementById('liquid');
-    const buttons = [...dock.querySelectorAll('button')];
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const NS = 'http://www.w3.org/2000/svg';
-    const node = (name, parent) => {
-      const el = document.createElementNS(NS, name);
-      parent.appendChild(el);
-      return el;
+  (function () {
+    'use strict';
+
+    /* ---------- 默认配置 ---------- */
+    const DEFAULTS = {
+      steps: [
+        { label: '立即预约', hue: 0 },
+        { label: '下载游戏', hue: 1 },
+        { label: '创建角色', hue: 1 },
+      ],
+      homeStep: 0,          // 指针离开后液体缩回哪一步
+      fillSeconds: 0.5,     // 灌满一枚的目标时长（原帖 0.4–0.7s）
+      drainSeconds: 0.18,   // 撤退时长（原帖 0.13–0.23s，灌慢退快）
+      background: true,     // 是否绘制深色折面底图
+      hueBlend: 0.5,        // 相邻步色相渐变宽度（0-1，相对 pill 宽）
     };
-    const defs = node('defs', svg);
-    const filter = node('filter', defs);
-    filter.id = 'goo';
-    filter.setAttribute('x', '-30%');
-    filter.setAttribute('y', '-60%');
-    filter.setAttribute('width', '160%');
-    filter.setAttribute('height', '220%');
-    filter.setAttribute('color-interpolation-filters', 'sRGB');
-    const blur = node('feGaussianBlur', filter);
-    blur.setAttribute('in', 'SourceGraphic');
-    blur.setAttribute('stdDeviation', '6');
-    blur.setAttribute('result', 'blur');
-    const matrix = node('feColorMatrix', filter);
-    matrix.setAttribute('in', 'blur');
-    matrix.setAttribute('mode', 'matrix');
-    matrix.setAttribute('values', '1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11');
-    const goo = node('g', svg);
-    goo.setAttribute('filter', 'url(#goo)');
-    goo.setAttribute('fill', '#ff4ec8');
-    const sheen = node('g', svg);
-    const pills = buttons.map(() => node('rect', goo));
-    const bridges = [0, 1].map(() => node('circle', goo));
-    const head = node('circle', goo);
-    const shines = buttons.map(() => {
-      const e = node('ellipse', sheen);
-      e.setAttribute('fill', '#fff');
-      return e;
-    });
 
-    let pointer = null;
-    let keyIndex = -1;
-    let engaged = false;
-    let headX = 0;
-    let headV = 0;
-    let holdIndex = -1;
-    let holdTime = 0;
-    const marks = [0, 0, 0];
-    const shown = [0, 0, 0];
-    let last = performance.now();
+    /* 色相定义：core 内部、edge 边缘深色、rim 轮廓光、sheen 高光（按原帖取样对齐） */
+    const HUES = [
+      { core: [232, 56, 177],  edge: [150, 24, 116], rim: [255, 214, 248], sheen: [246, 163, 251], glow: [255, 60, 190] },
+      { core: [163, 59, 198],  edge: [101, 0, 78],   rim: [230, 170, 250], sheen: [220, 150, 252], glow: [190, 60, 230] },
+    ];
 
+    /* ---------- 小工具 ---------- */
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-    const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const smin = (a, b, k) => {           // 平滑并集（液体外扩感）
+      const h = clamp(0.5 + 0.5 * (b - a) / k, 0, 1);
+      return lerp(b, a, h) - k * h * (1 - h);
+    };
+    const mix3 = (c1, c2, t) => [
+      lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t),
+    ];
 
-    function metrics() {
-      const dockR = dock.getBoundingClientRect();
-      return {
-        dockR,
-        buttons: buttons.map((el) => {
+    function mountEffect(container, userConfig) {
+      const cfg = Object.assign({}, DEFAULTS, window.EFFECT_CONFIG || {}, userConfig || {});
+      cfg.steps = (cfg.steps || DEFAULTS.steps).slice(0, 5);
+      if (cfg.steps.length < 2) cfg.steps = DEFAULTS.steps.slice();
+      let N = cfg.steps.length;
+      let HOME = clamp(cfg.homeStep | 0, 0, N - 1);
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      /* ---------- DOM ---------- */
+      const root = document.createElement('div');
+      root.className = 'ls-root';
+
+      let bgCanvas = null;
+      if (cfg.background !== false) {
+        bgCanvas = document.createElement('canvas');
+        bgCanvas.className = 'ls-bg';
+        bgCanvas.setAttribute('aria-hidden', 'true');
+        root.appendChild(bgCanvas);
+      }
+      const vignette = document.createElement('div');
+      vignette.className = 'ls-vignette';
+      vignette.setAttribute('aria-hidden', 'true');
+      root.appendChild(vignette);
+
+      const dock = document.createElement('div');
+      dock.className = 'ls-dock';
+      const canvas = document.createElement('canvas');
+      canvas.className = 'ls-canvas';
+      canvas.setAttribute('aria-hidden', 'true');
+      const row = document.createElement('div');
+      row.className = 'ls-row';
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-label', '预约步骤');
+
+      const TICK = '<svg class="ls-tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 9.5 17 19 7"/></svg>';
+      const buttons = cfg.steps.map((s, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.dataset.step = String(i);
+        b.setAttribute('aria-pressed', 'false');
+        b.innerHTML = '<span class="ls-glass" aria-hidden="true"></span><span class="ls-face">' +
+          '<span class="ls-label"></span>' + TICK + '</span>';
+        b.querySelector('.ls-label').textContent = s.label;
+        row.appendChild(b);
+        return b;
+      });
+
+      dock.appendChild(canvas);
+      dock.appendChild(row);
+      root.appendChild(dock);
+      container.appendChild(root);
+
+      /* ---------- 背景预烘焙（一次性，不进循环） ---------- */
+      function bakeBackground() {
+        if (!bgCanvas) return;
+        const w = root.clientWidth, h = root.clientHeight;
+        if (!w || !h) return;
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        bgCanvas.width = Math.round(w * dpr);
+        bgCanvas.height = Math.round(h * dpr);
+        const c = bgCanvas.getContext('2d');
+        c.scale(dpr, dpr);
+        c.fillStyle = '#070608';
+        c.fillRect(0, 0, w, h);
+        // 斜向厚重大板层叠（对照原帖 f000/f140）：数块带厚度与圆角顶的深色大板
+        // 从左上斜向伸出、层层叠压,板面受光侧亮、背光侧近黑,圆弧顶在右侧可见。预烘焙一次。
+        const tilt = -0.46;   // 斜向角(弧度,负 = 从左上向右下斜伸)
+        const boards = [
+          { x: -0.10, y: -0.42, wd: 0.34, ln: 1.30, lit: '#332427', mid: '#150c0b', edge: '#413034' },
+          { x: 0.16,  y: -0.38, wd: 0.30, ln: 1.25, lit: '#2b1e20', mid: '#110908', edge: '#3a2a2e' },
+          { x: 0.46,  y: -0.40, wd: 0.32, ln: 1.28, lit: '#241a1c', mid: '#0e0706', edge: '#322326' },
+          { x: 0.78,  y: -0.36, wd: 0.28, ln: 1.22, lit: '#1d1416', mid: '#0a0505', edge: '#2a1c1f' },
+        ];
+        for (const bd of boards) {
+          c.save();
+          c.translate(bd.x * w, bd.y * h);
+          c.rotate(tilt);
+          const bw = bd.wd * w, bl = bd.ln * h, rr = bw * 0.5;
+          // 大板本体:圆角长条(圆弧顶)
+          const grad = c.createLinearGradient(-bw / 2, 0, bw / 2, 0);
+          grad.addColorStop(0, bd.edge);
+          grad.addColorStop(0.22, bd.lit);
+          grad.addColorStop(0.62, bd.mid);
+          grad.addColorStop(1, '#060303');
+          c.fillStyle = grad;
+          c.beginPath();
+          if (c.roundRect) c.roundRect(-bw / 2, -bl * 0.1, bw, bl, [rr, rr, bw * 0.08, bw * 0.08]);
+          else c.rect(-bw / 2, -bl * 0.1, bw, bl);
+          c.fill();
+          // 受光棱线:板左缘一道柔和高光
+          const eg = c.createLinearGradient(-bw / 2 - 3, 0, -bw / 2 + bw * 0.2, 0);
+          eg.addColorStop(0, 'rgba(120,88,92,0.34)');
+          eg.addColorStop(1, 'rgba(120,88,92,0)');
+          c.fillStyle = eg;
+          c.beginPath();
+          if (c.roundRect) c.roundRect(-bw / 2, -bl * 0.1, bw, bl, [rr, rr, bw * 0.08, bw * 0.08]);
+          else c.rect(-bw / 2, -bl * 0.1, bw, bl);
+          c.fill();
+          // 板间投影:右下侧压暗,增强层叠厚度
+          c.fillStyle = 'rgba(0,0,0,0.42)';
+          c.beginPath();
+          c.rect(bw / 2 - bw * 0.06, -bl * 0.08, bw * 0.34, bl * 0.98);
+          c.filter = 'none';
+          c.fill();
+          c.restore();
+        }
+        // 径向暗角：四角压暗
+        const vg = c.createRadialGradient(w / 2, h * 0.42, Math.min(w, h) * 0.32, w / 2, h * 0.5, Math.max(w, h) * 0.85);
+        vg.addColorStop(0, 'rgba(0,0,0,0)');
+        vg.addColorStop(1, 'rgba(2,1,1,0.55)');
+        c.fillStyle = vg;
+        c.fillRect(0, 0, w, h);
+      }
+
+      /* ---------- 度量 ---------- */
+      let pills = [];    // [{left,right,top,width,height,cx,cy,r}]
+      let dockW = 0, dockH = 0;
+      function measure() {
+        const dr = dock.getBoundingClientRect();
+        dockW = dock.clientWidth;
+        dockH = dock.clientHeight;
+        pills = buttons.map((el) => {
           const r = el.getBoundingClientRect();
           return {
             el,
-            left: r.left - dockR.left,
-            right: r.right - dockR.left,
-            top: r.top - dockR.top,
+            left: r.left - dr.left,
+            right: r.right - dr.left,
+            top: r.top - dr.top,
             width: r.width,
             height: r.height,
-            cx: r.left - dockR.left + r.width / 2,
-            cy: r.top - dockR.top + r.height / 2,
-            screen: r,
+            cx: r.left - dr.left + r.width / 2,
+            cy: r.top - dr.top + r.height / 2,
+            r: r.height / 2,
           };
-        }),
-      };
-    }
+        });
+        sizeCanvases();
+      }
 
-    function away() {
-      pointer = null;
-    }
+      /* ---------- 场网格（只用于求等值线，不做像素渲染） ---------- */
+      const ctx = canvas.getContext('2d');
+      const SCALE = 0.32;              // 场网格分辨率：格宽约 3.1px，marching squares 线性插值后轮廓亚像素光滑
+      let sheenCanvas = null;          // sheen 柔光带离屏小条（垂直渐擦不碰主画布凝胶体）
+      let glowCanvas = null;           // 外发光离屏层（挖掉胶囊腔体后贴回,贴壁辉光不越外壁）
+      let field = null;                // Float32Array 场强
+      let hueF = null;                 // Float32Array 色相累计（hn1/hw 的分子）
+      let wF = null;                   // Float32Array 色相权重累计
+      let GW = 0, GH = 0;
 
-    dock.addEventListener('pointermove', (e) => {
-      keyIndex = -1;
-      pointer = { x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse' };
-    });
-    dock.addEventListener('pointerdown', (e) => {
-      const btn = e.target.closest('button');
-      if (btn) btn.focus({ preventScroll: true });
-      pointer = { x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse' };
-    });
-    function endContact(e) {
-      if (e.pointerType !== 'mouse') keyIndex = -1;
-      away();
-    }
-    dock.addEventListener('pointerleave', away);
-    dock.addEventListener('pointercancel', endContact);
-    dock.addEventListener('pointerup', (e) => {
-      if (e.pointerType !== 'mouse') endContact(e);
-    });
-    dock.addEventListener('focusin', (e) => {
-      const btn = e.target.closest('button');
-      if (!btn) return;
-      keyIndex = buttons.indexOf(btn);
-    });
-    dock.addEventListener('focusout', (e) => {
-      if (!dock.contains(e.relatedTarget)) keyIndex = -1;
-    });
-    dock.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-      const current = Math.max(0, keyIndex);
-      const next = clamp(current + (e.key === 'ArrowRight' ? 1 : -1), 0, buttons.length - 1);
-      buttons[next].focus({ preventScroll: true });
-      e.preventDefault();
-    });
-
-    function frame(now) {
-      const dt = Math.min(0.032, (now - last) / 1000) || 0.016;
-      last = now;
-      const m = metrics();
-      const home = m.buttons[0].cx;
-      let inside = false;
-      let under = -1;
-      let target = home;
-
-      if (keyIndex >= 0) {
-        inside = true;
-        under = keyIndex;
-        target = m.buttons[keyIndex].cx;
-      } else if (pointer) {
-        const { dockR } = m;
-        inside = pointer.x >= dockR.left - 8 && pointer.x <= dockR.right + 8
-          && pointer.y >= dockR.top && pointer.y <= dockR.bottom;
-        if (inside) {
-          target = clamp(pointer.x - dockR.left, m.buttons[0].left, m.buttons[m.buttons.length - 1].right);
-          under = m.buttons.findIndex((b) => pointer.x >= b.screen.left && pointer.x <= b.screen.right
-            && pointer.y >= b.screen.top - 6 && pointer.y <= b.screen.bottom + 6);
+      function sizeCanvases() {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const w = Math.max(1, Math.round(dockW * dpr));
+        const h = Math.max(1, Math.round(dockH * dpr));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w; canvas.height = h;
+        }
+        const gw = Math.max(8, Math.round(dockW * SCALE) + 1);
+        const gh = Math.max(8, Math.round(dockH * SCALE) + 1);
+        if (gw !== GW || gh !== GH) {
+          GW = gw; GH = gh;
+          field = new Float32Array(gw * gh);
+          hueF = new Float32Array(gw * gh);
+          wF = new Float32Array(gw * gh);
+        }
+        // marching squares 复用缓冲:线段(每段 4 数)与环(每点 2 数),跨帧复用避免逐帧上万次小对象分配
+        // 容量按格数上限预留:每格最多 2 段
+        const cap = gw * gh * 2;
+        if (!segBuf || segBuf.length < cap * 4) {
+          segBuf = new Float32Array(cap * 4);
+          segAdj = new Int32Array(cap * 2);      // 每端点挂的下一段编号(头插链)
+          adjHead = new Int32Array(65536);       // 量化端点 → 链头(哈希槽,低位掩码)
+          adjNext = new Int32Array(cap * 2);
+          loopBuf = new Float32Array(cap * 2);
         }
       }
 
-      if (inside && !engaged) {
-        engaged = true;
-        headX = reduce ? target : m.buttons[0].left - 28;
-        headV = 0;
+      /* 轮廓提取复用缓冲(尺寸在 sizeCanvases 里分配) */
+      let segBuf = null, segAdj = null, adjHead = null, adjNext = null, loopBuf = null;
+      /* evalField 结果槽:网格热循环内零分配,直接写这里 */
+      let evF = 0, evH = 0;
+      /* marching squares 端点计算槽 */
+      const exR = [0, 0, 0];
+      /* 水滴半径:大于胶囊半高,与胶囊交集后左缘成贴壁直线段、上下圆角贴壁角,呈原帖 D 形 */
+      function dropletR(b) { return b.height * 0.68; }
+
+      /* ---------- 状态 ---------- */
+      let pointer = null;      // {x,y} client 坐标
+      let keyIndex = -1;
+      let engaged = false;
+      let curInside = false;   // renderField 读:本帧指针是否在胶囊行内(水滴重现判定)
+      let headX = 0, headV = 0;
+      let holdIndex = -1, holdTime = 0;
+      let shown = new Array(N).fill(0);   // 视觉填充量 0..1
+      let marks = new Array(N).fill(0);
+      let darks = new Array(N).fill(false);
+      // 撤退拉丝/断颈状态（相邻对 i,i+1）
+      let drainPhase = new Array(N).fill(0);   // 0=无, 撤退开始时刻 time
+      let wasHigh = new Array(N).fill(false);
+      let satT = new Array(N).fill(0);   // 灌满持续时长(对勾延迟出现)
+      // 游离卫星珠
+      let sat = null;  // {x,y,r,t}
+      let beadCooldown = 0;
+      let time = 0;
+      let last = performance.now();
+
+      /* ---------- 输入 ---------- */
+      function onMove(e) {
+        keyIndex = -1;
+        pointer = { x: e.clientX, y: e.clientY };
       }
-      if (!inside && engaged) target = home;
-      if (under >= 0 && under === holdIndex) holdTime += dt;
-      else { holdIndex = under; holdTime = under >= 0 ? dt : 0; }
-      const settled = under >= 0 && (reduce || holdTime > 0.12);
+      function onDown(e) {
+        const btn = e.target.closest('button');
+        if (btn) btn.focus({ preventScroll: true });
+        pointer = { x: e.clientX, y: e.clientY };
+      }
+      function onLeave() { pointer = null; }
+      function onUp(e) {
+        if (e.pointerType !== 'mouse') pointer = null;
+      }
+      function onFocusIn(e) {
+        const btn = e.target.closest('button');
+        if (btn) keyIndex = buttons.indexOf(btn);
+      }
+      function onFocusOut(e) {
+        if (!dock.contains(e.relatedTarget)) keyIndex = -1;
+      }
+      function onKey(e) {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        const cur = Math.max(0, keyIndex);
+        const next = clamp(cur + (e.key === 'ArrowRight' ? 1 : -1), 0, N - 1);
+        buttons[next].focus({ preventScroll: true });
+        e.preventDefault();
+      }
+      dock.addEventListener('pointermove', onMove);
+      dock.addEventListener('pointerdown', onDown);
+      dock.addEventListener('pointerleave', onLeave);
+      dock.addEventListener('pointercancel', onLeave);
+      dock.addEventListener('pointerup', onUp);
+      dock.addEventListener('focusin', onFocusIn);
+      dock.addEventListener('focusout', onFocusOut);
+      dock.addEventListener('keydown', onKey);
 
-      if (!engaged) {
-        headX = home;
-        headV = 0;
-      } else if (reduce) {
-        headX = target;
-        headV = 0;
-      } else {
-        headV += ((target - headX) * 86 - headV * 16) * dt;
-        headX += headV * dt;
+      const ro = new ResizeObserver(() => { measure(); bakeBackground(); });
+      ro.observe(dock);
+      ro.observe(root);
+
+      /* ---------- 帧循环 ---------- */
+      const fillRate = 1 / Math.max(0.05, cfg.fillSeconds * 0.55);   // exp 速率：≈95% 于 fillSeconds
+      const drainRate = 1 / Math.max(0.03, cfg.drainSeconds * 0.45);
+
+      let rafId = 0;
+      let destroyed = false;
+
+      // 低频噪声（静止微颤 ±3-6% 量级）
+      function wobbleX(t) {
+        return Math.sin(t * 3.9) * 0.9 + Math.sin(t * 6.7 + 1.3) * 0.55;
+      }
+      function wobbleY(t) {
+        return Math.sin(t * 4.7 + 0.6) * 0.8 + Math.sin(t * 8.3 + 2.1) * 0.45;
       }
 
-      svg.setAttribute('width', dock.clientWidth);
-      svg.setAttribute('height', dock.clientHeight);
-      svg.setAttribute('viewBox', `0 0 ${dock.clientWidth} ${dock.clientHeight}`);
+      function frame(now) {
+        if (destroyed) return;
+        const dt = clamp((now - last) / 1000, 0.001, 0.05);
+        last = now;
+        time += dt;
+        if (!pills.length || pills[0].width === 0) measure();
+        if (!pills.length) { rafId = requestAnimationFrame(frame); return; }
 
-      const fills = m.buttons.map((b, i) => {
-        if (!engaged) return 0;
-        if (!inside) return i === 0 ? 1 : 0;
-        if (settled) return i <= under ? 1 : 0;
-        const start = b.left - b.width * 0.08;
-        const end = b.left + b.width * 0.7;
-        return smooth((headX - start) / (end - start));
-      });
-      fills.forEach((targetFill, i) => {
-        shown[i] += (targetFill - shown[i]) * (reduce ? 1 : 1 - Math.exp(-dt * 11));
-        if (Math.abs(shown[i] - targetFill) < 0.004) shown[i] = targetFill;
-      });
+        const home = pills[HOME].cx;
 
-      m.buttons.forEach((b, i) => {
-        const grow = shown[i];
-        const show = grow > 0.06;
-        const w = b.height + (b.width - b.height) * grow;
-        const pill = pills[i];
-        pill.setAttribute('x', b.left);
-        pill.setAttribute('y', b.top);
-        pill.setAttribute('width', show ? w : 0);
-        pill.setAttribute('height', b.height);
-        pill.setAttribute('rx', b.height / 2);
-        pill.setAttribute('opacity', show ? '1' : '0');
+        /* --- 输入解析 --- */
+        let inside = false, under = -1, target = home;
+        if (keyIndex >= 0) {
+          inside = true; under = keyIndex; target = pills[keyIndex].cx;
+        } else if (pointer) {
+          const dr = dock.getBoundingClientRect();
+          // 「离开整排」按胶囊行的垂直范围判断，不按 dock 的内边距大盒子——
+          // 原帖里光标滑到行下方远处液体就缩回第一枚
+          const rowT = pills[0].el.getBoundingClientRect();
+          const rowTop = rowT.top - 46, rowBot = rowT.bottom + 34;
+          inside = pointer.x >= dr.left - 8 && pointer.x <= dr.right + 8
+            && pointer.y >= rowTop && pointer.y <= rowBot;
+          if (inside) {
+            target = clamp(pointer.x - dr.left, pills[0].left, pills[N - 1].right);
+            under = pills.findIndex((b) => {
+              const sr = b.el.getBoundingClientRect();
+              return pointer.x >= sr.left && pointer.x <= sr.right
+                && pointer.y >= sr.top - 6 && pointer.y <= sr.bottom + 6;
+            });
+          }
+        }
+        curInside = inside;
 
-        const shine = shines[i];
-        shine.setAttribute('cx', b.left + Math.max(w, b.height) * 0.48);
-        shine.setAttribute('cy', b.top + b.height * 0.3);
-        shine.setAttribute('rx', Math.max(0, w * 0.34));
-        shine.setAttribute('ry', b.height * 0.11);
-        shine.setAttribute('opacity', grow > 0.55 ? String((grow - 0.55) * 0.62) : '0');
+        if (inside && !engaged) {
+          engaged = true;
+          headX = reduce ? target : pills[0].left - 28;
+          headV = 0;
+        }
+        if (!inside && engaged) target = home;
+        if (under >= 0 && under === holdIndex) holdTime += dt;
+        else { holdIndex = under; holdTime = under >= 0 ? dt : 0; }
+        const settled = under >= 0 && (reduce || holdTime > 0.12);
 
-        const covered = grow > 0.8;
-        const markTarget = covered && under !== i ? 1 : 0;
-        marks[i] += (markTarget - marks[i]) * (reduce ? 1 : 1 - Math.exp(-dt * 16));
-        if (Math.abs(marks[i] - markTarget) < 0.004) marks[i] = markTarget;
-        b.el.style.setProperty('--fill', grow.toFixed(3));
-        b.el.style.setProperty('--mark', marks[i].toFixed(3));
-        const pressed = covered ? 'true' : 'false';
-        if (b.el.getAttribute('aria-pressed') !== pressed) b.el.setAttribute('aria-pressed', pressed);
-      });
+        if (!engaged) { headX = home; headV = 0; }
+        else if (reduce) { headX = target; headV = 0; }
+        else {
+          headV += ((target - headX) * 86 - headV * 12) * dt;
+          headX += headV * dt;
+        }
 
-      bridges.forEach((circle, i) => {
-        const a = m.buttons[i];
-        const b = m.buttons[i + 1];
-        const mid = (a.right + b.left) / 2;
-        const joined = Math.min(shown[i], shown[i + 1]);
-        const near = shown[i] > 0.72 ? clamp(1 - Math.abs(headX - mid) / (a.height * 0.95), 0, 1) : 0;
-        const t = Math.max(joined, near * 0.85);
-        circle.setAttribute('cx', mid);
-        circle.setAttribute('cy', a.cy);
-        circle.setAttribute('r', t > 0.05 ? String(a.height * (0.12 + 0.22 * t)) : '0');
-      });
+        /* --- 填充量插值：灌慢退快 --- */
+        // 灌注始终跟随液头走过的连续进度（原帖液体是物理连续体，前沿不会超过光标走过的位置）：
+        // 指针在枚上停稳只保证「光标身后」的枚满灌；光标所在枚按液头局部进度灌，
+        // 光标只走到某枚边缘时那枚只会被前沿擦入浅口，不会整枚漫灌。
+        const fillTargets = pills.map((b, i) => {
+          if (!engaged) return 0;
+          if (!inside) return i === HOME ? 1 : 0;
+          const start = b.left - b.width * 0.08;
+          const end = b.left + b.width * 1.02;
+          const t = clamp((headX - start) / (end - start), 0, 1);
+          const prog = t * t * (3 - 2 * t);
+          if (under >= 0) {
+            if (i < under) return 1;                  // 光标身后的枚满灌
+            if (i === under) {
+              if (settled) {
+                // 停稳后液体继续漫过光标位置，灌到全枚（原帖 hover 停稳后该枚满灌、文字转深色）
+                const local = clamp((headX - b.left) / b.width, 0, 1);
+                return local > 0.42 ? 1 : prog * 0.82;
+              }
+              return prog * 0.82;
+            }
+            if (i === under + 1) return prog * 0.05;  // 前方一枚只被前沿擦入浅口(对照原帖 f140 只有一点溅入)
+            return 0;
+          }
+          return prog;                                // gap：纯跟随液头
+        });
+        for (let i = 0; i < N; i++) {
+          const tg = fillTargets[i];
+          if (drainPhase[i] > 0 && !reduce) {
+            // 撤退相位内线性收干(原帖 f183→f188 约 0.5-0.8s 均匀塌缩);
+            // 指数衰减会在 300ms 内把 shown 打到近 0,液团先于游丝展示窗口瞬灭
+            shown[i] = Math.max(0, shown[i] - dt * 1.15);
+          } else {
+            const rate = reduce ? 1e9 : (tg > shown[i] ? fillRate : drainRate);
+            shown[i] += (tg - shown[i]) * (1 - Math.exp(-dt * rate * 3));
+            if (Math.abs(shown[i] - tg) < 0.004) shown[i] = tg;
+          }
+        }
 
-      const lead = engaged && inside && !settled ? m.buttons[0].height * 0.26 : 0;
-      head.setAttribute('cx', headX);
-      head.setAttribute('cy', m.buttons[0].cy);
-      head.setAttribute('r', String(lead));
+        /* --- 撤退拉丝/断颈检测 + 卫星珠 --- */
+        for (let i = 1; i < N; i++) {
+          if (shown[i] > 0.5) wasHigh[i] = true;
+          if (wasHigh[i] && drainPhase[i] === 0 && fillTargets[i] === 0 && shown[i] < 0.62 && headX > pills[i].cx) {
+            drainPhase[i] = time;   // 拉丝开始
+          }
+          if (drainPhase[i] > 0) {
+            const el = time - drainPhase[i];
+            if (el > 0.46 && !sat && time > beadCooldown && i === 1) {
+              // 断颈：在 gap 里凝出卫星珠
+              const a = pills[i - 1], b = pills[i];
+              sat = { x: (a.right + b.left) / 2 + 2, y: a.cy, r: 1, t: time };
+            }
+            if (el > 0.95) {
+              drainPhase[i] = 0;
+              wasHigh[i] = false;
+            }
+          }
+        }
+        if (sat) {
+          // 长大到目标半径后缓动停住，永久驻留（原帖终点）
+          const targetR = pills[0].height * 0.115;
+          sat.r += (targetR - sat.r) * (1 - Math.exp(-dt * 9));
+        }
+        if (inside && sat && under >= 1) { sat = null; beadCooldown = time + 3; }  // 液体重新连上时吞掉
 
-      requestAnimationFrame(frame);
+        /* --- 文字/对勾状态 --- */
+        for (let i = 0; i < N; i++) {
+          const covered = shown[i] > 0.8;
+          // 原帖:灌满后文字转深色、再静止约 0.5s 才收成深色对勾;与指针是否停留无关(f030 深色文字无勾、f115 Review 灌满中深色文字、f120 起双对勾)
+          satT[i] = covered ? satT[i] + dt : 0;
+          const mkT = satT[i] > 0.5 ? 1 : 0;
+          marks[i] += (mkT - marks[i]) * (reduce ? 1 : 1 - Math.exp(-dt * 14));
+          if (Math.abs(marks[i] - mkT) < 0.004) marks[i] = mkT;
+          // 深色只在液体实际盖住文字位置(胶囊中部)时成立;撤退中前沿退回文字左侧即恢复白字
+          const fb = pills[i];
+          let liquidRight;
+          if (drainPhase[i] > 0) {
+            // 撤退塌缩期:液团右缘在颈口塌缩带,不再随 shown 推进;
+            // 退出文字区立即恢复白字,不论 shown 残余多少(原帖 f188+ 右侧白字)
+            const elc2 = time - drainPhase[i];
+            const mh2 = clamp(1 - elc2 / 0.30, 0.02, 1);
+            const mw2 = fb.width * 0.30 * mh2;
+            liquidRight = fb.left + Math.min(fb.width * 0.30, Math.max(fb.r * 0.9, mw2));
+          } else {
+            liquidRight = fb.left + fb.width * clamp(shown[i] * 1.06 - 0.02, 0, 1) + fb.height * 0.05;
+          }
+          const coverU = clamp((liquidRight - fb.left) / fb.width, 0, 1);
+          const dk = drainPhase[i] > 0 ? coverU > 0.5 && shown[i] > 0.5 : (coverU > 0.5 || shown[i] > 0.92);
+          if (dk !== darks[i]) {
+            darks[i] = dk;
+            buttons[i].classList.toggle('ls-dark', dk);
+          }
+          const gl = buttons[i].querySelector('.ls-glass');
+          gl.style.opacity = (1 - clamp(shown[i], 0, 1)).toFixed(3);
+          // 文字与对勾互斥硬切换(原帖从未同时半透明叠印):过半即翻转
+          const mk = marks[i] >= 0.5 ? 1 : 0;
+          const lab = buttons[i].querySelector('.ls-label');
+          lab.style.opacity = mk ? '0' : '1';
+          const tk = buttons[i].querySelector('.ls-tick');
+          tk.style.opacity = mk ? '1' : '0';
+          buttons[i].setAttribute('aria-pressed', covered ? 'true' : 'false');
+        }
+
+        /* --- 场渲染 --- */
+        renderField(dt);
+
+        rafId = requestAnimationFrame(frame);
+      }
+
+      /* ---------- metaball 场 → marching squares 矢量轮廓 ---------- */
+      // 低分辨率网格只用来求场强等值线；轮廓线性插值后在全分辨率画布用 Path2D 渲染，
+      // 边缘抗锯齿光滑、rim-light 是连续矢量描边，不再有低分辨率放大锯齿。
+
+      // 联颈在胶囊内的内缩量:链端点 x/x2 即 spine 新端点,内缩量 = 原 spine 端 - 链端距离
+      function aInset(nk, side) {
+        const a = pills[nk.i], b = pills[nk.i + 1];
+        if (side === 0) return Math.max(0, (a.right - a.r) - nk.x);
+        return Math.max(0, nk.x2 - (b.left + b.r));
+      }
+
+      function evalField(x, y, parts) {
+        // parts: {fills, necks, droplet, satC, hPill, invK, time, wx, wy}
+        // 零分配版:结果写模块槽 evF/evH(evH 是带权平均后的色相),调用方逐格读走
+        let F = 0, hn = 0, hw = 0;
+        const { fills, necks, droplet, satC, hPill, invK, time, wx, wy } = parts;
+        // 距离域平滑并集:胶囊与链式联颈先各求 SDF,再用多项式 smin 全局融合成单一距离场,
+        // 等值线即真实并集表面——交界处圆弧过渡(半径 KB),不再有「场叠加折角/封顶切平」。
+        // 远处形状距离差超过 KB 时 smin 退化为精确 min,互不影响;细丝圆/水滴/卫星珠不在并集内,保持原叠加。
+        const KB = 5;   // 交界融合半径(px,距离域)
+        const nf = fills.length, nn = necks.length;
+        const fdR = evalField._fdR || (evalField._fdR = new Float64Array(16));
+        const fhU = evalField._fh || (evalField._fh = new Float64Array(16));
+        const ndR = evalField._ndR || (evalField._ndR = new Float64Array(64));
+        const nhT = evalField._nh || (evalField._nh = new Float64Array(64));
+        const nkChain = evalField._nc || (evalField._nc = new Uint8Array(64));
+        let dU = 1e9;
+        for (let fi = 0; fi < nf; fi++) {
+          const f = fills[fi];
+          const b = f.b;
+          // 横向影响范围外快速跳过:胶囊场强在体外数 px 内即归零,
+          // 三枚并排时点最多落在一枚的影响域,跳过其余两枚的全部距离计算
+          if (x < b.left - 12 || x > b.right + 12) { fdR[fi] = 1e9; fhU[fi] = 0; continue; }
+          const cy = b.cy + wy * 0.35;
+          const dy = y - cy;
+          // 联颈侧端帽改「平切+切线体」:该侧 spine 端后不再是半圆,而是平直切面
+          // (圆端帽即使在腰心也有 ±6-7px 场强,把腰撑到 28+,且斜率太陡铺不开原帖肩部);
+          // 端帽作用域的肩部曲线完全交给锥形颈剖面,两角由与颈的 smin 融合圆顺
+          const halfSpan = b.width / 2 - b.r;
+          const rel = x - b.cx;
+          let cutL = false, cutR = false;
+          if (f.g >= 0.985) {
+            // 平切端帽只对「双满联颈」(非锥丝)生效:撤退拉丝颈或不满灌时端帽保持半圆,
+            // 否则 Payment 右端/撤退液团左端会露出竖直平切边(原帖任何时刻都是圆端帽)
+            for (let nj = 0; nj < necks.length; nj++) {
+              const nk2 = necks[nj];
+              if (nk2.chain === undefined || nk2.taper) continue;
+              if (nk2.i === f.i - 1) cutL = true;
+              if (nk2.i === f.i) cutR = true;
+            }
+          }
+          let capD;
+          if ((rel > 0 && cutR) || (rel < 0 && cutL)) {
+            // 切线体 = 全宽矩形(上下切线 y=±r)∩ 切面(联颈侧 x≤spineEnd),远端仍收半圆
+            const dTop = Math.abs(dy) - b.r;
+            const face = rel > 0 ? rel - halfSpan : -(rel + halfSpan);
+            capD = Math.max(dTop, face) + 1.5;
+          } else {
+            const dxq = Math.max(Math.abs(rel) - halfSpan, 0);
+            capD = Math.sqrt(dxq * dxq + dy * dy) - b.r + 1.5;
+          }
+          let d = capD;
+          if (drainPhase[f.i] > 0) {
+            // 撤退(对照原帖 f188-f193):液团原地塌缩——宽度快速收到颈口、
+            // 厚度向中线同步变薄,贴着入口左内壁淡出成膜;不是向右退回的楔/球,
+            // 不进入 Review 中部以右,上下轮廓大致水平
+            const elD = time - drainPhase[f.i];
+            const mh = b.r * clamp(1 - elD / 0.30, 0.02, 1);
+            // 宽度随厚度同步收窄:塌缩保持颈口圆团的宽厚比,不摊成横贯的细扁带
+            const mw = b.width * 0.30 * clamp(mh / b.r, 0, 1);
+            const cutX = b.left + Math.min(b.width * 0.30, Math.max(b.r * 0.9, mw));
+            const alpha = clamp(f.g * 2.4, 0, 1);
+            if (alpha < 0.3) {
+              d = 1e9;
+            } else {
+              // 塌缩残液:收进端帽半圆内的圆团(半径随 alpha 与厚度同步收缩),
+              // 颈口一小团圆头紫液(原帖 f190-f195),带宽永不摊成横贯细针
+              const capCx = b.left + b.r;
+              const dc = Math.sqrt((x - capCx) * (x - capCx) + dy * dy);
+              const rc2 = Math.max(2, mh * alpha);
+              const band = Math.max(dc - rc2, x - cutX) + 1.2;
+              d = Math.max(capD, band) + (1 - alpha) * (1 - alpha) * 55;
+            }
+          } else if (f.g < 0.985) {
+            // 前缘：胶囊 ∩ 前缘切割，弯月面向前鼓出
+            const bulge = (hPill * 0.16) * (1 - (dy / (b.r * 1.05)) * (dy / (b.r * 1.05)));
+            const fxw = f.fx + (bulge > 0 ? bulge : 0) + wobbleX(time * 1.7 + f.i) * 0.8;
+            const fd = (x - fxw) * 0.9;
+            d = Math.max(capD, fd) - 1.5;
+          }
+          fdR[fi] = d;
+          // 色相按胶囊内水平位置在相邻枚间渐变
+          const uu2 = clamp((x - b.left) / b.width, 0, 1);
+          const hb = Math.max(0.05, cfg.hueBlend || 0.5);
+          const prevHue = f.i > 0 ? parts.hueArr[f.i - 1] : parts.hueArr[f.i];
+          const nextHue = f.i < N - 1 ? parts.hueArr[f.i + 1] : parts.hueArr[f.i];
+          const ownHue = parts.hueArr[f.i];
+          let hu = ownHue;
+          hu = lerp(hu, prevHue, clamp(1 - uu2 / hb, 0, 1) * 0.85);
+          hu = lerp(hu, nextHue, clamp((uu2 - (1 - hb)) / hb, 0, 1) * 0.85);
+          fhU[fi] = hu;
+        }
+        for (let ni = 0; ni < nn; ni++) {
+          const nk = necks[ni];
+          // 颈部影响域外快速跳过:链颈 spine 范围 + 端部半径 + 余量
+          if (nk.chain !== undefined) {
+            const nxl = Math.min(nk.x, nk.x2 !== undefined ? nk.x2 : nk.x) - 14;
+            const nxr = Math.max(nk.x, nk.x2 !== undefined ? nk.x2 : nk.x) + 14;
+            if (x < nxl || x > nxr) { ndR[ni] = 1e9; nkChain[ni] = 1; nhT[ni] = 0; continue; }
+          }
+          if (nk.chain !== undefined) {
+            // 双满联颈:连续锥形胶囊(不再是分段链)——半径沿 spine 按余弦剖面连续取值,
+            // 两端 rE 中心 rC,t=0/1 为端部、t=0.5 为腰心;剖面本身 C1 连续,无段间台阶
+            const rel = x - nk.x, dy = y - nk.y;
+            const span = nk.x2 - nk.x;
+            let t = rel / span;
+            if (t < 0) t = 0; else if (t > 1) t = 1;
+            const sx = nk.x + t * span;
+            const dx = rel - (sx - nk.x);
+            let rr;
+            if (nk.taper) {
+              // 线性渐细丝(撤退拉丝):rE 在 x 端、rC 在 x2 端,单调渐变无余弦拱起
+              rr = nk.rE + (nk.rC - nk.rE) * t;
+            } else {
+              const cc = 0.5 * (1 + Math.cos(2 * Math.PI * t));
+              // 腰心下限:剖面半径不再收到 0,腰底呈圆弧(smin 融合后上下缘在腰心一阶连续),
+              // 否则 V 形尖点让两道 rim 亮线在腰心交叉成 X
+              rr = Math.max(nk.rMin || 0, nk.rC + (nk.rE - nk.rC) * Math.pow(cc, nk.pow || 0.9));
+            }
+            ndR[ni] = Math.sqrt(dx * dx + dy * dy) - rr;
+            nkChain[ni] = 1;
+          } else {
+            const dx = x - nk.x, dy = y - nk.y;
+            ndR[ni] = Math.sqrt(dx * dx + dy * dy) - nk.r;
+            nkChain[ni] = 0;
+          }
+          const a = pills[nk.i], b = pills[nk.i + 1];
+          const tt = clamp((x - a.cx) / (b.cx - a.cx), 0, 1);
+          nhT[ni] = lerp(parts.hueArr[nk.i], parts.hueArr[nk.i + 1], tt);
+        }
+        // 全局 smin 并集(距离域):h 在 |b-a|>KB 时夹到 0/1 即精确 min
+        for (let fi = 0; fi < nf; fi++) {
+          const aD = dU, bD = fdR[fi];
+          if (aD === 1e9) { dU = bD; continue; }
+          const hh2 = clamp(0.5 + 0.5 * (bD - aD) / KB, 0, 1);
+          dU = bD + (aD - bD) * hh2 - KB * hh2 * (1 - hh2);
+        }
+        for (let ni = 0; ni < nn; ni++) {
+          if (!nkChain[ni]) continue;
+          const aD = dU, bD = ndR[ni];
+          if (aD === 1e9) { dU = bD; continue; }
+          const hh2 = clamp(0.5 + 0.5 * (bD - aD) / KB, 0, 1);
+          dU = bD + (aD - bD) * hh2 - KB * hh2 * (1 - hh2);
+        }
+        // 并集场:等值线即 SDF 零面(v=0.5 ↔ dU=0);色相按各成员原始距离的正场强加权,跨界连续
+        const vU = 0.5 - dU * invK;
+        if (vU > 0) {
+          F += vU;
+          for (let fi = 0; fi < nf; fi++) {
+            const wfi = 0.5 - fdR[fi] * invK;
+            if (wfi > 0) { hn += wfi * fhU[fi]; hw += wfi; }
+          }
+          for (let ni = 0; ni < nn; ni++) {
+            if (!nkChain[ni]) continue;
+            const wni = 0.5 - ndR[ni] * invK;
+            if (wni > 0) { hn += wni * nhT[ni]; hw += wni; }
+          }
+        }
+        // 非链式颈(近邻细颈/撤退拉丝):保持原场叠加,牵连拉丝靠求和
+        for (let ni = 0; ni < nn; ni++) {
+          if (nkChain[ni]) continue;
+          const v = 0.5 - ndR[ni] * invK * 1.35;
+          if (v > 0) {
+            const vs = v * 0.9;
+            F += vs;
+            hn += vs * nhT[ni]; hw += vs;
+          }
+        }
+        if (droplet) {
+          const b0 = pills[HOME];
+          const dx = x - droplet.x, dy = y - droplet.y;
+          const dd = Math.sqrt(dx * dx + dy * dy) - droplet.r;
+          const dy0 = y - (b0.cy + wy * 0.3);
+          const dxq0 = Math.max(Math.abs(x - b0.cx) - (b0.width / 2 - b0.r), 0);
+          const capD0 = Math.sqrt(dxq0 * dxq0 + dy0 * dy0) - b0.r + 1.5;
+          // 严格取胶囊内部交集(不放宽):胶囊外场强恒 ≤0,等值线/rim/辉光都不越出内壁
+          const d = Math.max(dd, capD0);
+          const v = 0.5 - d * invK * 1.2;
+          if (v > 0) { F += v; hn += v * parts.hueArr[HOME]; hw += v; }
+        }
+        if (satC) {
+          const dx = x - satC.x, dy = y - satC.y;
+          const d = Math.sqrt(dx * dx + dy * dy) - satC.r;
+          const v = 0.5 - d * invK * 1.2;
+          if (v > 0) { F += v * 0.95; hn += v * 0.95 * parts.hueArr[HOME]; hw += v * 0.95; }
+        }
+        evF = F;
+        evH = hw > 0 ? hn / hw : 0;
+      }
+
+      /* marching squares：F=0.5 等值线 → 闭合轮廓(扁平 Float32Array 复用缓冲,零小对象分配)
+         端点用「格边整数键」精确对应:纵边 key=(cx + cy*GW)*2,横边 key=(cx + cy*GW)*2+1,
+         相邻格共享同一边必然同键——缝合不再靠 0.01px 量化猜测,也避免量化碰撞。
+         返回 {list:[[start,count]..], buf, n, minX,minY,maxX,maxY};buf 跨帧复用,只在本帧内有效。 */
+      function extractContours() {
+        const inv = 1 / SCALE;
+        let ns = 0;               // 段数
+        adjHead.fill(-1);
+        const segKey = extractContours._segKey || (extractContours._segKey = new Int32Array(segBuf.length / 2));
+        // 段写入内联展开(函数级,避免每格闭包分配):cv* 为当前格四角值,x0c/y0c 为格原点,kT/L/R/B 边键
+        let cv00 = 0, cv10 = 0, cv01 = 0, cv11 = 0, x0c = 0, y0c = 0, ckT = 0, ckL = 0, ckR = 0, ckB = 0;
+        let cT = 0, cR = 0, cB = 0, cL = 0, tx = 0, tr = 0, rx = 0, ry = 0, bxx = 0, br = 0, lx = 0, ly = 0;
+        const pushSeg = (x1, y1, k1, x2, y2, k2) => {
+          const o = ns * 4;
+          segBuf[o] = x1; segBuf[o + 1] = y1; segBuf[o + 2] = x2; segBuf[o + 3] = y2;
+          const e0 = ns * 2, e1 = ns * 2 + 1;
+          segKey[e0] = k1; segKey[e1] = k2;
+          const h0 = k1 & 32767, h1 = k2 & 32767;
+          adjNext[e0] = adjHead[h0]; adjHead[h0] = e0;
+          adjNext[e1] = adjHead[h1]; adjHead[h1] = e1;
+          ns++;
+        };
+        // 端点按需内联计算(零分配):边码 T=0 R=1 B=2 L=3,结果写 exR
+        const endPt = (e) => {
+          if (e === 0) {
+            if (!cT) { const t = (0.5 - cv00) / (cv10 - cv00); tx = x0c + t * inv; tr = y0c; cT = 1; }
+            exR[0] = tx; exR[1] = tr; exR[2] = ckT;
+          } else if (e === 1) {
+            if (!cR) { const t = (0.5 - cv10) / (cv11 - cv10); rx = x0c + inv; ry = y0c + t * inv; cR = 1; }
+            exR[0] = rx; exR[1] = ry; exR[2] = ckR;
+          } else if (e === 2) {
+            if (!cB) { const t = (0.5 - cv01) / (cv11 - cv01); bxx = x0c + t * inv; br = y0c + inv; cB = 1; }
+            exR[0] = bxx; exR[1] = br; exR[2] = ckB;
+          } else {
+            if (!cL) { const t = (0.5 - cv00) / (cv01 - cv00); lx = x0c; ly = y0c + t * inv; cL = 1; }
+            exR[0] = lx; exR[1] = ly; exR[2] = ckL;
+          }
+        };
+        const emit = (e1, e2) => {
+          endPt(e1);
+          const ax = exR[0], ay = exR[1], ak = exR[2];
+          endPt(e2);
+          pushSeg(ax, ay, ak, exR[0], exR[1], exR[2]);
+        };
+        for (let cyi = 0; cyi < GH - 1; cyi++) {
+          for (let cxi = 0; cxi < GW - 1; cxi++) {
+            const i00 = cyi * GW + cxi, i10 = i00 + 1, i01 = i00 + GW, i11 = i01 + 1;
+            const v00 = field[i00], v10 = field[i10], v01 = field[i01], v11 = field[i11];
+            let idx = 0;
+            if (v00 > 0.5) idx |= 1;
+            if (v10 > 0.5) idx |= 2;
+            if (v11 > 0.5) idx |= 4;
+            if (v01 > 0.5) idx |= 8;
+            if (idx === 0 || idx === 15) continue;
+            x0c = cxi * inv; y0c = cyi * inv;
+            cv00 = v00; cv10 = v10; cv01 = v01; cv11 = v11;
+            cT = 0; cR = 0; cB = 0; cL = 0;
+            // 边键:T=格(cx,cy)横边 / B=格(cx,cy+1)横边 / L=格(cx,cy)纵边 / R=格(cx+1,cy)纵边
+            const base = (cxi + cyi * GW) * 2;
+            ckT = base + 1; ckL = base; ckR = base + 2; ckB = base + GW * 2 + 1;
+            switch (idx) {
+              case 1: case 14: emit(3, 0); break;
+              case 2: case 13: emit(0, 1); break;
+              case 3: case 12: emit(3, 1); break;
+              case 4: case 11: emit(1, 2); break;
+              case 5: {
+                const center = (v00 + v10 + v01 + v11) / 4;
+                if (center > 0.5) { emit(3, 0); emit(1, 2); }
+                else { emit(3, 2); emit(0, 1); }
+                break;
+              }
+              case 6: case 9: emit(0, 2); break;
+              case 7: case 8: emit(3, 2); break;
+              case 10: {
+                const center = (v00 + v10 + v01 + v11) / 4;
+                if (center > 0.5) { emit(3, 2); emit(0, 1); }
+                else { emit(3, 0); emit(1, 2); }
+                break;
+              }
+            }
+          }
+        }
+        // 缝合:沿邻接链找未用段,交替端点前进(缓冲跨帧复用,不再逐帧分配——
+        // ns 上千段时 new Uint8Array+对象数组是 minor GC 尖峰的主要来源)
+        if (!extractContours._used || extractContours._used.length < ns) {
+          extractContours._used = new Uint8Array(Math.max(1024, ns * 2));
+        }
+        const used = extractContours._used;
+        used.fill(0, 0, ns);
+        const loopsOut = extractContours._loops || (extractContours._loops = []);
+        loopsOut.length = 0;
+        let lpWrite = 0;   // loopBuf 写入位置
+        for (let s0 = 0; s0 < ns; s0++) {
+          if (used[s0]) continue;
+          used[s0] = 1;
+          const start = lpWrite;
+          // 首段两端点都入环(与原实现一致)
+          let o0 = s0 * 4;
+          loopBuf[lpWrite++] = segBuf[o0]; loopBuf[lpWrite++] = segBuf[o0 + 1];
+          loopBuf[lpWrite++] = segBuf[o0 + 2]; loopBuf[lpWrite++] = segBuf[o0 + 3];
+          let curEndKey = segKey[s0 * 2 + 1];
+          let curX = segBuf[o0 + 2], curY = segBuf[o0 + 3];
+          for (let guard = 0; guard < 4000; guard++) {
+            // 在 curEndKey 的链上找未用段
+            const slot = curEndKey & 32767;
+            let e = adjHead[slot], found = -1, takeEnd = 0;
+            while (e !== -1) {
+              if (segKey[e] === curEndKey && !used[e >> 1]) { found = e >> 1; takeEnd = e & 1; break; }
+              e = adjNext[e];
+            }
+            if (found < 0) break;
+            used[found] = 1;
+            const fo = found * 4;
+            // takeEnd 是匹配端;前进到另一端
+            const nx = takeEnd === 0 ? segBuf[fo + 2] : segBuf[fo];
+            const ny = takeEnd === 0 ? segBuf[fo + 3] : segBuf[fo + 1];
+            curEndKey = segKey[found * 2 + (1 - takeEnd)];
+            if (lpWrite + 2 <= loopBuf.length) {
+              loopBuf[lpWrite++] = nx; loopBuf[lpWrite++] = ny;
+            }
+            curX = nx; curY = ny;
+          }
+          let count = (lpWrite - start) / 2;
+          // 闭合判定:首尾同键(坐标准相同)则去掉重复尾点
+          const sx = loopBuf[start], sy = loopBuf[start + 1];
+          const ex = loopBuf[lpWrite - 2], ey = loopBuf[lpWrite - 1];
+          if (count > 2 && Math.abs(sx - ex) < 0.02 && Math.abs(sy - ey) < 0.02) {
+            lpWrite -= 2; count--;
+          }
+          if (count >= 4) loopsOut.push([start, count]);
+          else lpWrite = start;   // 丢弃过短环,回收空间
+        }
+        return { list: loopsOut, buf: loopBuf, n: loopsOut.length };
+      }
+
+      function strokeLoopPath(path, buf, start, count) {
+        // 中点二次平滑:首尾点为中点,顶点是控制点——闭合环;直接读扁平缓冲,零分配
+        const n = count;
+        const p = (i, c) => buf[start + ((i % n) * 2) + c];
+        const m0x = (p(n - 1, 0) + p(0, 0)) / 2, m0y = (p(n - 1, 1) + p(0, 1)) / 2;
+        path.moveTo(m0x, m0y);
+        for (let i = 0; i < n; i++) {
+          const px = p(i, 0), py = p(i, 1);
+          const mx = (px + p(i + 1, 0)) / 2, my = (py + p(i + 1, 1)) / 2;
+          path.quadraticCurveTo(px, py, mx, my);
+        }
+        path.closePath();
+        return path;
+      }
+
+      // 颜色字符串缓存:每帧渐变 stop 几十次重复构造是 GC 尖峰的主要来源之一
+      const rgbCache = new Map(), rgbaCache = new Map();
+      const rgb = (c) => {
+        const k = ((c[0] | 0) << 16) | ((c[1] | 0) << 8) | (c[2] | 0);
+        let s = rgbCache.get(k);
+        if (s === undefined) {
+          s = 'rgb(' + (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0) + ')';
+          if (rgbCache.size < 4096) rgbCache.set(k, s);
+        }
+        return s;
+      };
+      const rgba = (c, a) => {
+        const k = (((c[0] | 0) << 16) | ((c[1] | 0) << 8) | (c[2] | 0)) * 100 + ((a * 100) | 0);
+        let s = rgbaCache.get(k);
+        if (s === undefined) {
+          s = 'rgba(' + (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0) + ',' + a + ')';
+          if (rgbaCache.size < 4096) rgbaCache.set(k, s);
+        }
+        return s;
+      };
+
+      function renderField(dt) {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, dockW, dockH);
+        if (!pills.length || !field) return;
+
+        const hPill = pills[0].height;
+        const kR = hPill * 0.5;
+        const wx = reduce ? 0 : wobbleX(time);
+        const wy = reduce ? 0 : wobbleY(time);
+        const hueArr = cfg.steps.map((st) => (st.hue ? 1 : 0));
+
+        /* --- 构件收集 --- */
+        const fills = pills.map((b, i) => {
+          let g = shown[i];
+          if (drainPhase[i] > 0) {
+            // 贴壁残膜下限:液团主体(前缘)收干后,入口内壁还留一层薄膜缓缓淡出
+            // (原帖 f188+);下限随相位时间线性衰减,约 el 0.85s 归零
+            const elv = time - drainPhase[i];
+            g = Math.max(g, 0.085 * clamp(1 - (elv - 0.35) / 0.5, 0, 1));
+          }
+          if (g < 0.015) return null;
+          let fx = b.left + b.width * clamp(g * 1.06 - 0.02, 0, 1);
+          if (drainPhase[i] > 0) {
+            // 撤退期液团原地塌缩在颈口:游丝锚点跟着塌缩团的右缘(≤胶囊宽 1/3)
+            const elc = time - drainPhase[i];
+            const mw = b.width * (0.30 - 0.16 * clamp(elc / 0.6, 0, 1));
+            fx = b.left + Math.min(b.width * 0.30, Math.max(b.r * 0.9, mw));
+          }
+          return { b, fx, g, i };
+        }).filter(Boolean);
+
+        const necks = [];
+        for (let i = 0; i < N - 1; i++) {
+          const a = pills[i], b = pills[i + 1];
+          const mid = (a.right + b.left) / 2;
+          const joined = Math.min(shown[i], shown[i + 1]);
+          const near = shown[i] > 0.6 ? clamp(1 - Math.abs(headX - mid) / (a.height * 1.1), 0, 1) : 0;
+          let w = 0;
+          if (joined > 0.5) w = hPill * (0.44 + 0.03 * Math.sin(time * 4.2 + i * 2.1));
+          else if (near > 0.05) w = hPill * (0.045 + 0.09 * near);
+          let drainEl = -1;
+          if (drainPhase[i + 1] > 0) {
+            drainEl = time - drainPhase[i + 1];
+          }
+          // 颈部只把两边连成内凹沙漏,不露圆形鼓包:双满时用横贯 gap 的体育场桥,两端深插入端帽内融合
+          if (w > 0.5 || drainPhase[i + 1] > 0) {
+            const rr = Math.min(w * 0.5, hPill * 0.185);
+            if (drainPhase[i + 1] > 0) {
+              // 撤退拉丝(对照原帖 f187):spine 从 Payment 端帽一直插到撤退液团内部
+              // (深插 x2 ≥ fx+rC,粗端与液团融合成连续宽弯月),靠入口端粗、向 Payment 端渐细,
+              // 单条向左拖出的宽尾游丝——不是两端透镜 blob 夹细线。
+              // 半径随 elapsed 衰减:游丝被抽细、自然消失,不靠 w 门槛突兀截断
+              const fb = fills.find(ff => ff.i === i + 1);
+              // 锥丝粗端深插进撤退液团(超过圆头前缘,丝-团连续无缝);液团前缘向左退,
+              // 粗端跟随但不越过 Payment 端帽右缘——团退过丝粗端后丝线自然从根部消融
+              const anchorX = fb ? Math.max(fb.fx + hPill * 0.10, b.left + hPill * 0.26) : b.left + hPill * 0.5;
+              const gapL = Math.max(a.right - hPill * 0.30, b.left - hPill * 0.62);
+              const alphaCk0 = fb ? clamp(fb.g * 2.4, 0, 1) : 0;
+              const decay = clamp(1 - drainEl / 0.32, 0, 1) * clamp((alphaCk0 - 0.45) / 0.2, 0, 1);
+              // 游丝只存在于 gap 与尾团之间(原帖 f188-f193:拉细的颈);
+              // 质量塌缩到端帽区后丝线跟着缩短消失,不向右探出成针
+              const tipX = Math.min(anchorX, b.left + hPill * 0.16);
+              if (decay > 0.01) necks.push({
+                x: gapL, x2: tipX, y: a.cy + wy * 0.4, i, chain: 7, taper: 1,
+                rE: hPill * 0.030 * decay, rC: hPill * 0.065 * decay
+              });
+              // 贴壁残膜(对照原帖 f188-f194):液团主体收干后,入口内壁还留一层薄膜,
+              // 上下缘大致水平、右端圆收,随相位时间横向缩短纵向变薄,缓缓淡出——
+              // 不伸过胶囊宽 1/3,不是斜楔,也不是游离小珠
+              const fb2 = fills.find(ff => ff.i === i + 1);
+              if (!fb2 || fb2.g < 0.30) {
+                const fEl = drainEl;
+                const thinT = clamp((fEl - 0.30) / 0.45, 0, 1);
+                if (thinT > 0 && thinT < 1) {
+                  const wallX = b.left + hPill * 0.04;
+                  const lenF = hPill * 0.07 * (1 - thinT);
+                  const rF = hPill * (0.15 - 0.11 * thinT);
+                  necks.push({
+                    x: wallX, x2: wallX + lenF, y: b.cy + wy * 0.4, i, chain: 7, taper: 1,
+                    rE: rF, rC: rF * 0.92
+                  });
+                }
+              }
+            } else if (joined > 0.5) {
+              // 余弦剖面圆链桥:端点各深插两侧胶囊端帽内,半径两端粗(rE)中心细(rC),
+              // 与两端帽场叠加出从端帽连续下滑、腰心唯一最低点的平滑沙漏曲线
+              // 锥形颈接管整个肩部:链端点正好接两侧胶囊 spine 端(端帽内缩段),
+              // 端部半径 = 端帽半径,从满厚度起按余弦剖面连续收腰,再无圆端帽/链交叉
+              necks.push({
+                x: a.right - hPill * 0.5, x2: b.left + hPill * 0.5,
+                y: a.cy + wy * 0.4, i, chain: 7, pow: 0.55,
+                rE: hPill * 0.5 - 1.5, rC: hPill * 0.09, rMin: hPill * 0.155
+              });
+            } else {
+              necks.push({ x: mid, y: a.cy + wy * 0.4, r: rr, i, stretch: w / (hPill * 0.22) });
+            }
+          }
+        }
+
+        let droplet = null;
+        // 水滴常驻第一枚左内壁:从未接触,或离开后液体完全缩回第一枚(细丝卫星珠演完、指针在行外);
+        // 接触期间也不是一进就消失——灌注液头实际推进吞过水滴右缘才被吞没,撤退同理退过即重新露出
+        {
+          const b = pills[HOME];
+          const frontU = clamp(shown[HOME] * 1.06 - 0.02, 0, 1);
+          const frontX = b.left + b.width * frontU;
+          const dropletRight = b.left + b.r * 1.14;
+          const submerged = frontX > dropletRight;
+          const homeSettled = shown[HOME] > 0.92 && shown.every((g, gi) => gi === HOME || g < 0.03)
+            && !sat && drainPhase.every((p) => p === 0);
+          const idleShow = !engaged || !submerged;   // 接触期间:液头没吞到水滴右缘前水滴仍在
+          const returnShow = !curInside && homeSettled && !submerged;
+          if ((idleShow || returnShow) && !submerged) {
+            // 原帖初始水滴:贴紧左端半圆内壁的 D 形半月(原帖 bbox 约 31×52)。
+            // 半径≈端帽半径,圆心在中线偏右 r*0.52:左缘与端帽圆弧几乎重合(贴壁无空隙),
+            // 上下被胶囊内壁切出微平角,右侧弯月是水滴自身圆弧线;
+            // 交集裁切(见 evalField)只按胶囊外壁,不会把右侧弯月裁直
+            droplet = { x: b.left + b.r * 0.14 + wx * 0.4, y: b.cy + wy * 0.3, r: b.r };
+          }
+        }
+        const satC = sat ? { x: sat.x + wx * 0.3, y: sat.y + wy * 0.3, r: sat.r } : null;
+
+        if (!fills.length && !necks.length && !droplet && !satC) return;
+
+        /* --- 场强 + 色相格点采样 --- */
+        // 液体垂直活动窗口:胶囊高度 + 摆动余量 + 卫星珠下垂余量,窗口外行直接清零跳过——
+        // 网格约 55% 的行(背景区)不用逐格跑 3 胶囊+2颈的距离场,单帧脚本耗时大头在这
+        const inv = 1 / SCALE;
+        const invK = 1 / (kR * SCALE) * 2.2;
+        const parts = { fills, necks, droplet, satC, hPill, invK, time, wx, wy, hueArr };
+        const cyP = pills[0].cy;
+        const yLo = cyP - hPill * 0.85, yHi = cyP + hPill * 1.35;
+        const gy0 = Math.max(0, Math.floor(yLo * SCALE - 1)), gy1 = Math.min(GH - 1, Math.ceil(yHi * SCALE + 1));
+        // 水平活动窗口:最左构件到最右构件 + 场影响余量(细丝/水滴/卫星珠都含)
+        let xLo = 1e9, xHi = -1e9;
+        for (const f of fills) { if (f.b.left < xLo) xLo = f.b.left; if (f.b.right > xHi) xHi = f.b.right; }
+        for (const nk of necks) {
+          const xl = nk.x, xr = nk.x2 !== undefined ? nk.x2 : nk.x;
+          if (xl < xLo) xLo = xl; if (xr > xHi) xHi = xr;
+        }
+        if (droplet) { if (droplet.x - droplet.r < xLo) xLo = droplet.x - droplet.r; if (droplet.x + droplet.r > xHi) xHi = droplet.x + droplet.r; }
+        if (satC) { if (satC.x - satC.r < xLo) xLo = satC.x - satC.r; if (satC.x + satC.r > xHi) xHi = satC.x + satC.r; }
+        xLo -= hPill * 0.5; xHi += hPill * 0.5;
+        const gx0 = Math.max(0, Math.floor(xLo * SCALE - 1)), gx1 = Math.min(GW - 1, Math.ceil(xHi * SCALE + 1));
+        for (let gy = 0; gy < GH; gy++) {
+          const rowOff = gy * GW;
+          if (gy < gy0 || gy > gy1) {
+            for (let gx = 0; gx < GW; gx++) { field[rowOff + gx] = 0; hueF[rowOff + gx] = 0; }
+            continue;
+          }
+          const y = (gy + 0.5) * inv;
+          for (let gx = 0; gx < GW; gx++) {
+            if (gx < gx0 || gx > gx1) { field[rowOff + gx] = 0; hueF[rowOff + gx] = 0; continue; }
+            const x = (gx + 0.5) * inv;
+            evalField(x, y, parts);
+            field[rowOff + gx] = evF;
+            // 色相沿 x 的参考值（用于渲染渐变取样，不影响轮廓）
+            hueF[rowOff + gx] = evH;
+          }
+        }
+
+        /* --- 提取轮廓 --- */
+        const cont = extractContours();
+        if (!cont.n) return;
+        const loopList = cont.list, loopBufR = cont.buf;
+        const paths = [];
+        const unionPath = new Path2D();
+        for (const [st, cnt] of loopList) {
+          const lp = strokeLoopPath(new Path2D(), loopBufR, st, cnt);
+          paths.push(lp);
+          unionPath.addPath(lp);
+        }
+        // 轮廓归属 + 包围盒 + 各环小尺寸,单趟合并计算(原来三趟顶点扫描 ×60fps)
+        // 纯水滴环判定:环所有顶点都在水滴圆 r+9 内
+        const isDrop = [];
+        const loopDim = [];
+        let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+        for (let li = 0; li < loopList.length; li++) {
+          const st = loopList[li][0], cnt = loopList[li][1];
+          let lmnX = 1e9, lmxX = -1e9, lmnY = 1e9, lmxY = -1e9, drop = !!droplet;
+          const rr2 = droplet ? (droplet.r + 9) * (droplet.r + 9) : 0;
+          for (let pi = 0; pi < cnt; pi++) {
+            const px = loopBufR[st + pi * 2], py = loopBufR[st + pi * 2 + 1];
+            if (px < minX) minX = px;
+            if (px > maxX) maxX = px;
+            if (py < minY) minY = py;
+            if (py > maxY) maxY = py;
+            if (px < lmnX) lmnX = px; if (px > lmxX) lmxX = px;
+            if (py < lmnY) lmnY = py; if (py > lmxY) lmxY = py;
+            if (drop) {
+              const qx = px - droplet.x, qy = py - droplet.y;
+              if (qx * qx + qy * qy > rr2) drop = false;
+            }
+          }
+          isDrop.push(drop);
+          loopDim.push(Math.min(lmxX - lmnX, lmxY - lmnY));
+        }
+
+        /* --- 色相场 → 沿 x 的渐变取样 --- */
+        const hueAt = (x) => {
+          // 在液体垂直中心行采样色相格点
+          const gy = clamp(Math.round(((minY + maxY) / 2) * SCALE - 0.5), 0, GH - 1);
+          const gx = clamp(Math.round(x * SCALE - 0.5), 0, GW - 1);
+          return hueF[gy * GW + gx] || 0;
+        };
+        const stops = [];
+        const nStops = Math.max(4, Math.min(9, Math.round((maxX - minX) / 60) + 2));
+        for (let i = 0; i <= nStops; i++) {
+          const t = i / nStops;
+          const x = lerp(minX, maxX, t);
+          const h = hueAt(x);
+          stops.push([t, mix3(HUES[0].core, HUES[1].core, h), mix3(HUES[0].edge, HUES[1].edge, h),
+            mix3(HUES[0].rim, HUES[1].rim, h), mix3(HUES[0].sheen, HUES[1].sheen, h),
+            mix3(HUES[0].glow, HUES[1].glow, h)]);
+        }
+
+        /* --- 0) 外发光：同轮廓多层递减透明度 stroke（canvas 内自绘,颈部/前沿随轮廓自然最强）。
+               离屏画好后挖掉各胶囊腔体再贴回:凝胶内部辉光无损(原就被填充盖住),
+               贴壁部位(水滴/满灌端帽)的 rim/辉光与填充同受胶囊交集约束,不再越出外壁 --- */
+        {
+          if (!glowCanvas) glowCanvas = document.createElement('canvas');
+          const cw = Math.max(1, Math.round(dockW * dpr)), chh = Math.max(1, Math.round(dockH * dpr));
+          if (glowCanvas.width !== cw || glowCanvas.height !== chh) { glowCanvas.width = cw; glowCanvas.height = chh; }
+          const gctx = glowCanvas.getContext('2d');
+          gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          // 只清理/合成液体包围盒+辉光余量区域,避免全幅离屏开销
+          const pad = hPill * 0.5 + 4;
+          const rx0 = Math.max(0, minX - pad), ry0 = Math.max(0, minY - pad);
+          const rx1 = Math.min(dockW, maxX + pad), ry1 = Math.min(dockH, maxY + pad);
+          gctx.clearRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
+          gctx.lineJoin = 'round';
+          gctx.lineCap = 'round';
+          const glowSteps = [
+            [hPill * 0.42, 0.09],
+            [hPill * 0.28, 0.14],
+            [hPill * 0.17, 0.22],
+            [hPill * 0.085, 0.34],
+          ];
+          const glowGrad = gctx.createLinearGradient(minX, 0, maxX, 0);
+          for (const st of stops) glowGrad.addColorStop(st[0], rgb(st[5]));
+          for (const [gw, ga] of glowSteps) {
+            gctx.lineWidth = gw;
+            gctx.globalAlpha = ga;
+            gctx.strokeStyle = glowGrad;
+            for (const path of paths) gctx.stroke(path);
+          }
+          // rim-light 同层同裁剪(它在填充之后没有独立 pass 的必要——层顺序:发光在底,rim 在凝胶之上仍可见,见下方合成顺序)
+          gctx.globalCompositeOperation = 'destination-out';
+          gctx.fillStyle = '#000';
+          gctx.globalAlpha = 1;
+          for (const b of pills) {
+            gctx.beginPath();
+            gctx.roundRect(b.left, b.top, b.width, b.height, b.height / 2);
+            gctx.fill();
+          }
+          gctx.globalCompositeOperation = 'source-over';
+          // 只把清理过的局部区域贴回(源/目标同尺寸按 dpr 换算)
+          ctx.drawImage(glowCanvas,
+            rx0 * dpr, ry0 * dpr, (rx1 - rx0) * dpr, (ry1 - ry0) * dpr,
+            rx0, ry0, rx1 - rx0, ry1 - ry0);
+        }
+
+        /* --- 1) 凝胶体填充：水平 hue 渐变 + 垂直厚度 --- */
+        const bodyGrad = ctx.createLinearGradient(minX, 0, maxX, 0);
+        for (const st of stops) bodyGrad.addColorStop(st[0], rgb(st[1]));
+        ctx.save();
+        ctx.clip(unionPath);
+        ctx.fillStyle = bodyGrad;
+        ctx.fillRect(minX - 2, minY - 2, maxX - minX + 4, maxY - minY + 4);
+        // 垂直厚度：底部压暗（凝胶厚度感）
+        const vGrad = ctx.createLinearGradient(0, minY, 0, maxY);
+        vGrad.addColorStop(0, 'rgba(0,0,0,0)');
+        vGrad.addColorStop(0.55, 'rgba(0,0,0,0)');
+        vGrad.addColorStop(1, 'rgba(20,0,14,0.34)');
+        ctx.fillStyle = vGrad;
+        ctx.fillRect(minX - 2, minY - 2, maxX - minX + 4, maxY - minY + 4);
+        // 水滴半透明深品红:仅对纯水滴环再压一层深紫红罩,贴近原帖 frame_000 的 (182,52,136)
+        for (let li = 0; li < paths.length; li++) {
+          if (!isDrop[li]) continue;
+          ctx.save();
+          ctx.clip(paths[li]);
+          ctx.fillStyle = 'rgba(96,2,54,0.40)';
+          ctx.fillRect(minX - 2, minY - 2, maxX - minX + 4, maxY - minY + 4);
+          ctx.restore();
+        }
+
+        /* --- 2) sheen：沿上缘连续柔光带（跨枚不断——单条整液贯通,避免两枚各自淡出时在颈部叠出暗缝） --- */
+        {
+          const b0 = pills[0];
+          const sheenH = Math.ceil(b0.height * 0.34);
+          const sy = b0.top + b0.height * 0.08;
+          const x0 = minX + 2, x1 = maxX - 2;
+          const bw = Math.ceil(x1 - x0);
+          if (bw >= 6) {
+            // 离屏小条上先把横向色带画好再做垂直渐擦,最后整体贴回——不破坏主画布上的凝胶体
+            if (!sheenCanvas) sheenCanvas = document.createElement('canvas');
+            if (sheenCanvas.width !== bw || sheenCanvas.height !== sheenH) {
+              sheenCanvas.width = bw; sheenCanvas.height = sheenH;
+            }
+            const sctx = sheenCanvas.getContext('2d');
+            sctx.setTransform(1, 0, 0, 1, 0, 0);
+            sctx.clearRect(0, 0, bw, sheenH);
+            const fade = Math.min(28, bw * 0.12);
+            const hg = sctx.createLinearGradient(0, 0, bw, 0);
+            hg.addColorStop(0, 'rgba(255,255,255,0)');
+            hg.addColorStop(clamp(fade / bw, 0.02, 0.45), rgba(mix3(HUES[0].sheen, HUES[1].sheen, hueAt(x0 + fade)), 0.85));
+            hg.addColorStop(0.5, rgba(mix3(HUES[0].sheen, HUES[1].sheen, hueAt((x0 + x1) / 2)), 0.85));
+            hg.addColorStop(clamp(1 - fade / bw, 0.55, 0.98), rgba(mix3(HUES[0].sheen, HUES[1].sheen, hueAt(x1 - fade)), 0.85));
+            hg.addColorStop(1, 'rgba(255,255,255,0)');
+            sctx.fillStyle = hg;
+            sctx.fillRect(0, 0, bw, sheenH);
+            const vg = sctx.createLinearGradient(0, 0, 0, sheenH);
+            vg.addColorStop(0, 'rgba(0,0,0,0)');
+            vg.addColorStop(1, 'rgba(0,0,0,0.92)');
+            sctx.globalCompositeOperation = 'destination-out';
+            sctx.fillStyle = vg;
+            sctx.fillRect(0, 0, bw, sheenH);
+            sctx.globalCompositeOperation = 'source-over';
+            ctx.save();
+            ctx.globalAlpha = 0.9;
+            ctx.drawImage(sheenCanvas, x0, sy, bw, sheenH);
+            ctx.restore();
+          }
+        }
+
+        /* --- 3) 前缘白色流纹：弯月后的湍流短笔触 --- */
+        ctx.lineCap = 'round';
+        for (const f of fills) {
+          if (f.g >= 0.985) continue;
+          if (drainPhase[f.i] > 0) continue;
+          const b = f.b;
+          for (let k = 0; k < 4; k++) {
+            const yy = b.cy - b.r * 0.55 + k * b.r * 0.36;
+            const dy = yy - b.cy;
+            const bulge = (hPill * 0.16) * (1 - (dy / (b.r * 1.05)) * (dy / (b.r * 1.05)));
+            const fxw = f.fx + (bulge > 0 ? bulge : 0);
+            const wave = Math.sin(yy * 0.62 + time * 9.5 + f.i * 1.7 + k) + Math.sin((yy - fxw) * 0.31 + time * 5.8);
+            if (wave < 0.6) continue;
+            const len = 8 + 7 * Math.sin(time * 7 + k * 2.4 + f.i);
+            const x0 = fxw - hPill * 0.22 + k * 2;
+            ctx.strokeStyle = 'rgba(255,236,255,' + (0.5 + 0.3 * Math.sin(time * 11 + k)) + ')';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(x0, yy + Math.sin(time * 8 + k) * 1.5);
+            ctx.quadraticCurveTo(x0 + len * 0.5, yy - 2.5, x0 + len, yy + Math.sin(time * 6 + k * 3) * 1.5);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+
+        /* --- 4) rim-light：全分辨率矢量描边，沿轮廓 1-2px 连续亮线。
+               裁进液体轮廓内再画:贴壁部位(水滴)亮线只向内压,绝不越出胶囊壁 --- */
+        const rimGrad = ctx.createLinearGradient(minX, 0, maxX, 0);
+        for (const st of stops) rimGrad.addColorStop(st[0], rgb(st[3]));
+        ctx.save();
+        ctx.clip(unionPath);
+        ctx.strokeStyle = rimGrad;
+        ctx.globalAlpha = 0.92;
+        ctx.lineJoin = 'round';
+        // rim 宽度按轮廓大小缩放:小轮廓(卫星珠 ~12px)用细 rim,实心球心不被亮环吃掉;
+        // 大轮廓(胶囊主体/颈部)维持原宽度
+        for (let li = 0; li < paths.length; li++) {
+          const smallDim = loopDim[li];
+          // 小轮廓(卫星珠 ~12px):rim 额外大幅压细,亮线只占边缘一层,珠心填充保持实心
+          let rimScale = smallDim < 26 ? clamp(smallDim / 26, 0.22, 1) * 0.42 : 1;
+          // 水滴环:rim 压到很淡(贴壁侧不形成闭合亮环,右侧弯月只留一线水光)
+          if (isDrop[li]) rimScale *= 0.24;
+          ctx.lineWidth = Math.max(1.4, hPill * 0.032) * rimScale;
+          ctx.strokeStyle = rimGrad;
+          ctx.stroke(paths[li]);
+          ctx.lineWidth = Math.max(0.8, hPill * 0.016) * rimScale;
+          ctx.strokeStyle = 'rgba(255,235,252,0.55)';
+          ctx.stroke(paths[li]);
+        }
+        ctx.restore();
+      }
+
+      /* ---------- 启动 ---------- */
+      measure();
+      bakeBackground();
+      rafId = requestAnimationFrame(frame);
+
+      /* ---------- 契约接口 ---------- */
+      function destroy() {
+        destroyed = true;
+        cancelAnimationFrame(rafId);
+        ro.disconnect();
+        dock.removeEventListener('pointermove', onMove);
+        dock.removeEventListener('pointerdown', onDown);
+        dock.removeEventListener('pointerleave', onLeave);
+        dock.removeEventListener('pointercancel', onLeave);
+        dock.removeEventListener('pointerup', onUp);
+        dock.removeEventListener('focusin', onFocusIn);
+        dock.removeEventListener('focusout', onFocusOut);
+        dock.removeEventListener('keydown', onKey);
+        root.remove();
+      }
+
+      function rebuildButtons(stepDefs) {
+        // 步数变化时原地重建按钮行与全部状态数组（同一实例持续有效）
+        row.innerHTML = '';
+        buttons.length = 0;
+        stepDefs.forEach((sd, i) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.dataset.step = String(i);
+          b.setAttribute('aria-pressed', 'false');
+          b.innerHTML = '<span class="ls-glass" aria-hidden="true"></span><span class="ls-face">' +
+            '<span class="ls-label"></span>' + TICK + '</span>';
+          b.querySelector('.ls-label').textContent = sd.label;
+          row.appendChild(b);
+          buttons.push(b);
+        });
+        N = stepDefs.length;
+        shown = new Array(N).fill(0);
+        marks = new Array(N).fill(0);
+        darks = new Array(N).fill(false);
+        drainPhase = new Array(N).fill(0);
+        wasHigh = new Array(N).fill(false);
+        satT = new Array(N).fill(0);
+        HOME = clamp(cfg.homeStep | 0, 0, N - 1);
+        engaged = false; headX = 0; headV = 0; sat = null;
+        measure();
+      }
+
+      function update(nextConfig) {
+        const nc = Object.assign({}, cfg, nextConfig || {});
+        if (nc.steps) {
+          const defs = nc.steps.slice(0, 5);
+          if (defs.length !== N) {
+            // 步数变化是结构变化：实例内部原地重建，调用方拿到的实例持续有效
+            cfg.steps = defs;
+            Object.assign(cfg, nc);
+            rebuildButtons(defs);
+            return;
+          }
+          defs.forEach((sd, i) => {
+            buttons[i].querySelector('.ls-label').textContent = sd.label;
+            cfg.steps[i] = sd;
+          });
+        }
+        Object.assign(cfg, nc);
+      }
+
+      return { destroy, update };
     }
-    requestAnimationFrame(frame);
+
+    window.mountEffect = mountEffect;
+
+    /* 独立打开时自动挂载演示 */
+    const stage = document.querySelector('.effect-stage');
+    if (stage) mountEffect(stage);
+  })();
   </script>
 </body>
 </html>
