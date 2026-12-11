@@ -305,7 +305,7 @@
 
       /* ---------- 场网格（只用于求等值线，不做像素渲染） ---------- */
       const ctx = canvas.getContext('2d');
-      const SCALE = 0.38;              // 场网格分辨率：格宽约 2.6px，marching squares 线性插值后轮廓亚像素光滑
+      const SCALE = 0.32;              // 场网格分辨率：格宽约 3.1px，marching squares 线性插值后轮廓亚像素光滑
       let sheenCanvas = null;          // sheen 柔光带离屏小条（垂直渐擦不碰主画布凝胶体）
       let glowCanvas = null;           // 外发光离屏层（挖掉胶囊腔体后贴回,贴壁辉光不越外壁）
       let field = null;                // Float32Array 场强
@@ -503,9 +503,15 @@
         });
         for (let i = 0; i < N; i++) {
           const tg = fillTargets[i];
-          const rate = reduce ? 1e9 : (tg > shown[i] ? fillRate : drainRate * (drainPhase[i] > 0 ? 0.13 : 1));
-          shown[i] += (tg - shown[i]) * (1 - Math.exp(-dt * rate * 3));
-          if (Math.abs(shown[i] - tg) < 0.004) shown[i] = tg;
+          if (drainPhase[i] > 0 && !reduce) {
+            // 撤退相位内线性收干(原帖 f183→f188 约 0.5-0.8s 均匀塌缩);
+            // 指数衰减会在 300ms 内把 shown 打到近 0,液团先于游丝展示窗口瞬灭
+            shown[i] = Math.max(0, shown[i] - dt * 0.75);
+          } else {
+            const rate = reduce ? 1e9 : (tg > shown[i] ? fillRate : drainRate);
+            shown[i] += (tg - shown[i]) * (1 - Math.exp(-dt * rate * 3));
+            if (Math.abs(shown[i] - tg) < 0.004) shown[i] = tg;
+          }
         }
 
         /* --- 撤退拉丝/断颈检测 + 卫星珠 --- */
@@ -516,12 +522,12 @@
           }
           if (drainPhase[i] > 0) {
             const el = time - drainPhase[i];
-            if (el > 0.30 && !sat && time > beadCooldown && i === 1) {
+            if (el > 0.46 && !sat && time > beadCooldown && i === 1) {
               // 断颈：在 gap 里凝出卫星珠
               const a = pills[i - 1], b = pills[i];
               sat = { x: (a.right + b.left) / 2 + 2, y: a.cy, r: 1, t: time };
             }
-            if (el > 0.55 || shown[i] < 0.015) {
+            if (el > 0.95) {
               drainPhase[i] = 0;
               wasHigh[i] = false;
             }
@@ -606,11 +612,15 @@
           const halfSpan = b.width / 2 - b.r;
           const rel = x - b.cx;
           let cutL = false, cutR = false;
-          for (let nj = 0; nj < necks.length; nj++) {
-            const nk2 = necks[nj];
-            if (nk2.chain === undefined) continue;
-            if (nk2.i === f.i - 1) cutL = true;
-            if (nk2.i === f.i) cutR = true;
+          if (f.g >= 0.985) {
+            // 平切端帽只对「双满联颈」(非锥丝)生效:撤退拉丝颈或不满灌时端帽保持半圆,
+            // 否则 Payment 右端/撤退液团左端会露出竖直平切边(原帖任何时刻都是圆端帽)
+            for (let nj = 0; nj < necks.length; nj++) {
+              const nk2 = necks[nj];
+              if (nk2.chain === undefined || nk2.taper) continue;
+              if (nk2.i === f.i - 1) cutL = true;
+              if (nk2.i === f.i) cutR = true;
+            }
           }
           let capD;
           if ((rel > 0 && cutR) || (rel < 0 && cutL)) {
@@ -628,8 +638,18 @@
             const bulgeAmp = drainPhase[f.i] > 0 ? 0.05 : 0.16;
             const bulge = (hPill * bulgeAmp) * (1 - (dy / (b.r * 1.05)) * (dy / (b.r * 1.05)));
             const fxw = f.fx + (bulge > 0 ? bulge : 0) + wobbleX(time * 1.7 + f.i) * 0.8;
-            const fd = (x - fxw) * 0.9;
-            d = Math.max(capD, fd) - 1.5;
+            if (drainPhase[f.i] > 0) {
+              // 撤退前缘:圆头子弹形收尖(原帖 f187 Review 残液右端是圆尖,不是竖直平切边,
+              // 也不是细长尖刺)——圆帽半径取液团厚度一半的自然衰减,团缩短到只剩端帽时
+              // 团帽与左端帽汇合,整团缩成贴壁透镜再消失,任何相位都无直角/尖刺
+              const rc = Math.max(4, b.r * 0.62);
+              const dxc = x - fxw;
+              const capd = Math.sqrt(dxc * dxc + dy * dy) - rc;
+              d = Math.max(capD, capd) - 1.5;
+            } else {
+              const fd = (x - fxw) * 0.9;
+              d = Math.max(capD, fd) - 1.5;
+            }
           }
           fdR[fi] = d;
           // 色相按胶囊内水平位置在相邻枚间渐变
@@ -817,9 +837,15 @@
             }
           }
         }
-        // 缝合:沿邻接链找未用段,交替端点前进
-        const used = new Uint8Array(ns);
-        const loopsOut = [];
+        // 缝合:沿邻接链找未用段,交替端点前进(缓冲跨帧复用,不再逐帧分配——
+        // ns 上千段时 new Uint8Array+对象数组是 minor GC 尖峰的主要来源)
+        if (!extractContours._used || extractContours._used.length < ns) {
+          extractContours._used = new Uint8Array(Math.max(1024, ns * 2));
+        }
+        const used = extractContours._used;
+        used.fill(0, 0, ns);
+        const loopsOut = extractContours._loops || (extractContours._loops = []);
+        loopsOut.length = 0;
         let lpWrite = 0;   // loopBuf 写入位置
         for (let s0 = 0; s0 < ns; s0++) {
           if (used[s0]) continue;
@@ -914,15 +940,22 @@
 
         /* --- 构件收集 --- */
         const fills = pills.map((b, i) => {
-          const g = shown[i];
+          let g = shown[i];
+          if (drainPhase[i] > 0) {
+            // 贴壁残膜下限:液团主体(前缘)收干后,入口内壁还留一层薄膜缓缓淡出
+            // (原帖 f188+);下限随相位时间线性衰减,约 el 0.85s 归零
+            const elv = time - drainPhase[i];
+            g = Math.max(g, 0.085 * clamp(1 - (elv - 0.35) / 0.5, 0, 1));
+          }
           if (g < 0.015) return null;
           let fx = b.left + b.width * clamp(g * 1.06 - 0.02, 0, 1);
           if (drainPhase[i] > 0) {
             // 撤退尾团贴住入口内壁,前缘在撤退相位内匀速向左退回(原帖:紫液从右向左收干,
-            // 入口留宽弯月,左向拖出细丝;不是整团冻结,也不是整团瞬灭)
+            // 入口留宽弯月,左向拖出细丝;不是整团冻结,也不是整团瞬灭)。
+            // 最终退到端帽中心再缩进壁内,残团归并成贴壁薄膜而不是孤立透镜
             const elc = time - drainPhase[i];
             const fx0 = b.left + b.width * 0.98;
-            fx = fx0 + (b.left + b.r * 0.35 - fx0) * clamp(elc / 0.48, 0, 1);
+            fx = fx0 + (b.left + b.r * 0.1 - fx0) * clamp(elc / 0.62, 0, 1);
           }
           return { b, fx, g, i };
         }).filter(Boolean);
@@ -951,13 +984,32 @@
               // 单条向左拖出的宽尾游丝——不是两端透镜 blob 夹细线。
               // 半径随 elapsed 衰减:游丝被抽细、自然消失,不靠 w 门槛突兀截断
               const fb = fills.find(ff => ff.i === i + 1);
-              const anchorX = fb ? fb.fx + hPill * 0.16 : b.left + hPill * 0.5;
+              // 锥丝粗端深插进撤退液团(超过圆头前缘,丝-团连续无缝);液团前缘向左退,
+              // 粗端跟随但不越过 Payment 端帽右缘——团退过丝粗端后丝线自然从根部消融
+              const anchorX = fb ? fb.fx + hPill * 0.42 : b.left + hPill * 0.5;
               const gapL = Math.max(a.right - hPill * 0.30, b.left - hPill * 0.62);
-              const decay = clamp(1.05 - drainEl / 0.34, 0.05, 1);
+              const decay = clamp(1.15 - drainEl / 0.62, 0.10, 1);
               necks.push({
                 x: gapL, x2: anchorX, y: a.cy + wy * 0.4, i, chain: 7, taper: 1,
-                rE: hPill * 0.048 * decay, rC: hPill * 0.20 * decay
+                rE: hPill * 0.075 * decay, rC: hPill * 0.34 * decay
               });
+              // 贴壁残膜(对照原帖 f188-f194):液团主体收干后,入口内壁还留一层薄膜,
+              // 厚端贴壁、右端收尖,随相位时间横向缩短纵向变薄,缓缓淡出——
+              // 不是透镜 blob,也不是游离小珠
+              const fb2 = fills.find(ff => ff.i === i + 1);
+              if (!fb2 || fb2.g < 0.30) {
+                const fEl = drainEl;
+                const thinT = clamp((fEl - 0.35) / 0.5, 0, 1);
+                if (thinT > 0 && thinT < 1) {
+                  const wallX = b.left + hPill * 0.04;
+                  const lenF = hPill * (0.55 - 0.34 * thinT);
+                  const rF = hPill * (0.19 - 0.15 * thinT);
+                  necks.push({
+                    x: wallX, x2: wallX + lenF, y: b.cy + wy * 0.4, i, chain: 7, taper: 1,
+                    rE: rF, rC: rF * 0.3
+                  });
+                }
+              }
             } else if (joined > 0.5) {
               // 余弦剖面圆链桥:端点各深插两侧胶囊端帽内,半径两端粗(rE)中心细(rC),
               // 与两端帽场叠加出从端帽连续下滑、腰心唯一最低点的平滑沙漏曲线
@@ -1000,13 +1052,34 @@
         if (!fills.length && !necks.length && !droplet && !satC) return;
 
         /* --- 场强 + 色相格点采样 --- */
+        // 液体垂直活动窗口:胶囊高度 + 摆动余量 + 卫星珠下垂余量,窗口外行直接清零跳过——
+        // 网格约 55% 的行(背景区)不用逐格跑 3 胶囊+2颈的距离场,单帧脚本耗时大头在这
         const inv = 1 / SCALE;
         const invK = 1 / (kR * SCALE) * 2.2;
         const parts = { fills, necks, droplet, satC, hPill, invK, time, wx, wy, hueArr };
+        const cyP = pills[0].cy;
+        const yLo = cyP - hPill * 0.85, yHi = cyP + hPill * 1.35;
+        const gy0 = Math.max(0, Math.floor(yLo * SCALE - 1)), gy1 = Math.min(GH - 1, Math.ceil(yHi * SCALE + 1));
+        // 水平活动窗口:最左构件到最右构件 + 场影响余量(细丝/水滴/卫星珠都含)
+        let xLo = 1e9, xHi = -1e9;
+        for (const f of fills) { if (f.b.left < xLo) xLo = f.b.left; if (f.b.right > xHi) xHi = f.b.right; }
+        for (const nk of necks) {
+          const xl = nk.x, xr = nk.x2 !== undefined ? nk.x2 : nk.x;
+          if (xl < xLo) xLo = xl; if (xr > xHi) xHi = xr;
+        }
+        if (droplet) { if (droplet.x - droplet.r < xLo) xLo = droplet.x - droplet.r; if (droplet.x + droplet.r > xHi) xHi = droplet.x + droplet.r; }
+        if (satC) { if (satC.x - satC.r < xLo) xLo = satC.x - satC.r; if (satC.x + satC.r > xHi) xHi = satC.x + satC.r; }
+        xLo -= hPill * 0.5; xHi += hPill * 0.5;
+        const gx0 = Math.max(0, Math.floor(xLo * SCALE - 1)), gx1 = Math.min(GW - 1, Math.ceil(xHi * SCALE + 1));
         for (let gy = 0; gy < GH; gy++) {
-          const y = (gy + 0.5) * inv;
           const rowOff = gy * GW;
+          if (gy < gy0 || gy > gy1) {
+            for (let gx = 0; gx < GW; gx++) { field[rowOff + gx] = 0; hueF[rowOff + gx] = 0; }
+            continue;
+          }
+          const y = (gy + 0.5) * inv;
           for (let gx = 0; gx < GW; gx++) {
+            if (gx < gx0 || gx > gx1) { field[rowOff + gx] = 0; hueF[rowOff + gx] = 0; continue; }
             const x = (gx + 0.5) * inv;
             evalField(x, y, parts);
             field[rowOff + gx] = evF;
@@ -1026,27 +1099,30 @@
           paths.push(lp);
           unionPath.addPath(lp);
         }
-        // 轮廓归属:纯水滴环(灌注吞没前 idle 水滴独立成环)→ 降透明度 rim + 深色压罩,
-        // 贴壁侧不再画整圈闭合亮环。判定:环所有顶点都在水滴圆 r+9 内
-        const isDrop = loopList.map(([st, cnt]) => {
-          if (!droplet) return false;
-          for (let pi = 0; pi < cnt; pi++) {
-            const qx = loopBufR[st + pi * 2] - droplet.x, qy = loopBufR[st + pi * 2 + 1] - droplet.y;
-            if (qx * qx + qy * qy > (droplet.r + 9) * (droplet.r + 9)) return false;
-          }
-          return true;
-        });
-
-        // 轮廓包围盒（渐变范围）
+        // 轮廓归属 + 包围盒 + 各环小尺寸,单趟合并计算(原来三趟顶点扫描 ×60fps)
+        // 纯水滴环判定:环所有顶点都在水滴圆 r+9 内
+        const isDrop = [];
+        const loopDim = [];
         let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
-        for (const [st, cnt] of loopList) {
+        for (let li = 0; li < loopList.length; li++) {
+          const st = loopList[li][0], cnt = loopList[li][1];
+          let lmnX = 1e9, lmxX = -1e9, lmnY = 1e9, lmxY = -1e9, drop = !!droplet;
+          const rr2 = droplet ? (droplet.r + 9) * (droplet.r + 9) : 0;
           for (let pi = 0; pi < cnt; pi++) {
             const px = loopBufR[st + pi * 2], py = loopBufR[st + pi * 2 + 1];
             if (px < minX) minX = px;
             if (px > maxX) maxX = px;
             if (py < minY) minY = py;
             if (py > maxY) maxY = py;
+            if (px < lmnX) lmnX = px; if (px > lmxX) lmxX = px;
+            if (py < lmnY) lmnY = py; if (py > lmxY) lmxY = py;
+            if (drop) {
+              const qx = px - droplet.x, qy = py - droplet.y;
+              if (qx * qx + qy * qy > rr2) drop = false;
+            }
           }
+          isDrop.push(drop);
+          loopDim.push(Math.min(lmxX - lmnX, lmxY - lmnY));
         }
 
         /* --- 色相场 → 沿 x 的渐变取样 --- */
@@ -1213,14 +1289,7 @@
         // rim 宽度按轮廓大小缩放:小轮廓(卫星珠 ~12px)用细 rim,实心球心不被亮环吃掉;
         // 大轮廓(胶囊主体/颈部)维持原宽度
         for (let li = 0; li < paths.length; li++) {
-          const [lst, lcnt] = loopList[li];
-          let lmnX = 1e9, lmxX = -1e9, lmnY = 1e9, lmxY = -1e9;
-          for (let pi = 0; pi < lcnt; pi++) {
-            const qx = loopBufR[lst + pi * 2], qy = loopBufR[lst + pi * 2 + 1];
-            if (qx < lmnX) lmnX = qx; if (qx > lmxX) lmxX = qx;
-            if (qy < lmnY) lmnY = qy; if (qy > lmxY) lmxY = qy;
-          }
-          const smallDim = Math.min(lmxX - lmnX, lmxY - lmnY);
+          const smallDim = loopDim[li];
           // 小轮廓(卫星珠 ~12px):rim 额外大幅压细,亮线只占边缘一层,珠心填充保持实心
           let rimScale = smallDim < 26 ? clamp(smallDim / 26, 0.22, 1) * 0.42 : 1;
           // 水滴环:rim 压到很淡(贴壁侧不形成闭合亮环,右侧弯月只留一线水光)
