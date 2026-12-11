@@ -636,23 +636,27 @@
             capD = Math.sqrt(dxq * dxq + dy * dy) - b.r + 1.5;
           }
           let d = capD;
-          if (f.g < 0.985) {
-            // 前缘：胶囊 ∩ 前缘切割，弯月面向前鼓出（撤退时鼓出减弱,液团保持贴壁拖尾形态）
-            const bulgeAmp = drainPhase[f.i] > 0 ? 0.05 : 0.16;
-            const bulge = (hPill * bulgeAmp) * (1 - (dy / (b.r * 1.05)) * (dy / (b.r * 1.05)));
-            const fxw = f.fx + (bulge > 0 ? bulge : 0) + wobbleX(time * 1.7 + f.i) * 0.8;
-            if (drainPhase[f.i] > 0) {
-              // 撤退前缘:圆头子弹形收尖(原帖 f187 Review 残液右端是圆尖,不是竖直平切边,
-              // 也不是细长尖刺)——圆帽半径取液团厚度一半的自然衰减,团缩短到只剩端帽时
-              // 团帽与左端帽汇合,整团缩成贴壁透镜再消失,任何相位都无直角/尖刺
-              const rc = Math.max(4, b.r * 0.62);
-              const dxc = x - fxw;
-              const capd = Math.sqrt(dxc * dxc + dy * dy) - rc;
-              d = Math.max(capD, capd) - 1.5;
+          if (drainPhase[f.i] > 0) {
+            // 撤退(对照原帖 f188-f193):液团原地塌缩——宽度快速收到颈口、
+            // 厚度向中线同步变薄,贴着入口左内壁淡出成膜;不是向右退回的楔/球,
+            // 不进入 Review 中部以右,上下轮廓大致水平
+            const elD = time - drainPhase[f.i];
+            const mw = b.width * (0.30 - 0.16 * clamp(elD / 0.6, 0, 1));
+            const mh = b.r * clamp(1 - elD / 0.5, 0.04, 1);
+            const cutX = b.left + Math.min(b.width * 0.30, Math.max(b.r * 0.9, mw));
+            const alpha = clamp(f.g * 2.6, 0, 1);
+            if (alpha < 0.02) {
+              d = 1e9;
             } else {
-              const fd = (x - fxw) * 0.9;
-              d = Math.max(capD, fd) - 1.5;
+              const band = Math.max(Math.abs(dy) - mh, x - cutX) + 1.2;
+              d = Math.max(capD, band) / alpha;
             }
+          } else if (f.g < 0.985) {
+            // 前缘：胶囊 ∩ 前缘切割，弯月面向前鼓出
+            const bulge = (hPill * 0.16) * (1 - (dy / (b.r * 1.05)) * (dy / (b.r * 1.05)));
+            const fxw = f.fx + (bulge > 0 ? bulge : 0) + wobbleX(time * 1.7 + f.i) * 0.8;
+            const fd = (x - fxw) * 0.9;
+            d = Math.max(capD, fd) - 1.5;
           }
           fdR[fi] = d;
           // 色相按胶囊内水平位置在相邻枚间渐变
@@ -959,12 +963,10 @@
           if (g < 0.015) return null;
           let fx = b.left + b.width * clamp(g * 1.06 - 0.02, 0, 1);
           if (drainPhase[i] > 0) {
-            // 撤退尾团贴住入口内壁,前缘在撤退相位内匀速向左退回(原帖:紫液从右向左收干,
-            // 入口留宽弯月,左向拖出细丝;不是整团冻结,也不是整团瞬灭)。
-            // 最终退到端帽中心再缩进壁内,残团归并成贴壁薄膜而不是孤立透镜
+            // 撤退期液团原地塌缩在颈口:游丝锚点跟着塌缩团的右缘(≤胶囊宽 1/3)
             const elc = time - drainPhase[i];
-            const fx0 = b.left + b.width * 0.98;
-            fx = fx0 + (b.left + b.r * 0.1 - fx0) * clamp(elc / 0.62, 0, 1);
+            const mw = b.width * (0.30 - 0.16 * clamp(elc / 0.6, 0, 1));
+            fx = b.left + Math.min(b.width * 0.30, Math.max(b.r * 0.9, mw));
           }
           return { b, fx, g, i };
         }).filter(Boolean);
@@ -995,27 +997,27 @@
               const fb = fills.find(ff => ff.i === i + 1);
               // 锥丝粗端深插进撤退液团(超过圆头前缘,丝-团连续无缝);液团前缘向左退,
               // 粗端跟随但不越过 Payment 端帽右缘——团退过丝粗端后丝线自然从根部消融
-              const anchorX = fb ? fb.fx + hPill * 0.42 : b.left + hPill * 0.5;
+              const anchorX = fb ? Math.max(fb.fx + hPill * 0.10, b.left + hPill * 0.26) : b.left + hPill * 0.5;
               const gapL = Math.max(a.right - hPill * 0.30, b.left - hPill * 0.62);
-              const decay = clamp(1.15 - drainEl / 0.62, 0.10, 1);
-              necks.push({
+              const decay = clamp(1 - drainEl / 0.5, 0, 1);
+              if (decay > 0.01) necks.push({
                 x: gapL, x2: anchorX, y: a.cy + wy * 0.4, i, chain: 7, taper: 1,
-                rE: hPill * 0.075 * decay, rC: hPill * 0.34 * decay
+                rE: hPill * 0.045 * decay, rC: hPill * 0.10 * decay
               });
               // 贴壁残膜(对照原帖 f188-f194):液团主体收干后,入口内壁还留一层薄膜,
-              // 厚端贴壁、右端收尖,随相位时间横向缩短纵向变薄,缓缓淡出——
-              // 不是透镜 blob,也不是游离小珠
+              // 上下缘大致水平、右端圆收,随相位时间横向缩短纵向变薄,缓缓淡出——
+              // 不伸过胶囊宽 1/3,不是斜楔,也不是游离小珠
               const fb2 = fills.find(ff => ff.i === i + 1);
               if (!fb2 || fb2.g < 0.30) {
                 const fEl = drainEl;
-                const thinT = clamp((fEl - 0.35) / 0.5, 0, 1);
+                const thinT = clamp((fEl - 0.30) / 0.45, 0, 1);
                 if (thinT > 0 && thinT < 1) {
                   const wallX = b.left + hPill * 0.04;
-                  const lenF = hPill * (0.55 - 0.34 * thinT);
-                  const rF = hPill * (0.19 - 0.15 * thinT);
+                  const lenF = hPill * (0.26 - 0.16 * thinT);
+                  const rF = hPill * (0.15 - 0.11 * thinT);
                   necks.push({
                     x: wallX, x2: wallX + lenF, y: b.cy + wy * 0.4, i, chain: 7, taper: 1,
-                    rE: rF, rC: rF * 0.3
+                    rE: rF, rC: rF * 0.5
                   });
                 }
               }
