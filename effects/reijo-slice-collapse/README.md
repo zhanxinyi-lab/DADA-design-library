@@ -1,4 +1,10 @@
 # 环形切片发光体
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：reijo (@reijowrites)
 - 分类：3D 与空间

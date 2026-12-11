@@ -1,4 +1,10 @@
 # Unslop 仪表盘洗渣故事帧
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Ram Maheshwari (@rammcodes)
 - 画面作者：Damir Sokolovsky (@heydamir)

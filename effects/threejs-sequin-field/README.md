@@ -1,4 +1,10 @@
 # 图片点阵显现 / 背景 shader
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@threejs
 - 分类：3D 与空间

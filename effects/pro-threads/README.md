@@ -1,4 +1,10 @@
 # PRO Threads 光丝字
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Kubai087
 - 分类：网页实验

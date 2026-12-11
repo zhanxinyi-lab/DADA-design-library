@@ -1,4 +1,10 @@
 # 步态拖线
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@techartist_
 - 分类：教学 · 网页交互

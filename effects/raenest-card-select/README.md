@@ -1,4 +1,10 @@
 # Raenest 卡片选择
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Abdul_uxui (@abdul_uxui)
 - 分类：品牌 · 网页交互

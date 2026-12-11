@@ -1,4 +1,10 @@
 # 列表↔网格布局切换动效
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@osmosupply
 - 分类：网页实验

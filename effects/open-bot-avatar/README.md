@@ -1,4 +1,10 @@
 # Open Bot Avatar / 立体 Agent 头像
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：M1nG (@ZJM330)
 - 分类：AI工具/工作流

@@ -1,4 +1,10 @@
 # 左右分屏与螺旋文字隧道
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Edo (@edo_lunardi)
 - 分类：品牌 · 网页交互

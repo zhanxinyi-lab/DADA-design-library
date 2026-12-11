@@ -1,4 +1,10 @@
 # 门槛序章 / 可换品牌的 3D 开场
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：DesignCode (@designcodeio)
 - 分类：品牌 · 网页交互

@@ -1,4 +1,10 @@
 # 定格动画工作室 / 人偶姿势控制台
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Iker J. de los Mozos (@soyposmoderno)
 - 分类：品牌 · 网页交互

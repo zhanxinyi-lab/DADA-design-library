@@ -1,4 +1,10 @@
 # 暖场章节 / 色块开场与硬切
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Motionimo (@motionimo)
 - 分类：品牌 · 网页交互

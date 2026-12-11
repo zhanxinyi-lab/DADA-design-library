@@ -1,4 +1,10 @@
 # 丝带字标
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：rebrandgallery
 - 分类：品牌 · 网页交互

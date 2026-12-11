@@ -1,4 +1,10 @@
 # 浑天仪金属环
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@sabosugi
 - 分类：3D 与空间

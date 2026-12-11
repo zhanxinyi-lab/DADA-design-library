@@ -1,4 +1,10 @@
 # 交互文件夹卡片
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Damien Ghader (@damienghader)，由 Inspora (@insporadesign) 发布
 - 分类：品牌 · 网页交互

@@ -1,4 +1,10 @@
 # 十月交互：旋钮、弹层、团队规模、思考态
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Wuraola | Product Designer (@Wuraoladesigns)
 - 分类：品牌 · 网页交互

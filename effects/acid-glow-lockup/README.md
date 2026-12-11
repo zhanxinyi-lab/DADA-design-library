@@ -1,4 +1,10 @@
 # 竖版辉光海报卡 / 标志聚合成型
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@PancaSeptiana
 - 分类：品牌 · 网页交互

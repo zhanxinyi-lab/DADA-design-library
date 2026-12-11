@@ -1,4 +1,10 @@
 # StarRainbow Ticket / 全息票卡
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Acream (@acream_1)
 - 分类：品牌 · 网页交互

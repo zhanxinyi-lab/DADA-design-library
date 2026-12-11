@@ -1,4 +1,10 @@
 # 超宽标题逐字落到位置
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Studio Freight（@studiofreight）
 - 分类：品牌 · 网页交互

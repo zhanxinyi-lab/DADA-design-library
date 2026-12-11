@@ -1,4 +1,10 @@
 # 斜放卡片的滚动抬升
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Viktor Oddy (@viktoroddy)
 - 分类：品牌 · 网页交互

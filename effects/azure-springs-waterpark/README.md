@@ -1,4 +1,10 @@
 # Azure Springs / 浮空岛水上乐园
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：NinjaCodex (@N1njaCodex)
 - 分类：3D

@@ -1,4 +1,10 @@
 # 四种卡片离场
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：枯白啃设计 (@Kubai087)
 - 分类：品牌 · 网页交互

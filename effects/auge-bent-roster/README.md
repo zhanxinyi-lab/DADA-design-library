@@ -1,4 +1,10 @@
 # 名单浮出弯曲面
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：AUGE Experience（帖子来自 @awwwards）
 - 分类：品牌 · 网页交互

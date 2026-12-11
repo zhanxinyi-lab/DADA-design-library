@@ -1,4 +1,10 @@
 # 搜索筛选：边打边过滤，结果重排带缓动
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：filip
 - 分类：品牌 · 网页交互
