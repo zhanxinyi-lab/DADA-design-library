@@ -1,4 +1,10 @@
 # 录音波形 / 录音状态
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Mobbin (@mobbin)
 - 分类：品牌 · 网页交互

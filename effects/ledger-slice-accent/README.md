@@ -1,4 +1,10 @@
 # 点卡片一起换强调色和斜切面
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@mzmrdatte
 - 分类：品牌 · 网页交互

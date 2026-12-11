@@ -1,4 +1,10 @@
 # 按住喷射的纸币枪
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：jhey ʕ•ᴥ•ʔ（@jh3yy）
 - 分类：品牌 · 网页交互

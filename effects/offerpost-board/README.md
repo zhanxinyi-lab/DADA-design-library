@@ -1,4 +1,10 @@
 # 跟进看板切换
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Sonia Tkachuk（sonia_axion）
 - 分类：品牌 · 网页交互

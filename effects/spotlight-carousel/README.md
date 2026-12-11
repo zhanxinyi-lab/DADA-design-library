@@ -1,4 +1,10 @@
 # 焦点卡片轮播
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：DADA 原创
 - 分类：品牌 · 网页交互

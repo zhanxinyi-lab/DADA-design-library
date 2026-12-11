@@ -1,4 +1,10 @@
 # 心情打卡过渡
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Ritu (@BThreeAgency)
 - 分类：品牌 · 网页交互

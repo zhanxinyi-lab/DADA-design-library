@@ -1,4 +1,10 @@
 # 旅行规划分步动效 / Trip plan stages
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Wuraola (@Wuraoladesigns)
 - 分类：品牌 · 网页交互

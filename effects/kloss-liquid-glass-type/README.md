@@ -1,4 +1,10 @@
 # 液态玻璃字 / 泡泡成字转场
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@kloss_xyz
 - 分类：网页实验

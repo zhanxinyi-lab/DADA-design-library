@@ -1,4 +1,10 @@
 # 颗粒渐变三联海报
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@x6sense
 - 分类：海报 · 动效

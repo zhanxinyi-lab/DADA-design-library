@@ -1,4 +1,10 @@
 # 按住构筑的线框中庭
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Brice Deguigne (@brice_deg)
 - 分类：品牌 · 网页交互

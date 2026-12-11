@@ -1,4 +1,10 @@
 # 带缓动的粘滞侧栏
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@jesper_alpacka
 - 分类：品牌 · 网页交互

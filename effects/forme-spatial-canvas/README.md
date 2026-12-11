@@ -1,4 +1,10 @@
 # 空间画布电商
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：uiinspoo (@uiinspoo)，设计：Taher Hathi (@taher_max_)
 - 分类：品牌 · 网页交互

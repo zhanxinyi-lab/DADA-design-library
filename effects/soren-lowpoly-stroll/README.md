@@ -1,4 +1,10 @@
 # 低多边形第三人称漫步
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：sorenxet (@sorenxet)
 - 分类：AI工具/工作流

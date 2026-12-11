@@ -1,4 +1,10 @@
 # 点阵眼睛
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Naved (@Navedux)
 - 分类：品牌 · 网页交互

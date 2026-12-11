@@ -1,4 +1,10 @@
 # 黄底裁切字标滚动开场
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@CollectUI
 - 分类：品牌 · 网页交互

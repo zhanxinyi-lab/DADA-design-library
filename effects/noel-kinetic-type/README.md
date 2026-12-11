@@ -1,4 +1,10 @@
 # 卡点动态文字 / 品牌宣传短片排印
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@mosyenboy
 - 分类：网页实验

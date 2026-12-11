@@ -1,4 +1,10 @@
 # 液态玻璃导航
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@RaminNasibov，由 Inspora (@insporadesign) 发布
 - 分类：品牌 · 网页交互

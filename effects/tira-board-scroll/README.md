@@ -1,4 +1,10 @@
 # 夹板翻开的滚动
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@greensock
 - 分类：品牌 · 网页交互

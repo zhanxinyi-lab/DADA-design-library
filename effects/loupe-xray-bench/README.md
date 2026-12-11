@@ -1,4 +1,10 @@
 # 放大镜工作台 / 尺寸标注与彩蛋
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：RicoUI (@ricouii)
 - 分类：品牌 · 网页交互
