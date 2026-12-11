@@ -550,9 +550,18 @@
           if (Math.abs(marks[i] - mkT) < 0.004) marks[i] = mkT;
           // 深色只在液体实际盖住文字位置(胶囊中部)时成立;撤退中前沿退回文字左侧即恢复白字
           const fb = pills[i];
-          const frontX = fb.left + fb.width * clamp(shown[i] * 1.06 - 0.02, 0, 1) + fb.height * 0.05;
-          const coverU = clamp((frontX - fb.left) / fb.width, 0, 1);
-          const dk = coverU > 0.5 || shown[i] > 0.92;
+          let liquidRight;
+          if (drainPhase[i] > 0) {
+            // 撤退塌缩期:液团右缘在颈口塌缩带,不再随 shown 推进;
+            // 退出文字区立即恢复白字,不论 shown 残余多少(原帖 f188+ 右侧白字)
+            const elc2 = time - drainPhase[i];
+            const mw2 = fb.width * (0.30 - 0.24 * clamp(elc2 / 0.5, 0, 1));
+            liquidRight = fb.left + Math.min(fb.width * 0.30, Math.max(fb.r * 0.9, mw2));
+          } else {
+            liquidRight = fb.left + fb.width * clamp(shown[i] * 1.06 - 0.02, 0, 1) + fb.height * 0.05;
+          }
+          const coverU = clamp((liquidRight - fb.left) / fb.width, 0, 1);
+          const dk = drainPhase[i] > 0 ? coverU > 0.5 && shown[i] > 0.5 : (coverU > 0.5 || shown[i] > 0.92);
           if (dk !== darks[i]) {
             darks[i] = dk;
             buttons[i].classList.toggle('ls-dark', dk);
@@ -645,7 +654,7 @@
             const mh = b.r * clamp(1 - elD / 0.30, 0.02, 1);
             const cutX = b.left + Math.min(b.width * 0.30, Math.max(b.r * 0.9, mw));
             const alpha = clamp(f.g * 2.4, 0, 1);
-            if (alpha < 0.92 || mh < 4) {
+            if (alpha < 0.92 || mh < 6.5) {
               d = 1e9;
             } else {
               const exx = Math.max(x - cutX, 0); const band = Math.sqrt(exx * exx + dy * dy) - mh + 1.2;
@@ -1018,7 +1027,7 @@
                   const rF = hPill * (0.15 - 0.11 * thinT);
                   necks.push({
                     x: wallX, x2: wallX + lenF, y: b.cy + wy * 0.4, i, chain: 7, taper: 1,
-                    rE: rF, rC: rF * 0.5
+                    rE: rF, rC: rF * 0.8
                   });
                 }
               }
