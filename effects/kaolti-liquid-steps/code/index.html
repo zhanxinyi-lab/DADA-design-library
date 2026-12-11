@@ -604,6 +604,9 @@
         for (let fi = 0; fi < nf; fi++) {
           const f = fills[fi];
           const b = f.b;
+          // 横向影响范围外快速跳过:胶囊场强在体外数 px 内即归零,
+          // 三枚并排时点最多落在一枚的影响域,跳过其余两枚的全部距离计算
+          if (x < b.left - 12 || x > b.right + 12) { fdR[fi] = 1e9; fhU[fi] = 0; continue; }
           const cy = b.cy + wy * 0.35;
           const dy = y - cy;
           // 联颈侧端帽改「平切+切线体」:该侧 spine 端后不再是半圆,而是平直切面
@@ -665,6 +668,12 @@
         }
         for (let ni = 0; ni < nn; ni++) {
           const nk = necks[ni];
+          // 颈部影响域外快速跳过:链颈 spine 范围 + 端部半径 + 余量
+          if (nk.chain !== undefined) {
+            const nxl = Math.min(nk.x, nk.x2 !== undefined ? nk.x2 : nk.x) - 14;
+            const nxr = Math.max(nk.x, nk.x2 !== undefined ? nk.x2 : nk.x) + 14;
+            if (x < nxl || x > nxr) { ndR[ni] = 1e9; nkChain[ni] = 1; nhT[ni] = 0; continue; }
+          }
           if (nk.chain !== undefined) {
             // 双满联颈:连续锥形胶囊(不再是分段链)——半径沿 spine 按余弦剖面连续取值,
             // 两端 rE 中心 rC,t=0/1 为端部、t=0.5 为腰心;剖面本身 C1 连续,无段间台阶
