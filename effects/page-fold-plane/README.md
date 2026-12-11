@@ -1,4 +1,10 @@
 # 页面折成纸飞机飞进收件箱
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@jesper_alpacka
 - 分类：网页交互

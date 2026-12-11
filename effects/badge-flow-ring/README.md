@@ -1,4 +1,10 @@
 # 徽章流光渐变环
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@ozkanhancioglu
 - 分类：网页实验

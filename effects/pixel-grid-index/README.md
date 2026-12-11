@@ -1,4 +1,10 @@
 # 网格遮罩溶解揭示
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：obys (@obys_agency)
 - 分类：品牌 · 网页交互

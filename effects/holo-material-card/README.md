@@ -1,4 +1,10 @@
 # 全息材质切换卡片
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@sucodeee
 - 分类：品牌 · 网页交互

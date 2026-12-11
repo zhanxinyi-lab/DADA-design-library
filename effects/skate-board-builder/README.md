@@ -1,4 +1,10 @@
 # 滑板 Board Builder / 实时 3D 定制
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Cynthia Ugwu (@CynthiiaUgwu)
 - 分类：品牌 · 网页交互

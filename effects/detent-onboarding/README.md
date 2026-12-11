@@ -1,4 +1,10 @@
 # Detent 新手引导 / 点选后工作区长出来
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@next_gendev
 - 分类：网页实验

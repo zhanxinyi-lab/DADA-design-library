@@ -1,4 +1,10 @@
 # 银色粒子锦鲤 / 清酒滚动成瓶与杯
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Dara To (@DaraTo7)
 - 分类：品牌 · 网页交互

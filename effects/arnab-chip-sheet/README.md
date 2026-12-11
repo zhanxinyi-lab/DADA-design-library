@@ -1,4 +1,10 @@
 # 筛选芯片从按钮长出面板
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Arnab Debnath (@arnab_design)
 - 分类：品牌 · 网页交互

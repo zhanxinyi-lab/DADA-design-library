@@ -1,4 +1,10 @@
 # 首屏极光光柱背景 / 加载转场
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：sonia_axion
 - 分类：网页实验

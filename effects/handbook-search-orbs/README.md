@@ -1,4 +1,10 @@
 # 可推动的手册搜索小球
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：GreenSock（@greensock）
 - 分类：网页交互

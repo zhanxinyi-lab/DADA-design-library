@@ -1,4 +1,10 @@
 # Just Right 洗澡水温滑块
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@techartist_
 - 分类：品牌 · 网页交互

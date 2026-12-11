@@ -1,4 +1,10 @@
 # 滚动网格重排
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：codrops
 - 分类：品牌 · 网页交互

@@ -1,4 +1,10 @@
 # 百叶随指针翻开的转角塔楼
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Brice (@brice_deg)
 - 分类：品牌 · 网页交互

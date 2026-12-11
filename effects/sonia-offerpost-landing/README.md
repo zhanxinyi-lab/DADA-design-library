@@ -1,4 +1,10 @@
 # Offerpost 求职管线落地页
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：sonia_axion
 - 分类：品牌 · 网页交互

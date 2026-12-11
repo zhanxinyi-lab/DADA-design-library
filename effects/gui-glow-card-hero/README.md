@@ -1,4 +1,10 @@
 # Hero 发光 3D 主体 / 卡片切换转场
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@guicolombel
 - 分类：3D 与空间

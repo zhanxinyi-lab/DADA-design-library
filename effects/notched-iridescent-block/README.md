@@ -1,4 +1,10 @@
 # 颗粒渐变形变厚块
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：x6sense
 - 分类：网页实验

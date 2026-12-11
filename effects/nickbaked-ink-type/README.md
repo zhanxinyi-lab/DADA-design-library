@@ -1,4 +1,10 @@
 # Hero 背景交互 / 水墨流体文字
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@nickbakeddesign
 - 分类：网页实验

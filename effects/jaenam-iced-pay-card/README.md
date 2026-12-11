@@ -1,4 +1,10 @@
 # 结冰支付卡
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Jae (@Jaenam97)
 - 分类：品牌 · 网页交互

@@ -1,4 +1,10 @@
 # TLG Fluted Glass
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：the-lazy-god
 - 分类：3D

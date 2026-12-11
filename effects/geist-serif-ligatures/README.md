@@ -1,4 +1,10 @@
 # Geist Serif 与字体家族连字样例
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@vikingmute
 - 字体版权：Vercel，与 basement.studio 合作

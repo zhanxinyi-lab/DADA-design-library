@@ -1,4 +1,10 @@
 # 半色调地平线
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@pmalay694
 - 分类：网页实验
