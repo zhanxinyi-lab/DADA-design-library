@@ -572,18 +572,56 @@
       // 低分辨率网格只用来求场强等值线；轮廓线性插值后在全分辨率画布用 Path2D 渲染，
       // 边缘抗锯齿光滑、rim-light 是连续矢量描边，不再有低分辨率放大锯齿。
 
+      // 联颈在胶囊内的内缩量:链端点 x/x2 即 spine 新端点,内缩量 = 原 spine 端 - 链端距离
+      function aInset(nk, side) {
+        const a = pills[nk.i], b = pills[nk.i + 1];
+        if (side === 0) return Math.max(0, (a.right - a.r) - nk.x);
+        return Math.max(0, nk.x2 - (b.left + b.r));
+      }
+
       function evalField(x, y, parts) {
         // parts: {fills, necks, droplet, satC, hPill, invK, time, wx, wy}
         // 零分配版:结果写模块槽 evF/evH(evH 是带权平均后的色相),调用方逐格读走
         let F = 0, hn = 0, hw = 0;
         const { fills, necks, droplet, satC, hPill, invK, time, wx, wy } = parts;
-        for (let fi = 0; fi < fills.length; fi++) {
+        // 距离域平滑并集:胶囊与链式联颈先各求 SDF,再用多项式 smin 全局融合成单一距离场,
+        // 等值线即真实并集表面——交界处圆弧过渡(半径 KB),不再有「场叠加折角/封顶切平」。
+        // 远处形状距离差超过 KB 时 smin 退化为精确 min,互不影响;细丝圆/水滴/卫星珠不在并集内,保持原叠加。
+        const KB = 5;   // 交界融合半径(px,距离域)
+        const nf = fills.length, nn = necks.length;
+        const fdR = evalField._fdR || (evalField._fdR = new Float64Array(16));
+        const fhU = evalField._fh || (evalField._fh = new Float64Array(16));
+        const ndR = evalField._ndR || (evalField._ndR = new Float64Array(64));
+        const nhT = evalField._nh || (evalField._nh = new Float64Array(64));
+        const nkChain = evalField._nc || (evalField._nc = new Uint8Array(64));
+        let dU = 1e9;
+        for (let fi = 0; fi < nf; fi++) {
           const f = fills[fi];
           const b = f.b;
           const cy = b.cy + wy * 0.35;
           const dy = y - cy;
-          const dxq = Math.max(Math.abs(x - b.cx) - (b.width / 2 - b.r), 0);
-          const capD = Math.sqrt(dxq * dxq + dy * dy) - b.r + 1.5;
+          // 联颈侧端帽改「平切+切线体」:该侧 spine 端后不再是半圆,而是平直切面
+          // (圆端帽即使在腰心也有 ±6-7px 场强,把腰撑到 28+,且斜率太陡铺不开原帖肩部);
+          // 端帽作用域的肩部曲线完全交给锥形颈剖面,两角由与颈的 smin 融合圆顺
+          const halfSpan = b.width / 2 - b.r;
+          const rel = x - b.cx;
+          let cutL = false, cutR = false;
+          for (let nj = 0; nj < necks.length; nj++) {
+            const nk2 = necks[nj];
+            if (nk2.chain === undefined) continue;
+            if (nk2.i === f.i - 1) cutL = true;
+            if (nk2.i === f.i) cutR = true;
+          }
+          let capD;
+          if ((rel > 0 && cutR) || (rel < 0 && cutL)) {
+            // 切线体 = 全宽矩形(上下切线 y=±r)∩ 切面(联颈侧 x≤spineEnd),远端仍收半圆
+            const dTop = Math.abs(dy) - b.r;
+            const face = rel > 0 ? rel - halfSpan : -(rel + halfSpan);
+            capD = Math.max(dTop, face) + 1.5;
+          } else {
+            const dxq = Math.max(Math.abs(rel) - halfSpan, 0);
+            capD = Math.sqrt(dxq * dxq + dy * dy) - b.r + 1.5;
+          }
           let d = capD;
           if (f.g < 0.985) {
             // 前缘：胶囊 ∩ 前缘切割，弯月面向前鼓出（撤退时鼓出减弱,液团保持贴壁拖尾形态）
@@ -593,62 +631,78 @@
             const fd = (x - fxw) * 0.9;
             d = Math.max(capD, fd) - 1.5;
           }
-          const v = 0.5 - d * invK;
-          if (v > 0) {
-            F += v;
-            // 色相按胶囊内水平位置在相邻枚间渐变
-            const u = clamp((x - b.left) / b.width, 0, 1);
-            const hb = Math.max(0.05, cfg.hueBlend || 0.5);
-            const prevHue = f.i > 0 ? parts.hueArr[f.i - 1] : parts.hueArr[f.i];
-            const nextHue = f.i < N - 1 ? parts.hueArr[f.i + 1] : parts.hueArr[f.i];
-            const ownHue = parts.hueArr[f.i];
-            let hu = ownHue;
-            hu = lerp(hu, prevHue, clamp(1 - u / hb, 0, 1) * 0.85);
-            hu = lerp(hu, nextHue, clamp((u - (1 - hb)) / hb, 0, 1) * 0.85);
-            hn += v * hu; hw += v;
-          }
+          fdR[fi] = d;
+          // 色相按胶囊内水平位置在相邻枚间渐变
+          const uu2 = clamp((x - b.left) / b.width, 0, 1);
+          const hb = Math.max(0.05, cfg.hueBlend || 0.5);
+          const prevHue = f.i > 0 ? parts.hueArr[f.i - 1] : parts.hueArr[f.i];
+          const nextHue = f.i < N - 1 ? parts.hueArr[f.i + 1] : parts.hueArr[f.i];
+          const ownHue = parts.hueArr[f.i];
+          let hu = ownHue;
+          hu = lerp(hu, prevHue, clamp(1 - uu2 / hb, 0, 1) * 0.85);
+          hu = lerp(hu, nextHue, clamp((uu2 - (1 - hb)) / hb, 0, 1) * 0.85);
+          fhU[fi] = hu;
         }
-        for (let ni = 0; ni < necks.length; ni++) {
+        for (let ni = 0; ni < nn; ni++) {
           const nk = necks[ni];
-          let vs = 0;
           if (nk.chain !== undefined) {
-            // 双满联颈:沿桥铺连续锥段链,半径按余弦剖面两端粗中心细,逐段线性插值;
-            // 段间取平滑最大(非求和)保持剖面本身形状,避免相邻段场叠加把腰心充气
-            const nseg = nk.chain, segW = (nk.x2 - nk.x) / nseg;
+            // 双满联颈:连续锥形胶囊(不再是分段链)——半径沿 spine 按余弦剖面连续取值,
+            // 两端 rE 中心 rC,t=0/1 为端部、t=0.5 为腰心;剖面本身 C1 连续,无段间台阶
             const rel = x - nk.x, dy = y - nk.y;
-            let v1 = 0, v2 = 0;
-            for (let k = 0; k < nseg; k++) {
-              const t0 = k / nseg, t1 = (k + 1) / nseg;
-              // 剖面:两端 rE、中心 rC,half-cosine(1+cos(2πt))/2——t=0/1 为 1(端部)、t=0.5 为 0(腰心)
-              const c0 = 0.5 * (1 + Math.cos(2 * Math.PI * t0)), c1 = 0.5 * (1 + Math.cos(2 * Math.PI * t1));
-              const r0 = nk.rC + (nk.rE - nk.rC) * Math.pow(c0, 1.6);
-              const r1 = nk.rC + (nk.rE - nk.rC) * Math.pow(c1, 1.6);
-              let u = (rel - k * segW) / segW;
-              if (u < 0) u = 0; else if (u > 1) u = 1;
-              const sx = k * segW + u * segW;
-              const dx = rel - sx;
-              const d = Math.sqrt(dx * dx + dy * dy) - (r0 + (r1 - r0) * u);
-              const v = 0.5 - d * invK * 1.35;
-              if (v > v1) { v2 = v1; v1 = v; } else if (v > v2) v2 = v;
-            }
-            if (v1 > 0) {
-              // 平滑最大:v1 加上次高峰的小幅贡献,段衔接处圆顺
-              vs = v1 + (v2 > 0 ? v2 * v2 * 0.25 : 0);
-              if (vs > 1.1) vs = 1.1;
-              vs *= 0.9;
-            }
+            const span = nk.x2 - nk.x;
+            let t = rel / span;
+            if (t < 0) t = 0; else if (t > 1) t = 1;
+            const sx = nk.x + t * span;
+            const dx = rel - (sx - nk.x);
+            const cc = 0.5 * (1 + Math.cos(2 * Math.PI * t));
+            const rr = nk.rC + (nk.rE - nk.rC) * Math.pow(cc, nk.pow || 0.9);
+            ndR[ni] = Math.sqrt(dx * dx + dy * dy) - rr;
+            nkChain[ni] = 1;
           } else {
             const dx = x - nk.x, dy = y - nk.y;
-            const d = Math.sqrt(dx * dx + dy * dy) - nk.r;
-            const v = 0.5 - d * invK * 1.35;
-            if (v > 0) vs = v * 0.9;
+            ndR[ni] = Math.sqrt(dx * dx + dy * dy) - nk.r;
+            nkChain[ni] = 0;
           }
-          if (vs > 0) {
+          const a = pills[nk.i], b = pills[nk.i + 1];
+          const tt = clamp((x - a.cx) / (b.cx - a.cx), 0, 1);
+          nhT[ni] = lerp(parts.hueArr[nk.i], parts.hueArr[nk.i + 1], tt);
+        }
+        // 全局 smin 并集(距离域):h 在 |b-a|>KB 时夹到 0/1 即精确 min
+        for (let fi = 0; fi < nf; fi++) {
+          const aD = dU, bD = fdR[fi];
+          if (aD === 1e9) { dU = bD; continue; }
+          const hh2 = clamp(0.5 + 0.5 * (bD - aD) / KB, 0, 1);
+          dU = bD + (aD - bD) * hh2 - KB * hh2 * (1 - hh2);
+        }
+        for (let ni = 0; ni < nn; ni++) {
+          if (!nkChain[ni]) continue;
+          const aD = dU, bD = ndR[ni];
+          if (aD === 1e9) { dU = bD; continue; }
+          const hh2 = clamp(0.5 + 0.5 * (bD - aD) / KB, 0, 1);
+          dU = bD + (aD - bD) * hh2 - KB * hh2 * (1 - hh2);
+        }
+        // 并集场:等值线即 SDF 零面(v=0.5 ↔ dU=0);色相按各成员原始距离的正场强加权,跨界连续
+        const vU = 0.5 - dU * invK;
+        if (vU > 0) {
+          F += vU;
+          for (let fi = 0; fi < nf; fi++) {
+            const wfi = 0.5 - fdR[fi] * invK;
+            if (wfi > 0) { hn += wfi * fhU[fi]; hw += wfi; }
+          }
+          for (let ni = 0; ni < nn; ni++) {
+            if (!nkChain[ni]) continue;
+            const wni = 0.5 - ndR[ni] * invK;
+            if (wni > 0) { hn += wni * nhT[ni]; hw += wni; }
+          }
+        }
+        // 非链式颈(近邻细颈/撤退拉丝):保持原场叠加,牵连拉丝靠求和
+        for (let ni = 0; ni < nn; ni++) {
+          if (nkChain[ni]) continue;
+          const v = 0.5 - ndR[ni] * invK * 1.35;
+          if (v > 0) {
+            const vs = v * 0.9;
             F += vs;
-            const a = pills[nk.i], b = pills[nk.i + 1];
-            const t = clamp((x - a.cx) / (b.cx - a.cx), 0, 1);
-            const hh = lerp(parts.hueArr[nk.i], parts.hueArr[nk.i + 1], t);
-            hn += vs * hh; hw += vs;
+            hn += vs * nhT[ni]; hw += vs;
           }
         }
         if (droplet) {
@@ -890,10 +944,12 @@
             } else if (joined > 0.5) {
               // 余弦剖面圆链桥:端点各深插两侧胶囊端帽内,半径两端粗(rE)中心细(rC),
               // 与两端帽场叠加出从端帽连续下滑、腰心唯一最低点的平滑沙漏曲线
+              // 锥形颈接管整个肩部:链端点正好接两侧胶囊 spine 端(端帽内缩段),
+              // 端部半径 = 端帽半径,从满厚度起按余弦剖面连续收腰,再无圆端帽/链交叉
               necks.push({
-                x: a.right - hPill * 0.62, x2: b.left + hPill * 0.62,
-                y: a.cy + wy * 0.4, i, chain: 7,
-                rE: hPill * 0.40, rC: hPill * 0.175
+                x: a.right - hPill * 0.5, x2: b.left + hPill * 0.5,
+                y: a.cy + wy * 0.4, i, chain: 7, pow: 0.55,
+                rE: hPill * 0.5 - 1.5, rC: hPill * 0.11
               });
             } else {
               necks.push({ x: mid, y: a.cy + wy * 0.4, r: rr, i, stretch: w / (hPill * 0.22) });
