@@ -506,7 +506,7 @@
           if (drainPhase[i] > 0 && !reduce) {
             // 撤退相位内线性收干(原帖 f183→f188 约 0.5-0.8s 均匀塌缩);
             // 指数衰减会在 300ms 内把 shown 打到近 0,液团先于游丝展示窗口瞬灭
-            shown[i] = Math.max(0, shown[i] - dt * 0.75);
+            shown[i] = Math.max(0, shown[i] - dt * 1.15);
           } else {
             const rate = reduce ? 1e9 : (tg > shown[i] ? fillRate : drainRate);
             shown[i] += (tg - shown[i]) * (1 - Math.exp(-dt * rate * 3));
@@ -641,15 +641,15 @@
             // 厚度向中线同步变薄,贴着入口左内壁淡出成膜;不是向右退回的楔/球,
             // 不进入 Review 中部以右,上下轮廓大致水平
             const elD = time - drainPhase[f.i];
-            const mw = b.width * (0.30 - 0.16 * clamp(elD / 0.6, 0, 1));
-            const mh = b.r * clamp(1 - elD / 0.5, 0.04, 1);
+            const mw = b.width * (0.30 - 0.24 * clamp(elD / 0.5, 0, 1));
+            const mh = b.r * clamp(1 - elD / 0.30, 0.02, 1);
             const cutX = b.left + Math.min(b.width * 0.30, Math.max(b.r * 0.9, mw));
-            const alpha = clamp(f.g * 2.6, 0, 1);
-            if (alpha < 0.02) {
+            const alpha = clamp(f.g * 2.4, 0, 1);
+            if (alpha < 0.92) {
               d = 1e9;
             } else {
-              const band = Math.max(Math.abs(dy) - mh, x - cutX) + 1.2;
-              d = Math.max(capD, band) / alpha;
+              const exx = Math.max(x - cutX, 0); const band = Math.sqrt(exx * exx + dy * dy) - mh + 1.2;
+              d = Math.max(capD, band) + (1 - alpha) * (1 - alpha) * 55;
             }
           } else if (f.g < 0.985) {
             // 前缘：胶囊 ∩ 前缘切割，弯月面向前鼓出
@@ -983,11 +983,9 @@
           let drainEl = -1;
           if (drainPhase[i + 1] > 0) {
             drainEl = time - drainPhase[i + 1];
-            const thin = clamp(1 - drainEl / 0.34, 0, 1);
-            w = Math.max(w * 0.55, hPill * 0.52 * thin + hPill * 0.022);
           }
           // 颈部只把两边连成内凹沙漏,不露圆形鼓包:双满时用横贯 gap 的体育场桥,两端深插入端帽内融合
-          if (w > 0.5) {
+          if (w > 0.5 || drainPhase[i + 1] > 0) {
             const rr = Math.min(w * 0.5, hPill * 0.185);
             if (drainPhase[i + 1] > 0) {
               // 撤退拉丝(对照原帖 f187):spine 从 Payment 端帽一直插到撤退液团内部
@@ -1000,9 +998,12 @@
               const anchorX = fb ? Math.max(fb.fx + hPill * 0.10, b.left + hPill * 0.26) : b.left + hPill * 0.5;
               const gapL = Math.max(a.right - hPill * 0.30, b.left - hPill * 0.62);
               const decay = clamp(1 - drainEl / 0.5, 0, 1);
+              // 游丝只存在于 gap 与尾团之间(原帖 f188-f193:拉细的颈);
+              // 质量塌缩到端帽区后丝线跟着缩短消失,不向右探出成针
+              const tipX = Math.min(anchorX, b.left + hPill * 0.16);
               if (decay > 0.01) necks.push({
-                x: gapL, x2: anchorX, y: a.cy + wy * 0.4, i, chain: 7, taper: 1,
-                rE: hPill * 0.045 * decay, rC: hPill * 0.10 * decay
+                x: gapL, x2: tipX, y: a.cy + wy * 0.4, i, chain: 7, taper: 1,
+                rE: hPill * 0.030 * decay, rC: hPill * 0.065 * decay
               });
               // 贴壁残膜(对照原帖 f188-f194):液团主体收干后,入口内壁还留一层薄膜,
               // 上下缘大致水平、右端圆收,随相位时间横向缩短纵向变薄,缓缓淡出——
@@ -1013,7 +1014,7 @@
                 const thinT = clamp((fEl - 0.30) / 0.45, 0, 1);
                 if (thinT > 0 && thinT < 1) {
                   const wallX = b.left + hPill * 0.04;
-                  const lenF = hPill * (0.26 - 0.16 * thinT);
+                  const lenF = hPill * 0.07 * (1 - thinT);
                   const rF = hPill * (0.15 - 0.11 * thinT);
                   necks.push({
                     x: wallX, x2: wallX + lenF, y: b.cy + wy * 0.4, i, chain: 7, taper: 1,
