@@ -1,4 +1,10 @@
 # Liquid Glass 玻璃组件合集
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@bilalgursen（Bilal Abdullah Gürşen）
 - 分类：组件 · 网页交互
