@@ -44,8 +44,35 @@ function chromePath() {
   return undefined; // 让 playwright 自己找
 }
 
-const ids = readdirSync(join(ROOT, 'effects'), { withFileTypes: true })
+const allIds = readdirSync(join(ROOT, 'effects'), { withFileTypes: true })
   .filter((e) => e.isDirectory()).map((e) => e.name).sort();
+// 只重截个别效果时：ONLY=slug1,slug2。其余效果不重截，
+// 状态沿用 docs/overview/effects-checklist.csv 里已有的记录，拼图和清单仍按全量重建。
+const onlySet = process.env.ONLY ? new Set(process.env.ONLY.split(',')) : null;
+const ids = allIds;
+const snapIds = onlySet ? allIds.filter((id) => onlySet.has(id)) : allIds;
+const prevStatus = {};
+if (onlySet && existsSync(join(OVERVIEW_DIR, 'effects-checklist.csv'))) {
+  const parseCsvLine = (line) => {
+    const cols = [];
+    for (let i = 0, cur = '', q = false; i <= line.length; i++) {
+      const c = line[i];
+      if (q) {
+        if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+        else if (c === '"') q = false;
+        else cur += c;
+      } else if (c === '"') q = true;
+      else if (c === ',' || c === undefined) { cols.push(cur); cur = ''; }
+      else cur += c;
+    }
+    return cols;
+  };
+  for (const line of readFileSync(join(OVERVIEW_DIR, 'effects-checklist.csv'), 'utf8').replace(/^﻿/, '').split('\n').slice(1)) {
+    if (!line.trim()) continue;
+    const cols = parseCsvLine(line);
+    if (cols.length >= 6) prevStatus[cols[1]] = cols[5];
+  }
+}
 
 const browser = await chromium.launch({
   executablePath: chromePath(),
@@ -116,6 +143,11 @@ async function worker() {
   for (;;) {
     const i = cursor++;
     if (i >= ids.length) return;
+    if (!snapIds.includes(ids[i])) {
+      // 本轮不重截：状态沿用上一份清单，编号位置不变
+      results[i] = { id: ids[i], ok: true, num: i + 1, bytes: 0, status: prevStatus[ids[i]] || '成功' };
+      continue;
+    }
     const r = await snapOne(ids[i]);
     results[i] = { ...r, num: i + 1 };
     process.stderr.write(`[${i + 1}/${ids.length}] ${ids[i]} → ${r.status}\n`);
