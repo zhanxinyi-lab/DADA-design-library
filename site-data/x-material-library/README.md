@@ -2,6 +2,11 @@
 
 此目录用于在 DADA 仓库中跟踪 x-material-library 的目录数据。`items.js` 是网站读取的 `window.ITEMS` 清单，`items.json` 是同一份清单的可读 JSON；本批保留网站 basePath `/s/rjqagsc0hcqp/`，没有改动站点 UI。
 
+## 工具 / 技能记录卡（2026-12-13，issue #303）
+
+- 新增一张「工具 / 技能」分类记录卡 `tool-ui-ux-pro-max`：`kind: "tool"`、`record_type: "tool"`，记录收录进仓库 `skills/ui-ux-pro-max/` 的 UI/UX Pro Max 设计知识技能（上游 https://github.com/nextlevelbuilder/ui-ux-pro-max-skill ，MIT，收录 commit `95b29e8302d486bb41278b3e0d3602637d7e059a`）。清单 174 → 175，纯追加，既有条目未动。
+- 工具卡不是动效素材：上线同步时分类渲染与计数必须排除 `kind === "tool"` 的条目（效果条目数与「全部 / 有代码 / 待复刻 / 各 gameweb 分类」计数不变），仅在「工具 / 技能」分类视图展示。改法 diff 见 PR #303 正文。
+
 ## 当前 canonical 快照（2026-12-04）
 
 - 当前清单 **173 条**、173 个唯一 ID，`items.js` 与 `items.json` 语义一致。
