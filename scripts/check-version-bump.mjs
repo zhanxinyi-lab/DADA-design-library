@@ -17,7 +17,12 @@ const gt = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
 const problems = [];
 const rows = [];
+const existsAtHead = (id) => {
+  try { return git('ls-tree', 'HEAD', '--', `effects/${id}`).trim() !== ''; }
+  catch { return false; }
+};
 for (const id of codeTouched) {
+  if (!existsAtHead(id)) { rows.push(`\`${id}\`：整个效果已删除，不要求涨版本`); continue; } // 删除不是改代码
   const before = ver(base, id); const after = ver('HEAD', id);
   if (!after) { problems.push(`\`${id}\`：改了代码，但 README 没有「- 版本：x.y.z」`); continue; }
   if (before === undefined || before === null) { rows.push(`\`${id}\`：首次登记版本 ${after}`); continue; }
