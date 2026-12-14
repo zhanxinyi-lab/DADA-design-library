@@ -1,4 +1,10 @@
 # 侧栏过渡：缓出、依次与跟手
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@_adamboyle
 - 分类：网页交互

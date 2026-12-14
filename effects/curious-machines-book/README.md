@@ -1,4 +1,10 @@
 # 可翻手册：滑杆驱动齿轮、陀螺与轨道
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@jeffgrimes9
 - 分类：品牌 · 网页交互

@@ -1,4 +1,10 @@
 # 玻璃厚板标志
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Benjamin (@BenjaminUIX)
 - 分类：品牌 · 网页交互

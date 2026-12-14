@@ -1,4 +1,10 @@
 # 玻璃场景卡片
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Sean Galt (@seanaiux)
 - 分类：品牌 · 网页交互

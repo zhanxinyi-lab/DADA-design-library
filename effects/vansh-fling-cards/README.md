@@ -1,4 +1,10 @@
 # 甩动卡片
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Vansh (@vansh1029)
 - 分类：品牌 · 网页交互

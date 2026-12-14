@@ -1,4 +1,10 @@
 # 交互研究：拨盘、对话框、人数选择与思考动画
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Wuraola | Product Designer (@Wuraoladesigns)
 - 分类：品牌 · 网页交互

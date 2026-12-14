@@ -1,4 +1,10 @@
 # 六种高级网页背景 / 同屏动态演示
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：awe0 (@awe0_io)
 - 分类：网页实验

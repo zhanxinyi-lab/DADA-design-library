@@ -1,4 +1,10 @@
 # 发光路径动画 / 节点连线光效
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@Fluxora_Studios
 - 分类：网页实验

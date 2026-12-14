@@ -1,4 +1,10 @@
 # 墨色软团循环
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Mayor. (@BIGMayrr)
 - 分类：AI工具/工作流

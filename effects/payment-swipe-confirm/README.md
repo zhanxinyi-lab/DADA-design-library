@@ -1,4 +1,10 @@
 # 支付确认滑动 / Payment swipe confirm
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：stacked (@stackedlol)
 - 分类：品牌 · 网页交互

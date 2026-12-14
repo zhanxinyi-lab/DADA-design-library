@@ -1,4 +1,10 @@
 # Made By Igor 作品集整段动效
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Igor Kovačević（@madeByIgor），GSAP Site of the Day
 - 分类：品牌 · 网页交互

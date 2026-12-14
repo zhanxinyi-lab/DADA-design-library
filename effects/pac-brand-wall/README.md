@@ -1,4 +1,10 @@
 # P.A.C. 披萨品牌墙切换
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Polar（@rebrandgallery 转载）
 - 分类：品牌 · 网页交互

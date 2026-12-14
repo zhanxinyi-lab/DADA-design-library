@@ -1,4 +1,10 @@
 # WebGL / WebGPU 切换时，代码先故障再写清
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@davidhaz
 - 分类：品牌 · 网页交互

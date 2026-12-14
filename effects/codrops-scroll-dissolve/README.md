@@ -1,4 +1,10 @@
 # 滚动转场 / 11 种分区边缘变化
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@codrops
 - 分类：网页实验

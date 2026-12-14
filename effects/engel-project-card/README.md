@@ -1,4 +1,10 @@
 # 暗底项目卡与 AVAILABLE 状态
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Arthur Engel（原帖由 CSS Design Awards 转发）
 - 分类：品牌 · 网页交互

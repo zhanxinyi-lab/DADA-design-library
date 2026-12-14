@@ -1,4 +1,10 @@
 # 程序化金缮
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：xar (@XAFODIAN)
 - 分类：3D

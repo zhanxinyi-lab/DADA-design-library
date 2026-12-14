@@ -1,4 +1,10 @@
 # 按住聚合成形
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Codrops（介绍 Brice Deguigne）
 - 分类：品牌 · 网页交互

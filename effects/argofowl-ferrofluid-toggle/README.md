@@ -1,4 +1,10 @@
 # 铁磁流体深色开关
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@argofowl
 - 分类：网页实验

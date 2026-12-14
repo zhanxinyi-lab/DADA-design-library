@@ -1,4 +1,10 @@
 # 液态玻璃
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：观默 (@guanmo_ai)
 - 分类：网页实验

@@ -1,4 +1,10 @@
 # VoiceOrbs
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：Alexis Munoz（amunozdev）
 - 分类：网页实验

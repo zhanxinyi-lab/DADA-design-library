@@ -1,4 +1,10 @@
 # 动能文字三幕 / 紫线开场
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@rewind02
 - 分类：网页实验

@@ -1,4 +1,10 @@
 # 列表滚动边缘折叠 / 3D 卷曲滚动
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@enesozturkdev
 - 分类：3D 与空间

@@ -1,4 +1,10 @@
 # 动效六参数控制台
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：frontman (@frontm_an)
 - 分类：AI工具/工作流

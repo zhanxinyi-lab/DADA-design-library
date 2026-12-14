@@ -1,4 +1,10 @@
 # pop 字母镭射渐变
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：@jh3yy
 - 分类：品牌 · 网页交互

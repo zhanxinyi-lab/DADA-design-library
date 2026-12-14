@@ -1,4 +1,10 @@
 # 倾角采光金属箔 / 全息伪反射
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：TsumikiRoom / ツミキルーム (@tsumiki_room)
 - 分类：品牌 · 网页交互

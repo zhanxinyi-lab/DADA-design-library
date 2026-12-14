@@ -1,4 +1,10 @@
 # 星图漂移 / 一站比一站更远
+<!-- SNAPSHOT:BEGIN -->
+
+![效果快照](snapshot.webp)
+
+<!-- SNAPSHOT:END -->
+
 
 - 作者：GSAP (@greensock)
 - 分类：品牌 · 网页交互
