@@ -15521,7 +15521,21 @@ void main() {
    * }
    * returns { el, reset, destroy }
    */
+  // PORT: upstream hides the flat white disc once the lens is live with the Tailwind rule
+  // [[data-glass-moving]_&]:opacity-0 — vanilla has no arbitrary-variant cascade, so the same
+  // rule is injected once as a plain stylesheet (disc opacity is otherwise script-driven).
+  let slideCssDone = false;
+  function injectSlideCss() {
+    if (slideCssDone) return
+    slideCssDone = true;
+    const st = document.createElement('style');
+    st.dataset.glassSlideCss = '';
+    st.textContent = '[data-glass-moving] [data-glass-slide=disc]{opacity:0!important}\n[data-glass-traveling] [data-glass-slide=mark]{filter:drop-shadow(0 0 5px rgb(255 255 255/0.35))}';
+    document.head.appendChild(st);
+  }
+
   function createGlassSlideToConfirm(root, props = {}) {
+    injectSlideCss();
     injectGlassStyles();
     const {
       label: children = '滑动确认',
