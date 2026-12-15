@@ -7,6 +7,11 @@
 - 新增一张「工具 / 技能」分类记录卡 `tool-ui-ux-pro-max`：`kind: "tool"`、`record_type: "tool"`，记录收录进仓库 `skills/ui-ux-pro-max/` 的 UI/UX Pro Max 设计知识技能（上游 https://github.com/nextlevelbuilder/ui-ux-pro-max-skill ，MIT，收录 commit `95b29e8302d486bb41278b3e0d3602637d7e059a`）。清单 174 → 175，纯追加，既有条目未动。
 - 工具卡不是动效素材：上线同步时分类渲染与计数必须排除 `kind === "tool"` 的条目（效果条目数与「全部 / 有代码 / 待复刻 / 各 gameweb 分类」计数不变），仅在「工具 / 技能」分类视图展示。改法 diff 见 PR #303 正文。
 
+## 工具 / 技能记录卡（2026-12-15，issue #311）
+
+- 新增一张「工具 / 技能」分类记录卡 `tool-icon-design`：`kind: "tool"`、`record_type: "tool"`，记录收录进仓库 `skills/icon-design/` 的 Icon Design SVG 图标设计规范技能（上游 https://github.com/Jaksenc/icon-design ，MIT，收录 commit `da41f91f2d72e467571eb4332a8c0d113279b795`）。清单 48 → 49，纯追加，既有条目未动。
+- 与 #303 相同：工具卡不是动效素材，不计入效果条目数，仅在「工具 / 技能」分类视图展示。「工具 / 技能」分类现有 2 张卡。
+
 ## 当前 canonical 快照（2026-12-04）
 
 - 当前清单 **173 条**、173 个唯一 ID，`items.js` 与 `items.json` 语义一致。
