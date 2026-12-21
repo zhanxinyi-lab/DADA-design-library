@@ -1,23 +1,57 @@
 <!doctype html>
 <html lang="zh-CN">
+<!-- GAMEWEB-CONTRACT: DADA 世界观转角塔楼百叶翻开（首屏 / 背景氛围）。
+     挂载 API：
+       window.mountEffect(container, config?) -> { destroy(), update(nextConfig), getConfig() }
+       - 独立打开本文件时自动挂载到页面内的 .effect-stage。
+       - 嵌入 SPA/官网时，向任意非零尺寸容器（建议 position: relative）调用 window.mountEffect(el, cfg)。
+       - 卸载或切路由时调用 instance.destroy()，彻底释放 rAF、ResizeObserver 与所有事件监听。
+     推荐容器高度：420px ~ 100vh（默认自适应父容器宽高与 DPR）。
+     配置项（嵌入前设置 window.EFFECT_CONFIG 或传入 mountEffect 第二参数）：
+       title        左上角标题（默认 "DADA REALM"）
+       tagline      右上角副标（默认 "世界观 · 塔楼档案 ↗"）
+       showHeader   是否显示顶部标题栏（默认 true）
+       radius       指针感应半径系数 0~1（默认 0.36）
+       bg           兜底背景色（默认 "#2c3358"）
+       sky          天空四色渐变数组（默认黄昏紫蓝 ["#a87d96", "#6b5a86", "#3d4a7b", "#273c70"]）
+       clouds       是否渲染左下黄昏薄云层（默认 true）
+       tower        塔楼体量与网格剪影：
+                      { rows, leftCols, rightCols, slats, leftWidth, rightWidth, height,
+                        insetX, insetY, pilaster, depth, closedAngle, openAngle }
+       palette      建筑壳体、百叶与玻璃配色（RGB 三元组数组或十六进制字符串）：
+                      { shellLeft, shellRight, shellSide, roof, glassHi, glassLo,
+                        glassMid, glassBot, glowDark, glowLight, slatClosed, slatOpen, mullion }
+     嵌入注意：
+       - 零外链自包含；无 wheel + preventDefault() 滚轮劫持；.effect-stage 使用 touch-action: pan-y。
+       - 指针坐标基于容器 getBoundingClientRect() 计算，可安全嵌入非全屏/居中 section。
+       - 支持鼠标与触屏（pointer* 事件），抬手/离开/失焦自动合上。
+       - 支持 prefers-reduced-motion: reduce（百叶停在半开，支持系统开关动态切换）。
+       - Canvas 2D 纯绘制，无 ctx.filter / shadowBlur，天空与云层离屏预烘焙。 -->
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>百叶随指针翻开的转角塔楼</title>
 <style>
-  html, body { height: 100%; margin: 0; overflow: hidden; background: #2c3358; color: #f7f4ee; }
-  body { touch-action: none; overscroll-behavior: none; }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-  header {
-    position: fixed; z-index: 1; top: 0; left: 0; right: 0;
+  html, body { height: 100%; margin: 0; background: #2c3358; color: #f7f4ee; }
+  body { overscroll-behavior: none; }
+  .effect-stage {
+    position: relative; width: 100%; height: 100%;
+    overflow: hidden; background: #2c3358; touch-action: pan-y;
+  }
+  .effect-stage canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+  }
+  .effect-stage header {
+    position: absolute; z-index: 1; top: 0; left: 0; right: 0;
     display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
-    box-sizing: border-box; max-width: 100%; padding: 10px 12px;
-    font: 500 clamp(9px, 2.5vw, 13px)/1.2 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    box-sizing: border-box; max-width: 100%; padding: 12px 14px;
+    font: 500 clamp(10px, 2vw, 13px)/1.2 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    letter-spacing: 0.02em;
     pointer-events: none;
   }
-  header span {
+  .effect-stage header span {
     min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    text-shadow: 0 1px 2px rgba(16, 12, 28, .5);
+    text-shadow: 0 1px 2px rgba(16, 12, 28, .55);
   }
   .sr {
     position: absolute; width: 1px; height: 1px; margin: 0; padding: 0;
@@ -26,38 +60,95 @@
 </style>
 </head>
 <body>
-<canvas id="scene"></canvas>
-<header>
-  <span>← bricelab.dev</span>
-  <span>Contact hello@bricelab.dev ↗</span>
-</header>
+<div class="effect-stage" data-standalone-stage="true"></div>
 <p class="sr">黄昏转角塔楼。移动指针或在画面上滑动，钢制百叶按远近先后成片翻开，露出暖黄灯光。开启减少动态效果时，百叶停在半开，不再跟随。</p>
 <script>
 (() => {
-  const ROWS = 14;
-  const LEFT_COLS = 3;
-  const RIGHT_COLS = 5;
-  const SLATS = 8;
-  const LEFT_W = 6.4;
-  const RIGHT_W = 9.6;
-  const HEIGHT = 26;
-  const INSET_X = 0.07;
-  const INSET_Y = 0.09;
-  const CLOSED = 0.18;
-  const OPEN_ANG = 1.2;
-  const HALF = 0.5;
+  const DEFAULT_CONFIG = {
+    title: 'DADA REALM',
+    tagline: '世界观 · 塔楼档案 ↗',
+    showHeader: true,
+    radius: 0.36,
+    bg: '#2c3358',
+    sky: ['#a87d96', '#6b5a86', '#3d4a7b', '#273c70'],
+    clouds: true,
+    tower: {
+      rows: 14,
+      leftCols: 3,
+      rightCols: 5,
+      slats: 8,
+      leftWidth: 6.9,
+      rightWidth: 10.6,
+      height: 26,
+      insetX: 0.08,
+      insetY: 0.095,
+      pilaster: 0.48,
+      depth: 0.55,
+      closedAngle: 0.16,
+      openAngle: 1.24,
+    },
+    palette: {
+      shellLeft: '#2d2630',
+      shellRight: '#211c24',
+      shellSide: '#17131a',
+      roof: '#1b161f',
+      glassHi: [204, 218, 236],
+      glassLo: [148, 168, 198],
+      glassMid: [118, 138, 170],
+      glassBot: [76, 92, 124],
+      glowDark: [184, 92, 42],
+      glowLight: [255, 224, 156],
+      slatClosed: [164, 180, 206],
+      slatOpen: [212, 84, 46],
+      mullion: '#8f4b28',
+    },
+  };
 
-  const canvas = document.getElementById('scene');
-  const ctx = canvas.getContext('2d');
-  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  if (typeof window.EFFECT_CONFIG === 'undefined') {
+    window.EFFECT_CONFIG = {
+      title: DEFAULT_CONFIG.title,
+      tagline: DEFAULT_CONFIG.tagline,
+      showHeader: DEFAULT_CONFIG.showHeader,
+      radius: DEFAULT_CONFIG.radius,
+      bg: DEFAULT_CONFIG.bg,
+      sky: DEFAULT_CONFIG.sky.slice(),
+      clouds: DEFAULT_CONFIG.clouds,
+      tower: Object.assign({}, DEFAULT_CONFIG.tower),
+      palette: Object.assign({}, DEFAULT_CONFIG.palette),
+    };
+  }
 
-  let w = 1, h = 1, dpr = 1;
-  let reduced = motion.matches;
-  let pointer = null;
-  let raf = 0;
-  let last = 0;
-  let view = { focal: 1, ox: 0, oy: 0 };
-  const windows = [];
+  function mergeConfig(base, override) {
+    const src = override || {};
+    return {
+      title: src.title !== undefined ? String(src.title) : base.title,
+      tagline: src.tagline !== undefined ? String(src.tagline) : base.tagline,
+      showHeader: src.showHeader !== undefined ? Boolean(src.showHeader) : base.showHeader,
+      radius: Number.isFinite(src.radius) ? Math.max(0.05, Math.min(1, src.radius)) : base.radius,
+      bg: typeof src.bg === 'string' && src.bg ? src.bg : base.bg,
+      sky: Array.isArray(src.sky) && src.sky.length >= 2 ? src.sky.slice() : base.sky.slice(),
+      clouds: src.clouds !== undefined ? Boolean(src.clouds) : base.clouds,
+      tower: Object.assign({}, base.tower, src.tower || {}),
+      palette: Object.assign({}, base.palette, src.palette || {}),
+    };
+  }
+
+  function toRgbTuple(color, fallback) {
+    if (Array.isArray(color) && color.length >= 3) {
+      return [Number(color[0]) || 0, Number(color[1]) || 0, Number(color[2]) || 0];
+    }
+    if (typeof color === 'string') {
+      const hex = color.trim().replace(/^#/, '');
+      if (/^[0-9a-f]{6}$/i.test(hex)) {
+        return [
+          parseInt(hex.slice(0, 2), 16),
+          parseInt(hex.slice(2, 4), 16),
+          parseInt(hex.slice(4, 6), 16),
+        ];
+      }
+    }
+    return fallback;
+  }
 
   function clamp01(t) { return t > 0 ? (t < 1 ? t : 1) : 0; }
   function mix(a, b, t) {
@@ -74,365 +165,605 @@
     return x - Math.floor(x);
   }
 
-  function build() {
-    const rowH = HEIGHT / ROWS;
-    const leftW = LEFT_W / LEFT_COLS;
-    const rightW = RIGHT_W / RIGHT_COLS;
-    for (let row = 0; row < ROWS; row++) {
-      for (let col = 0; col < LEFT_COLS; col++) {
-        windows.push({
-          face: 'L',
-          x0: -LEFT_W + col * leftW,
-          x1: -LEFT_W + (col + 1) * leftW,
-          y0: row * rowH,
-          y1: (row + 1) * rowH,
-          open: reduced ? HALF : 0,
-          seed: row * 17 + col + 2,
-        });
+  function mountEffect(container, initialConfig) {
+    const host = container || document.querySelector('.effect-stage') || document.body;
+    const isExistingStage = host.classList && host.classList.contains('effect-stage');
+    const stage = isExistingStage ? host : document.createElement('div');
+    if (!isExistingStage) {
+      stage.className = 'effect-stage';
+      stage.style.position = 'relative';
+      stage.style.width = '100%';
+      stage.style.height = '100%';
+      stage.style.overflow = 'hidden';
+      stage.style.touchAction = 'pan-y';
+      host.appendChild(stage);
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.setAttribute('aria-hidden', 'true');
+    canvas.style.position = 'absolute';
+    canvas.style.inset = '0';
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    canvas.style.display = 'block';
+    stage.appendChild(canvas);
+
+    const header = document.createElement('header');
+    const titleEl = document.createElement('span');
+    const taglineEl = document.createElement('span');
+    titleEl.dataset.role = 'title';
+    taglineEl.dataset.role = 'tagline';
+    header.appendChild(titleEl);
+    header.appendChild(taglineEl);
+    stage.appendChild(header);
+
+    const ctx = canvas.getContext('2d');
+    const skyCanvas = document.createElement('canvas');
+    const skyCtx = skyCanvas.getContext('2d');
+    const motion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+    const HALF = 0.5;
+    let config = mergeConfig(DEFAULT_CONFIG, initialConfig);
+    let destroyed = false;
+    let reduced = motion ? motion.matches : false;
+    let w = 1, h = 1, dpr = 1;
+    let skyDirty = true;
+    let pointer = null;
+    let raf = 0;
+    let last = 0;
+    let paintMode = 'draw';
+    let view = { focal: 1, ox: 0, oy: 0 };
+    let windows = [];
+    let pal = {};
+    let towerSig = '';
+
+    function syncPalette() {
+      const p = config.palette;
+      const d = DEFAULT_CONFIG.palette;
+      pal = {
+        shellLeft: p.shellLeft || d.shellLeft,
+        shellRight: p.shellRight || d.shellRight,
+        shellSide: p.shellSide || d.shellSide,
+        roof: p.roof || d.roof,
+        glassHi: toRgbTuple(p.glassHi, d.glassHi),
+        glassLo: toRgbTuple(p.glassLo, d.glassLo),
+        glassMid: toRgbTuple(p.glassMid, d.glassMid),
+        glassBot: toRgbTuple(p.glassBot, d.glassBot),
+        glowDark: toRgbTuple(p.glowDark, d.glowDark),
+        glowLight: toRgbTuple(p.glowLight, d.glowLight),
+        slatClosed: toRgbTuple(p.slatClosed, d.slatClosed),
+        slatOpen: toRgbTuple(p.slatOpen, d.slatOpen),
+        mullion: p.mullion || d.mullion,
+      };
+    }
+
+    function applyHeaderAndBg() {
+      stage.style.background = config.bg;
+      if (isExistingStage && host.dataset && host.dataset.standaloneStage === 'true') {
+        document.body.style.background = config.bg;
       }
-      for (let col = 0; col < RIGHT_COLS; col++) {
-        windows.push({
-          face: 'R',
-          z0: -(col + 1) * rightW,
-          z1: -col * rightW,
-          y0: row * rowH,
-          y1: (row + 1) * rowH,
-          open: reduced ? HALF : 0,
-          seed: row * 17 + col + 50,
-        });
+      titleEl.textContent = config.title;
+      taglineEl.textContent = config.tagline;
+      header.style.display = config.showHeader ? 'flex' : 'none';
+    }
+
+    function camera() {
+      const t = config.tower;
+      const eye = { x: 10.6, y: 0.9, z: 10.1 };
+      const look = { x: -0.25, y: t.height * 0.56, z: -1.1 };
+      let fx = look.x - eye.x, fy = look.y - eye.y, fz = look.z - eye.z;
+      const fl = Math.hypot(fx, fy, fz) || 1;
+      fx /= fl; fy /= fl; fz /= fl;
+      let rx = -fz, ry = 0, rz = fx;
+      const rl = Math.hypot(rx, ry, rz) || 1;
+      rx /= rl; ry /= rl; rz /= rl;
+      const ux = ry * fz - rz * fy;
+      const uy = rz * fx - rx * fz;
+      const uz = rx * fy - ry * fx;
+      return { eye, fx, fy, fz, rx, ry, rz, ux, uy, uz };
+    }
+
+    function raw(cam, x, y, z) {
+      const dx = x - cam.eye.x, dy = y - cam.eye.y, dz = z - cam.eye.z;
+      return [
+        dx * cam.rx + dy * cam.ry + dz * cam.rz,
+        dx * cam.ux + dy * cam.uy + dz * cam.uz,
+        dx * cam.fx + dy * cam.fy + dz * cam.fz,
+      ];
+    }
+
+    function buildWindows() {
+      const t = config.tower;
+      const rows = Math.max(1, Math.round(t.rows));
+      const leftCols = Math.max(1, Math.round(t.leftCols));
+      const rightCols = Math.max(1, Math.round(t.rightCols));
+      const rowH = t.height / rows;
+      const leftW = t.leftWidth / leftCols;
+      const rightW = t.rightWidth / rightCols;
+      const next = [];
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < leftCols; col++) {
+          next.push({
+            face: 'L',
+            x0: -t.leftWidth + col * leftW,
+            x1: -t.leftWidth + (col + 1) * leftW,
+            y0: row * rowH,
+            y1: (row + 1) * rowH,
+            open: reduced ? HALF : 0,
+            seed: row * 17 + col + 2,
+          });
+        }
+        for (let col = 0; col < rightCols; col++) {
+          next.push({
+            face: 'R',
+            z0: -(col + 1) * rightW,
+            z1: -col * rightW,
+            y0: row * rowH,
+            y1: (row + 1) * rowH,
+            open: reduced ? HALF : 0,
+            seed: row * 17 + col + 50,
+          });
+        }
+      }
+      const cam0 = camera();
+      for (let i = 0; i < next.length; i++) {
+        const win = next[i];
+        const y = (win.y0 + win.y1) / 2;
+        const p = win.face === 'L'
+          ? raw(cam0, (win.x0 + win.x1) / 2, y, 0)
+          : raw(cam0, 0, y, (win.z0 + win.z1) / 2);
+        win.cz = p[2];
+      }
+      next.sort((a, b) => b.cz - a.cz);
+      windows = next;
+      towerSig = JSON.stringify([rows, leftCols, rightCols, t.leftWidth, t.rightWidth, t.height]);
+    }
+
+    function fit(cam) {
+      const t = config.tower;
+      const cT = raw(cam, 0, t.height, 0);
+      const cB = raw(cam, 0, 0, 0);
+      const lB = raw(cam, -t.leftWidth, 0, 0);
+      const rB = raw(cam, 0, 0, -t.rightWidth);
+      const nT = [cT[0] / cT[2], cT[1] / cT[2]];
+      const nB = [cB[0] / cB[2], cB[1] / cB[2]];
+      const nL = [lB[0] / lB[2], lB[1] / lB[2]];
+      const nR = [rB[0] / rB[2], rB[1] / rB[2]];
+      // Slight low-angle zoom so tower base extends past the bottom edge (no floating base gap).
+      let focal = (1.14 * h) / Math.max(0.001, nT[1] - nB[1]);
+      const span = (nR[0] - nL[0]) * focal;
+      if (span > w * 0.96) focal *= (w * 0.92) / span;
+      view = {
+        focal,
+        ox: w * 0.54 - ((nL[0] + nR[0]) / 2) * focal,
+        oy: 0.015 * h + nT[1] * focal,
+      };
+    }
+
+    function project(x, y, z, cam) {
+      const p = raw(cam, x, y, z);
+      if (p[2] < 0.2) return null;
+      return [view.ox + (p[0] / p[2]) * view.focal, view.oy - (p[1] / p[2]) * view.focal, p[2]];
+    }
+
+    function poly(pts, cam) {
+      const out = [];
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        const q = project(p[0], p[1], p[2], cam);
+        if (!q) return null;
+        out.push(q);
+      }
+      return out;
+    }
+
+    function fill(pts, color) {
+      if (!pts) return;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+
+    function place(cam) {
+      for (let i = 0; i < windows.length; i++) {
+        const win = windows[i];
+        const y = (win.y0 + win.y1) / 2;
+        const p = win.face === 'L'
+          ? project((win.x0 + win.x1) / 2, y, 0, cam)
+          : project(0, y, (win.z0 + win.z1) / 2, cam);
+        win.sx = p ? p[0] : -9999;
+        win.sy = p ? p[1] : -9999;
+        win.cz = p ? p[2] : 0;
       }
     }
-    const cam0 = camera();
-    for (let i = 0; i < windows.length; i++) {
-      const win = windows[i];
-      const y = (win.y0 + win.y1) / 2;
-      const p = win.face === 'L'
-        ? raw(cam0, (win.x0 + win.x1) / 2, y, 0)
-        : raw(cam0, 0, y, (win.z0 + win.z1) / 2);
-      win.cz = p[2];
+
+    function radius() { return Math.max(w, h) * config.radius; }
+
+    function targetOf(win) {
+      if (!pointer) return 0;
+      const dist = Math.hypot(pointer.x - win.sx, pointer.y - win.sy);
+      if (!Number.isFinite(dist)) return 0;
+      const t = 1 - dist / radius();
+      if (t <= 0) return 0;
+      const u = Math.min(1, t * 1.25);
+      return u * u * (3 - 2 * u);
     }
-    windows.sort((a, b) => b.cz - a.cz);
-  }
 
-  function camera() {
-    const eye = { x: 11, y: 1.2, z: 10.5 };
-    const look = { x: -0.2, y: 14.2, z: -1 };
-    let fx = look.x - eye.x, fy = look.y - eye.y, fz = look.z - eye.z;
-    const fl = Math.hypot(fx, fy, fz) || 1;
-    fx /= fl; fy /= fl; fz /= fl;
-    let rx = -fz, ry = 0, rz = fx;
-    const rl = Math.hypot(rx, ry, rz) || 1;
-    rx /= rl; ry /= rl; rz /= rl;
-    const ux = ry * fz - rz * fy;
-    const uy = rz * fx - rx * fz;
-    const uz = rx * fy - ry * fx;
-    return { eye, fx, fy, fz, rx, ry, rz, ux, uy, uz };
-  }
+    function slatAmount(win, i, slats) {
+      const along = slats <= 1 ? 0 : i / (slats - 1);
+      const fromTop = !pointer || pointer.y <= win.sy;
+      const lead = fromTop ? along : 1 - along;
+      return clamp01(win.open * 1.34 - lead * 0.34);
+    }
 
-  function raw(cam, x, y, z) {
-    const dx = x - cam.eye.x, dy = y - cam.eye.y, dz = z - cam.eye.z;
-    return [
-      dx * cam.rx + dy * cam.ry + dz * cam.rz,
-      dx * cam.ux + dy * cam.uy + dz * cam.uz,
-      dx * cam.fx + dy * cam.fy + dz * cam.fz,
-    ];
-  }
+    function bakeSky() {
+      const sw = Math.max(1, Math.floor(w));
+      const sh = Math.max(1, Math.floor(h));
+      skyCanvas.width = sw;
+      skyCanvas.height = sh;
+      const stops = config.sky;
+      const g = skyCtx.createLinearGradient(0, sh, sw * 0.88, 0);
+      if (stops.length === 2) {
+        g.addColorStop(0, stops[0]);
+        g.addColorStop(1, stops[1]);
+      } else {
+        for (let i = 0; i < stops.length; i++) {
+          g.addColorStop(i / (stops.length - 1), stops[i]);
+        }
+      }
+      skyCtx.fillStyle = g;
+      skyCtx.fillRect(0, 0, sw, sh);
 
-  function fit(cam) {
-    const cT = raw(cam, 0, HEIGHT, 0);
-    const cB = raw(cam, 0, 0, 0);
-    const lB = raw(cam, -LEFT_W, 0, 0);
-    const rB = raw(cam, 0, 0, -RIGHT_W);
-    const nT = [cT[0] / cT[2], cT[1] / cT[2]];
-    const nB = [cB[0] / cB[2], cB[1] / cB[2]];
-    const nL = [lB[0] / lB[2], lB[1] / lB[2]];
-    const nR = [rB[0] / rB[2], rB[1] / rB[2]];
-    let focal = (0.96 * h) / (nT[1] - nB[1]);
-    let span = (nR[0] - nL[0]) * focal;
-    if (span > w * 0.94) focal *= (w * 0.9) / span;
-    view = {
-      focal,
-      ox: w * 0.5 - ((nL[0] + nR[0]) / 2) * focal,
-      oy: 0.055 * h + nT[1] * focal,
+      if (config.clouds) {
+        const puffs = [
+          { x: 0.08, y: 0.84, rx: 0.36, ry: 0.14, a: 0.22, col: '214,170,186' },
+          { x: 0.22, y: 0.72, rx: 0.28, ry: 0.09, a: 0.16, col: '204,164,184' },
+          { x: 0.04, y: 0.62, rx: 0.24, ry: 0.08, a: 0.14, col: '188,150,178' },
+        ];
+        for (let i = 0; i < puffs.length; i++) {
+          const p = puffs[i];
+          skyCtx.save();
+          skyCtx.translate(sw * p.x, sh * p.y);
+          skyCtx.scale(1, p.ry / p.rx);
+          const rg = skyCtx.createRadialGradient(0, 0, 0, 0, 0, sw * p.rx);
+          rg.addColorStop(0, `rgba(${p.col},${p.a})`);
+          rg.addColorStop(0.55, `rgba(${p.col},${p.a * 0.45})`);
+          rg.addColorStop(1, `rgba(${p.col},0)`);
+          skyCtx.fillStyle = rg;
+          skyCtx.beginPath();
+          skyCtx.arc(0, 0, sw * p.rx, 0, Math.PI * 2);
+          skyCtx.fill();
+          skyCtx.restore();
+        }
+      }
+      skyDirty = false;
+    }
+
+    function drawShell(cam) {
+      const t = config.tower;
+      const lw = t.leftWidth;
+      const rw = t.rightWidth;
+      const H = t.height;
+      const d = t.depth;
+      const pil = t.pilaster * 0.5;
+      // Side returns
+      fill(poly([[-lw, -2, -d], [-lw, H, -d], [-lw, H, 0], [-lw, -2, 0]], cam), pal.shellSide);
+      fill(poly([[-d, -2, -rw], [-d, H, -rw], [0, H, -rw], [0, -2, -rw]], cam), pal.shellSide);
+      // Main facades (extend below y=0 so bottom edge never floats)
+      fill(poly([[-lw, -2, 0], [-lw, H, 0], [0, H, 0], [0, -2, 0]], cam), pal.shellLeft);
+      fill(poly([[0, -2, 0], [0, H, 0], [0, H, -rw], [0, -2, -rw]], cam), pal.shellRight);
+      // Roof cap
+      fill(poly([[-lw, H, 0.08], [0.12, H, 0.08], [0.12, H, -rw], [-lw, H, -rw]], cam), pal.roof);
+      // Subtle solid architectural pilasters on outer edges & corner seam
+      fill(poly([[-lw - pil * 0.4, -2, 0.04], [-lw - pil * 0.4, H, 0.04], [-lw + pil * 0.4, H, 0.04], [-lw + pil * 0.4, -2, 0.04]], cam), pal.shellLeft);
+      fill(poly([[0.04, -2, -rw - pil * 0.4], [0.04, H, -rw - pil * 0.4], [0.04, H, -rw + pil * 0.4], [0.04, -2, -rw + pil * 0.4]], cam), pal.shellRight);
+      fill(poly([[-pil * 0.65, -2, 0.05], [-pil * 0.65, H, 0.05], [0.06, H, 0.05], [0.06, -2, 0.05]], cam), pal.shellLeft);
+      fill(poly([[0.05, -2, 0.06], [0.05, H, 0.06], [0.05, H, -pil * 0.65], [0.05, -2, -pil * 0.65]], cam), pal.shellRight);
+    }
+
+    function pane(win, depth) {
+      const ix = config.tower.insetX;
+      const iy = config.tower.insetY;
+      const y0 = win.y0 + iy, y1 = win.y1 - iy;
+      if (win.face === 'L') {
+        const x0 = win.x0 + ix, x1 = win.x1 - ix;
+        return [[x0, y0, depth], [x1, y0, depth], [x1, y1, depth], [x0, y1, depth]];
+      }
+      const z0 = win.z0 + ix, z1 = win.z1 - ix;
+      return [[depth, y0, z0], [depth, y0, z1], [depth, y1, z1], [depth, y1, z0]];
+    }
+
+    function drawWindow(win, cam) {
+      const t = config.tower;
+      const ix = t.insetX;
+      const iy = t.insetY;
+      const slats = Math.max(1, Math.round(t.slats));
+      const room = poly(pane(win, -0.06), cam);
+      const glass = poly(pane(win, 0), cam);
+      if (!room || !glass) return;
+
+      const glow = hash(win.seed);
+      fill(room, rgb(mix(pal.glowDark, pal.glowLight, 0.28 + glow * 0.62)));
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(room[0][0], room[0][1]);
+      for (let i = 1; i < 4; i++) ctx.lineTo(room[i][0], room[i][1]);
+      ctx.closePath();
+      ctx.clip();
+      ctx.globalAlpha = 0.35 + win.open * 0.4;
+      ctx.strokeStyle = pal.mullion;
+      ctx.lineWidth = 1;
+      const mid = (a, b, f) => a + (b - a) * f;
+      ctx.beginPath();
+      ctx.moveTo(room[0][0], mid(room[0][1], room[3][1], 0.42));
+      ctx.lineTo(room[1][0], mid(room[1][1], room[2][1], 0.42));
+      ctx.moveTo(mid(room[0][0], room[3][0], 0.55), mid(room[0][1], room[3][1], 0.08));
+      ctx.lineTo(mid(room[1][0], room[2][0], 0.55), mid(room[1][1], room[2][1], 0.08));
+      ctx.stroke();
+      ctx.restore();
+
+      if (!Number.isFinite(win.open)) win.open = 0;
+      const cover = 0.08 + (1 - win.open) * 0.8;
+      const sky = glow > 0.78 ? pal.glassHi : pal.glassLo;
+      const x0 = glass[0][0], y0 = glass[0][1], x1 = glass[2][0], y1 = glass[2][1];
+      ctx.beginPath();
+      ctx.moveTo(glass[0][0], glass[0][1]);
+      for (let i = 1; i < 4; i++) ctx.lineTo(glass[i][0], glass[i][1]);
+      ctx.closePath();
+      const span = Math.hypot(x1 - x0, y1 - y0);
+      if (Number.isFinite(span) && span >= 0.5) {
+        const grad = ctx.createLinearGradient(x0, y0, x1, y1);
+        grad.addColorStop(0, rgb(sky, Math.min(0.96, cover + 0.08)));
+        grad.addColorStop(0.55, rgb(pal.glassMid, cover));
+        grad.addColorStop(1, rgb(pal.glassBot, cover * 0.94));
+        ctx.fillStyle = grad;
+      } else {
+        ctx.fillStyle = rgb(sky, Math.min(0.96, cover + 0.08));
+      }
+      ctx.fill();
+
+      const yTop = win.y1 - iy;
+      const pitch = (win.y1 - win.y0 - iy * 2) / slats;
+      const blade = pitch * 0.78;
+      for (let i = 0; i < slats; i++) {
+        const amount = slatAmount(win, i, slats);
+        const angle = t.closedAngle + amount * (t.openAngle - t.closedAngle);
+        const s = Math.sin(angle), c = Math.cos(angle);
+        const hingeY = yTop - i * pitch;
+        const quad = win.face === 'L'
+          ? [
+            [win.x0 + ix, hingeY, 0],
+            [win.x1 - ix, hingeY, 0],
+            [win.x1 - ix, hingeY - c * blade, s * blade],
+            [win.x0 + ix, hingeY - c * blade, s * blade],
+          ]
+          : [
+            [0, hingeY, win.z0 + ix],
+            [0, hingeY, win.z1 - ix],
+            [s * blade, hingeY - c * blade, win.z1 - ix],
+            [s * blade, hingeY - c * blade, win.z0 + ix],
+          ];
+        const pts = poly(quad, cam);
+        if (!pts) continue;
+        const metal = mix(pal.slatClosed, pal.slatOpen, amount * 0.92);
+        fill(pts, rgb(mix(metal, [26, 18, 24], amount * 0.14)));
+      }
+    }
+
+    function draw() {
+      if (skyDirty) bakeSky();
+      const cam = camera();
+      fit(cam);
+      place(cam);
+      ctx.drawImage(skyCanvas, 0, 0, w, h);
+      drawShell(cam);
+      for (let i = 0; i < windows.length; i++) drawWindow(windows[i], cam);
+    }
+
+    function applySize() {
+      const pw = Math.max(1, Math.floor(w * dpr));
+      const ph = Math.max(1, Math.floor(h * dpr));
+      if (canvas.width !== pw || canvas.height !== ph) {
+        canvas.width = pw;
+        canvas.height = ph;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function advance(now) {
+      const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
+      last = now;
+      const rad = radius();
+      let moving = false;
+      for (let i = 0; i < windows.length; i++) {
+        const win = windows[i];
+        const target = targetOf(win);
+        const dist = pointer ? Math.hypot(pointer.x - win.sx, pointer.y - win.sy) : rad;
+        const near = pointer ? clamp01(1 - dist / rad) : 0;
+        const tau = 0.065 + (1 - near) * 0.58;
+        const next = win.open + (target - win.open) * (1 - Math.exp(-dt / tau));
+        if (Math.abs(next - target) > 0.004) moving = true;
+        win.open = Number.isFinite(next) ? next : 0;
+      }
+      draw();
+      if (moving && !destroyed) schedule('step');
+    }
+
+    function onFrame(now) {
+      raf = 0;
+      if (destroyed) return;
+      const mode = paintMode;
+      applySize();
+      if (reduced) {
+        for (let i = 0; i < windows.length; i++) windows[i].open = HALF;
+        draw();
+        return;
+      }
+      if (mode === 'step') advance(now);
+      else draw();
+    }
+
+    function schedule(mode) {
+      if (destroyed) return;
+      if (reduced && mode === 'step') return;
+      if (raf) {
+        if (mode === 'step' && paintMode !== 'step') {
+          paintMode = 'step';
+          last = performance.now();
+        }
+        return;
+      }
+      paintMode = reduced ? 'draw' : mode;
+      if (paintMode === 'step') last = performance.now();
+      raf = requestAnimationFrame(onFrame);
+    }
+
+    function resize() {
+      if (destroyed) return;
+      const rect = stage.getBoundingClientRect();
+      const nw = Math.max(1, Math.round(rect.width || window.innerWidth || 1));
+      const nh = Math.max(1, Math.round(rect.height || window.innerHeight || 1));
+      const ndpr = Math.min(2, window.devicePixelRatio || 1);
+      if (nw === w && nh === h && ndpr === dpr) return;
+      w = nw;
+      h = nh;
+      dpr = ndpr;
+      skyDirty = true;
+      schedule(pointer ? 'step' : 'draw');
+    }
+
+    function toLocal(e) {
+      const rect = stage.getBoundingClientRect();
+      return {
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+        type: e.pointerType || 'mouse',
+      };
+    }
+
+    function onPointer(e) {
+      if (destroyed || reduced) return;
+      pointer = toLocal(e);
+      schedule('step');
+    }
+
+    function release() {
+      if (destroyed || reduced || !pointer) return;
+      pointer = null;
+      schedule('step');
+    }
+
+    function onLeave(e) {
+      if (e && e.pointerType === 'touch') return;
+      release();
+    }
+
+    function onUp(e) {
+      if (e && e.pointerType !== 'touch') return;
+      release();
+    }
+
+    function onMotionChange() {
+      if (destroyed || !motion) return;
+      reduced = motion.matches;
+      pointer = null;
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      const target = reduced ? HALF : 0;
+      for (let i = 0; i < windows.length; i++) windows[i].open = target;
+      schedule('draw');
+    }
+
+    syncPalette();
+    applyHeaderAndBg();
+    buildWindows();
+    resize();
+
+    let ro = null;
+    if (typeof ResizeObserver === 'function') {
+      ro = new ResizeObserver(resize);
+      ro.observe(stage);
+    }
+    window.addEventListener('resize', resize);
+    window.addEventListener('blur', release);
+    stage.addEventListener('pointerdown', onPointer, { passive: true });
+    stage.addEventListener('pointermove', onPointer, { passive: true });
+    stage.addEventListener('pointerup', onUp, { passive: true });
+    stage.addEventListener('pointerleave', onLeave);
+    stage.addEventListener('pointercancel', release);
+    if (motion && typeof motion.addEventListener === 'function') {
+      motion.addEventListener('change', onMotionChange);
+    } else if (motion && typeof motion.addListener === 'function') {
+      motion.addListener(onMotionChange);
+    }
+
+    return {
+      getConfig() {
+        return mergeConfig(config, {});
+      },
+      update(nextConfig) {
+        if (destroyed) return;
+        const prevSig = towerSig;
+        config = mergeConfig(config, nextConfig);
+        syncPalette();
+        applyHeaderAndBg();
+        const t = config.tower;
+        const nextSig = JSON.stringify([
+          Math.max(1, Math.round(t.rows)),
+          Math.max(1, Math.round(t.leftCols)),
+          Math.max(1, Math.round(t.rightCols)),
+          t.leftWidth,
+          t.rightWidth,
+          t.height,
+        ]);
+        if (nextSig !== prevSig) buildWindows();
+        skyDirty = true;
+        schedule(pointer ? 'step' : 'draw');
+      },
+      destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+        if (ro) {
+          ro.disconnect();
+          ro = null;
+        }
+        window.removeEventListener('resize', resize);
+        window.removeEventListener('blur', release);
+        stage.removeEventListener('pointerdown', onPointer);
+        stage.removeEventListener('pointermove', onPointer);
+        stage.removeEventListener('pointerup', onUp);
+        stage.removeEventListener('pointerleave', onLeave);
+        stage.removeEventListener('pointercancel', release);
+        if (motion && typeof motion.removeEventListener === 'function') {
+          motion.removeEventListener('change', onMotionChange);
+        } else if (motion && typeof motion.removeListener === 'function') {
+          motion.removeListener(onMotionChange);
+        }
+        if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
+        if (header.parentNode) header.parentNode.removeChild(header);
+        if (!isExistingStage && stage.parentNode) stage.parentNode.removeChild(stage);
+        windows = [];
+        pointer = null;
+      },
     };
   }
 
-  function project(x, y, z, cam) {
-    const p = raw(cam, x, y, z);
-    if (p[2] < 0.2) return null;
-    return [view.ox + (p[0] / p[2]) * view.focal, view.oy - (p[1] / p[2]) * view.focal, p[2]];
+  window.mountEffect = mountEffect;
+
+  const standaloneStage = document.querySelector('.effect-stage[data-standalone-stage="true"]');
+  if (standaloneStage) {
+    mountEffect(standaloneStage, window.EFFECT_CONFIG || {});
   }
-
-  function poly(pts, cam) {
-    const out = [];
-    for (const p of pts) {
-      const q = project(p[0], p[1], p[2], cam);
-      if (!q) return null;
-      out.push(q);
-    }
-    return out;
-  }
-
-  function fill(pts, color) {
-    if (!pts) return;
-    ctx.beginPath();
-    ctx.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-  }
-
-  function place(cam) {
-    for (const win of windows) {
-      const y = (win.y0 + win.y1) / 2;
-      const p = win.face === 'L'
-        ? project((win.x0 + win.x1) / 2, y, 0, cam)
-        : project(0, y, (win.z0 + win.z1) / 2, cam);
-      win.sx = p ? p[0] : -9999;
-      win.sy = p ? p[1] : -9999;
-      win.cz = p ? p[2] : 0;
-    }
-  }
-
-  function radius() { return Math.max(w, h) * 0.34; }
-
-  function targetOf(win) {
-    if (!pointer) return 0;
-    const dist = Math.hypot(pointer.x - win.sx, pointer.y - win.sy);
-    if (!Number.isFinite(dist)) return 0;
-    const t = 1 - dist / radius();
-    if (t <= 0) return 0;
-    const u = Math.min(1, t * 1.25);
-    return u * u * (3 - 2 * u);
-  }
-
-  function slatAmount(win, i) {
-    const along = SLATS <= 1 ? 0 : i / (SLATS - 1);
-    const fromTop = !pointer || pointer.y <= win.sy;
-    const lead = fromTop ? along : 1 - along;
-    return clamp01(win.open * 1.34 - lead * 0.34);
-  }
-
-  function drawSky() {
-    const g = ctx.createLinearGradient(0, h, w * 0.85, 0);
-    g.addColorStop(0, '#876f93');
-    g.addColorStop(0.32, '#5c547e');
-    g.addColorStop(0.68, '#3c4674');
-    g.addColorStop(1, '#2a3d70');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
-  }
-
-  function drawShell(cam) {
-    fill(poly([[-LEFT_W, 0, -0.45], [-LEFT_W, HEIGHT, -0.45], [-LEFT_W, HEIGHT, 0], [-LEFT_W, 0, 0]], cam), '#120f16');
-    fill(poly([[-0.45, 0, -RIGHT_W], [-0.45, HEIGHT, -RIGHT_W], [0, HEIGHT, -RIGHT_W], [0, 0, -RIGHT_W]], cam), '#100e14');
-    fill(poly([[-LEFT_W, 0, 0], [-LEFT_W, HEIGHT, 0], [0, HEIGHT, 0], [0, 0, 0]], cam), '#241e28');
-    fill(poly([[0, 0, 0], [0, HEIGHT, 0], [0, HEIGHT, -RIGHT_W], [0, 0, -RIGHT_W]], cam), '#1b1720');
-    fill(poly([[-LEFT_W, HEIGHT, 0.08], [0.1, HEIGHT, 0.08], [0.1, HEIGHT, -RIGHT_W], [-LEFT_W, HEIGHT, -RIGHT_W]], cam), '#141018');
-  }
-
-  function pane(win, depth) {
-    const y0 = win.y0 + INSET_Y, y1 = win.y1 - INSET_Y;
-    if (win.face === 'L') {
-      const x0 = win.x0 + INSET_X, x1 = win.x1 - INSET_X;
-      return [[x0, y0, depth], [x1, y0, depth], [x1, y1, depth], [x0, y1, depth]];
-    }
-    const z0 = win.z0 + INSET_X, z1 = win.z1 - INSET_X;
-    return [[depth, y0, z0], [depth, y0, z1], [depth, y1, z1], [depth, y1, z0]];
-  }
-
-  function drawWindow(win, cam) {
-    const room = poly(pane(win, -0.06), cam);
-    const glass = poly(pane(win, 0), cam);
-    if (!room || !glass) return;
-    const glow = hash(win.seed);
-    fill(room, rgb(mix([176, 92, 40], [255, 214, 148], 0.28 + glow * 0.62)));
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(room[0][0], room[0][1]);
-    for (let i = 1; i < 4; i++) ctx.lineTo(room[i][0], room[i][1]);
-    ctx.closePath();
-    ctx.clip();
-    ctx.globalAlpha = 0.35 + win.open * 0.4;
-    ctx.strokeStyle = '#8a4a28';
-    ctx.lineWidth = 1;
-    const mid = (a, b, t) => a + (b - a) * t;
-    ctx.beginPath();
-    ctx.moveTo(room[0][0], mid(room[0][1], room[3][1], 0.42));
-    ctx.lineTo(room[1][0], mid(room[1][1], room[2][1], 0.42));
-    ctx.moveTo(mid(room[0][0], room[3][0], 0.55), mid(room[0][1], room[3][1], 0.08));
-    ctx.lineTo(mid(room[1][0], room[2][0], 0.55), mid(room[1][1], room[2][1], 0.08));
-    ctx.stroke();
-    ctx.restore();
-
-    if (!Number.isFinite(win.open)) win.open = 0;
-    const cover = 0.08 + (1 - win.open) * 0.8;
-    const sky = glow > 0.78 ? [206, 218, 232] : [148, 164, 188];
-    const x0 = glass[0][0], y0 = glass[0][1], x1 = glass[2][0], y1 = glass[2][1];
-    ctx.beginPath();
-    ctx.moveTo(glass[0][0], glass[0][1]);
-    for (let i = 1; i < 4; i++) ctx.lineTo(glass[i][0], glass[i][1]);
-    ctx.closePath();
-    const span = Math.hypot(x1 - x0, y1 - y0);
-    if (Number.isFinite(span) && span >= 0.5) {
-      const grad = ctx.createLinearGradient(x0, y0, x1, y1);
-      grad.addColorStop(0, rgb(sky, Math.min(0.96, cover + 0.08)));
-      grad.addColorStop(0.55, rgb([118, 134, 162], cover));
-      grad.addColorStop(1, rgb([78, 92, 120], cover * 0.94));
-      ctx.fillStyle = grad;
-    } else {
-      ctx.fillStyle = rgb(sky, Math.min(0.96, cover + 0.08));
-    }
-    ctx.fill();
-
-    const yTop = win.y1 - INSET_Y;
-    const pitch = (win.y1 - win.y0 - INSET_Y * 2) / SLATS;
-    const blade = pitch * 0.74;
-    for (let i = 0; i < SLATS; i++) {
-      const amount = slatAmount(win, i);
-      const angle = CLOSED + amount * (OPEN_ANG - CLOSED);
-      const s = Math.sin(angle), c = Math.cos(angle);
-      const hingeY = yTop - i * pitch;
-      const quad = win.face === 'L'
-        ? [
-          [win.x0 + INSET_X, hingeY, 0],
-          [win.x1 - INSET_X, hingeY, 0],
-          [win.x1 - INSET_X, hingeY - c * blade, s * blade],
-          [win.x0 + INSET_X, hingeY - c * blade, s * blade],
-        ]
-        : [
-          [0, hingeY, win.z0 + INSET_X],
-          [0, hingeY, win.z1 - INSET_X],
-          [s * blade, hingeY - c * blade, win.z1 - INSET_X],
-          [s * blade, hingeY - c * blade, win.z0 + INSET_X],
-        ];
-      const pts = poly(quad, cam);
-      if (!pts) continue;
-      const metal = mix([168, 182, 204], [110, 72, 46], amount * 0.8);
-      fill(pts, rgb(mix(metal, [24, 20, 28], amount * 0.22)));
-    }
-  }
-
-  function draw() {
-    const cam = camera();
-    fit(cam);
-    place(cam);
-    drawSky();
-    drawShell(cam);
-    for (let i = 0; i < windows.length; i++) drawWindow(windows[i], cam);
-  }
-
-  let paintMode = 'draw';
-
-  function applySize() {
-    const pw = Math.max(1, Math.floor(w * dpr));
-    const ph = Math.max(1, Math.floor(h * dpr));
-    if (canvas.width !== pw || canvas.height !== ph) {
-      canvas.width = pw;
-      canvas.height = ph;
-    }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-
-  function onFrame(now) {
-    raf = 0;
-    const mode = paintMode;
-    applySize();
-    if (reduced) {
-      for (let i = 0; i < windows.length; i++) windows[i].open = HALF;
-      draw();
-      return;
-    }
-    if (mode === 'step') advance(now);
-    else draw();
-  }
-
-  function schedule(mode) {
-    if (reduced && mode === 'step') return;
-    if (raf) {
-      if (mode === 'step' && paintMode !== 'step') {
-        paintMode = 'step';
-        last = performance.now();
-      }
-      return;
-    }
-    paintMode = reduced ? 'draw' : mode;
-    if (paintMode === 'step') last = performance.now();
-    raf = requestAnimationFrame(onFrame);
-  }
-
-  function resize() {
-    const ndpr = Math.min(2, window.devicePixelRatio || 1);
-    const nw = window.innerWidth;
-    const nh = window.innerHeight;
-    if (nw === w && nh === h && ndpr === dpr) return;
-    w = nw;
-    h = nh;
-    dpr = ndpr;
-    schedule(pointer ? 'step' : 'draw');
-  }
-
-  function advance(now) {
-    const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
-    last = now;
-    const rad = radius();
-    let moving = false;
-    for (let i = 0; i < windows.length; i++) {
-      const win = windows[i];
-      const target = targetOf(win);
-      const dist = pointer ? Math.hypot(pointer.x - win.sx, pointer.y - win.sy) : rad;
-      const near = pointer ? clamp01(1 - dist / rad) : 0;
-      const tau = 0.065 + (1 - near) * 0.58;
-      const next = win.open + (target - win.open) * (1 - Math.exp(-dt / tau));
-      if (Math.abs(next - target) > 0.004) moving = true;
-      win.open = Number.isFinite(next) ? next : 0;
-    }
-    draw();
-    if (moving) schedule('step');
-  }
-
-  function onPointer(e) {
-    if (reduced) return;
-    pointer = { x: e.clientX, y: e.clientY, type: e.pointerType || 'mouse' };
-    schedule('step');
-  }
-
-  function release() {
-    if (reduced || !pointer) return;
-    pointer = null;
-    schedule('step');
-  }
-
-  function onLeave(e) {
-    if (e && e.pointerType === 'touch') return;
-    release();
-  }
-
-  function onUp(e) {
-    if (e.pointerType !== 'touch') return;
-    release();
-  }
-
-  build();
-  resize();
-  window.addEventListener('resize', resize);
-  window.addEventListener('pointerdown', onPointer, { passive: true });
-  window.addEventListener('pointermove', onPointer, { passive: true });
-  window.addEventListener('pointerup', onUp, { passive: true });
-  window.addEventListener('pointerleave', onLeave);
-  window.addEventListener('pointercancel', release);
-  window.addEventListener('blur', release);
-  motion.addEventListener('change', () => {
-    reduced = motion.matches;
-    pointer = null;
-    if (reduced) {
-      if (raf) cancelAnimationFrame(raf);
-      raf = 0;
-      for (let i = 0; i < windows.length; i++) windows[i].open = HALF;
-      schedule('draw');
-    }
-  });
 })();
 </script>
 </body>
