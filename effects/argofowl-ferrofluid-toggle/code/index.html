@@ -1,246 +1,1210 @@
 <!doctype html>
 <html lang="zh">
 <head>
+  <!-- GAMEWEB-CONTRACT:
+    铁磁流体开关（#37 argofowl-ferrofluid-toggle）
+    - 挂载：window.mountEffect(container, config) -> { destroy(), update(nextConfig), setChecked(val, immediate), getState() }
+      destroy() 彻底释放 rAF / Canvas / 事件 / ResizeObserver；同页可挂多个互不影响的实例。
+    - 独立打开本文件时自动挂载到 .effect-stage（撑满视口，仅作演示）。
+    - 嵌入：组件完全限制在传入容器内（.ff-root relative + overflow:hidden），所有喷发溅射与涟漪转场均在容器 Canvas 内绘制，绝不溢出 fixed 全屏；自适应父容器宽高与 DPR。
+    - 配置：window.EFFECT_CONFIG（加载本页前声明）或 mountEffect 的 config（浅合并默认值）：
+      label: 底部主文案（默认 "音效"）；
+      ariaLabel: 无障碍开关名（默认 "音效开关"）；
+      offText / onText: 状态语义文案（默认 "关" / "开"）；
+      icons: 是否显示左右极简指示图标（默认 true）；
+      trackWidth / trackHeight: 720×386 参考画幅下的轨道尺寸（默认 350 / 46）；
+      spikeCount: 驻留高刺主针数量（默认 7）；
+      glowColor: [r, g, b] 轨道发光铜橙色（默认 [247, 131, 96]）；
+      accentTextColor: [r, g, b] 开启态文字与指示色（默认 [232, 126, 86]）；
+      durationScale: 动画时长倍率（默认 1）；
+      qualityExample: 游戏官网画质切换配置示例 { label: "画质", offText: "流畅", onText: "极致" }；
+      onChange: 状态变更回调 (checked, meta)。
+    - 约束：0 外链；支持点击切换 + 按住拖拽（跟手滑动、尖刺压平、拖尾卫星珠、松手回弹）+ Enter/Space 键盘切换；
+      role="switch" / aria-checked / focus-visible；prefers-reduced-motion 直达终态且停帧；
+      稳态无演出时 running=false 停止 rAF；Canvas 循环内禁用 ctx.filter 与 ctx.shadowBlur（辉光与底图全部离屏预烘焙）；
+      仅在容器尺寸或 DPR 变化时重设 canvas 宽高。
+  -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>铁磁流体深色开关</title>
+  <title>铁磁流体开关</title>
   <style>
     * { box-sizing: border-box; }
     html, body {
       height: 100%;
       margin: 0;
+      padding: 0;
       background: #e3ddd6;
-      color: #1a140f;
-      font-family: system-ui, sans-serif;
+      font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
     }
-    #view {
+    .effect-stage {
       position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+    .ff-root {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .ff-canvas {
+      position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
       display: block;
       pointer-events: none;
     }
-    #switch {
-      position: fixed;
+    .ff-switch {
+      position: absolute;
       margin: 0;
       padding: 0;
       border: 0;
       background: transparent;
-      cursor: pointer;
+      cursor: grab;
       border-radius: 999px;
-      touch-action: manipulation;
+      touch-action: none;
+      -webkit-tap-highlight-color: transparent;
     }
-    #switch:focus { outline: none; }
-    #switch:focus-visible {
+    .ff-switch:active {
+      cursor: grabbing;
+    }
+    .ff-switch:focus {
+      outline: none;
+    }
+    .ff-switch:focus-visible {
       outline: 3px solid #5c2e1c;
       outline-offset: 8px;
     }
-    html[data-theme="dark"] #switch:focus-visible {
-      outline-color: #f6f1ea;
+    .ff-root[data-theme="dark"] .ff-switch:focus-visible {
+      outline-color: #f6d5c4;
     }
   </style>
 </head>
 <body>
-  <canvas id="view" aria-hidden="true"></canvas>
-  <button id="switch" type="button" role="switch" aria-checked="false" aria-label="深色模式"></button>
+  <div class="effect-stage" id="stage"></div>
   <script>
-    const canvas = document.getElementById("view");
-    const button = document.getElementById("switch");
-    const ctx = canvas.getContext("2d", { alpha: false });
-    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    (function () {
+      "use strict";
 
-    const LIGHT_TOP = [227, 221, 214];
-    const LIGHT_BOT = [214, 208, 200];
-    const DARK_TOP = [90, 88, 86];
-    const DARK_BOT = [12, 4, 2];
-    const BLACK = [18, 14, 12];
-    const COPPER = [226, 118, 78];
-    const COPPER_HOT = [245, 156, 118];
+      var DEFAULT_CONFIG = {
+        label: "音效",
+        ariaLabel: "音效开关",
+        offText: "关",
+        onText: "开",
+        icons: true,
+        trackWidth: 350,
+        trackHeight: 46,
+        spikeCount: 7,
+        glowColor: [247, 131, 96],
+        accentTextColor: [232, 126, 86],
+        durationScale: 1,
+        qualityExample: {
+          label: "画质",
+          offText: "流畅",
+          onText: "极致"
+        },
+        onChange: null
+      };
 
-    let target = 0;
-    let shown = 0;
-    let reduceMotion = motionQuery.matches;
-    let running = false;
-    let last = 0;
-
-    function mix(a, b, t) {
-      return [
-        a[0] + (b[0] - a[0]) * t,
-        a[1] + (b[1] - a[1]) * t,
-        a[2] + (b[2] - a[2]) * t
-      ];
-    }
-    function rgb(c, a) {
-      const r = Math.round(c[0]);
-      const g = Math.round(c[1]);
-      const b = Math.round(c[2]);
-      return a == null ? "rgb(" + r + "," + g + "," + b + ")" : "rgba(" + r + "," + g + "," + b + "," + a + ")";
-    }
-    function smooth(t) {
-      const x = Math.min(1, Math.max(0, t));
-      return x * x * (3 - 2 * x);
-    }
-
-    function layout() {
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      canvas.width = Math.max(1, Math.round(w * dpr));
-      canvas.height = Math.max(1, Math.round(h * dpr));
-      canvas.style.width = w + "px";
-      canvas.style.height = h + "px";
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      return { w: w, h: h };
-    }
-
-    function blobPath(cx, cy, rx, ry, amp, time, flatten) {
-      const steps = 96;
-      ctx.beginPath();
-      for (let i = 0; i <= steps; i++) {
-        const a = (i / steps) * Math.PI * 2;
-        const lobe =
-          Math.sin(a * 2 + time * 0.45) * 0.16 +
-          Math.sin(a * 3 - time * 0.7) * 0.08 +
-          Math.sin(a * 5 + time * 0.35) * 0.05;
-        const spike = Math.pow(Math.max(0, Math.sin(a * 7 + time * 0.9)), 2) * 0.14;
-        let r = 1 + amp * (lobe + spike);
-        if (Math.sin(a) > 0) r *= 1 - flatten * Math.sin(a) * 0.28;
-        const x = cx + Math.cos(a) * rx * r;
-        const y = cy + Math.sin(a) * ry * r;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+      if (!window.EFFECT_CONFIG) {
+        window.EFFECT_CONFIG = Object.assign({}, DEFAULT_CONFIG);
       }
-      ctx.closePath();
-    }
 
-    function drawBlob(cx, cy, rx, ry, amp, time, fill, flatten) {
-      blobPath(cx, cy, rx, ry, amp, time, flatten);
-      ctx.fillStyle = rgb(fill);
-      ctx.fill();
-      ctx.save();
-      ctx.clip();
-      const g = ctx.createRadialGradient(cx - rx * 0.2, cy - ry * 0.28, rx * 0.05, cx, cy, Math.max(rx, ry) * 0.95);
-      g.addColorStop(0, rgb(mix(fill, [255, 214, 190], 0.22)));
-      g.addColorStop(0.55, rgb(fill));
-      g.addColorStop(1, rgb(mix(fill, [4, 2, 1], 0.55)));
-      ctx.fillStyle = g;
-      ctx.fillRect(cx - rx * 2, cy - ry * 2, rx * 4, ry * 4);
-      ctx.restore();
-    }
-
-    function draw(now) {
-      const view = layout();
-      const w = view.w;
-      const h = view.h;
-      const t = smooth(shown);
-      const morph = Math.sin(Math.PI * shown);
-      const still = reduceMotion || (target === 1 && shown >= 1);
-      const time = still ? 0 : now * 0.001;
-      const burst = still ? 0 : Math.pow(Math.max(0, Math.sin(time * 0.65)), 6);
-      const copperAmt = still ? t : Math.min(1, t * 0.92 + (1 - t) * burst * 0.85 + morph * 0.35);
-
-      const top = mix(LIGHT_TOP, DARK_TOP, t);
-      const bot = mix(LIGHT_BOT, DARK_BOT, t);
-      const sky = ctx.createLinearGradient(0, 0, 0, h);
-      sky.addColorStop(0, rgb(top));
-      sky.addColorStop(1, rgb(bot));
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, w, h);
-      const vignette = ctx.createRadialGradient(w * 0.5, h * 0.36, Math.min(w, h) * 0.12, w * 0.5, h * 0.62, Math.max(w, h) * 0.78);
-      vignette.addColorStop(0, "rgba(0,0,0,0)");
-      vignette.addColorStop(1, "rgba(6,4,3," + (0.14 + t * 0.5) + ")");
-      ctx.fillStyle = vignette;
-      ctx.fillRect(0, 0, w, h);
-
-      const unit = Math.min(w * 0.62, h * 0.72, 760);
-      const rx = unit * (0.15 + t * 0.2 + burst * (1 - t) * 0.045);
-      const ry = rx * (0.66 - t * 0.2);
-      const anchor = w < 700 ? 0.5 : 0.4;
-      let cx = w * (anchor + (0.5 - anchor) * t) + (1 - t) * burst * unit * 0.05;
-      const cy = h * 0.58;
-      const margin = rx * 1.35 + 28;
-      cx = Math.min(w - margin, Math.max(margin, cx));
-      const amp = still ? 0 : (1 - t) * 0.55 + morph * 1.05 + (1 - t) * burst * 0.35;
-      const fill = mix(BLACK, COPPER, copperAmt);
-
-      ctx.save();
-      ctx.fillStyle = "rgba(20,12,8," + (0.16 * (1 - t) + 0.28 * t) + ")";
-      ctx.beginPath();
-      ctx.ellipse(cx, cy + ry * 0.72, rx * 0.92, Math.max(8, ry * 0.18), 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      drawBlob(cx, cy, rx, ry, amp, time, fill, 0.65);
-      ctx.save();
-      blobPath(cx, cy, rx, ry, amp, time, 0.65);
-      ctx.clip();
-      const hx = cx - rx * 0.18 + burst * rx * 0.28;
-      const hy = cy - ry * 0.22;
-      const hot = ctx.createRadialGradient(hx, hy, 2, hx, hy, rx * 0.55);
-      hot.addColorStop(0, rgb(COPPER_HOT, 0.28 + copperAmt * 0.55));
-      hot.addColorStop(0.45, rgb(COPPER, 0.08 + copperAmt * 0.18));
-      hot.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = hot;
-      ctx.fillRect(cx - rx * 2, cy - ry * 2, rx * 4, ry * 4);
-      ctx.fillStyle = "rgba(255,236,220," + (0.08 + copperAmt * 0.2) + ")";
-      ctx.beginPath();
-      ctx.ellipse(hx, hy, rx * 0.16, ry * 0.1, -0.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      const hitW = Math.max(168, Math.min(w - 24, rx * 2.8));
-      const hitH = Math.max(96, ry * 3.1);
-      button.style.left = Math.round(cx - hitW / 2) + "px";
-      button.style.top = Math.round(cy - hitH / 2) + "px";
-      button.style.width = Math.round(hitW) + "px";
-      button.style.height = Math.round(hitH) + "px";
-      const darkTheme = t > 0.5;
-      document.body.style.background = darkTheme ? "#120402" : "#e3ddd6";
-      document.documentElement.dataset.theme = darkTheme ? "dark" : "light";
-    }
-
-    function tick(now) {
-      if (!last) last = now;
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-      if (reduceMotion) shown = target;
-      else if (shown < target) shown = Math.min(target, shown + dt / 0.46);
-      else if (shown > target) shown = Math.max(target, shown - dt / 0.46);
-      draw(now);
-      if (reduceMotion || (target === 1 && shown >= 1)) {
-        running = false;
-        return;
+      function clamp(v, lo, hi) {
+        return v < lo ? lo : v > hi ? hi : v;
       }
-      requestAnimationFrame(tick);
-    }
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+      function mixRgb(a, b, t) {
+        return [
+          a[0] + (b[0] - a[0]) * t,
+          a[1] + (b[1] - a[1]) * t,
+          a[2] + (b[2] - a[2]) * t
+        ];
+      }
+      function rgba(c, a) {
+        return "rgba(" + Math.round(c[0]) + "," + Math.round(c[1]) + "," + Math.round(c[2]) + "," + a + ")";
+      }
+      function easeOutCubic(t) {
+        var u = 1 - clamp(t, 0, 1);
+        return 1 - u * u * u;
+      }
+      function easeInOutCubic(t) {
+        var x = clamp(t, 0, 1);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+      function easeOutQuint(t) {
+        var u = 1 - clamp(t, 0, 1);
+        return 1 - u * u * u * u * u;
+      }
 
-    function start() {
-      if (running) return;
-      running = true;
-      last = 0;
-      requestAnimationFrame(tick);
-    }
+      function stadiumPath(ctx, x, y, w, h, r) {
+        var rad = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.lineTo(x + w - rad, y);
+        ctx.arcTo(x + w, y, x + w, y + rad, rad);
+        ctx.lineTo(x + w, y + h - rad);
+        ctx.arcTo(x + w, y + h, x + w - rad, y + h, rad);
+        ctx.lineTo(x + rad, y + h);
+        ctx.arcTo(x, y + h, x, y + h - rad, rad);
+        ctx.lineTo(x, y + rad);
+        ctx.arcTo(x, y, x + rad, y, rad);
+        ctx.closePath();
+      }
 
-    button.addEventListener("click", function () {
-      target = target ? 0 : 1;
-      button.setAttribute("aria-checked", target ? "true" : "false");
-      if (reduceMotion) {
-        shown = target;
-        draw(performance.now());
-      } else start();
-    });
+      function hash1(n) {
+        var s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+        return s - Math.floor(s);
+      }
 
-    motionQuery.addEventListener("change", function () {
-      reduceMotion = motionQuery.matches;
-      if (reduceMotion) {
-        shown = target;
-        draw(performance.now());
-      } else start();
-    });
-    window.addEventListener("resize", function () { draw(performance.now()); });
-    draw(performance.now());
-    if (!reduceMotion) start();
+      function makeOffscreen(w, h) {
+        var c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(w));
+        c.height = Math.max(1, Math.round(h));
+        return c;
+      }
+
+      function createInstance(container, userConfig) {
+        var cfg = Object.assign({}, DEFAULT_CONFIG, window.EFFECT_CONFIG || {}, userConfig || {});
+        var motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+        var reduceMotion = motionQuery.matches;
+
+        var root = document.createElement("div");
+        root.className = "ff-root";
+        root.setAttribute("data-theme", "light");
+
+        var canvas = document.createElement("canvas");
+        canvas.className = "ff-canvas";
+        canvas.setAttribute("aria-hidden", "true");
+
+        var button = document.createElement("button");
+        button.className = "ff-switch";
+        button.type = "button";
+        button.setAttribute("role", "switch");
+        button.setAttribute("aria-checked", "false");
+        button.setAttribute("aria-label", cfg.ariaLabel || cfg.label || "音效开关");
+
+        root.appendChild(canvas);
+        root.appendChild(button);
+        container.appendChild(root);
+
+        var ctx = canvas.getContext("2d", { alpha: false });
+
+        var viewW = 0;
+        var viewH = 0;
+        var dpr = 1;
+        var scale = 1;
+        var cx = 0;
+        var cy = 0;
+        var tw = 350;
+        var th = 46;
+        var tr = 23;
+        var trackX = 0;
+        var trackY = 0;
+        var leftX = 0;
+        var rightX = 0;
+
+        var bgLight = null;
+        var bgDark = null;
+        var trackOff = null;
+        var trackOn = null;
+        var trackGlow = null;
+        var trackPad = 48;
+        var glowCacheKey = "";
+
+        var spikeSeeds = [];
+        function rebuildSpikes() {
+          spikeSeeds.length = 0;
+          var primary = Math.max(5, Math.round(cfg.spikeCount || 7));
+          var total = primary + 8;
+          for (var i = 0; i < total; i++) {
+            var isPrimary = i < primary;
+            var u = isPrimary
+              ? (i + 0.5) / primary * 2 - 1
+              : (hash1(i * 3.1) * 2 - 1) * 0.96;
+            var centerWeight = 1 - Math.abs(u) * 0.52;
+            spikeSeeds.push({
+              u: u,
+              isPrimary: isPrimary,
+              hOff: isPrimary ? 16 + centerWeight * 16 : 6 + hash1(i * 7.3) * 10,
+              hOn: isPrimary ? 54 + centerWeight * 40 + hash1(i * 5.7) * 12 : 24 + centerWeight * 28 + hash1(i * 9.2) * 14,
+              baseW: isPrimary ? 10 + hash1(i * 2.3) * 4 : 6 + hash1(i * 4.1) * 3,
+              lean: u * (isPrimary ? 0.36 : 0.48) + (hash1(i * 11.7) - 0.5) * 0.14,
+              phase: hash1(i * 17.3) * Math.PI * 2,
+              depth: isPrimary ? 0.5 + hash1(i * 6.1) * 0.5 : hash1(i * 8.9) * 0.65
+            });
+          }
+          spikeSeeds.sort(function (a, b) { return a.depth - b.depth; });
+        }
+        rebuildSpikes();
+
+        var splashPts = [];
+        var SPLASH_COUNT = 56;
+        for (var i = 0; i < SPLASH_COUNT; i++) {
+          var ang = (i / SPLASH_COUNT) * Math.PI * 2;
+          var lobe =
+            0.76 +
+            0.24 * Math.pow(Math.sin(ang * 5 + 0.4) * 0.5 + 0.5, 2) +
+            0.18 * (hash1(i * 4.3 + 1.2) - 0.35) +
+            0.12 * Math.sin(ang * 9 + 1.7);
+          if (Math.sin(ang) > 0.25) lobe *= 1.18;
+          splashPts.push({ ang: ang, lobe: lobe });
+        }
+
+        var checked = false;
+        var phase = "off-idle";
+        var phaseTime = 0;
+        var pos = 0;
+        var vel = 0;
+        var tailPos = 0;
+        var dragTarget = 0;
+        var glowLevel = 0;
+        var glowClipPos = 1;
+        var darkLevel = 0;
+        var rippleProgress = 0;
+        var splashProgress = 0;
+        var spikeLevel = 0.28;
+        var beadPos = -1;
+        var beadSize = 0;
+        var snapTarget = 0;
+        var running = false;
+        var rafId = 0;
+        var lastNow = 0;
+
+        var activePointerId = null;
+        var downX = 0;
+        var downY = 0;
+        var movedDrag = false;
+
+        function dur(sec) {
+          return Math.max(0.05, sec * (cfg.durationScale || 1));
+        }
+
+        function bakeBackgrounds() {
+          bgLight = makeOffscreen(viewW * dpr, viewH * dpr);
+          var lc = bgLight.getContext("2d");
+          lc.setTransform(dpr, 0, 0, dpr, 0, 0);
+          var lGrad = lc.createRadialGradient(
+            viewW * 0.5, viewH * 0.62, Math.min(viewW, viewH) * 0.06,
+            viewW * 0.5, viewH * 0.52, Math.max(viewW, viewH) * 0.72
+          );
+          lGrad.addColorStop(0, "#ede7df");
+          lGrad.addColorStop(0.45, "#ded8d0");
+          lGrad.addColorStop(0.78, "#c9c3bb");
+          lGrad.addColorStop(1, "#a9a39c");
+          lc.fillStyle = lGrad;
+          lc.fillRect(0, 0, viewW, viewH);
+
+          bgDark = makeOffscreen(viewW * dpr, viewH * dpr);
+          var dc = bgDark.getContext("2d");
+          dc.setTransform(dpr, 0, 0, dpr, 0, 0);
+          var dGrad = dc.createRadialGradient(
+            viewW * 0.5, viewH * 0.24, Math.min(viewW, viewH) * 0.04,
+            viewW * 0.5, viewH * 0.55, Math.max(viewW, viewH) * 0.78
+          );
+          dGrad.addColorStop(0, "#3b3a3a");
+          dGrad.addColorStop(0.32, "#1c1816");
+          dGrad.addColorStop(0.68, "#0d0806");
+          dGrad.addColorStop(1, "#050202");
+          dc.fillStyle = dGrad;
+          dc.fillRect(0, 0, viewW, viewH);
+
+          var dWarm = dc.createRadialGradient(
+            cx - tw * 0.12, cy, tr * 0.5,
+            cx, cy, tw * 1.15
+          );
+          dWarm.addColorStop(0, rgba(cfg.glowColor, 0.22));
+          dWarm.addColorStop(0.45, rgba(cfg.glowColor, 0.05));
+          dWarm.addColorStop(1, "rgba(0,0,0,0)");
+          dc.fillStyle = dWarm;
+          dc.fillRect(0, 0, viewW, viewH);
+        }
+
+        function bakeTracks() {
+          var cw = tw + trackPad * 2;
+          var ch = th + trackPad * 2;
+          var ox = trackPad;
+          var oy = trackPad;
+
+          trackOff = makeOffscreen(cw * dpr, ch * dpr);
+          var oc = trackOff.getContext("2d");
+          oc.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          stadiumPath(oc, ox, oy + 1.5 * scale, tw, th, tr);
+          oc.fillStyle = "rgba(255,255,255,0.68)";
+          oc.fill();
+
+          stadiumPath(oc, ox, oy - 1 * scale, tw, th, tr);
+          oc.fillStyle = "rgba(70,66,62,0.16)";
+          oc.fill();
+
+          oc.save();
+          stadiumPath(oc, ox, oy, tw, th, tr);
+          oc.clip();
+
+          var bed = oc.createLinearGradient(0, oy, 0, oy + th);
+          bed.addColorStop(0, "#8f8c8b");
+          bed.addColorStop(0.28, "#bab7b6");
+          bed.addColorStop(0.45, "#cac8c9");
+          bed.addColorStop(1, "#c2c0c1");
+          oc.fillStyle = bed;
+          oc.fillRect(ox, oy, tw, th);
+
+          oc.save();
+          stadiumPath(oc, ox - 2 * scale, oy + 9 * scale, tw + 4 * scale, th + 12 * scale, tr + 2 * scale);
+          oc.rect(ox - 20, oy - 20, tw + 40, th + 40);
+          oc.fillStyle = "rgba(42,39,38,0.42)";
+          oc.fill("evenodd");
+          oc.restore();
+
+          stadiumPath(oc, ox + 0.5, oy + 0.5, tw - 1, th - 1, tr);
+          oc.strokeStyle = "rgba(45,42,40,0.38)";
+          oc.lineWidth = Math.max(1, 1.5 * scale);
+          oc.stroke();
+
+          stadiumPath(oc, ox + 1 * scale, oy + 1.5 * scale, tw - 2 * scale, th - 2 * scale, tr);
+          oc.strokeStyle = "rgba(255,255,255,0.3)";
+          oc.lineWidth = Math.max(1, 1 * scale);
+          oc.stroke();
+
+          oc.restore();
+
+          var gc = cfg.glowColor;
+          var coreHot = mixRgb(gc, [255, 224, 206], 0.52);
+          var wallDark = mixRgb(gc, [72, 20, 8], 0.58);
+
+          trackOn = makeOffscreen(cw * dpr, ch * dpr);
+          var nc = trackOn.getContext("2d");
+          nc.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          nc.save();
+          stadiumPath(nc, ox, oy, tw, th, tr);
+          nc.clip();
+
+          var hotBed = nc.createLinearGradient(0, oy, 0, oy + th);
+          hotBed.addColorStop(0, rgba(mixRgb(gc, [160, 56, 30], 0.45), 1));
+          hotBed.addColorStop(0.24, rgba(gc, 1));
+          hotBed.addColorStop(0.62, rgba(mixRgb(gc, [255, 198, 174], 0.35), 1));
+          hotBed.addColorStop(1, rgba(coreHot, 1));
+          nc.fillStyle = hotBed;
+          nc.fillRect(ox, oy, tw, th);
+
+          nc.save();
+          stadiumPath(nc, ox - 2 * scale, oy + 9.5 * scale, tw + 4 * scale, th + 12 * scale, tr + 2 * scale);
+          nc.rect(ox - 20, oy - 20, tw + 40, th + 40);
+          nc.fillStyle = rgba(wallDark, 0.42);
+          nc.fill("evenodd");
+          nc.restore();
+
+          var floorGlow = nc.createLinearGradient(ox, oy + th * 0.55, ox, oy + th);
+          floorGlow.addColorStop(0, "rgba(255,214,194,0)");
+          floorGlow.addColorStop(1, "rgba(255,236,222,0.58)");
+          nc.fillStyle = floorGlow;
+          nc.fillRect(ox, oy + th * 0.5, tw, th * 0.5);
+
+          stadiumPath(nc, ox + 0.5, oy + 0.5, tw - 1, th - 1, tr);
+          nc.strokeStyle = rgba(coreHot, 0.72);
+          nc.lineWidth = Math.max(1, 1.8 * scale);
+          nc.stroke();
+
+          nc.restore();
+
+          // Outer bloom pre-baked via layered translucent fills (zero shadowBlur / filter in loop)
+          trackGlow = makeOffscreen(cw * dpr, ch * dpr);
+          var hc = trackGlow.getContext("2d");
+          hc.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          var layers = 14;
+          for (var j = layers; j >= 1; j--) {
+            var frac = j / layers;
+            var spread = frac * 34 * scale;
+            stadiumPath(hc, ox - spread * 0.72, oy - spread * 0.6, tw + spread * 1.44, th + spread * 1.2, tr + spread * 0.6);
+            hc.fillStyle = rgba(gc, 0.022 + (1 - frac) * 0.036);
+            hc.fill();
+          }
+          stadiumPath(hc, ox - 2 * scale, oy - 2 * scale, tw + 4 * scale, th + 4 * scale, tr + 2 * scale);
+          hc.strokeStyle = rgba(coreHot, 0.34);
+          hc.lineWidth = Math.max(1.5, 4 * scale);
+          hc.stroke();
+        }
+
+        function updateLayout(force) {
+          var rect = root.getBoundingClientRect();
+          var w = Math.max(120, Math.round(rect.width));
+          var h = Math.max(80, Math.round(rect.height));
+          var nextDpr = Math.min(2, window.devicePixelRatio || 1);
+          var key = cfg.glowColor.join(",");
+
+          if (!force && w === viewW && h === viewH && nextDpr === dpr && key === glowCacheKey) {
+            return false;
+          }
+          viewW = w;
+          viewH = h;
+          dpr = nextDpr;
+          glowCacheKey = key;
+
+          canvas.width = Math.max(1, Math.round(viewW * dpr));
+          canvas.height = Math.max(1, Math.round(viewH * dpr));
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          scale = clamp(Math.min(viewW / 720, viewH / 386), 0.38, 2.2);
+          tw = cfg.trackWidth * scale;
+          th = cfg.trackHeight * scale;
+          tr = th / 2;
+          trackPad = Math.ceil(46 * scale);
+          cx = viewW * 0.5;
+          cy = viewH * 0.56;
+          trackX = cx - tw / 2;
+          trackY = cy - th / 2;
+          leftX = trackX + tr + 14 * scale;
+          rightX = trackX + tw - tr - 14 * scale;
+
+          bakeBackgrounds();
+          bakeTracks();
+
+          var hitW = tw + 26 * scale;
+          var hitH = th + 44 * scale;
+          button.style.left = Math.round(cx - hitW / 2) + "px";
+          button.style.top = Math.round(cy - hitH / 2 - 4 * scale) + "px";
+          button.style.width = Math.round(hitW) + "px";
+          button.style.height = Math.round(hitH) + "px";
+          return true;
+        }
+
+        function drawRippleWave(radius) {
+          if (radius <= 1) return;
+          var waveX = rightX;
+          var waveY = cy;
+          var maxR = Math.hypot(viewW, viewH) * 0.96;
+          var fadeOut = clamp(1 - (radius - maxR * 0.72) / (maxR * 0.28), 0, 1);
+
+          var rings = [
+            { off: 0, width: 12 * scale, color: "rgba(4,2,2," + (0.85 * fadeOut) + ")" },
+            { off: -5 * scale, width: 3.5 * scale, color: "rgba(182,178,176," + (0.48 * fadeOut) + ")" },
+            { off: -13 * scale, width: 9 * scale, color: "rgba(14,10,9," + (0.68 * fadeOut) + ")" },
+            { off: -21 * scale, width: 2.2 * scale, color: "rgba(145,140,138," + (0.34 * fadeOut) + ")" },
+            { off: -32 * scale, width: 14 * scale, color: "rgba(6,3,3," + (0.32 * fadeOut) + ")" }
+          ];
+          for (var j = 0; j < rings.length; j++) {
+            var ring = rings[j];
+            var rr = radius + ring.off;
+            if (rr <= 2) continue;
+            ctx.beginPath();
+            ctx.arc(waveX, waveY, rr, 0, Math.PI * 2);
+            ctx.strokeStyle = ring.color;
+            ctx.lineWidth = ring.width;
+            ctx.stroke();
+          }
+        }
+
+        function drawSplashPuddle(env) {
+          if (env <= 0.01) return;
+          var sx = cx - 4 * scale;
+          var sy = cy + 6 * scale;
+          var rxBase = (tw * 0.56 + 18 * scale) * lerp(0.55, 1.08, easeOutCubic(env));
+          var ryBase = (th * 1.42 + 26 * scale) * lerp(0.42, 1.25, easeOutCubic(env));
+          var alpha = clamp(env * 1.35, 0, 1);
+
+          ctx.save();
+          ctx.beginPath();
+          for (var k = 0; k < splashPts.length; k++) {
+            var p = splashPts[k];
+            var rr = p.lobe;
+            var px = sx + Math.cos(p.ang) * rxBase * rr;
+            var py = sy + Math.sin(p.ang) * ryBase * rr;
+            if (k === 0) {
+              ctx.moveTo(px, py);
+            } else {
+              var prev = splashPts[k - 1];
+              var pmx = sx + Math.cos((prev.ang + p.ang) * 0.5) * rxBase * ((prev.lobe + rr) * 0.52);
+              var pmy = sy + Math.sin((prev.ang + p.ang) * 0.5) * ryBase * ((prev.lobe + rr) * 0.52);
+              ctx.quadraticCurveTo(pmx, pmy, px, py);
+            }
+          }
+          ctx.closePath();
+
+          var rad = Math.min(tr, tw / 2, th / 2);
+          ctx.moveTo(trackX + rad, trackY);
+          ctx.lineTo(trackX + tw - rad, trackY);
+          ctx.arcTo(trackX + tw, trackY, trackX + tw, trackY + rad, rad);
+          ctx.lineTo(trackX + tw, trackY + th - rad);
+          ctx.arcTo(trackX + tw, trackY + th, trackX + tw - rad, trackY + th, rad);
+          ctx.lineTo(trackX + rad, trackY + th);
+          ctx.arcTo(trackX, trackY + th, trackX, trackY + th - rad, rad);
+          ctx.lineTo(trackX, trackY + rad);
+          ctx.arcTo(trackX, trackY, trackX + rad, trackY, rad);
+          ctx.closePath();
+
+          ctx.globalAlpha = alpha;
+          var pGrad = ctx.createRadialGradient(cx, cy, tr * 1.4, cx, cy, rxBase);
+          pGrad.addColorStop(0, "#1c0802");
+          pGrad.addColorStop(0.32, "#0b0403");
+          pGrad.addColorStop(1, "#050303");
+          ctx.fillStyle = pGrad;
+          ctx.fill("evenodd");
+
+          ctx.strokeStyle = "rgba(255,235,222," + (0.28 * alpha) + ")";
+          ctx.lineWidth = Math.max(1, 2 * scale);
+          ctx.beginPath();
+          for (var m = 0; m < splashPts.length; m += 2) {
+            var p2 = splashPts[m];
+            if (Math.sin(p2.ang) < -0.2 || Math.sin(p2.ang) > 0.65) {
+              var r2 = p2.lobe * 0.96;
+              var qx = sx + Math.cos(p2.ang) * rxBase * r2;
+              var qy = sy + Math.sin(p2.ang) * ryBase * r2;
+              ctx.moveTo(qx - 5 * scale, qy);
+              ctx.lineTo(qx + 5 * scale, qy + 1.5 * scale);
+            }
+          }
+          ctx.stroke();
+
+          var drops = [
+            { x: cx + tw * 0.56 + 16 * scale, y: cy + th * 1.85, r: 7.5 * scale },
+            { x: cx - tw * 0.52 - 20 * scale, y: cy - th * 0.95, r: 4.5 * scale },
+            { x: cx + tw * 0.25, y: cy + th * 2.2, r: 5 * scale }
+          ];
+          for (var d = 0; d < drops.length; d++) {
+            var dr = drops[d];
+            ctx.beginPath();
+            ctx.ellipse(dr.x, dr.y, dr.r * 1.25, dr.r * 0.78, 0.2, 0, Math.PI * 2);
+            ctx.fillStyle = "#080404";
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(dr.x - dr.r * 0.3, dr.y - dr.r * 0.22, dr.r * 0.26, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(255,244,236,0.75)";
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        function drawFerrofluidBody(time) {
+          var headX = lerp(leftX, rightX, pos);
+          var tX = lerp(leftX, rightX, tailPos);
+          var stretchDist = Math.abs(headX - tX);
+          var isStretching = stretchDist > 16 * scale;
+          var baseY = trackY + th - 2 * scale;
+
+          var crownBoost = clamp((spikeLevel - 0.28) / 0.72, 0, 1);
+          var rx = (43 + crownBoost * 9) * scale;
+          var ry = (31 + crownBoost * 6) * scale;
+
+          var speedStretch = clamp(Math.abs(vel) * 0.14, 0, 0.24);
+          rx *= 1 + speedStretch;
+          ry *= 1 - speedStretch * 0.32;
+
+          var bodyCy = baseY - ry * 0.72;
+
+          if (beadPos >= 0 && beadSize > 0.5) {
+            var bx = lerp(leftX, rightX, beadPos);
+            var by = cy + 3 * scale;
+            var br = beadSize * scale;
+            ctx.save();
+            ctx.fillStyle = "rgba(18,6,2,0.34)";
+            ctx.beginPath();
+            ctx.ellipse(bx, by + br * 0.75, br * 0.95, br * 0.36, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            var bg = ctx.createRadialGradient(bx - br * 0.3, by - br * 0.3, br * 0.1, bx, by, br);
+            bg.addColorStop(0, "#4a2214");
+            bg.addColorStop(0.35, "#0d0605");
+            bg.addColorStop(1, "#030203");
+            ctx.fillStyle = bg;
+            ctx.beginPath();
+            ctx.ellipse(bx, by, br * 1.12, br * 0.92, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = "rgba(255,248,242,0.92)";
+            ctx.beginPath();
+            ctx.ellipse(bx - br * 0.32, by - br * 0.34, br * 0.32, br * 0.22, -0.45, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          ctx.save();
+          stadiumPath(ctx, trackX, trackY, tw, th, tr);
+          ctx.clip();
+          ctx.fillStyle = "rgba(6,2,1," + (0.28 + glowLevel * 0.24) + ")";
+          var shLeft = Math.min(headX, tX) - rx * 0.9;
+          var shRight = Math.max(headX, tX) + rx * 0.9;
+          ctx.beginPath();
+          ctx.ellipse((shLeft + shRight) * 0.5, baseY - 2 * scale, (shRight - shLeft) * 0.52, 8 * scale, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          if (spikeLevel > 0.03) {
+            var breathe = running ? Math.sin(time * 5.2) * 0.04 : 0;
+            for (var s = 0; s < spikeSeeds.length; s++) {
+              var sp = spikeSeeds[s];
+              var sH = lerp(sp.hOff, sp.hOn, crownBoost) * (spikeLevel < 0.28 ? spikeLevel / 0.28 : 1);
+              sH *= (1 + breathe * Math.sin(sp.phase + time * 4.1)) * scale;
+              if (sH < 2 * scale) continue;
+
+              var sx = headX + sp.u * rx * 0.72;
+              var sy = bodyCy - ry * (0.28 + (1 - Math.abs(sp.u)) * 0.34);
+              var bw = sp.baseW * scale * (0.85 + crownBoost * 0.25);
+              var tipX = sx + sp.lean * sH * 0.72;
+              var tipY = sy - sH;
+
+              ctx.beginPath();
+              ctx.moveTo(sx - bw * 0.56, sy + 6 * scale);
+              ctx.quadraticCurveTo(sx - bw * 0.12, sy - sH * 0.48, tipX, tipY);
+              ctx.quadraticCurveTo(sx + bw * 0.14, sy - sH * 0.48, sx + bw * 0.56, sy + 6 * scale);
+              ctx.closePath();
+
+              var spGrad = ctx.createLinearGradient(sx - bw * 0.5, tipY, sx + bw * 0.5, sy);
+              spGrad.addColorStop(0, "#120d14");
+              spGrad.addColorStop(0.55, "#040306");
+              spGrad.addColorStop(1, glowLevel > 0.2 ? "#1e0c06" : "#07060a");
+              ctx.fillStyle = spGrad;
+              ctx.fill();
+
+              if (sp.isPrimary && sp.depth > 0.62) {
+                ctx.beginPath();
+                ctx.moveTo(sx - bw * 0.12, sy - sH * 0.15);
+                ctx.quadraticCurveTo(sx - bw * 0.05, sy - sH * 0.52, tipX, tipY + 1 * scale);
+                ctx.strokeStyle = "rgba(255,244,238," + (0.28 + crownBoost * 0.2) + ")";
+                ctx.lineWidth = Math.max(0.7, 1.15 * scale);
+                ctx.stroke();
+              }
+            }
+          }
+
+          if (isStretching) {
+            var dir = headX >= tX ? 1 : -1;
+            var tailR = 11 * scale;
+            var headR = ry * 0.78;
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(tX, bodyCy - tailR * 0.8);
+            ctx.quadraticCurveTo(
+              lerp(tX, headX, 0.48), bodyCy - tailR * 0.55,
+              headX - dir * rx * 0.25, bodyCy - headR * 0.85
+            );
+            ctx.lineTo(headX - dir * rx * 0.25, bodyCy + headR * 0.85);
+            ctx.quadraticCurveTo(
+              lerp(tX, headX, 0.48), bodyCy + tailR * 0.55,
+              tX, bodyCy + tailR * 0.8
+            );
+            ctx.closePath();
+            ctx.fillStyle = "#060405";
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(tX, bodyCy, tailR * 0.9, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.moveTo(tX + dir * 4 * scale, bodyCy - tailR * 0.35);
+            ctx.quadraticCurveTo(
+              lerp(tX, headX, 0.5), bodyCy - tailR * 0.42,
+              headX - dir * rx * 0.35, bodyCy - headR * 0.48
+            );
+            ctx.strokeStyle = "rgba(255,248,244,0.88)";
+            ctx.lineWidth = Math.max(1.5, 4.2 * scale);
+            ctx.lineCap = "round";
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(headX - rx * 0.96, baseY - 2 * scale);
+          ctx.bezierCurveTo(
+            headX - rx * 1.06, bodyCy - ry * 0.28,
+            headX - rx * 0.62, bodyCy - ry * 1.04,
+            headX, bodyCy - ry * 1.0
+          );
+          ctx.bezierCurveTo(
+            headX + rx * 0.62, bodyCy - ry * 1.04,
+            headX + rx * 1.06, bodyCy - ry * 0.28,
+            headX + rx * 0.96, baseY - 2 * scale
+          );
+          ctx.quadraticCurveTo(headX, baseY + 4 * scale, headX - rx * 0.96, baseY - 2 * scale);
+          ctx.closePath();
+
+          var domeGrad = ctx.createRadialGradient(
+            headX - rx * 0.24, bodyCy - ry * 0.38, rx * 0.08,
+            headX, bodyCy + ry * 0.1, rx * 1.18
+          );
+          domeGrad.addColorStop(0, "#1c1820");
+          domeGrad.addColorStop(0.32, "#060408");
+          domeGrad.addColorStop(0.84, "#030204");
+          domeGrad.addColorStop(1, "#000000");
+          ctx.fillStyle = domeGrad;
+          ctx.fill();
+
+          ctx.clip();
+          if (glowLevel > 0.02) {
+            var bounce = ctx.createLinearGradient(headX, baseY - 18 * scale, headX, baseY + 4 * scale);
+            bounce.addColorStop(0, "rgba(0,0,0,0)");
+            bounce.addColorStop(1, rgba(mixRgb(cfg.glowColor, [120, 42, 16], 0.55), 0.72 * glowLevel));
+            ctx.fillStyle = bounce;
+            ctx.fillRect(headX - rx * 1.2, baseY - 22 * scale, rx * 2.4, 30 * scale);
+          }
+
+          var specAlpha = lerp(0.92, 0.56, crownBoost);
+          ctx.fillStyle = "rgba(255,252,248," + specAlpha + ")";
+          ctx.beginPath();
+          ctx.ellipse(
+            headX - rx * 0.24,
+            bodyCy - ry * 0.34,
+            rx * (spikeLevel < 0.12 ? 0.28 : 0.18),
+            ry * (spikeLevel < 0.12 ? 0.19 : 0.13),
+            -0.55, 0, Math.PI * 2
+          );
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(headX - rx * 0.04, bodyCy + ry * 0.04, rx * 0.72, Math.PI * 1.12, Math.PI * 1.38);
+          ctx.strokeStyle = "rgba(255,248,244," + (0.62 * specAlpha) + ")";
+          ctx.lineWidth = Math.max(1.2, 2.8 * scale);
+          ctx.lineCap = "round";
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(headX + rx * 0.06, bodyCy + ry * 0.06, rx * 0.78, Math.PI * 1.72, Math.PI * 1.89);
+          ctx.strokeStyle = glowLevel > 0.2
+            ? rgba(mixRgb(cfg.glowColor, [255, 226, 210], 0.5), 0.55 * glowLevel)
+            : "rgba(240,236,232,0.34)";
+          ctx.lineWidth = Math.max(1, 2 * scale);
+          ctx.stroke();
+
+          ctx.restore();
+        }
+
+        function drawLabelsAndIcons() {
+          var labelY = trackY + th + 26 * scale;
+          var offTextCol = [92, 87, 82];
+          var onTextCol = cfg.accentTextColor || [232, 126, 86];
+          var col = mixRgb(offTextCol, onTextCol, clamp(darkLevel * 0.7 + glowLevel * 0.45, 0, 1));
+          var labelAlpha = lerp(0.84, 0.96, glowLevel);
+
+          var text = cfg.label || "音效";
+          var fontSize = Math.max(10, Math.round(11.5 * scale));
+          ctx.save();
+          ctx.font = "600 " + fontSize + "px system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = rgba(col, labelAlpha);
+          var chars = Array.from(text);
+          var tracking = fontSize * 0.42;
+          var totalW = 0;
+          for (var c = 0; c < chars.length; c++) {
+            totalW += ctx.measureText(chars[c]).width + (c < chars.length - 1 ? tracking : 0);
+          }
+          var cursorX = cx - totalW / 2;
+          for (var c2 = 0; c2 < chars.length; c2++) {
+            var ch = chars[c2];
+            var cw = ctx.measureText(ch).width;
+            ctx.fillText(ch, cursorX + cw / 2, labelY);
+            cursorX += cw + tracking;
+          }
+
+          if (cfg.icons !== false) {
+            var leftIconX = trackX + tr + 4 * scale;
+            var iconR = Math.max(4.5, 7 * scale);
+            ctx.beginPath();
+            ctx.arc(leftIconX, labelY, iconR, 0, Math.PI * 2);
+            ctx.strokeStyle = rgba(mixRgb([88, 84, 80], [110, 96, 88], darkLevel), lerp(0.75, 0.25, darkLevel));
+            ctx.lineWidth = Math.max(1, 1.3 * scale);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(leftIconX, labelY, iconR * 0.56, Math.PI * 0.15, Math.PI * 0.85);
+            ctx.stroke();
+
+            var rightIconX = trackX + tw - tr - 4 * scale;
+            var barH = Math.max(7, 11.5 * scale);
+            var barW = Math.max(1.8, 2.6 * scale);
+            ctx.fillStyle = rgba(mixRgb([108, 102, 98], mixRgb(cfg.glowColor, [255, 214, 194], 0.3), glowLevel), lerp(0.65, 1, glowLevel));
+            ctx.beginPath();
+            ctx.roundRect(rightIconX - barW / 2, labelY - barH / 2, barW, barH, barW / 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        function render(now) {
+          var time = now * 0.001;
+
+          ctx.drawImage(bgLight, 0, 0, viewW, viewH);
+
+          var maxR = Math.hypot(viewW, viewH) * 0.96;
+          if (phase === "rippling") {
+            var rad = easeOutCubic(rippleProgress) * maxR;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(rightX, cy, Math.max(1, rad), 0, Math.PI * 2);
+            ctx.clip();
+            ctx.drawImage(bgDark, 0, 0, viewW, viewH);
+            ctx.restore();
+            drawRippleWave(rad);
+          } else if (darkLevel > 0.005) {
+            ctx.save();
+            ctx.globalAlpha = darkLevel;
+            ctx.drawImage(bgDark, 0, 0, viewW, viewH);
+            ctx.restore();
+          }
+
+          ctx.drawImage(trackOff, trackX - trackPad, trackY - trackPad, tw + trackPad * 2, th + trackPad * 2);
+
+          if (glowLevel > 0.005) {
+            ctx.save();
+            if (glowClipPos < 0.995) {
+              var clipRight = lerp(leftX + 18 * scale, trackX + tw + trackPad, glowClipPos);
+              ctx.beginPath();
+              ctx.rect(trackX - trackPad, trackY - trackPad, Math.max(0, clipRight - (trackX - trackPad)), th + trackPad * 2);
+              ctx.clip();
+            }
+            ctx.globalAlpha = glowLevel;
+            ctx.drawImage(trackGlow, trackX - trackPad, trackY - trackPad, tw + trackPad * 2, th + trackPad * 2);
+            ctx.drawImage(trackOn, trackX - trackPad, trackY - trackPad, tw + trackPad * 2, th + trackPad * 2);
+            ctx.restore();
+          }
+
+          if (splashProgress > 0.01) {
+            drawSplashPuddle(splashProgress);
+          }
+
+          drawFerrofluidBody(time);
+          drawLabelsAndIcons();
+
+          root.setAttribute("data-theme", darkLevel > 0.45 ? "dark" : "light");
+        }
+
+        function settleToState(isOn) {
+          checked = !!isOn;
+          button.setAttribute("aria-checked", checked ? "true" : "false");
+          phase = checked ? "on-idle" : "off-idle";
+          phaseTime = 0;
+          pos = checked ? 1 : 0;
+          tailPos = pos;
+          vel = 0;
+          glowLevel = checked ? 1 : 0;
+          glowClipPos = 1;
+          darkLevel = checked ? 1 : 0;
+          rippleProgress = checked ? 1 : 0;
+          splashProgress = 0;
+          spikeLevel = checked ? 1.0 : 0.28;
+          beadPos = -1;
+          beadSize = 0;
+          running = false;
+          render(performance.now());
+        }
+
+        function notifyChange(source) {
+          if (typeof cfg.onChange === "function") {
+            try {
+              cfg.onChange(checked, {
+                source: source,
+                text: checked ? cfg.onText : cfg.offText
+              });
+            } catch (_e) { /* swallow consumer error */ }
+          }
+        }
+
+        function startLoop() {
+          if (running) return;
+          running = true;
+          lastNow = 0;
+          rafId = requestAnimationFrame(tick);
+        }
+
+        function triggerToggle(source) {
+          checked = !checked;
+          button.setAttribute("aria-checked", checked ? "true" : "false");
+          notifyChange(source || "toggle");
+          if (reduceMotion) {
+            settleToState(checked);
+            return;
+          }
+          phaseTime = 0;
+          if (checked) {
+            phase = "stretching";
+            glowClipPos = 0.25;
+            beadPos = pos;
+            beadSize = 7;
+          } else {
+            phase = "collapsing";
+            splashProgress = 0;
+            beadPos = -1;
+            beadSize = 0;
+          }
+          startLoop();
+        }
+
+        function tick(now) {
+          if (!running) return;
+          if (!lastNow) lastNow = now;
+          var dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+          lastNow = now;
+          phaseTime += dt;
+
+          if (phase === "stretching") {
+            var sd = dur(0.20);
+            var p = clamp(phaseTime / sd, 0, 1);
+            pos = lerp(0, 1, easeOutQuint(p));
+            tailPos = lerp(0, 0.42, easeInOutCubic(p));
+            glowLevel = lerp(0, 0.92, easeOutCubic(p));
+            glowClipPos = clamp(pos + 0.12, 0.2, 1);
+            spikeLevel = lerp(0.28, 0.42, p);
+            beadPos = lerp(0.08, 0.24, p);
+            beadSize = lerp(9, 7, p);
+            darkLevel = 0;
+            splashProgress = 0;
+            if (p >= 1) {
+              phase = "erupting";
+              phaseTime = 0;
+              tailPos = 1;
+              glowClipPos = 1;
+            }
+          } else if (phase === "erupting") {
+            var ed = dur(0.20);
+            var ep = clamp(phaseTime / ed, 0, 1);
+            pos = 1;
+            tailPos = 1;
+            glowLevel = 1;
+            glowClipPos = 1;
+            splashProgress = Math.sin(ep * Math.PI * 0.65);
+            spikeLevel = lerp(0.42, 0.95, easeOutCubic(ep));
+            beadPos = lerp(0.24, 0.56, ep);
+            beadSize = lerp(7, 4.5, ep);
+            if (ep >= 1) {
+              phase = "rippling";
+              phaseTime = 0;
+              rippleProgress = 0;
+            }
+          } else if (phase === "rippling") {
+            var rd = dur(0.42);
+            var rp = clamp(phaseTime / rd, 0, 1);
+            rippleProgress = rp;
+            darkLevel = easeOutCubic(rp);
+            splashProgress = Math.max(0, 1 - rp * 2.2);
+            spikeLevel = lerp(0.95, 1.0, rp);
+            glowLevel = 1;
+            beadPos = -1;
+            beadSize = 0;
+            if (rp >= 1) {
+              settleToState(true);
+              return;
+            }
+          } else if (phase === "collapsing") {
+            var gd = dur(0.13);
+            var cd = dur(0.50);
+            var gp = clamp(phaseTime / gd, 0, 1);
+            var cp = clamp(phaseTime / cd, 0, 1);
+            glowLevel = 1 - easeOutCubic(gp);
+            darkLevel = 1 - easeOutCubic(clamp(phaseTime / dur(0.30), 0, 1));
+            pos = 1 - easeInOutCubic(cp);
+            tailPos = lerp(pos, Math.min(1, pos + 0.18), Math.sin(cp * Math.PI));
+            spikeLevel = lerp(1.0, 0.28, easeOutCubic(cp));
+            splashProgress = 0;
+            glowClipPos = 1;
+            if (cp >= 1) {
+              settleToState(false);
+              return;
+            }
+          } else if (phase === "dragging") {
+            var prevPos = pos;
+            pos += (dragTarget - pos) * Math.min(1, dt * 18);
+            vel = (pos - prevPos) / dt;
+            tailPos = pos;
+            spikeLevel += (0 - spikeLevel) * Math.min(1, dt * 16);
+            glowLevel = clamp(pos * 1.15, 0, 1);
+            glowClipPos = clamp(pos + 0.08, 0.08, 1);
+            darkLevel = checked ? lerp(0.35, 1, pos) : 0;
+            splashProgress = 0;
+            if (Math.abs(vel) > 0.35) {
+              var lagDir = vel > 0 ? -1 : 1;
+              var desiredBead = clamp(pos + lagDir * 0.22, 0.04, 0.96);
+              if (beadPos < 0) beadPos = desiredBead;
+              else beadPos += (desiredBead - beadPos) * Math.min(1, dt * 9);
+              beadSize += (7.5 - beadSize) * Math.min(1, dt * 10);
+            } else {
+              beadSize += (0 - beadSize) * Math.min(1, dt * 10);
+              if (beadSize < 0.6) beadPos = -1;
+            }
+          } else if (phase === "snapping-back") {
+            var force = (snapTarget - pos) * 140;
+            vel = (vel + force * dt) * Math.exp(-12 * dt);
+            pos += vel * dt;
+            pos = clamp(pos, -0.04, 1.04);
+            tailPos = pos;
+            var targetSpike = snapTarget === 1 ? 1.0 : 0.28;
+            spikeLevel += (targetSpike - spikeLevel) * Math.min(1, dt * 8);
+            glowLevel += (snapTarget - glowLevel) * Math.min(1, dt * 9);
+            glowClipPos = snapTarget === 1 ? 1 : clamp(pos + 0.08, 0.08, 1);
+            darkLevel += (snapTarget - darkLevel) * Math.min(1, dt * 8);
+            beadSize += (0 - beadSize) * Math.min(1, dt * 12);
+            if (beadSize < 0.6) beadPos = -1;
+            if (Math.abs(pos - snapTarget) < 0.004 && Math.abs(vel) < 0.02) {
+              settleToState(snapTarget === 1);
+              return;
+            }
+          } else {
+            running = false;
+            return;
+          }
+
+          render(now);
+          rafId = requestAnimationFrame(tick);
+        }
+
+        function pointerToPos(clientX) {
+          return clamp((clientX - leftX) / Math.max(1, rightX - leftX), 0, 1);
+        }
+
+        function onPointerDown(e) {
+          if (e.button !== 0 && e.pointerType === "mouse") return;
+          activePointerId = e.pointerId;
+          downX = e.clientX;
+          downY = e.clientY;
+          movedDrag = false;
+          try { button.setPointerCapture(e.pointerId); } catch (_err) {}
+        }
+
+        function onPointerMove(e) {
+          if (activePointerId !== e.pointerId) return;
+          var dx = e.clientX - downX;
+          var dy = e.clientY - downY;
+          if (!movedDrag && Math.hypot(dx, dy) > 6) {
+            movedDrag = true;
+            if (!reduceMotion) {
+              phase = "dragging";
+              phaseTime = 0;
+              startLoop();
+            }
+          }
+          if (movedDrag) {
+            var rect = root.getBoundingClientRect();
+            dragTarget = pointerToPos(e.clientX - rect.left);
+            if (reduceMotion) {
+              pos = dragTarget;
+              spikeLevel = 0;
+              glowLevel = pos;
+              glowClipPos = clamp(pos + 0.08, 0.08, 1);
+              render(performance.now());
+            }
+          }
+        }
+
+        function onPointerUp(e) {
+          if (activePointerId !== e.pointerId) return;
+          try { button.releasePointerCapture(e.pointerId); } catch (_err) {}
+          activePointerId = null;
+
+          if (!movedDrag) {
+            triggerToggle("click");
+            return;
+          }
+          var nextChecked = dragTarget >= 0.5;
+          var changed = nextChecked !== checked;
+          checked = nextChecked;
+          button.setAttribute("aria-checked", checked ? "true" : "false");
+          if (changed) notifyChange("drag");
+          if (reduceMotion) {
+            settleToState(checked);
+            return;
+          }
+          snapTarget = checked ? 1 : 0;
+          phase = "snapping-back";
+          phaseTime = 0;
+          startLoop();
+        }
+
+        function onKeyDown(e) {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            triggerToggle("keyboard");
+          }
+        }
+
+        function onMotionChange() {
+          reduceMotion = motionQuery.matches;
+          if (reduceMotion) settleToState(checked);
+        }
+
+        var resizeObserver = null;
+        function onResize() {
+          if (updateLayout(false)) {
+            render(performance.now());
+          }
+        }
+
+        button.addEventListener("pointerdown", onPointerDown);
+        button.addEventListener("pointermove", onPointerMove);
+        button.addEventListener("pointerup", onPointerUp);
+        button.addEventListener("pointercancel", onPointerUp);
+        button.addEventListener("keydown", onKeyDown);
+        motionQuery.addEventListener("change", onMotionChange);
+        if (typeof ResizeObserver === "function") {
+          resizeObserver = new ResizeObserver(onResize);
+          resizeObserver.observe(root);
+        } else {
+          window.addEventListener("resize", onResize);
+        }
+
+        updateLayout(true);
+        settleToState(false);
+
+        return {
+          destroy: function () {
+            running = false;
+            if (rafId) cancelAnimationFrame(rafId);
+            button.removeEventListener("pointerdown", onPointerDown);
+            button.removeEventListener("pointermove", onPointerMove);
+            button.removeEventListener("pointerup", onPointerUp);
+            button.removeEventListener("pointercancel", onPointerUp);
+            button.removeEventListener("keydown", onKeyDown);
+            motionQuery.removeEventListener("change", onMotionChange);
+            if (resizeObserver) resizeObserver.disconnect();
+            else window.removeEventListener("resize", onResize);
+            if (root.parentNode) root.parentNode.removeChild(root);
+          },
+          update: function (nextConfig) {
+            Object.assign(cfg, nextConfig || {});
+            button.setAttribute("aria-label", cfg.ariaLabel || cfg.label || "音效开关");
+            rebuildSpikes();
+            updateLayout(true);
+            render(performance.now());
+          },
+          setChecked: function (val, immediate) {
+            var next = !!val;
+            if (immediate || reduceMotion) {
+              settleToState(next);
+            } else if (next !== checked) {
+              triggerToggle("api");
+            }
+          },
+          getState: function () {
+            return {
+              checked: checked,
+              phase: phase,
+              running: running,
+              pos: Number(pos.toFixed(4)),
+              spikeLevel: Number(spikeLevel.toFixed(4)),
+              glowLevel: Number(glowLevel.toFixed(4)),
+              darkLevel: Number(darkLevel.toFixed(4)),
+              reducedMotion: reduceMotion
+            };
+          }
+        };
+      }
+
+      window.mountEffect = createInstance;
+
+      var stage = document.getElementById("stage");
+      if (stage && !window.__FF_MANUAL_MOUNT) {
+        window.__FF_INSTANCE = createInstance(stage, window.EFFECT_CONFIG);
+      }
+    })();
   </script>
 </body>
 </html>
