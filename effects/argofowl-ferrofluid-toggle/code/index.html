@@ -101,7 +101,7 @@
         trackHeight: 46,
         spikeCount: 7,
         glowColor: [247, 131, 96],
-        accentTextColor: [232, 126, 86],
+        accentTextColor: [248, 178, 142],
         durationScale: 1,
         qualityExample: {
           label: "画质",
@@ -220,37 +220,36 @@
         var trackPad = 48;
         var glowCacheKey = "";
 
-        // 7 thick clustered primary spikes + 8 flanking shoulder spikes matching orig f024 silhouette
+        // Sculpted glossy radial ferrofluid spikes matching orig f024 sea-urchin clusters
         var spikeSeeds = [];
         function rebuildSpikes() {
           spikeSeeds.length = 0;
-          var primary = Math.max(6, Math.round(cfg.spikeCount || 7));
-          var total = primary + 8;
+          var primary = Math.max(7, Math.round(cfg.spikeCount || 7));
+          var total = primary + 11; // 18 radial tapered cones rooted cleanly inside dome
           for (var i = 0; i < total; i++) {
             var isPrimary = i < primary;
             var baseU = isPrimary
-              ? ((i + 0.5) / primary * 2 - 1) * 0.88 + (hash1(i * 19.3 + 2.7) - 0.5) * 0.14
-              : (hash1(i * 7.41 + 1.3) * 2 - 1) * 0.94;
-            var u = clamp(baseU, -0.95, 0.95);
-            var centerWeight = 1 - Math.abs(u) * 0.36;
+              ? ((i + 0.5) / primary * 2 - 1) * 0.86 + (hash1(i * 19.3 + 2.7) - 0.5) * 0.14
+              : (hash1(i * 7.41 + 1.3) * 2 - 1) * 0.92;
+            var u = clamp(baseU, -0.94, 0.94);
+            var centerWeight = 1 - Math.abs(u) * 0.34;
             spikeSeeds.push({
               u: u,
               isPrimary: isPrimary,
-              hOff: isPrimary ? 14 + centerWeight * 16 + hash1(i * 5.3) * 6 : 8 + centerWeight * 10 + hash1(i * 9.7) * 5,
+              hOff: isPrimary ? 12 + centerWeight * 16 + hash1(i * 5.3) * 5 : 6 + centerWeight * 10 + hash1(i * 9.7) * 5,
               hOn: isPrimary
-                ? 44 + centerWeight * 32 + hash1(i * 11.7) * 10
-                : 24 + centerWeight * 24 + hash1(i * 13.9) * 10,
-              // Broad thick overlapping cluster bases (not skinny uniform needles)
-              baseW: isPrimary ? 24 + hash1(i * 3.7) * 14 : 18 + hash1(i * 6.1) * 10,
-              lean: u * (0.22 + hash1(i * 8.3) * 0.26) + (hash1(i * 17.1) - 0.5) * 0.22,
-              curvL: 0.22 + hash1(i * 10.1) * 0.24,
-              curvR: 0.22 + hash1(i * 14.3) * 0.24,
-              // Organic non-periodic glint placement
-              glintShow: hash1(i * 41.7 + 0.9) > 0.58,
+                ? 44 + centerWeight * 34 + hash1(i * 11.7) * 12
+                : 24 + centerWeight * 24 + hash1(i * 13.9) * 12,
+              // Slender organic tapered bases (never boxy flat fence)
+              baseW: isPrimary ? 14 + hash1(i * 3.7) * 8 : 10 + hash1(i * 6.1) * 6,
+              lean: u * (0.30 + hash1(i * 8.3) * 0.28) + (hash1(i * 17.1) - 0.5) * 0.20,
+              curvL: 0.18 + hash1(i * 10.1) * 0.20,
+              curvR: 0.18 + hash1(i * 14.3) * 0.20,
+              glintShow: hash1(i * 41.7 + 0.9) > 0.42,
               glintSide: hash1(i * 53.3) > 0.5 ? -1 : 1,
-              glintStart: 0.20 + hash1(i * 23.1) * 0.34,
-              glintLen: 0.08 + hash1(i * 29.7) * 0.14,
-              glintAlpha: 0.16 + hash1(i * 31.3) * 0.22,
+              glintStart: 0.12 + hash1(i * 23.1) * 0.30,
+              glintLen: 0.14 + hash1(i * 29.7) * 0.22,
+              glintAlpha: 0.18 + hash1(i * 31.3) * 0.28,
               phase: hash1(i * 17.3) * Math.PI * 2,
               depth: isPrimary ? 0.50 + hash1(i * 6.7) * 0.50 : hash1(i * 8.9) * 0.65
             });
@@ -259,32 +258,32 @@
         }
         rebuildSpikes();
 
-        // Dynamic satellite droplets descriptors (fly out on eruption, retract on ripple)
+        // 6 widely separated dynamic satellite droplets (zero overlap / zero "88")
         var dropSpecs = [
-          { ang: 0.50, dStart: 138, dEnd: 222, rx: 6.8, ry: 4.8, rot: 0.25 },  // signature bottom-right ~90px^2
-          { ang: 2.98, dStart: 145, dEnd: 242, rx: 4.4, ry: 3.1, rot: -0.32 }, // left
-          { ang: 2.60, dStart: 112, dEnd: 204, rx: 3.5, ry: 2.5, rot: 0.41 },  // top-left
-          { ang: -0.10, dStart: 142, dEnd: 228, rx: 3.8, ry: 2.8, rot: -0.18 },// right
-          { ang: -0.78, dStart: 88,  dEnd: 158, rx: 3.2, ry: 2.3, rot: 0.16 }, // top-right
-          { ang: 2.56, dStart: 115, dEnd: 212, rx: 4.2, ry: 2.8, rot: 0.52 }   // bottom-left
+          { ang: 0.52, dStart: 140, dEnd: 226, rx: 6.8, ry: 4.8, rot: 0.24 },  // signature bottom-right ~90px^2
+          { ang: 3.04, dStart: 152, dEnd: 248, rx: 4.5, ry: 3.2, rot: -0.32 }, // far left
+          { ang: 2.38, dStart: 112, dEnd: 196, rx: 3.6, ry: 2.5, rot: 0.41 },  // bottom-left (separated!)
+          { ang: -0.10, dStart: 148, dEnd: 234, rx: 3.8, ry: 2.7, rot: -0.18 },// far right
+          { ang: -0.78, dStart: 92,  dEnd: 162, rx: 3.3, ry: 2.4, rot: 0.16 }, // top-right
+          { ang: -2.42, dStart: 108, dEnd: 186, rx: 3.8, ry: 2.7, rot: -0.45 } // top-left (separated!)
         ];
         var lastDrops = [];
 
         var splashPts = [];
-        var SPLASH_COUNT = 56;
+        var SPLASH_COUNT = 64;
         for (var i = 0; i < SPLASH_COUNT; i++) {
           var ang = (i / SPLASH_COUNT) * Math.PI * 2;
-          // Distinct fingered bifurcations matching orig f12/f14 silhouette
+          // Deeper fingered bifurcations and crisp bays matching orig f12/f14
           var tendril =
-            Math.pow(Math.max(0, Math.sin(ang * 6 + 0.45)), 4) * 0.22 +
-            Math.pow(Math.max(0, Math.cos(ang * 9 - 0.65)), 5) * 0.16 +
-            Math.pow(Math.max(0, Math.sin(ang * 13 + 1.55)), 4) * 0.09;
+            Math.pow(Math.max(0, Math.sin(ang * 6 + 0.45)), 3) * 0.26 +
+            Math.pow(Math.max(0, Math.cos(ang * 9 - 0.65)), 4) * 0.20 +
+            Math.pow(Math.max(0, Math.sin(ang * 13 + 1.55)), 4) * 0.12;
           var lobe =
-            0.81 +
+            0.76 +
             tendril +
-            0.09 * (hash1(i * 4.7 + 2.1) - 0.44) +
-            0.05 * Math.sin(ang * 4 - 0.3);
-          if (Math.sin(ang) > 0.20) lobe *= 1.13;
+            0.11 * (hash1(i * 4.7 + 2.1) - 0.45) +
+            0.06 * Math.sin(ang * 4 - 0.3);
+          if (Math.sin(ang) > 0.20) lobe *= 1.16;
           splashPts.push({ ang: ang, lobe: lobe });
         }
 
@@ -335,24 +334,46 @@
           bgDark = makeOffscreen(viewW * dpr, viewH * dpr);
           var dc = bgDark.getContext("2d");
           dc.setTransform(dpr, 0, 0, dpr, 0, 0);
-          // Match original f48 corner luminance (~45) instead of crushing to pure black (9)
-          var dGrad = dc.createRadialGradient(
-            viewW * 0.5, viewH * 0.22, Math.min(viewW, viewH) * 0.05,
-            viewW * 0.5, viewH * 0.56, Math.max(viewW, viewH) * 0.82
-          );
-          dGrad.addColorStop(0, "#5e5a57");
-          dGrad.addColorStop(0.35, "#3a3735");
-          dGrad.addColorStop(0.72, "#2c2928");
-          dGrad.addColorStop(1, "#242221");
+          // Match original f48 distribution: top-center ~79, corners ~45, bottom-center ~4
+          var dGrad = dc.createLinearGradient(0, 0, 0, viewH);
+          dGrad.addColorStop(0, "#514e4c");
+          dGrad.addColorStop(0.32, "#322f2d");
+          dGrad.addColorStop(0.66, "#140e0b");
+          dGrad.addColorStop(1, "#050201");
           dc.fillStyle = dGrad;
           dc.fillRect(0, 0, viewW, viewH);
 
+          // Gentle corner lift matching original f48 studio edge fill (~45) while keeping bottom-center dark (~4)
+          var cL = dc.createRadialGradient(0, 0, 0, 0, 0, viewW * 0.42);
+          cL.addColorStop(0, "rgba(68,66,64,0.38)");
+          cL.addColorStop(1, "rgba(0,0,0,0)");
+          dc.fillStyle = cL;
+          dc.fillRect(0, 0, viewW, viewH);
+
+          var cR = dc.createRadialGradient(viewW, 0, 0, viewW, 0, viewW * 0.42);
+          cR.addColorStop(0, "rgba(68,66,64,0.38)");
+          cR.addColorStop(1, "rgba(0,0,0,0)");
+          dc.fillStyle = cR;
+          dc.fillRect(0, 0, viewW, viewH);
+
+          var cBL = dc.createRadialGradient(0, viewH, 0, 0, viewH, viewW * 0.36);
+          cBL.addColorStop(0, "rgba(66,64,62,0.52)");
+          cBL.addColorStop(1, "rgba(0,0,0,0)");
+          dc.fillStyle = cBL;
+          dc.fillRect(0, 0, viewW, viewH);
+
+          var cBR = dc.createRadialGradient(viewW, viewH, 0, viewW, viewH, viewW * 0.36);
+          cBR.addColorStop(0, "rgba(66,64,62,0.52)");
+          cBR.addColorStop(1, "rgba(0,0,0,0)");
+          dc.fillStyle = cBR;
+          dc.fillRect(0, 0, viewW, viewH);
+
           var dWarm = dc.createRadialGradient(
-            cx - tw * 0.12, cy, tr * 0.5,
-            cx, cy, tw * 1.15
+            cx - tw * 0.10, cy, tr * 0.4,
+            cx, cy, tw * 0.85
           );
-          dWarm.addColorStop(0, rgba(cfg.glowColor, 0.22));
-          dWarm.addColorStop(0.45, rgba(cfg.glowColor, 0.05));
+          dWarm.addColorStop(0, rgba(cfg.glowColor, 0.16));
+          dWarm.addColorStop(0.5, rgba(cfg.glowColor, 0.03));
           dWarm.addColorStop(1, "rgba(0,0,0,0)");
           dc.fillStyle = dWarm;
           dc.fillRect(0, 0, viewW, viewH);
@@ -585,13 +606,13 @@
           }
           ctx.closePath();
 
-          // Rich thickness gradient: near-black thick glossy core -> burnt copper translucent rim
-          var pGrad = ctx.createRadialGradient(cx - 6 * scale, cy + 2 * scale, tr * 0.9, sx, sy, rxBase * 1.15);
-          pGrad.addColorStop(0, "#170200");
-          pGrad.addColorStop(0.26, "#4c1d0d");
-          pGrad.addColorStop(0.52, "#1c0602");
-          pGrad.addColorStop(0.82, "#35160e");
-          pGrad.addColorStop(1, "#0d0301");
+          // Rich espresso-black core with warm burnt-copper edges (matching orig f12/f14)
+          var pGrad = ctx.createRadialGradient(cx - 6 * scale, cy + 4 * scale, tr * 0.85, sx, sy, rxBase * 1.16);
+          pGrad.addColorStop(0, "#120200");
+          pGrad.addColorStop(0.22, "#46180a");
+          pGrad.addColorStop(0.46, "#140301");
+          pGrad.addColorStop(0.76, "#2c1008");
+          pGrad.addColorStop(1, "#080100");
           ctx.fillStyle = pGrad;
           ctx.fill();
 
@@ -703,6 +724,24 @@
           ctx.fill();
           ctx.restore();
 
+          // Clip BOTH spikes AND dome together to rounded stadium cavity contour (top unrestricted!)
+          // Completely eliminates boxy black bottom corners sticking out past the endcap!
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(trackX - 16 * scale, trackY - 240 * scale, tw + 32 * scale, 240 * scale + th * 0.56);
+          var rad = Math.min(tr, tw / 2, th / 2);
+          ctx.moveTo(trackX + rad, trackY);
+          ctx.lineTo(trackX + tw - rad, trackY);
+          ctx.arcTo(trackX + tw, trackY, trackX + tw, trackY + rad, rad);
+          ctx.lineTo(trackX + tw, trackY + th - rad);
+          ctx.arcTo(trackX + tw, trackY + th, trackX + tw - rad, trackY + th, rad);
+          ctx.lineTo(trackX + rad, trackY + th);
+          ctx.arcTo(trackX, trackY + th, trackX, trackY + th - rad, rad);
+          ctx.lineTo(trackX, trackY + rad);
+          ctx.arcTo(trackX, trackY, trackX + rad, trackY, rad);
+          ctx.closePath();
+          ctx.clip();
+
           if (spikeLevel > 0.03) {
             var breathe = running ? Math.sin(time * 5.2) * 0.04 : 0;
             var eruptBurst = phase === "erupting" ? 1.12 : 1.0;
@@ -712,30 +751,31 @@
               sH *= (1 + breathe * Math.sin(sp.phase + time * 4.1)) * scale;
               if (sH < 2 * scale) continue;
 
-              var sx = headX + sp.u * rx * 0.78;
-              var sy = bodyCy - ry * (0.0 + (1 - Math.abs(sp.u)) * 0.28);
-              var bw = sp.baseW * scale * (0.9 + crownBoost * 0.28);
-              var tipX = sx + sp.lean * sH * 0.68;
+              var sx = headX + sp.u * rx * 0.72;
+              var sy = bodyCy - ry * (0.04 + (1 - Math.abs(sp.u)) * 0.28);
+              var bw = sp.baseW * scale * (0.88 + crownBoost * 0.24);
+              var tipX = sx + sp.lean * sH * 0.72;
               var tipY = sy - sH;
 
               ctx.beginPath();
-              ctx.moveTo(sx - bw * 0.56, sy + 16 * scale);
+              ctx.moveTo(sx - bw * 0.56, sy + 18 * scale);
               ctx.quadraticCurveTo(sx - bw * sp.curvL, sy - sH * 0.44, tipX, tipY);
-              ctx.quadraticCurveTo(sx + bw * sp.curvR, sy - sH * 0.40, sx + bw * 0.56, sy + 16 * scale);
+              ctx.quadraticCurveTo(sx + bw * sp.curvR, sy - sH * 0.40, sx + bw * 0.56, sy + 18 * scale);
               ctx.closePath();
 
               var spGrad = ctx.createLinearGradient(sx - bw * 0.5, tipY, sx + bw * 0.5, sy);
-              spGrad.addColorStop(0, "#1d1620");
-              spGrad.addColorStop(0.48, "#050307");
-              spGrad.addColorStop(1, glowLevel > 0.2 ? "#260f07" : "#060508");
+              spGrad.addColorStop(0, "#241d28");
+              spGrad.addColorStop(0.38, "#08050b");
+              spGrad.addColorStop(0.76, "#030204");
+              spGrad.addColorStop(1, glowLevel > 0.2 ? "#1e0a04" : "#050406");
               ctx.fillStyle = spGrad;
               ctx.fill();
 
-              // Broken short micro-glints at varied organic flanks/lengths (no periodic vertical lines)
-              if (sp.glintShow && sH > 18 * scale) {
+              // Tapered glossy liquid facet glint (gives 3D sea-urchin sheen instead of flat silhouette)
+              if (sp.glintShow && sH > 16 * scale) {
                 var t0 = sp.glintStart;
-                var t1 = Math.min(0.90, t0 + sp.glintLen);
-                var flankX = sx + sp.glintSide * bw * 0.16;
+                var t1 = Math.min(0.88, t0 + sp.glintLen);
+                var flankX = sx + sp.glintSide * bw * 0.14;
                 var gx0 = lerp(flankX, tipX, t0);
                 var gy0 = lerp(sy + 4 * scale, tipY, t0);
                 var gx1 = lerp(flankX, tipX, t1);
@@ -743,8 +783,10 @@
                 ctx.beginPath();
                 ctx.moveTo(gx0, gy0);
                 ctx.lineTo(gx1, gy1);
-                ctx.strokeStyle = "rgba(255,244,238," + (sp.glintAlpha * (0.65 + crownBoost * 0.35)) + ")";
-                ctx.lineWidth = Math.max(0.6, 1.0 * scale);
+                ctx.strokeStyle = glowLevel > 0.3 && sp.glintSide > 0
+                  ? rgba(mixRgb(cfg.glowColor, [255, 232, 218], 0.6), sp.glintAlpha * (0.65 + crownBoost * 0.35))
+                  : "rgba(255,248,242," + (sp.glintAlpha * (0.72 + crownBoost * 0.32)) + ")";
+                ctx.lineWidth = Math.max(0.7, 1.45 * scale);
                 ctx.lineCap = "round";
                 ctx.stroke();
               }
@@ -788,22 +830,8 @@
             ctx.restore();
           }
 
+          // (dome is already inside the shared stadium clip opened before spikes)
           ctx.save();
-          // Clip dome bottom strictly to FULL stadium floor (extends +1.5px below bottom lip to prevent bright seam!)
-          ctx.beginPath();
-          ctx.rect(trackX - 10, trackY - 240 * scale, tw + 20, 240 * scale + th * 0.56);
-          var rad = Math.min(tr, tw / 2, th / 2);
-          ctx.moveTo(trackX + rad, trackY);
-          ctx.lineTo(trackX + tw - rad, trackY);
-          ctx.arcTo(trackX + tw, trackY, trackX + tw, trackY + rad, rad);
-          ctx.lineTo(trackX + tw, trackY + th - rad);
-          ctx.arcTo(trackX + tw, trackY + th + 1.5 * scale, trackX + tw - rad, trackY + th + 1.5 * scale, rad);
-          ctx.lineTo(trackX + rad, trackY + th + 1.5 * scale);
-          ctx.arcTo(trackX, trackY + th + 1.5 * scale, trackX, trackY + th - rad, rad);
-          ctx.lineTo(trackX, trackY + rad);
-          ctx.arcTo(trackX, trackY, trackX + rad, trackY, rad);
-          ctx.closePath();
-          ctx.clip();
 
           // Multi-lobe organic ferrofluid dome (never a pure regular ellipse!)
           ctx.beginPath();
@@ -837,26 +865,35 @@
           ctx.fill();
 
           ctx.clip();
-          // Soft dark contact base blend + warm copper bounce (eliminates hard flat bottom line & bright seam)
-          var baseBlend = ctx.createLinearGradient(headX, baseY - 22 * scale, headX, baseY + 6 * scale);
-          baseBlend.addColorStop(0, "rgba(0,0,0,0)");
-          baseBlend.addColorStop(0.58, glowLevel > 0.05 ? rgba(mixRgb(cfg.glowColor, [110, 36, 14], 0.62), 0.56 * glowLevel) : "rgba(0,0,0,0.45)");
-          baseBlend.addColorStop(0.86, glowLevel > 0.05 ? rgba(mixRgb(cfg.glowColor, [42, 14, 5], 0.72), 0.85 * glowLevel) : "rgba(0,0,0,0.82)");
-          baseBlend.addColorStop(1, "rgba(4,2,1,0.96)");
-          ctx.fillStyle = baseBlend;
-          ctx.fillRect(headX - rx * 1.25, baseY - 24 * scale, rx * 2.5, 34 * scale);
+          // Curved radial copper rim bounce ONLY (NO flat horizontal brown bar across dome bottom!)
+          if (glowLevel > 0.05) {
+            var bounceRad = ctx.createRadialGradient(
+              headX - rx * 0.15, bodyCy + ry * 0.72, rx * 0.18,
+              headX, bodyCy + ry * 0.28, rx * 1.05
+            );
+            bounceRad.addColorStop(0, rgba(mixRgb(cfg.glowColor, [96, 30, 10], 0.62), 0.50 * glowLevel));
+            bounceRad.addColorStop(0.55, "rgba(18,5,2,0.18)");
+            bounceRad.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = bounceRad;
+            ctx.fillRect(headX - rx * 1.2, bodyCy - ry * 1.1, rx * 2.4, ry * 2.4);
+          }
 
-          // 7 short, broken, staggered curved specular flecks (replaces 3 near-parallel arcs)
-          var specAlpha = lerp(0.92, 0.66, crownBoost);
+          // Rich wet studio reflection patches (organic soft blobs + crisp curved slivers)
+          var specAlpha = lerp(0.94, 0.72, crownBoost);
+          ctx.fillStyle = "rgba(255,252,248," + (0.28 * specAlpha) + ")";
+          ctx.beginPath();
+          ctx.ellipse(headX - rx * 0.28, bodyCy - ry * 0.26, rx * 0.34, ry * 0.24, -0.58, 0, Math.PI * 2);
+          ctx.fill();
+
           ctx.lineCap = "round";
           var flecks = [
-            { x0: -0.58, y0: -0.08, cx: -0.46, cy: -0.34, x1: -0.30, y1: -0.48, w: 3.1, a: 0.90 },
-            { x0: -0.22, y0: -0.58, cx: -0.10, cy: -0.64, x1: 0.02, y1: -0.58, w: 2.2, a: 0.72 },
-            { x0: -0.40, y0: 0.02, cx: -0.28, cy: -0.08, x1: -0.16, y1: -0.06, w: 1.6, a: 0.44 },
-            { x0: 0.14, y0: -0.44, cx: 0.24, cy: -0.36, x1: 0.30, y1: -0.22, w: 1.5, a: 0.42 },
-            { x0: -0.66, y0: 0.14, cx: -0.62, cy: -0.02, x1: -0.54, y1: -0.16, w: 1.4, a: 0.46 },
-            { x0: 0.02, y0: -0.24, cx: 0.14, cy: -0.26, x1: 0.22, y1: -0.18, w: 1.4, a: 0.32 },
-            { x0: 0.38, y0: -0.18, cx: 0.48, cy: -0.06, x1: 0.52, y1: 0.08, w: 1.5, a: 0.38 }
+            { x0: -0.60, y0: -0.06, cx: -0.44, cy: -0.38, x1: -0.22, y1: -0.50, w: 3.4, a: 0.92 },
+            { x0: -0.20, y0: -0.60, cx: -0.06, cy: -0.66, x1: 0.06, y1: -0.56, w: 2.3, a: 0.76 },
+            { x0: -0.44, y0: 0.06, cx: -0.30, cy: -0.08, x1: -0.14, y1: -0.04, w: 2.0, a: 0.56 },
+            { x0: 0.14, y0: -0.44, cx: 0.26, cy: -0.34, x1: 0.34, y1: -0.18, w: 1.8, a: 0.48 },
+            { x0: -0.68, y0: 0.16, cx: -0.62, cy: -0.02, x1: -0.54, y1: -0.16, w: 1.6, a: 0.52 },
+            { x0: 0.04, y0: -0.22, cx: 0.16, cy: -0.24, x1: 0.24, y1: -0.14, w: 1.6, a: 0.38 },
+            { x0: 0.40, y0: -0.16, cx: 0.50, cy: -0.04, x1: 0.54, y1: 0.10, w: 1.7, a: 0.44 }
           ];
           for (var ri = 0; ri < flecks.length; ri++) {
             var rb = flecks[ri];
@@ -870,7 +907,8 @@
             ctx.stroke();
           }
 
-          ctx.restore();
+          ctx.restore(); // dome clip
+          ctx.restore(); // shared stadium clip
         }
 
         function drawLabelsAndIcons() {
@@ -1119,12 +1157,12 @@
               return;
             }
           } else if (phase === "collapsing") {
-            // Match orig: glow collapses over ~130ms; background recovers smoothly over ~530ms (not front-loaded!)
-            var gd = dur(0.13);
+            // Glow collapses cleanly at ~130ms; background recovers smoothly over ~530ms
+            var gd = dur(0.125);
             var cd = dur(0.53);
             var gp = clamp(phaseTime / gd, 0, 1);
             var cp = clamp(phaseTime / cd, 0, 1);
-            glowLevel = 1 - easeInOutCubic(gp);
+            glowLevel = 1 - gp;
             darkLevel = 1 - easeInOutCubic(cp);
             pos = 1 - easeInOutCubic(cp);
             tailPos = lerp(pos, Math.min(1, pos + 0.18), Math.sin(cp * Math.PI));
