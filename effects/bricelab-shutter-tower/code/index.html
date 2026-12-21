@@ -208,6 +208,10 @@
     let reduced = motion ? motion.matches : false;
     let w = 1, h = 1, dpr = 1;
     let skyDirty = true;
+    let layoutDirty = true;
+    let cachedCam = null;
+    let shellQuads = [];
+    let slatLut = [];
     let pointer = null;
     let raf = 0;
     let last = 0;
@@ -235,6 +239,14 @@
         slatOpen: toRgbTuple(p.slatOpen, d.slatOpen),
         mullion: p.mullion || d.mullion,
       };
+      // Pre-bake 65-step slat color LUT so per-frame slat drawing does zero array/color math.
+      slatLut = new Array(65);
+      for (let i = 0; i <= 64; i++) {
+        const amount = i / 64;
+        const metal = mix(pal.slatClosed, pal.slatOpen, amount * 0.92);
+        slatLut[i] = rgb(mix(metal, [26, 18, 24], amount * 0.14));
+      }
+      layoutDirty = true;
     }
 
     function applyHeaderAndBg() {
@@ -316,32 +328,52 @@
       }
       next.sort((a, b) => b.cz - a.cz);
       windows = next;
+      layoutDirty = true;
       towerSig = JSON.stringify([rows, leftCols, rightCols, t.leftWidth, t.rightWidth, t.height]);
     }
 
     function fit(cam) {
       const t = config.tower;
-      const cT = raw(cam, 0, t.height, 0);
-      const cB = raw(cam, 0, 0, 0);
-      const lB = raw(cam, -t.leftWidth, 0, 0);
-      const rB = raw(cam, 0, 0, -t.rightWidth);
-      const nT = [cT[0] / cT[2], cT[1] / cT[2]];
-      const nB = [cB[0] / cB[2], cB[1] / cB[2]];
-      const nL = [lB[0] / lB[2], lB[1] / lB[2]];
-      const nR = [rB[0] / rB[2], rB[1] / rB[2]];
-      // Anchor top near topMargin and ensure the higher outer bottom corners (lB, rB)
-      // always extend past the bottom edge across desktop, square, and portrait viewports.
-      const minSideBottom = Math.min(nL[1], nR[1]);
-      const topMargin = 0.015 * h;
-      const targetBottom = h * 1.03;
-      const focal = (targetBottom - topMargin) / Math.max(0.001, nT[1] - minSideBottom);
-      const span = (nR[0] - nL[0]) * focal;
-      const oxRatio = span > w * 0.92 ? 0.5 : 0.54;
-      view = {
-        focal,
-        ox: w * oxRatio - ((nL[0] + nR[0]) / 2) * focal,
-        oy: topMargin + nT[1] * focal,
+      const lw = t.leftWidth;
+      const rw = t.rightWidth;
+      const H = t.height;
+      const pil = t.pilaster * 0.5;
+      const yBase = -0.15;
+      const ndc = (x, y, z) => {
+        const p = raw(cam, x, y, z);
+        const pz = Math.max(0.2, p[2]);
+        return [p[0] / pz, p[1] / pz];
       };
+      // Use outermost shell & pilaster corners for isotropic dual-axis fitting.
+      const lB = ndc(-lw - pil * 0.4, yBase, 0.04);
+      const lT = ndc(-lw - pil * 0.4, H, 0.04);
+      const rB = ndc(0.04, yBase, -rw - pil * 0.4);
+      const rT = ndc(0.04, H, -rw - pil * 0.4);
+      const cT = ndc(0, H, 0.08);
+
+      const nMinX = Math.min(lB[0], lT[0]);
+      const nMaxX = Math.max(rB[0], rT[0]);
+      const nMaxY = Math.max(cT[1], lT[1], rT[1]);
+      // In screen coords sy = oy - nY * focal, so larger nY is higher on screen.
+      const nSideBotTop = Math.max(lB[1], rB[1]);
+
+      const topMargin = 0.015 * h;
+      const sideMargin = Math.max(4, w * 0.025);
+      const targetBottom = h * 1.02;
+
+      const focalH = (targetBottom - topMargin) / Math.max(0.001, nMaxY - nSideBotTop);
+      const focalW = (w - sideMargin * 2) / Math.max(0.001, nMaxX - nMinX);
+      const widthLimited = focalW < focalH;
+      const focal = Math.min(focalH, focalW);
+
+      const midX = (nMinX + nMaxX) * 0.5;
+      let ox = widthLimited ? w * 0.5 - midX * focal : w * 0.54 - midX * focal;
+      // Clamp horizontally so even outer pilasters remain strictly within [sideMargin, w - sideMargin].
+      ox = Math.max(sideMargin - nMinX * focal, Math.min(w - sideMargin - nMaxX * focal, ox));
+
+      // Anchor bottom edge past viewport bottom when width-limited so tower never floats.
+      const oy = widthLimited ? targetBottom + nSideBotTop * focal : topMargin + nMaxY * focal;
+      view = { focal, ox, oy };
     }
 
     function project(x, y, z, cam) {
@@ -446,7 +478,12 @@
       skyDirty = false;
     }
 
-    function drawShell(cam) {
+    function rebuildLayout() {
+      const cam = camera();
+      cachedCam = cam;
+      fit(cam);
+      place(cam);
+
       const t = config.tower;
       const lw = t.leftWidth;
       const rw = t.rightWidth;
@@ -454,19 +491,92 @@
       const d = t.depth;
       const pil = t.pilaster * 0.5;
       const yBase = -0.15;
-      // Side returns
-      fill(poly([[-lw, yBase, -d], [-lw, H, -d], [-lw, H, 0], [-lw, yBase, 0]], cam), pal.shellSide);
-      fill(poly([[-d, yBase, -rw], [-d, H, -rw], [0, H, -rw], [0, yBase, -rw]], cam), pal.shellSide);
-      // Main facades (flush with bottom window row sill; fit() keeps base past bottom edge)
-      fill(poly([[-lw, yBase, 0], [-lw, H, 0], [0, H, 0], [0, yBase, 0]], cam), pal.shellLeft);
-      fill(poly([[0, yBase, 0], [0, H, 0], [0, H, -rw], [0, yBase, -rw]], cam), pal.shellRight);
-      // Roof cap
-      fill(poly([[-lw, H, 0.08], [0.12, H, 0.08], [0.12, H, -rw], [-lw, H, -rw]], cam), pal.roof);
-      // Subtle solid architectural pilasters on outer edges & corner seam
-      fill(poly([[-lw - pil * 0.4, yBase, 0.04], [-lw - pil * 0.4, H, 0.04], [-lw + pil * 0.4, H, 0.04], [-lw + pil * 0.4, yBase, 0.04]], cam), pal.shellLeft);
-      fill(poly([[0.04, yBase, -rw - pil * 0.4], [0.04, H, -rw - pil * 0.4], [0.04, H, -rw + pil * 0.4], [0.04, yBase, -rw + pil * 0.4]], cam), pal.shellRight);
-      fill(poly([[-pil * 0.65, yBase, 0.05], [-pil * 0.65, H, 0.05], [0.06, H, 0.05], [0.06, yBase, 0.05]], cam), pal.shellLeft);
-      fill(poly([[0.05, yBase, 0.06], [0.05, H, 0.06], [0.05, H, -pil * 0.65], [0.05, yBase, -pil * 0.65]], cam), pal.shellRight);
+      const ix = t.insetX;
+      const iy = t.insetY;
+      const slats = Math.max(1, Math.round(t.slats));
+
+      shellQuads = [
+        [poly([[-lw, yBase, -d], [-lw, H, -d], [-lw, H, 0], [-lw, yBase, 0]], cam), pal.shellSide],
+        [poly([[-d, yBase, -rw], [-d, H, -rw], [0, H, -rw], [0, yBase, -rw]], cam), pal.shellSide],
+        [poly([[-lw, yBase, 0], [-lw, H, 0], [0, H, 0], [0, yBase, 0]], cam), pal.shellLeft],
+        [poly([[0, yBase, 0], [0, H, 0], [0, H, -rw], [0, yBase, -rw]], cam), pal.shellRight],
+        [poly([[-lw, H, 0.08], [0.12, H, 0.08], [0.12, H, -rw], [-lw, H, -rw]], cam), pal.roof],
+        [poly([[-lw - pil * 0.4, yBase, 0.04], [-lw - pil * 0.4, H, 0.04], [-lw + pil * 0.4, H, 0.04], [-lw + pil * 0.4, yBase, 0.04]], cam), pal.shellLeft],
+        [poly([[0.04, yBase, -rw - pil * 0.4], [0.04, H, -rw - pil * 0.4], [0.04, H, -rw + pil * 0.4], [0.04, yBase, -rw + pil * 0.4]], cam), pal.shellRight],
+        [poly([[-pil * 0.65, yBase, 0.05], [-pil * 0.65, H, 0.05], [0.06, H, 0.05], [0.06, yBase, 0.05]], cam), pal.shellLeft],
+        [poly([[0.05, yBase, 0.06], [0.05, H, 0.06], [0.05, H, -pil * 0.65], [0.05, yBase, -pil * 0.65]], cam), pal.shellRight],
+      ];
+
+      const mid = (a, b, f) => a + (b - a) * f;
+      for (let i = 0; i < windows.length; i++) {
+        const win = windows[i];
+        const room = poly(pane(win, -0.06), cam);
+        const glass = poly(pane(win, 0), cam);
+        win.roomPts = room;
+        win.glassPts = glass;
+        if (!room || !glass) {
+          win.glassGrad = null;
+          win.slatHinges = null;
+          continue;
+        }
+        const glow = hash(win.seed);
+        win.roomColor = rgb(mix(pal.glowDark, pal.glowLight, 0.28 + glow * 0.62));
+        // Exact interior mullion segments without ctx.save()/clip()/restore().
+        win.m1x0 = room[0][0];
+        win.m1y0 = mid(room[0][1], room[3][1], 0.42);
+        win.m1x1 = room[1][0];
+        win.m1y1 = mid(room[1][1], room[2][1], 0.42);
+        win.m2x0 = mid(room[0][0], room[1][0], 0.55);
+        win.m2y0 = mid(room[0][1], room[1][1], 0.55);
+        win.m2x1 = mid(room[3][0], room[2][0], 0.55);
+        win.m2y1 = mid(room[3][1], room[2][1], 0.55);
+
+        const sky = glow > 0.78 ? pal.glassHi : pal.glassLo;
+        const x0 = glass[0][0], y0 = glass[0][1], x1 = glass[2][0], y1 = glass[2][1];
+        const span = Math.hypot(x1 - x0, y1 - y0);
+        if (Number.isFinite(span) && span >= 0.5) {
+          const grad = ctx.createLinearGradient(x0, y0, x1, y1);
+          grad.addColorStop(0, rgb(sky, 1));
+          grad.addColorStop(0.55, rgb(pal.glassMid, 0.92));
+          grad.addColorStop(1, rgb(pal.glassBot, 0.86));
+          win.glassGrad = grad;
+        } else {
+          win.glassGrad = rgb(sky, 1);
+        }
+
+        // Pre-project static hinge endpoints of each slat.
+        const yTop = win.y1 - iy;
+        const pitch = (win.y1 - win.y0 - iy * 2) / slats;
+        const blade = pitch * 0.78;
+        const hinges = new Array(slats);
+        for (let sIdx = 0; sIdx < slats; sIdx++) {
+          const hy = yTop - sIdx * pitch;
+          const p0 = win.face === 'L' ? project(win.x0 + ix, hy, 0, cam) : project(0, hy, win.z0 + ix, cam);
+          const p1 = win.face === 'L' ? project(win.x1 - ix, hy, 0, cam) : project(0, hy, win.z1 - ix, cam);
+          hinges[sIdx] = { hy, p0, p1, blade };
+        }
+        win.slatHinges = hinges;
+      }
+      layoutDirty = false;
+    }
+
+    function projXY(x, y, z, cam, out) {
+      const dx = x - cam.eye.x, dy = y - cam.eye.y, dz = z - cam.eye.z;
+      const pz = dx * cam.fx + dy * cam.fy + dz * cam.fz;
+      if (pz < 0.2) return false;
+      const inv = view.focal / pz;
+      out[0] = view.ox + (dx * cam.rx + dy * cam.ry + dz * cam.rz) * inv;
+      out[1] = view.oy - (dx * cam.ux + dy * cam.uy + dz * cam.uz) * inv;
+      return true;
+    }
+
+    const tmpA = [0, 0];
+    const tmpB = [0, 0];
+
+    function drawShell() {
+      for (let i = 0; i < shellQuads.length; i++) {
+        fill(shellQuads[i][0], shellQuads[i][1]);
+      }
     }
 
     function pane(win, depth) {
@@ -482,91 +592,86 @@
     }
 
     function drawWindow(win, cam) {
-      const t = config.tower;
-      const ix = t.insetX;
-      const iy = t.insetY;
-      const slats = Math.max(1, Math.round(t.slats));
-      const room = poly(pane(win, -0.06), cam);
-      const glass = poly(pane(win, 0), cam);
-      if (!room || !glass) return;
+      const room = win.roomPts;
+      const glass = win.glassPts;
+      const hinges = win.slatHinges;
+      if (!room || !glass || !hinges) return;
 
-      const glow = hash(win.seed);
-      fill(room, rgb(mix(pal.glowDark, pal.glowLight, 0.28 + glow * 0.62)));
-
-      ctx.save();
+      // Room warm backing
+      ctx.fillStyle = win.roomColor;
       ctx.beginPath();
       ctx.moveTo(room[0][0], room[0][1]);
-      for (let i = 1; i < 4; i++) ctx.lineTo(room[i][0], room[i][1]);
+      ctx.lineTo(room[1][0], room[1][1]);
+      ctx.lineTo(room[2][0], room[2][1]);
+      ctx.lineTo(room[3][0], room[3][1]);
       ctx.closePath();
-      ctx.clip();
+      ctx.fill();
+
+      // Interior mullions (drawn directly inside room bounds; no save/clip/restore)
       ctx.globalAlpha = 0.35 + win.open * 0.4;
       ctx.strokeStyle = pal.mullion;
       ctx.lineWidth = 1;
-      const mid = (a, b, f) => a + (b - a) * f;
       ctx.beginPath();
-      ctx.moveTo(room[0][0], mid(room[0][1], room[3][1], 0.42));
-      ctx.lineTo(room[1][0], mid(room[1][1], room[2][1], 0.42));
-      ctx.moveTo(mid(room[0][0], room[3][0], 0.55), mid(room[0][1], room[3][1], 0.08));
-      ctx.lineTo(mid(room[1][0], room[2][0], 0.55), mid(room[1][1], room[2][1], 0.08));
+      ctx.moveTo(win.m1x0, win.m1y0);
+      ctx.lineTo(win.m1x1, win.m1y1);
+      ctx.moveTo(win.m2x0, win.m2y0);
+      ctx.lineTo(win.m2x1, win.m2y1);
       ctx.stroke();
-      ctx.restore();
 
+      // Cached reflective glass gradient modulated by cover alpha
       if (!Number.isFinite(win.open)) win.open = 0;
-      const cover = 0.08 + (1 - win.open) * 0.8;
-      const sky = glow > 0.78 ? pal.glassHi : pal.glassLo;
-      const x0 = glass[0][0], y0 = glass[0][1], x1 = glass[2][0], y1 = glass[2][1];
+      const cover = Math.min(0.96, 0.08 + (1 - win.open) * 0.8);
+      ctx.globalAlpha = cover;
+      ctx.fillStyle = win.glassGrad;
       ctx.beginPath();
       ctx.moveTo(glass[0][0], glass[0][1]);
-      for (let i = 1; i < 4; i++) ctx.lineTo(glass[i][0], glass[i][1]);
+      ctx.lineTo(glass[1][0], glass[1][1]);
+      ctx.lineTo(glass[2][0], glass[2][1]);
+      ctx.lineTo(glass[3][0], glass[3][1]);
       ctx.closePath();
-      const span = Math.hypot(x1 - x0, y1 - y0);
-      if (Number.isFinite(span) && span >= 0.5) {
-        const grad = ctx.createLinearGradient(x0, y0, x1, y1);
-        grad.addColorStop(0, rgb(sky, Math.min(0.96, cover + 0.08)));
-        grad.addColorStop(0.55, rgb(pal.glassMid, cover));
-        grad.addColorStop(1, rgb(pal.glassBot, cover * 0.94));
-        ctx.fillStyle = grad;
-      } else {
-        ctx.fillStyle = rgb(sky, Math.min(0.96, cover + 0.08));
-      }
       ctx.fill();
+      ctx.globalAlpha = 1;
 
-      const yTop = win.y1 - iy;
-      const pitch = (win.y1 - win.y0 - iy * 2) / slats;
-      const blade = pitch * 0.78;
+      const t = config.tower;
+      const ix = t.insetX;
+      const slats = hinges.length;
+      const closedAng = t.closedAngle;
+      const angSpan = t.openAngle - closedAng;
+      const isLeft = win.face === 'L';
+      const x0 = isLeft ? win.x0 + ix : 0;
+      const x1 = isLeft ? win.x1 - ix : 0;
+      const z0 = isLeft ? 0 : win.z0 + ix;
+      const z1 = isLeft ? 0 : win.z1 - ix;
+
       for (let i = 0; i < slats; i++) {
+        const hItem = hinges[i];
+        if (!hItem.p0 || !hItem.p1) continue;
         const amount = slatAmount(win, i, slats);
-        const angle = t.closedAngle + amount * (t.openAngle - t.closedAngle);
-        const s = Math.sin(angle), c = Math.cos(angle);
-        const hingeY = yTop - i * pitch;
-        const quad = win.face === 'L'
-          ? [
-            [win.x0 + ix, hingeY, 0],
-            [win.x1 - ix, hingeY, 0],
-            [win.x1 - ix, hingeY - c * blade, s * blade],
-            [win.x0 + ix, hingeY - c * blade, s * blade],
-          ]
-          : [
-            [0, hingeY, win.z0 + ix],
-            [0, hingeY, win.z1 - ix],
-            [s * blade, hingeY - c * blade, win.z1 - ix],
-            [s * blade, hingeY - c * blade, win.z0 + ix],
-          ];
-        const pts = poly(quad, cam);
-        if (!pts) continue;
-        const metal = mix(pal.slatClosed, pal.slatOpen, amount * 0.92);
-        fill(pts, rgb(mix(metal, [26, 18, 24], amount * 0.14)));
+        const angle = closedAng + amount * angSpan;
+        const s = Math.sin(angle) * hItem.blade;
+        const c = Math.cos(angle) * hItem.blade;
+        const ty = hItem.hy - c;
+        const ok = isLeft
+          ? projXY(x1, ty, s, cam, tmpA) && projXY(x0, ty, s, cam, tmpB)
+          : projXY(s, ty, z1, cam, tmpA) && projXY(s, ty, z0, cam, tmpB);
+        if (!ok) continue;
+        ctx.fillStyle = slatLut[(amount * 64 + 0.5) | 0];
+        ctx.beginPath();
+        ctx.moveTo(hItem.p0[0], hItem.p0[1]);
+        ctx.lineTo(hItem.p1[0], hItem.p1[1]);
+        ctx.lineTo(tmpA[0], tmpA[1]);
+        ctx.lineTo(tmpB[0], tmpB[1]);
+        ctx.closePath();
+        ctx.fill();
       }
     }
 
     function draw() {
       if (skyDirty) bakeSky();
-      const cam = camera();
-      fit(cam);
-      place(cam);
+      if (layoutDirty) rebuildLayout();
       ctx.drawImage(skyCanvas, 0, 0, w, h);
-      drawShell(cam);
-      for (let i = 0; i < windows.length; i++) drawWindow(windows[i], cam);
+      drawShell();
+      for (let i = 0; i < windows.length; i++) drawWindow(windows[i], cachedCam);
     }
 
     function applySize() {
@@ -638,6 +743,7 @@
       h = nh;
       dpr = ndpr;
       skyDirty = true;
+      layoutDirty = true;
       schedule(pointer ? 'step' : 'draw');
     }
 
@@ -729,6 +835,7 @@
         ]);
         if (nextSig !== prevSig) buildWindows();
         skyDirty = true;
+        layoutDirty = true;
         schedule(pointer ? 'step' : 'draw');
       },
       destroy() {
@@ -758,6 +865,8 @@
         if (header.parentNode) header.parentNode.removeChild(header);
         if (!isExistingStage && stage.parentNode) stage.parentNode.removeChild(stage);
         windows = [];
+        shellQuads = [];
+        cachedCam = null;
         pointer = null;
       },
     };
