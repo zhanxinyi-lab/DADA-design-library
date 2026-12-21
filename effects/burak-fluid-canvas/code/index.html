@@ -298,18 +298,102 @@
     };
   }
 
+  var ACTIVE_INSTANCES = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+  function findStage(targetContainer) {
+    if (!targetContainer) return { stage: null, owned: false };
+    var hasView = targetContainer.querySelector && targetContainer.querySelector('[data-role="view"]');
+    if (targetContainer.classList && targetContainer.classList.contains('effect-stage') && hasView) {
+      return { stage: targetContainer, owned: false };
+    }
+    var inner = targetContainer.querySelector ? targetContainer.querySelector('.effect-stage') : null;
+    if (inner && inner.querySelector && inner.querySelector('[data-role="view"]')) {
+      return { stage: inner, owned: false };
+    }
+    if (hasView) {
+      return { stage: targetContainer, owned: false };
+    }
+    return { stage: buildStageDOM(targetContainer), owned: true };
+  }
+
+  function captureHostSnapshot(stage, els) {
+    var hitsFrag = document.createDocumentFragment();
+    if (els.hits) {
+      while (els.hits.firstChild) hitsFrag.appendChild(els.hits.firstChild);
+    }
+    var navState = [];
+    if (els.nav) {
+      Array.prototype.forEach.call(els.nav.querySelectorAll('[data-nav], button'), function (btn) {
+        navState.push({
+          btn: btn,
+          text: btn.textContent,
+          mode: btn.getAttribute('data-mode'),
+          ariaCurrent: btn.getAttribute('aria-current')
+        });
+      });
+    }
+    return {
+      brand: els.brandEl ? els.brandEl.textContent : '',
+      role: els.roleEl ? els.roleEl.textContent : '',
+      placeholder: els.input ? els.input.placeholder : '',
+      inputValue: els.input ? els.input.value : '',
+      searchLabel: els.searchLabel ? els.searchLabel.textContent : '',
+      debugHidden: els.debugBtn ? els.debugBtn.hidden : true,
+      debugPressed: els.debugBtn ? els.debugBtn.getAttribute('aria-pressed') : null,
+      status: els.status ? els.status.textContent : '',
+      fallbackClass: els.fallback ? els.fallback.className : 'fluid-fallback',
+      isDebug: stage.classList.contains('is-debug'),
+      canvasW: els.canvas ? els.canvas.width : 0,
+      canvasH: els.canvas ? els.canvas.height : 0,
+      navState: navState,
+      hitsFrag: hitsFrag
+    };
+  }
+
+  function restoreHostSnapshot(stage, els, snap) {
+    if (!snap) return;
+    if (els.brandEl) els.brandEl.textContent = snap.brand;
+    if (els.roleEl) els.roleEl.textContent = snap.role;
+    if (els.input) {
+      els.input.placeholder = snap.placeholder;
+      els.input.value = snap.inputValue;
+    }
+    if (els.searchLabel) els.searchLabel.textContent = snap.searchLabel;
+    if (els.debugBtn) {
+      els.debugBtn.hidden = snap.debugHidden;
+      if (snap.debugPressed === null) els.debugBtn.removeAttribute('aria-pressed');
+      else els.debugBtn.setAttribute('aria-pressed', snap.debugPressed);
+    }
+    if (els.status) els.status.textContent = snap.status;
+    if (els.fallback) els.fallback.className = snap.fallbackClass;
+    stage.classList.toggle('is-debug', snap.isDebug);
+    snap.navState.forEach(function (st) {
+      st.btn.textContent = st.text;
+      if (st.mode === null) st.btn.removeAttribute('data-mode');
+      else st.btn.setAttribute('data-mode', st.mode);
+      if (st.ariaCurrent === null) st.btn.removeAttribute('aria-current');
+      else st.btn.setAttribute('aria-current', st.ariaCurrent);
+    });
+    if (els.hits) {
+      while (els.hits.firstChild) els.hits.removeChild(els.hits.firstChild);
+      els.hits.appendChild(snap.hitsFrag);
+    }
+    if (els.canvas) {
+      els.canvas.width = snap.canvasW;
+      els.canvas.height = snap.canvasH;
+    }
+  }
+
   function mountEffect(container, userConfig) {
     var targetContainer = container || document.querySelector('.effect-stage') || document.body;
-    var ownedStage = false;
-    var stage;
-    if (targetContainer.querySelector && targetContainer.querySelector('[data-role="view"]')) {
-      stage = targetContainer;
-    } else if (targetContainer.classList && targetContainer.classList.contains('effect-stage') && targetContainer.querySelector('canvas')) {
-      stage = targetContainer;
-    } else {
-      stage = buildStageDOM(targetContainer);
-      ownedStage = true;
+    var found = findStage(targetContainer);
+    if (ACTIVE_INSTANCES && ACTIVE_INSTANCES.has(found.stage)) {
+      var prevInst = ACTIVE_INSTANCES.get(found.stage);
+      if (prevInst && typeof prevInst.destroy === 'function') prevInst.destroy();
+      found = findStage(targetContainer);
     }
+    var stage = found.stage;
+    var ownedStage = found.owned;
 
     var cfg = resolveConfig(userConfig);
     var brandEl = stage.querySelector('[data-role="brand"]');
@@ -323,36 +407,76 @@
     var fallback = stage.querySelector('[data-role="fallback"]');
     var hits = stage.querySelector('[data-role="hits"]');
     var canvas = stage.querySelector('[data-role="view"]');
+    var els = {
+      brandEl: brandEl, roleEl: roleEl, nav: nav, search: search,
+      searchLabel: searchLabel, input: input, debugBtn: debugBtn,
+      status: status, fallback: fallback, hits: hits, canvas: canvas
+    };
+    var hostSnapshot = ownedStage ? null : captureHostSnapshot(stage, els);
 
     if (brandEl) brandEl.textContent = cfg.brand;
     if (roleEl) roleEl.textContent = cfg.role;
     if (input) input.placeholder = cfg.searchHint;
     if (searchLabel) searchLabel.textContent = cfg.searchHint;
-    if (debugBtn) debugBtn.hidden = !cfg.showDebug;
+    if (debugBtn) {
+      debugBtn.hidden = !cfg.showDebug;
+      debugBtn.setAttribute('aria-pressed', 'false');
+    }
+    stage.classList.remove('is-debug');
+
+    var navModes = [];
     if (nav) {
       Array.prototype.forEach.call(nav.querySelectorAll('[data-nav]'), function (btn) {
         var idx = Number(btn.getAttribute('data-nav'));
         var n = cfg.navs[idx] || DEFAULT_NAVS[idx];
         if (n) {
+          var nm = normalizeMode(n.mode);
           btn.textContent = n.label;
-          btn.setAttribute('data-mode', normalizeMode(n.mode));
+          btn.setAttribute('data-mode', nm);
+          navModes.push(nm);
+        }
+        btn.removeAttribute('aria-current');
+      });
+    }
+    var initialMode = navModes.indexOf('gallery') !== -1 ? 'gallery' : (navModes[0] || 'gallery');
+    var initialLayout = initialMode === 'gallery' ? 'wall' : initialMode;
+
+    function syncNavCurrent(activeMode) {
+      if (!nav) return;
+      var matched = false;
+      Array.prototype.forEach.call(nav.querySelectorAll('button'), function (btn) {
+        var m = normalizeMode(btn.getAttribute('data-mode'));
+        if (!matched && m === activeMode) {
+          btn.setAttribute('aria-current', 'page');
+          matched = true;
+        } else {
+          btn.removeAttribute('aria-current');
         }
       });
     }
+    syncNavCurrent(initialMode);
 
     var ctx = canvas && canvas.getContext ? canvas.getContext('2d', { alpha: false }) : null;
     if (!ctx) {
       if (fallback) fallback.className = 'fluid-fallback show';
-      return {
+      var fallbackHandle = {
         destroy: function () {
+          if (ACTIVE_INSTANCES && ACTIVE_INSTANCES.get(stage) === fallbackHandle) {
+            ACTIVE_INSTANCES.delete(stage);
+          }
           if (ownedStage && stage.parentNode) stage.parentNode.removeChild(stage);
+          else restoreHostSnapshot(stage, els, hostSnapshot);
         }
       };
+      if (ACTIVE_INSTANCES) ACTIVE_INSTANCES.set(stage, fallbackHandle);
+      return fallbackHandle;
     }
     if (fallback) fallback.className = 'fluid-fallback';
 
     var destroyed = false;
+    var initialized = false;
     var rafId = 0;
+    var sleeping = false;
     var ro = null;
     var cleanups = [];
     var createdButtons = [];
@@ -363,8 +487,6 @@
       target.addEventListener(type, handler, opts);
       cleanups.push(function () { target.removeEventListener(type, handler, opts); });
     }
-
-    while (hits.firstChild) hits.removeChild(hits.firstChild);
 
     var items = [];
     for (var idx = 0; idx < 18; idx++) {
@@ -417,6 +539,7 @@
             if (destroyed) return;
             if (img.naturalWidth > 0 && img.naturalHeight > 0) {
               it.imgReady = true;
+              wake();
             }
           };
           img.onerror = function () {
@@ -434,8 +557,8 @@
 
     var mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
     var reduced = Boolean(mq.matches);
-    var mode = 'gallery';
-    var layoutName = 'wall';
+    var mode = initialMode;
+    var layoutName = initialLayout;
     var morphT = 1;
     var morphDur = 0;
     var debugOn = false;
@@ -508,14 +631,10 @@
     function setMode(next) {
       var m = normalizeMode(next);
       mode = m;
-      if (nav) {
-        Array.prototype.forEach.call(nav.querySelectorAll('button'), function (btn) {
-          if (normalizeMode(btn.getAttribute('data-mode')) === m) btn.setAttribute('aria-current', 'page');
-          else btn.removeAttribute('aria-current');
-        });
-      }
+      syncNavCurrent(m);
       if (m === 'gallery') setLayout('wall');
       else setLayout(m);
+      wake();
     }
 
     function setDebug(on) {
@@ -524,6 +643,7 @@
       stage.classList.toggle('is-debug', debugOn);
       if (!debugOn && mode === 'gallery') holdUntil = performance.now() + (reduced ? 1e12 : 2600);
       setStatus(debugOn ? '线框里的卡片' : (LABEL[layoutName] || ''));
+      wake();
     }
 
     on(nav, 'click', function (e) {
@@ -545,13 +665,17 @@
       });
       setStatus(query ? (n + ' 件') : '');
       if (!query && mode === 'gallery') holdUntil = performance.now() + (reduced ? 1e12 : 3200);
+      wake();
     });
 
     items.forEach(function (item) {
       on(item.el, 'click', function () {
         if (pointer.travel > 8) return;
         if (debugOn) return;
-        if (mode === 'gallery') advance();
+        if (mode === 'gallery') {
+          advance();
+          wake();
+        }
       });
     });
 
@@ -581,6 +705,7 @@
       } else {
         holdUntil = performance.now() + 3600;
       }
+      wake();
     }
     if (mq.addEventListener) {
       mq.addEventListener('change', onMotionChange);
@@ -601,6 +726,7 @@
       pointer.x = p.x;
       pointer.y = p.y;
       pointer.ready = true;
+      wake();
     });
     on(stage, 'pointermove', function (e) {
       var p = localPoint(e);
@@ -617,6 +743,7 @@
       if (pointer.down) pointer.travel += Math.hypot(dx, dy);
       var scale = reduced ? 0.16 : 1;
       impart(p.x, p.y, dx * scale, dy * scale);
+      wake();
     });
     on(stage, 'pointerup', function () { pointer.down = false; });
     on(stage, 'pointercancel', function () {
@@ -673,6 +800,7 @@
       canvas.height = Math.max(1, Math.round(height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       rebuildLattice();
+      if (initialized) wake();
     }
 
     function stepPhysics(dt) {
@@ -706,7 +834,20 @@
         if (p.ox < -lim) { p.ox = -lim; p.vx = 0; }
         if (p.oy > lim) { p.oy = lim; p.vy = 0; }
         if (p.oy < -lim) { p.oy = -lim; p.vy = 0; }
+        if (reduced && Math.abs(p.ox) < 0.08 && Math.abs(p.oy) < 0.08 && Math.abs(p.vx) < 0.08 && Math.abs(p.vy) < 0.08) {
+          p.ox = 0; p.oy = 0; p.vx = 0; p.vy = 0;
+        }
       }
+    }
+
+    function isLatticeActive() {
+      for (var i = 0; i < lattice.length; i++) {
+        var p = lattice[i];
+        if (Math.abs(p.ox) > 0.05 || Math.abs(p.oy) > 0.05 || Math.abs(p.vx) > 0.05 || Math.abs(p.vy) > 0.05) {
+          return true;
+        }
+      }
+      return false;
     }
 
     function sample(x, y, now) {
@@ -836,6 +977,51 @@
       }
     }
 
+    function drawTexturedQuad(img, p00, p10, p11, p01, u0, v0, du, dv, light) {
+      if (du < 1e-4 || dv < 1e-4) return;
+      var u1 = u0 + du;
+      var v1 = v0 + dv;
+      // Check non-affine residual at p11: if nearly parallelogram, 1 affine draw suffices with zero internal seam
+      var ex = p10.x + p01.x - p00.x;
+      var ey = p10.y + p01.y - p00.y;
+      var twist = Math.hypot(p11.x - ex, p11.y - ey);
+      if (twist < 0.8) {
+        var clipPts = grow([p00, p10, p11, p01], 0.45);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(clipPts[0].x, clipPts[0].y);
+        ctx.lineTo(clipPts[1].x, clipPts[1].y);
+        ctx.lineTo(clipPts[2].x, clipPts[2].y);
+        ctx.lineTo(clipPts[3].x, clipPts[3].y);
+        ctx.closePath();
+        ctx.clip();
+        var a = (p10.x - p00.x) / du;
+        var b = (p10.y - p00.y) / du;
+        var c = (p01.x - p00.x) / dv;
+        var d = (p01.y - p00.y) / dv;
+        var e = p00.x - a * u0 - c * v0;
+        var f = p00.y - b * u0 - d * v0;
+        ctx.transform(a, b, c, d, e, f);
+        ctx.drawImage(img, u0, v0, du, dv, u0, v0, du, dv);
+        ctx.restore();
+      } else {
+        drawTexturedTri(img, p00, p10, p11, u0, v0, u1, v0, u1, v1, 1);
+        drawTexturedTri(img, p00, p11, p01, u0, v0, u1, v1, u0, v1, 1);
+      }
+      if (Math.abs(light - 1) > 0.02) {
+        ctx.beginPath();
+        ctx.moveTo(p00.x, p00.y);
+        ctx.lineTo(p10.x, p10.y);
+        ctx.lineTo(p11.x, p11.y);
+        ctx.lineTo(p01.x, p01.y);
+        ctx.closePath();
+        ctx.fillStyle = light < 1
+          ? 'rgba(0,0,0,' + clamp((1 - light) * 0.75, 0, 0.18) + ')'
+          : 'rgba(255,255,255,' + clamp((light - 1) * 0.75, 0, 0.14) + ')';
+        ctx.fill();
+      }
+    }
+
     function drawCloth(item, now, alpha) {
       var rect = contentRect(item);
       if (rect.w < 1 || rect.h < 1) return;
@@ -846,20 +1032,24 @@
         var q10 = sample(rect.x + rect.w, rect.y, now);
         var q11 = sample(rect.x + rect.w, rect.y + rect.h, now);
         var q01 = sample(rect.x, rect.y + rect.h, now);
-        var bend = Math.max(
-          Math.abs(q00.x - rect.x), Math.abs(q00.y - rect.y),
-          Math.abs(q10.x - (rect.x + rect.w)), Math.abs(q10.y - rect.y),
-          Math.abs(q11.x - (rect.x + rect.w)), Math.abs(q11.y - (rect.y + rect.h)),
-          Math.abs(q01.x - rect.x), Math.abs(q01.y - (rect.y + rect.h))
+        var tx = ((q00.x - rect.x) + (q10.x - (rect.x + rect.w)) + (q11.x - (rect.x + rect.w)) + (q01.x - rect.x)) * 0.25;
+        var ty = ((q00.y - rect.y) + (q10.y - rect.y) + (q11.y - (rect.y + rect.h)) + (q01.y - (rect.y + rect.h))) * 0.25;
+        var maxDistort = Math.max(
+          Math.abs(q00.x - rect.x - tx), Math.abs(q00.y - rect.y - ty),
+          Math.abs(q10.x - (rect.x + rect.w) - tx), Math.abs(q10.y - rect.y - ty),
+          Math.abs(q11.x - (rect.x + rect.w) - tx), Math.abs(q11.y - (rect.y + rect.h) - ty),
+          Math.abs(q01.x - rect.x - tx), Math.abs(q01.y - (rect.y + rect.h) - ty)
         );
         ctx.globalAlpha = alpha;
-        if (bend < 1.2) {
-          ctx.drawImage(item.img, src.x, src.y, src.w, src.h, rect.x, rect.y, rect.w, rect.h);
+        if (maxDistort < 3.0) {
+          ctx.drawImage(item.img, src.x, src.y, src.w, src.h, rect.x + tx, rect.y + ty, rect.w, rect.h);
           ctx.globalAlpha = 1;
           return;
         }
-        var nxImg = Math.max(2, Math.min(4, Math.ceil(rect.w / 110)));
-        var nyImg = Math.max(2, Math.min(4, Math.ceil(rect.h / 110)));
+        var nxImg = maxDistort >= 12 ? 2 : 1;
+        var nyImg = maxDistort >= 12 ? 2 : 1;
+        var du = src.w / nxImg;
+        var dv = src.h / nyImg;
         for (var jj = 0; jj < nyImg; jj++) {
           for (var ii = 0; ii < nxImg; ii++) {
             var ip00 = sample(rect.x + rect.w * ii / nxImg, rect.y + rect.h * jj / nyImg, now);
@@ -869,12 +1059,9 @@
             var iArea = (ip10.x - ip00.x) * (ip01.y - ip00.y) - (ip10.y - ip00.y) * (ip01.x - ip00.x);
             var iRest = (rect.w / nxImg) * (rect.h / nyImg);
             var iLight = clamp(1 + ((iRest ? iArea / iRest : 1) - 1) * 0.18, 0.92, 1.04);
-            var u0 = src.x + src.w * ii / nxImg;
-            var v0 = src.y + src.h * jj / nyImg;
-            var u1 = src.x + src.w * (ii + 1) / nxImg;
-            var v1 = src.y + src.h * (jj + 1) / nyImg;
-            drawTexturedTri(item.img, ip00, ip10, ip11, u0, v0, u1, v0, u1, v1, iLight);
-            drawTexturedTri(item.img, ip00, ip11, ip01, u0, v0, u1, v1, u0, v1, iLight);
+            var u0 = src.x + du * ii;
+            var v0 = src.y + dv * jj;
+            drawTexturedQuad(item.img, ip00, ip10, ip11, ip01, u0, v0, du, dv, iLight);
           }
         }
         ctx.globalAlpha = 1;
@@ -999,13 +1186,32 @@
       updateHits(now);
     }
 
+    function canSleep() {
+      var target = debugOn ? 1 : 0;
+      return reduced && morphT >= morphDur && Math.abs(debugMix - target) < 0.001 && !isLatticeActive();
+    }
+
+    function wake() {
+      if (destroyed || !running) return;
+      if (rafId) return;
+      sleeping = false;
+      last = 0;
+      rafId = requestAnimationFrame(loop);
+    }
+
     function loop(now) {
+      rafId = 0;
       if (destroyed || !running) return;
       if (!last) last = now;
       var dt = clamp(now - last, 0, 34);
       last = now;
       step(now, dt);
       draw(now);
+      if (canSleep()) {
+        sleeping = true;
+        return;
+      }
+      sleeping = false;
       rafId = requestAnimationFrame(loop);
     }
 
@@ -1020,7 +1226,7 @@
       } else if (!running) {
         running = true;
         last = 0;
-        rafId = requestAnimationFrame(loop);
+        wake();
       }
     });
 
@@ -1030,19 +1236,24 @@
       ro.observe(stage);
     }
 
-    placeInstant('wall');
+    placeInstant(initialLayout);
     holdUntil = performance.now() + (reduced ? 1e12 : 3600);
     resize();
+    initialized = true;
+    draw(performance.now());
     if (running) {
-      rafId = requestAnimationFrame(loop);
-    } else {
-      draw(performance.now());
+      if (canSleep()) {
+        sleeping = true;
+      } else {
+        wake();
+      }
     }
 
     function destroy() {
       if (destroyed) return;
       destroyed = true;
       running = false;
+      sleeping = true;
       if (rafId) {
         cancelAnimationFrame(rafId);
         rafId = 0;
@@ -1062,12 +1273,19 @@
       createdButtons.forEach(function (b) {
         if (b.parentNode) b.parentNode.removeChild(b);
       });
+      if (ACTIVE_INSTANCES && ACTIVE_INSTANCES.get(stage) === handle) {
+        ACTIVE_INSTANCES.delete(stage);
+      }
       if (ownedStage && stage.parentNode) {
         stage.parentNode.removeChild(stage);
+      } else if (!ownedStage) {
+        restoreHostSnapshot(stage, els, hostSnapshot);
       }
     }
 
-    return { destroy: destroy };
+    var handle = { destroy: destroy };
+    if (ACTIVE_INSTANCES) ACTIVE_INSTANCES.set(stage, handle);
+    return handle;
   }
 
   window.mountEffect = mountEffect;
