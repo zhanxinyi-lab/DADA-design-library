@@ -217,6 +217,7 @@
         var trackOn = null;
         var trackGlow = null;
         var trackScratch = null;
+        var rippleScratch = null;
         var trackPad = 48;
         var glowCacheKey = "";
 
@@ -356,14 +357,14 @@
           dc.fillStyle = cR;
           dc.fillRect(0, 0, viewW, viewH);
 
-          var cBL = dc.createRadialGradient(0, viewH, 0, 0, viewH, viewW * 0.36);
-          cBL.addColorStop(0, "rgba(66,64,62,0.52)");
+          var cBL = dc.createRadialGradient(0, viewH, 0, 0, viewH, viewW * 0.32);
+          cBL.addColorStop(0, "rgba(42,38,36,0.06)");
           cBL.addColorStop(1, "rgba(0,0,0,0)");
           dc.fillStyle = cBL;
           dc.fillRect(0, 0, viewW, viewH);
 
-          var cBR = dc.createRadialGradient(viewW, viewH, 0, viewW, viewH, viewW * 0.36);
-          cBR.addColorStop(0, "rgba(66,64,62,0.52)");
+          var cBR = dc.createRadialGradient(viewW, viewH, 0, viewW, viewH, viewW * 0.32);
+          cBR.addColorStop(0, "rgba(42,38,36,0.06)");
           cBR.addColorStop(1, "rgba(0,0,0,0)");
           dc.fillStyle = cBR;
           dc.fillRect(0, 0, viewW, viewH);
@@ -520,8 +521,9 @@
 
           bakeBackgrounds();
           bakeTracks();
-          // Pre-allocate feathering scratch canvas for seamless drag glow (zero alloc per frame)
+          // Pre-allocate feathering scratch canvases (zero alloc per frame)
           trackScratch = makeOffscreen((tw + trackPad * 2) * dpr, (th + trackPad * 2) * dpr);
+          rippleScratch = makeOffscreen(viewW * dpr, viewH * dpr);
 
           var hitW = tw + 26 * scale;
           var hitH = th + 44 * scale;
@@ -532,19 +534,23 @@
           return true;
         }
 
-        function drawRippleWave(radius) {
+        function drawRippleWave(radius, rp) {
           if (radius <= 1) return;
-          var waveX = lerp(cx, rightX, 0.25);
+          var waveX = lerp(cx, rightX, 0.22);
           var waveY = cy;
-          var maxR = Math.hypot(viewW, viewH) * 0.90;
-          var fadeOut = clamp(1 - (radius - maxR * 0.62) / (maxR * 0.38), 0, 1);
+          // Fade out only after rp >= 0.75 so rings remain clearly readable at 0.35 / 0.50 / 0.70
+          var fadeOut = clamp(1 - (rp - 0.75) / 0.25, 0, 1);
+          var rampIn = clamp(rp / 0.14, 0.28, 1);
+          var alphaScale = fadeOut * rampIn;
+          var wScale = lerp(0.65, 1.0, clamp(rp / 0.45, 0, 1));
 
-          // Soft, thin metallic-sheen concentric arcs (no hard vinyl-record target bands)
+          // 5 alternating soft translucent bands (bright 200,190,180 / dark 0,0,0, width 5-16px)
           var rings = [
-            { off: 10 * scale, width: 14 * scale, color: "rgba(18,14,12," + (0.20 * fadeOut) + ")" },
-            { off: -2 * scale, width: 5 * scale, color: "rgba(210,202,194," + (0.22 * fadeOut) + ")" },
-            { off: -14 * scale, width: 12 * scale, color: "rgba(12,8,7," + (0.18 * fadeOut) + ")" },
-            { off: -28 * scale, width: 4 * scale, color: "rgba(198,190,182," + (0.14 * fadeOut) + ")" }
+            { off: 18 * scale,  width: 14 * scale * wScale, color: "rgba(0,0,0," + (0.28 * alphaScale) + ")" },
+            { off: 2 * scale,   width: 7 * scale * wScale,  color: "rgba(204,194,184," + (0.26 * alphaScale) + ")" },
+            { off: -14 * scale, width: 15 * scale * wScale, color: "rgba(0,0,0," + (0.36 * alphaScale) + ")" },
+            { off: -32 * scale, width: 6 * scale * wScale,  color: "rgba(200,190,180," + (0.22 * alphaScale) + ")" },
+            { off: -48 * scale, width: 12 * scale * wScale, color: "rgba(0,0,0," + (0.26 * alphaScale) + ")" }
           ];
           for (var j = 0; j < rings.length; j++) {
             var ring = rings[j];
@@ -553,7 +559,7 @@
             ctx.beginPath();
             ctx.arc(waveX, waveY, rr, 0, Math.PI * 2);
             ctx.strokeStyle = ring.color;
-            ctx.lineWidth = ring.width;
+            ctx.lineWidth = Math.max(1.5, ring.width);
             ctx.stroke();
           }
         }
@@ -965,22 +971,37 @@
 
           ctx.drawImage(bgLight, 0, 0, viewW, viewH);
 
-          var maxR = Math.hypot(viewW, viewH) * 0.85;
+          var maxR = Math.hypot(viewW, viewH) * 0.72;
           if (phase === "rippling") {
-            // Sync full-stage ambient darkening as ripple begins; linear-quad expansion keeps 2-3 soft rings visible
-            var rad = (1 - Math.pow(1 - rippleProgress, 1.55)) * maxR;
+            // Smooth feathered radial mask on pre-allocated rippleScratch (NO hard arc clip edge!)
+            var rad = lerp(0.18, 1.0, 1 - Math.pow(1 - rippleProgress, 1.35)) * maxR;
+            var waveX = lerp(cx, rightX, 0.22);
+            var waveY = cy;
             ctx.save();
             ctx.globalAlpha = clamp(darkLevel * 0.72, 0, 0.85);
             ctx.drawImage(bgDark, 0, 0, viewW, viewH);
             ctx.restore();
 
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(lerp(cx, rightX, 0.22), cy, Math.max(1, rad), 0, Math.PI * 2);
-            ctx.clip();
-            ctx.drawImage(bgDark, 0, 0, viewW, viewH);
-            ctx.restore();
-            drawRippleWave(rad);
+            if (rippleScratch) {
+              var rc = rippleScratch.getContext("2d");
+              rc.setTransform(dpr, 0, 0, dpr, 0, 0);
+              rc.globalCompositeOperation = "source-over";
+              rc.clearRect(0, 0, viewW, viewH);
+              rc.drawImage(bgDark, 0, 0, viewW, viewH);
+              rc.globalCompositeOperation = "destination-in";
+              var feather = Math.max(140 * scale, 160 * scale);
+              var rIn = Math.max(0, rad - feather * 0.5);
+              var rOut = rad + feather * 0.5;
+              var rg = rc.createRadialGradient(waveX, waveY, rIn, waveX, waveY, Math.max(rIn + 1, rOut));
+              rg.addColorStop(0, "rgba(0,0,0,1)");
+              rg.addColorStop(0.55, "rgba(0,0,0,0.45)");
+              rg.addColorStop(1, "rgba(0,0,0,0)");
+              rc.fillStyle = rg;
+              rc.fillRect(0, 0, viewW, viewH);
+              rc.globalCompositeOperation = "source-over";
+              ctx.drawImage(rippleScratch, 0, 0, viewW, viewH);
+            }
+            drawRippleWave(rad, rippleProgress);
           } else if (darkLevel > 0.005) {
             ctx.save();
             ctx.globalAlpha = darkLevel;
