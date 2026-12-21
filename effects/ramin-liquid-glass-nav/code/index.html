@@ -1,292 +1,1109 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
+<!-- GAMEWEB-CONTRACT: DADA 液态玻璃导航胶囊 v2.0.0 (原生 WebGL SDF 物理折射版)
+  挂载: 单文件直接打开时自动挂载到页面 .effect-stage；嵌入时用
+    const handle = window.mountEffect(container, config)
+    返回 { destroy(), update(nextConfig), setActive(index), getState() }
+    重复挂载同一容器时会自动先 destroy() 旧实例，防止残留实例/rAF/监听。
+    destroy() 释放 WebGL 上下文/着色器/纹理/缓冲、取消 rAF 与自动轮播定时器、
+    解绑全部监听与 ResizeObserver，并还原宿主容器原有的 data-theme 与 --lgn-accent。
+  渲染架构: 初始化/主题/尺寸/items 变更时预烘焙两套静态底图纹理（uBgInactive 全部未选中色 /
+    uBgActive 全部选中色），切换选中项时仅更新 uActiveRange uniform（热路径零 texImage2D /
+    texSubImage2D 上传、零文字光栅化）；底层 2D bgCanvas 同步从预烘焙画布内存拷贝变更槽位。
+    透明 WebGL Canvas 叠在其上，每帧仅对胶囊包围盒 + 接触影区域启用 gl.SCISSOR_TEST 局部着色:
+    L0 浅灰/深灰哑光背景与平槽凹槽细线；
+    L1 胶囊下方轻量接触暗影（非模糊 drop-shadow）；
+    L2 胶囊体内均匀微亮（+4%~6%），平顶区域法线 (0,0,1) 文字 100% 锐利不折射；
+    L3 倒角带（默认 10px）三通道 RGB 沿法向不同偏移量真折射色散（冷/暖连续过渡，无彩虹环）；
+    L4 四角微弱棱镜高光 + 约 1s 周期切向扫光带（切换时激发增强，静止后停帧）；
+    L5 临界阻尼双边（lead/trail）弹簧形变，先伸后收、高度全程恒定（无 scaleY 压扁）、
+       相邻切换 peak stretch ≈ 1.28×、无振荡回弹；WebGL 或 shader 失败时自动重建画布降级 Canvas 2D（零 shadowBlur）。
+  配置: window.EFFECT_CONFIG 或 mountEffect 第二参，字段
+    items             导航项数组（默认 ['首页','角色','世界观','预约']）
+    activeIndex       初始激活下标（默认 0）
+    theme             'light' | 'dark'（默认 'light'）
+    accentColor       聚焦环强调色（默认浅 '#6f8cff' / 深 '#8fb4ff'）
+    dispersion        倒角色散强度 0~2（默认 1）
+    refraction        平顶居中缩放倍率 1~1.15（默认 1.0，保持文字零折射畸变）
+    bevel             倒角折射带宽 px（默认 10）
+    sweepPeriod       扫光周期 ms（默认 1000）
+    autoPlay          是否开启自动轮播演示（默认 false；静止时停帧）
+    autoPlayInterval  自动轮播间隔 ms（默认 2200）
+    showThemeToggle   是否显示右上角浅/深主题切换按钮（默认 true）
+    stiffness         弹簧刚度参数（默认 256，临界阻尼计算）
+    damping           弹簧阻尼参数（默认 32；ζ ≈ 1.0 无回弹）
+    onChange          function(index, label) 切换回调
+  交互: 点击切换 / 可选自动轮播 / 键盘 ← → Home End（无悬停跟随，无拖拽）。
+  推荐容器高度: >= 200px，宽自适应父容器与 DPR，无滚轮劫持。
+  零外链、零 CDN、零外部字体、零 CSS filter/backdrop-filter/shadowBlur；
+  支持 prefers-reduced-motion: reduce。
+  预览 URL 参数（仅直接打开预览用）: ?lgntheme=dark | ?lgnactive=N | ?lgnauto=1
+-->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>液态玻璃导航</title>
+  <title>DADA 液态玻璃导航</title>
   <style>
     * { box-sizing: border-box; }
-    html, body { height: 100%; }
+    html, body { height: 100%; margin: 0; }
     body {
-      margin: 0;
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    .effect-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: 220px;
       display: grid;
       place-items: center;
-      overflow-x: hidden;
-      background: #d8d8d8;
-      color: #3a3a3a;
-      font-family: "Segoe UI", "PingFang SC", sans-serif;
-    }
-    .track {
-      position: relative;
-      display: flex;
-      width: min(720px, calc(100% - 32px));
-      min-width: 0;
-      height: 92px;
-      border-radius: 999px;
-      background: #d3d3d3;
-      box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, .75),
-        inset 0 -1px 0 rgba(0, 0, 0, .07),
-        inset 0 0 0 1px rgba(255, 255, 255, .28);
-      touch-action: manipulation;
-    }
-    button {
-      position: relative;
-      z-index: 1;
-      flex: 1 1 0;
-      min-width: 0;
-      padding: 0 6px;
       overflow: hidden;
-      border: 0;
+      touch-action: pan-y;
+      transition: background .35s ease;
+    }
+    .effect-stage[data-theme="light"] { background: #d8d8d8; color: #2b2b30; }
+    .effect-stage[data-theme="dark"] { background: #101114; color: #e4e7ef; }
+
+    .lgn-themebtn {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      z-index: 30;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      border: 1px solid currentColor;
       border-radius: 999px;
       background: transparent;
       color: inherit;
-      font: 650 clamp(15px, 4.6vw, 22px) / 1 "Segoe UI", "PingFang SC", sans-serif;
-      letter-spacing: .01em;
-      white-space: nowrap;
+      opacity: .58;
+      font: 600 11px/1 "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      padding: 7px 12px;
       cursor: pointer;
+      letter-spacing: .06em;
+      transition: opacity .2s ease;
+    }
+    .lgn-themebtn:hover { opacity: 1; }
+    .lgn-themebtn .swdot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      display: inline-block;
+    }
+
+    .lgn-wrap {
+      position: relative;
+      width: min(720px, calc(100% - 36px));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 30px;
+    }
+
+    .lgn-brand {
+      position: relative;
+      z-index: 25;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .24em;
+      text-transform: uppercase;
+      opacity: .48;
       user-select: none;
-      -webkit-tap-highlight-color: transparent;
     }
-    button:focus { outline: none; }
-    button:focus-visible {
-      z-index: 3;
-      outline: 2px solid #3a3a3a;
-      outline-offset: -6px;
+    .lgn-brand-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      opacity: .75;
     }
-    .glass {
-      --hx: 82%;
-      --hy: 46%;
-      --cx: 16%;
-      --cy: 68%;
-      --wx: 78%;
-      --wy: 74%;
-      --spin: 18deg;
-      --streak: .35;
+
+    .lgn-track {
+      position: relative;
+      width: 100%;
+      height: 92px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    @media (max-width: 560px) {
+      .lgn-track { height: 70px; }
+      .lgn-wrap { width: calc(100% - 20px); }
+    }
+
+    canvas.lgn-bg,
+    canvas.lgn-gl,
+    canvas.lgn-c2d {
       position: absolute;
-      z-index: 2;
-      top: 7px;
-      left: 7px;
-      height: calc(100% - 14px);
-      border-radius: 999px;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
       pointer-events: none;
-      overflow: hidden;
-      background:
-        linear-gradient(180deg, rgba(255, 255, 255, .62), rgba(255, 255, 255, .16) 34%, rgba(255, 255, 255, .1) 68%, rgba(255, 255, 255, .3));
-      box-shadow:
-        0 0 0 1px rgba(255, 255, 255, .55),
-        0 10px 20px rgba(70, 70, 70, .07),
-        inset 0 1px 0 rgba(255, 255, 255, .95),
-        inset 0 -1px 0 rgba(255, 255, 255, .4),
-        inset 0 0 0 1px rgba(255, 255, 255, .35);
-      backdrop-filter: saturate(1.15);
-      -webkit-backdrop-filter: saturate(1.15);
+      display: block;
     }
-    .lens, .rim, .sheen, .caps, .streak {
+    canvas.lgn-bg { z-index: 4; }
+    canvas.lgn-gl,
+    canvas.lgn-c2d { z-index: 6; }
+
+    .lgn-hit {
       position: absolute;
       inset: 0;
-      border-radius: inherit;
+      display: flex;
+      z-index: 20;
     }
-    .lens {
-      padding: 12px;
-      backdrop-filter: blur(2.4px) saturate(1.6);
-      -webkit-backdrop-filter: blur(2.4px) saturate(1.6);
-      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-      -webkit-mask-composite: xor;
-      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-      mask-composite: exclude;
-    }
-    .rim {
-      padding: 3px;
-      background: conic-gradient(from var(--spin),
-        rgba(255, 255, 255, .15) 0deg,
-        rgba(150, 205, 255, 1) 28deg,
-        rgba(255, 255, 255, .35) 70deg,
-        rgba(255, 186, 156, 1) 118deg,
-        rgba(255, 255, 255, .2) 170deg,
-        rgba(255, 160, 205, .95) 214deg,
-        rgba(255, 255, 255, .25) 260deg,
-        rgba(165, 215, 255, 1) 312deg,
-        rgba(255, 255, 255, .15) 360deg);
-      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-      -webkit-mask-composite: xor;
-      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-      mask-composite: exclude;
-    }
-    .caps {
-      background:
-        radial-gradient(34px 58px at 7% 50%, rgba(176, 216, 255, .85), transparent 70%),
-        radial-gradient(36px 60px at 94% 50%, rgba(255, 196, 164, .9), transparent 70%),
-        linear-gradient(180deg, rgba(255, 255, 255, .48), transparent 36%);
-      mix-blend-mode: screen;
-      -webkit-mask-image: radial-gradient(closest-side, transparent 62%, #000 80%);
-      mask-image: radial-gradient(closest-side, transparent 62%, #000 80%);
-    }
-    .sheen {
-      background:
-        radial-gradient(28px 22px at var(--hx) var(--hy), rgba(255, 255, 255, .95), transparent 70%),
-        radial-gradient(26px 18px at var(--cx) var(--cy), rgba(150, 205, 255, .95), transparent 72%),
-        radial-gradient(24px 16px at var(--wx) var(--wy), rgba(255, 186, 156, .9), transparent 72%);
-      mix-blend-mode: screen;
-      -webkit-mask-image: radial-gradient(closest-side, transparent 58%, #000 78%);
-      mask-image: radial-gradient(closest-side, transparent 58%, #000 78%);
-    }
-    .streak {
-      inset: auto 16% 12% 16%;
-      height: 5px;
+    .lgn-hit button {
+      flex: 1 1 0;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
       border-radius: 999px;
-      background: linear-gradient(90deg, transparent, rgba(176, 220, 255, .95), rgba(255, 255, 255, .75), transparent);
-      filter: blur(.6px);
-      opacity: var(--streak);
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      font: inherit;
+      color: transparent !important;
+      caret-color: transparent;
     }
-    @media (prefers-reduced-transparency: reduce) {
-      .lens { display: none; }
-      .glass {
-        background: #f3f3f3;
-        backdrop-filter: none;
-        -webkit-backdrop-filter: none;
-      }
+    .lgn-hit button:focus { outline: none; }
+    .lgn-hit button:focus-visible {
+      outline: 2px solid var(--lgn-accent, #6f8cff);
+      outline-offset: -5px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .effect-stage, .lgn-themebtn { transition-duration: .08s !important; }
     }
   </style>
 </head>
 <body>
-  <nav class="track" id="track" aria-label="栏目">
-    <button type="button" aria-current="true">Logo</button>
-    <button type="button">Branding</button>
-    <button type="button">UI/UX</button>
-    <div class="glass" id="glass" aria-hidden="true">
-      <span class="lens"></span>
-      <span class="rim"></span>
-      <span class="caps"></span>
-      <span class="sheen"></span>
-      <span class="streak"></span>
-    </div>
-  </nav>
+  <div class="effect-stage" id="stage"></div>
   <script>
-    const track = document.querySelector("#track");
-    const glass = document.querySelector("#glass");
-    const tabs = [...track.querySelectorAll("button")];
-    const fine = matchMedia("(hover: hover) and (pointer: fine)");
-    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
-    let selected = 0;
-    let pointerIndex = null;
-    let curL = 0;
-    let curR = 0;
-    let primed = false;
-    let last = 0;
-    let angle = 0.4;
+    'use strict';
 
-    function shown() {
-      if (pointerIndex != null && fine.matches) return pointerIndex;
-      const active = document.activeElement;
-      const index = tabs.indexOf(active);
-      if (index >= 0 && active.matches(":focus-visible")) return index;
-      return selected;
+    window.EFFECT_CONFIG = Object.assign({
+      items: ['首页', '角色', '世界观', '预约'],
+      activeIndex: 0,
+      theme: 'light',
+      accentColor: null,
+      dispersion: 1,
+      refraction: 1.0,
+      bevel: 10,
+      sweepPeriod: 1000,
+      autoPlay: false,
+      autoPlayInterval: 2200,
+      showThemeToggle: true,
+      stiffness: 256,
+      damping: 32,
+      onChange: null
+    }, window.EFFECT_CONFIG || {});
+
+    const VERT_SRC = [
+      'attribute vec2 aPos;',
+      'void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }'
+    ].join('\n');
+
+    // 透明叠加 Shader：胶囊外 alpha=0（露出底部 bgCanvas），仅在胶囊与接触影范围内着色
+    const FRAG_SRC = [
+      'precision highp float;',
+      'uniform vec2 uRes;',
+      'uniform sampler2D uBgInactive;',
+      'uniform sampler2D uBgActive;',
+      'uniform vec2 uActiveRange;',
+      'uniform vec2 uCapC;',
+      'uniform vec2 uCapH;',
+      'uniform float uBevel;',
+      'uniform float uDisp;',
+      'uniform float uRefr;',
+      'uniform float uVel;',
+      'uniform float uSweepPhase;',
+      'uniform float uSweepAmp;',
+      'uniform float uDark;',
+      '',
+      'float sdCap(vec2 p){',
+      '  vec2 q = abs(p);',
+      '  float bx = max(uCapH.x - uCapH.y, 0.0);',
+      '  vec2 w = vec2(max(q.x - bx, 0.0), q.y);',
+      '  return length(w) - uCapH.y;',
+      '}',
+      '',
+      'vec3 bgAt(vec2 p){',
+      '  vec2 uv = clamp(p / uRes, 0.001, 0.999);',
+      '  float inAct = step(uActiveRange.x, p.x) * step(p.x, uActiveRange.y);',
+      '  return mix(texture2D(uBgInactive, uv).rgb, texture2D(uBgActive, uv).rgb, inAct);',
+      '}',
+      '',
+      'void main(){',
+      '  vec2 frag = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);',
+      '  vec2 p = frag - uCapC;',
+      '  float d = sdCap(p);',
+      '  float aa = 1.4;',
+      '',
+      '  // 胶囊及软影之外直接丢弃（配合 scissor 实现最小像素着色）',
+      '  if (d > 20.0) { discard; }',
+      '',
+      '  vec3 outCol = vec3(0.0);',
+      '  float outAlpha = 0.0;',
+      '',
+      '  // L1: 轻量接触暗影（厚玻璃贴压底面，偏下约 3px）',
+      '  if (d > -0.5) {',
+      '    float dsh = sdCap(p - vec2(0.0, 3.2));',
+      '    float sh = exp(-max(dsh, 0.0) / 5.2);',
+      '    float amb = sh * (uDark > 0.5 ? 0.38 : 0.115);',
+      '    outCol = vec3(0.0);',
+      '    outAlpha = amb;',
+      '  }',
+      '',
+      '  float inMask = 1.0 - smoothstep(-aa, aa, d);',
+      '  if (inMask > 0.001) {',
+      '    float e = 1.15;',
+      '    vec2 g = vec2(',
+      '      sdCap(p + vec2(e, 0.0)) - sdCap(p - vec2(e, 0.0)),',
+      '      sdCap(p + vec2(0.0, e)) - sdCap(p - vec2(0.0, e))',
+      '    );',
+      '    vec2 outN = g / max(length(g), 1e-4);',
+      '    vec2 inN = -outN;',
+      '    float t = clamp(-d / max(uBevel, 1.0), 0.0, 1.0);',
+      '    float flatMask = smoothstep(0.84, 1.0, t);',
+      '    float bevelMask = 1.0 - flatMask;',
+      '    float slope = cos(t * 1.5707963) * bevelMask;',
+      '    vec3 N = normalize(vec3(inN.x * slope * 1.35, inN.y * slope * 1.35, 1.0));',
+      '',
+      '    // L3: 三通道 RGB 沿法向物理折射色散（平顶区域严格为 0，文字锐利）',
+      '    float bend = slope * 4.8 * bevelMask;',
+      '    float dispStep = 0.24 * clamp(uDisp, 0.0, 2.0);',
+      '    float zf = (uRefr - 1.0) * flatMask;',
+      '    vec2 base = frag - p * zf;',
+      '    vec2 offR = inN * bend * (1.0 + dispStep);',
+      '    vec2 offG = inN * bend;',
+      '    vec2 offB = inN * bend * (1.0 - dispStep);',
+      '    vec3 refr = vec3(',
+      '      bgAt(base + offR).r,',
+      '      bgAt(base + offG).g,',
+      '      bgAt(base + offB).b',
+      '    );',
+      '',
+      '    // 沿边缘法向的微弱冷/暖物理色散偏色（左/上偏冷，右/下偏暖，对齐原帖 frame_0010 左缘偏冷）',
+      '    float edgeBand = bevelMask * smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(0.55, 0.94, t));',
+      '    float orient = clamp((inN.x * 0.72 + inN.y * 0.68), -1.0, 1.0);',
+      '    vec3 coolTint = vec3(0.52, 0.76, 1.0);',
+      '    vec3 warmTint = vec3(1.0, 0.68, 0.42);',
+      '    vec3 dispTint = mix(warmTint, coolTint, orient * 0.5 + 0.5);',
+      '    float tintAmt = edgeBand * clamp(uDisp, 0.0, 2.0) * (uDark > 0.5 ? 0.24 : 0.17) * (1.0 + uVel * 0.55);',
+      '',
+      '    // L2: 均匀厚玻璃体微亮（+4%~6%，无纵向大白渐变贴片感）',
+      '    float lift = uDark > 0.5 ? mix(0.025, 0.055, flatMask) : mix(0.032, 0.052, flatMask);',
+      '    vec3 glass = refr + vec3(lift);',
+      '    glass = mix(glass, glass * dispTint + dispTint * (uDark > 0.5 ? 0.09 : 0.055), tintAmt);',
+      '',
+      '    float sideThick = pow(abs(N.x), 1.7) * bevelMask * (1.0 - smoothstep(0.65, 1.0, t));',
+      '    float topThick = pow(clamp(-N.y, 0.0, 1.0), 2.2) * bevelMask;',
+      '    float botThick = pow(clamp(N.y, 0.0, 1.0), 2.0) * bevelMask;',
+      '    if (uDark > 0.5) {',
+      '      glass += vec3(0.92, 0.95, 1.0) * topThick * 0.085;',
+      '      glass -= vec3(0.05, 0.055, 0.065) * sideThick * 0.5;',
+      '      glass += vec3(0.95, 0.92, 0.90) * botThick * 0.04;',
+      '    } else {',
+      '      glass += vec3(1.0) * topThick * 0.055;',
+      '      glass *= (1.0 - sideThick * 0.038 - botThick * 0.028);',
+      '    }',
+      '',
+      '    // L4a: 四角常驻棱镜光谱小高光点（10 / 2 / 8 / 4 点钟；左侧偏冷、右侧偏暖）',
+      '    float ang = atan(p.y, p.x);',
+      '    float c10 = exp(-pow((ang + 2.58) * 7.2, 2.0)) * 0.72;',
+      '    float c2  = exp(-pow((ang + 0.56) * 7.2, 2.0)) * 0.72;',
+      '    float c8  = exp(-pow((ang - 2.52) * 6.8, 2.0));',
+      '    float c4  = exp(-pow((ang - 0.58) * 6.8, 2.0));',
+      '    float cornerMask = bevelMask * smoothstep(0.02, 0.24, t) * (1.0 - smoothstep(0.46, 0.88, t));',
+      '    float sp = clamp(t * 1.15 - 0.06, 0.0, 1.0);',
+      '    vec3 leftCornerCol = mix(coolTint, vec3(1.0, 0.99, 0.98), sp * 0.65);',
+      '    vec3 rightCornerCol = mix(warmTint, vec3(1.0, 0.99, 0.96), sp * 0.65);',
+      '    vec3 cornerCol = (c10 + c8) * leftCornerCol + (c2 + c4) * rightCornerCol;',
+      '    glass += cornerCol * cornerMask * clamp(uDisp, 0.0, 2.0) * (uDark > 0.5 ? 0.34 : 0.26) * (1.0 + uVel * 0.5);',
+      '',
+      '    // L4b: 约 1s 周期切向扫光带（沿边缘移动，切换峰值时激发增强）',
+      '    if (uSweepAmp > 0.001) {',
+      '      float sweepX = mix(-1.28, 1.28, uSweepPhase);',
+      '      float nx = p.x / max(uCapH.x, 1.0);',
+      '      float band = exp(-pow((nx - sweepX) * 4.2, 2.0));',
+      '      float lowerArc = smoothstep(-0.15, 0.85, outN.y);',
+      '      float upperArc = smoothstep(-0.15, 0.85, -outN.y) * 0.62;',
+      '      float sweepRim = bevelMask * smoothstep(0.0, 0.22, t) * (1.0 - smoothstep(0.48, 0.9, t));',
+      '      vec3 sweepCol = mix(warmTint, vec3(1.0, 0.99, 0.97), clamp(0.5 - nx * 0.35, 0.0, 1.0));',
+      '      sweepCol = mix(sweepCol, coolTint, smoothstep(0.15, 0.9, -nx) * 0.55);',
+      '      glass += sweepCol * band * (lowerArc + upperArc) * sweepRim * uSweepAmp * (uDark > 0.5 ? 0.48 : 0.36);',
+      '    }',
+      '',
+      '    // 锐白菲涅尔外缘细线 (~1.3px)',
+      '    float rim = smoothstep(-2.1, -0.6, d) * (1.0 - smoothstep(-0.6, 0.55, d));',
+      '    glass += vec3(1.0) * rim * (uDark > 0.5 ? 0.22 : 0.28);',
+      '',
+      '    // 以 alpha 与底部接触影平滑合成',
+      '    outCol = mix(outCol, clamp(glass, 0.0, 1.0), inMask);',
+      '    outAlpha = mix(outAlpha, 1.0, inMask);',
+      '  }',
+      '',
+      '  if (outAlpha < 0.002) { discard; }',
+      '  gl_FragColor = vec4(outCol, outAlpha);',
+      '}'
+    ].join('\n');
+
+    function roundRectPath(c, x, y, w, h, r) {
+      const cr = Math.min(r, w / 2, h / 2);
+      c.beginPath();
+      c.moveTo(x + cr, y);
+      c.arcTo(x + w, y, x + w, y + h, cr);
+      c.arcTo(x + w, y + h, x, y + h, cr);
+      c.arcTo(x, y + h, x, y, cr);
+      c.arcTo(x, y, x + w, y, cr);
+      c.closePath();
     }
 
-    function targetOf(index) {
-      const nav = track.getBoundingClientRect();
-      const box = tabs[index].getBoundingClientRect();
-      const inset = 7;
-      return {
-        l: box.left - nav.left + inset,
-        r: box.right - nav.left - inset
-      };
-    }
+    function createNav(container, userConfig) {
+      // 重复挂载保护：先销毁同一容器上的旧实例，防止残留实例/rAF/监听
+      if (container.__lgnHandle && typeof container.__lgnHandle.destroy === 'function') {
+        container.__lgnHandle.destroy();
+      }
 
-    function select(index) {
-      selected = index;
-      tabs.forEach((tab, i) => {
-        if (i === index) tab.setAttribute("aria-current", "true");
-        else tab.removeAttribute("aria-current");
-      });
-    }
+      // 记录宿主容器初始状态，destroy() 时完整还原
+      const hadStageClass = container.classList.contains('effect-stage');
+      const hadDataTheme = container.hasAttribute('data-theme');
+      const prevDataTheme = container.getAttribute('data-theme');
+      const hadRendererAttr = container.hasAttribute('data-lgn-renderer');
+      const prevRendererAttr = container.getAttribute('data-lgn-renderer');
+      const prevAccent = container.style.getPropertyValue('--lgn-accent');
+      const prevAccentPriority = container.style.getPropertyPriority('--lgn-accent');
 
-    function place(now) {
-      const goal = targetOf(shown());
-      const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
-      last = now;
-      const prevMid = (curL + curR) / 2;
-      if (!primed || reduce.matches) {
-        curL = goal.l;
-        curR = goal.r;
-        primed = true;
+      const cfg = Object.assign({}, window.EFFECT_CONFIG, userConfig || {});
+      if (!Array.isArray(cfg.items) || cfg.items.length === 0) {
+        cfg.items = ['首页', '角色', '世界观', '预约'];
+      }
+      const reducedMQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+      let isReduced = reducedMQ ? reducedMQ.matches : false;
+
+      if (!hadStageClass) container.classList.add('effect-stage');
+      container.innerHTML = '';
+
+      const themeBtn = document.createElement('button');
+      themeBtn.type = 'button';
+      themeBtn.className = 'lgn-themebtn';
+      themeBtn.setAttribute('aria-label', '切换浅色与深色主题');
+      themeBtn.innerHTML = '<span class="swdot"></span><span class="tb-label"></span>';
+      if (cfg.showThemeToggle === false) themeBtn.style.display = 'none';
+      container.appendChild(themeBtn);
+
+      const wrap = document.createElement('div');
+      wrap.className = 'lgn-wrap';
+      container.appendChild(wrap);
+
+      const brand = document.createElement('div');
+      brand.className = 'lgn-brand';
+      brand.innerHTML = '<span class="lgn-brand-dot"></span><span>DADA</span>';
+      wrap.appendChild(brand);
+
+      const track = document.createElement('div');
+      track.className = 'lgn-track';
+      track.setAttribute('role', 'tablist');
+      track.setAttribute('aria-label', 'DADA 主导航');
+      wrap.appendChild(track);
+
+      // 底层可见 2D 画布（轨道 + 清晰文字，兼作 uBgTex 数据源）
+      const bgCanvas = document.createElement('canvas');
+      bgCanvas.className = 'lgn-bg';
+      const bgCtx = bgCanvas.getContext('2d');
+      track.appendChild(bgCanvas);
+
+      // 叠加渲染画布：优先 WebGL（透明背景 + scissor 局部着色）；若 context 或 shader 失败则替换新 canvas 降级 Canvas 2D
+      let view = document.createElement('canvas');
+      let gl = null;
+      try {
+        gl = view.getContext('webgl', { alpha: true, antialias: false, depth: false, stencil: false, premultipliedAlpha: false })
+          || view.getContext('experimental-webgl', { alpha: true, antialias: false, premultipliedAlpha: false });
+      } catch (err) {
+        gl = null;
+      }
+
+      let glProg = null, glVS = null, glFS = null, glTexInactive = null, glTexActive = null, glBuf = null, glLocPos = -1;
+      let U = {};
+      function releaseGLResources() {
+        if (!gl) return;
+        try {
+          if (glTexInactive) gl.deleteTexture(glTexInactive);
+          if (glTexActive) gl.deleteTexture(glTexActive);
+          if (glBuf) gl.deleteBuffer(glBuf);
+          if (glProg) gl.deleteProgram(glProg);
+          if (glVS) gl.deleteShader(glVS);
+          if (glFS) gl.deleteShader(glFS);
+          const ext = gl.getExtension('WEBGL_lose_context');
+          if (ext) ext.loseContext();
+        } catch (err) { /* noop */ }
+        glProg = glVS = glFS = glTexInactive = glTexActive = glBuf = null;
+      }
+
+      function createBgTexture() {
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        return tex;
+      }
+
+      function glInit() {
+        if (!gl) return false;
+        function compile(type, src) {
+          const s = gl.createShader(type);
+          if (!s) return null;
+          gl.shaderSource(s, src);
+          gl.compileShader(s);
+          if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+            gl.deleteShader(s);
+            return null;
+          }
+          return s;
+        }
+        glVS = compile(gl.VERTEX_SHADER, VERT_SRC);
+        glFS = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
+        if (!glVS || !glFS) return false;
+        const p = gl.createProgram();
+        if (!p) return false;
+        gl.attachShader(p, glVS);
+        gl.attachShader(p, glFS);
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+          gl.deleteProgram(p);
+          return false;
+        }
+        glProg = p;
+        glLocPos = gl.getAttribLocation(p, 'aPos');
+        glBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, glBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+        glTexInactive = createBgTexture();
+        glTexActive = createBgTexture();
+        const names = [
+          'uRes', 'uBgInactive', 'uBgActive', 'uActiveRange', 'uCapC', 'uCapH', 'uBevel',
+          'uDisp', 'uRefr', 'uVel', 'uSweepPhase', 'uSweepAmp', 'uDark'
+        ];
+        U = {};
+        for (let i = 0; i < names.length; i++) {
+          U[names[i]] = gl.getUniformLocation(p, names[i]);
+        }
+        return true;
+      }
+
+      let glOK = gl ? glInit() : false;
+      let view2d = null;
+      if (!glOK) {
+        // 若 WebGL context 创建成功但 shader 编译/链接失败，必须释放并重建全新 canvas 才能获取 2d 上下文
+        releaseGLResources();
+        gl = null;
+        view = document.createElement('canvas');
+        view.className = 'lgn-c2d';
+        view2d = view.getContext('2d');
       } else {
-        const mid = (goal.l + goal.r) / 2;
-        const right = mid > prevMid + 0.4;
-        const left = mid < prevMid - 0.4;
-        const lead = 1 - Math.exp(-5.4 * dt);
-        const trail = 1 - Math.exp(-2.15 * dt);
-        const settle = 1 - Math.exp(-9 * dt);
-        curL += (goal.l - curL) * (left ? lead : right ? trail : settle);
-        curR += (goal.r - curR) * (right ? lead : left ? trail : settle);
-        const maxW = (goal.r - goal.l) * 1.58;
-        if (curR - curL > maxW) {
-          if (Math.abs(goal.r - curR) <= Math.abs(goal.l - curL)) curL = curR - maxW;
-          else curR = curL + maxW;
+        view.className = 'lgn-gl';
+      }
+      track.appendChild(view);
+
+      const hit = document.createElement('div');
+      hit.className = 'lgn-hit';
+      track.appendChild(hit);
+
+      const INSET = 5;
+      const PAD = 24;
+      let slotRects = [];
+      let buttons = [];
+      let trackW = 0, trackH = 0, viewW = 0, viewH = 0, dpr = 1;
+      let active = Math.min(Math.max(0, cfg.activeIndex | 0), Math.max(0, cfg.items.length - 1));
+
+      // Dual-edge spring state (critically damped, constant height)
+      let curL = 0, curR = 0, velL = 0, velR = 0;
+      let goalL = 0, goalR = 0;
+      let leadIsRight = true;
+      let sweepPhase = 0, sweepAmp = 0, sweepActive = false;
+      let velSmooth = 0;
+      let autoTimer = 0;
+      let raf = 0, bootRaf = 0, running = false, dead = false;
+      let lastT = 0;
+      let peakStretch = 1;
+      let prevScissor = null;
+
+      function measure() {
+        const rect = track.getBoundingClientRect();
+        trackW = Math.max(120, rect.width || 640);
+        trackH = Math.max(56, rect.height || 92);
+        slotRects = [];
+        const n = cfg.items.length;
+        const slotW = trackW / n;
+        for (let i = 0; i < n; i++) {
+          slotRects.push({ x: i * slotW, w: slotW, cx: i * slotW + slotW / 2 });
+        }
+        dpr = Math.min(2, window.devicePixelRatio || 1);
+        viewW = trackW + PAD * 2;
+        viewH = trackH + PAD * 2;
+        bgCanvas.style.width = viewW + 'px';
+        bgCanvas.style.height = viewH + 'px';
+        view.style.width = viewW + 'px';
+        view.style.height = viewH + 'px';
+        const bw = Math.round(viewW * dpr);
+        const bh = Math.round(viewH * dpr);
+        if (view.width !== bw || view.height !== bh) {
+          view.width = bw;
+          view.height = bh;
+          prevScissor = null;
+        }
+        if (bgCanvas.width !== bw || bgCanvas.height !== bh) {
+          bgCanvas.width = bw;
+          bgCanvas.height = bh;
+        }
+        drawBg();
+        uploadBg();
+      }
+
+      // 预烘焙两套完整静态底图（全部未选中色 / 全部选中色），切换时零 WebGL 纹理上传、零文字光栅化
+      const bgInactiveCanvas = document.createElement('canvas');
+      const bgInactiveCtx = bgInactiveCanvas.getContext('2d');
+      const bgActiveCanvas = document.createElement('canvas');
+      const bgActiveCtx = bgActiveCanvas.getContext('2d');
+      let bgTexAllocated = false;
+
+      function drawTrackSurface(c, isActiveSet) {
+        c.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const dark = cfg.theme === 'dark';
+        c.fillStyle = dark ? '#101114' : '#d8d8d8';
+        c.fillRect(0, 0, viewW, viewH);
+
+        const tx = PAD, ty = PAD, tw = trackW, th = trackH;
+        const r = th / 2;
+
+        c.save();
+        roundRectPath(c, tx, ty, tw, th, r);
+        c.fillStyle = dark ? '#191a1f' : '#d2d2d2';
+        c.fill();
+        c.clip();
+        c.fillStyle = dark ? 'rgba(0,0,0,0.34)' : 'rgba(255,255,255,0.42)';
+        c.fillRect(tx, ty, tw, 1);
+        c.fillStyle = dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)';
+        c.fillRect(tx, ty + th - 1, tw, 1);
+        c.restore();
+
+        const fs = Math.round(th * 0.24);
+        c.font = '650 ' + fs + 'px "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillStyle = dark
+          ? (isActiveSet ? '#eef1f7' : '#4e525c')
+          : (isActiveSet ? '#2b2b30' : '#96979e');
+        for (let i = 0; i < cfg.items.length; i++) {
+          const slot = slotRects[i];
+          if (!slot) continue;
+          c.fillText(String(cfg.items[i]), tx + slot.cx, ty + th / 2 + 0.5);
         }
       }
-      const natural = track.clientHeight - 14;
-      const stretch = (curR - curL) / Math.max(1, goal.r - goal.l);
-      const scaleY = stretch > 1 ? Math.max(0.88, 1 - (stretch - 1) * 0.2) : 1;
-      const height = natural * scaleY;
-      glass.style.left = curL.toFixed(2) + "px";
-      glass.style.width = Math.max(0, curR - curL).toFixed(2) + "px";
-      glass.style.height = height.toFixed(2) + "px";
-      glass.style.top = ((track.clientHeight - height) / 2).toFixed(2) + "px";
-      if (!reduce.matches) {
-        const speed = Math.abs((curL + curR) / 2 - prevMid);
-        angle += dt * (0.7 + Math.min(2.4, speed * 0.03));
-        const spot = (theta, rx, ry) => [
-          (50 + Math.cos(theta) * rx).toFixed(2) + "%",
-          (50 + Math.sin(theta) * ry).toFixed(2) + "%"
-        ];
-        const hi = spot(angle, 34, 30);
-        const cool = spot(angle + 2.3, 36, 28);
-        const warm = spot(angle + 4.0, 33, 27);
-        glass.style.setProperty("--hx", hi[0]);
-        glass.style.setProperty("--hy", hi[1]);
-        glass.style.setProperty("--cx", cool[0]);
-        glass.style.setProperty("--cy", cool[1]);
-        glass.style.setProperty("--wx", warm[0]);
-        glass.style.setProperty("--wy", warm[1]);
-        glass.style.setProperty("--spin", (angle * 180 / Math.PI).toFixed(2) + "deg");
-        glass.style.setProperty("--streak", Math.max(0, Math.sin(angle * 0.7)).toFixed(3));
+
+      function blitSlotToBg(index) {
+        const slot = slotRects[index];
+        if (!slot) return;
+        const sxPx = Math.max(0, Math.floor((PAD + slot.x) * dpr));
+        const syPx = Math.max(0, Math.floor(PAD * dpr));
+        const exPx = Math.min(bgCanvas.width, Math.ceil((PAD + slot.x + slot.w) * dpr));
+        const eyPx = Math.min(bgCanvas.height, Math.ceil((PAD + trackH) * dpr));
+        const swPx = Math.max(1, exPx - sxPx);
+        const shPx = Math.max(1, eyPx - syPx);
+        const src = index === active ? bgActiveCanvas : bgInactiveCanvas;
+        bgCtx.save();
+        bgCtx.setTransform(1, 0, 0, 1, 0, 0);
+        bgCtx.drawImage(src, sxPx, syPx, swPx, shPx, sxPx, syPx, swPx, shPx);
+        bgCtx.restore();
       }
-      requestAnimationFrame(place);
+
+      function drawBg() {
+        const bw = bgCanvas.width, bh = bgCanvas.height;
+        if (bgInactiveCanvas.width !== bw || bgInactiveCanvas.height !== bh) {
+          bgInactiveCanvas.width = bw;
+          bgInactiveCanvas.height = bh;
+          bgActiveCanvas.width = bw;
+          bgActiveCanvas.height = bh;
+        }
+        drawTrackSurface(bgInactiveCtx, false);
+        drawTrackSurface(bgActiveCtx, true);
+        bgCtx.save();
+        bgCtx.setTransform(1, 0, 0, 1, 0, 0);
+        bgCtx.drawImage(bgInactiveCanvas, 0, 0);
+        bgCtx.restore();
+        blitSlotToBg(active);
+      }
+
+      function uploadBg() {
+        if (!glOK || !glTexInactive || !glTexActive) return;
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, glTexInactive);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bgInactiveCanvas);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, glTexActive);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bgActiveCanvas);
+        bgTexAllocated = true;
+      }
+
+      // 切换时仅做零上传内存拷贝同步可见 bgCanvas；WebGL 路径零 texImage2D / texSubImage2D
+      function updateBgSlot(index) {
+        blitSlotToBg(index);
+      }
+
+      function slotBounds(index) {
+        const s = slotRects[index];
+        if (!s) return { l: INSET, r: 100 };
+        const capH = trackH - INSET * 2;
+        const maxW = Math.min(s.w - 8, capH * 2.12);
+        const half = Math.max(24, maxW / 2);
+        return { l: s.cx - half, r: s.cx + half };
+      }
+
+      function snapTargets() {
+        const b = slotBounds(active);
+        goalL = b.l;
+        goalR = b.r;
+      }
+
+      function jumpToActive() {
+        measure();
+        snapTargets();
+        curL = goalL;
+        curR = goalR;
+        velL = 0;
+        velR = 0;
+        sweepAmp = 0;
+        sweepPhase = 0;
+        sweepActive = false;
+        peakStretch = 1;
+        paint();
+      }
+
+      function setActive(index, fire) {
+        const clamped = Math.min(Math.max(0, index | 0), cfg.items.length - 1);
+        const prevActive = active;
+        const changed = clamped !== active;
+        const prevMid = (curL + curR) / 2;
+        active = clamped;
+        snapTargets();
+        const nextMid = (goalL + goalR) / 2;
+        if (Math.abs(nextMid - prevMid) > 0.5) {
+          leadIsRight = nextMid > prevMid;
+        }
+        buttons.forEach((b, bi) => b.setAttribute('aria-selected', bi === active ? 'true' : 'false'));
+        if (changed) {
+          if (bgTexAllocated) {
+            updateBgSlot(prevActive);
+            updateBgSlot(active);
+          } else {
+            drawBg();
+            uploadBg();
+          }
+        }
+
+        if (isReduced) {
+          curL = goalL;
+          curR = goalR;
+          velL = 0;
+          velR = 0;
+          sweepAmp = 0;
+          sweepActive = false;
+          velSmooth = 0;
+          paint();
+        } else if (changed || Math.abs(goalL - curL) > 0.35 || Math.abs(goalR - curR) > 0.35) {
+          sweepPhase = 0;
+          sweepAmp = 1.0;
+          sweepActive = true;
+          peakStretch = 1;
+          start();
+        }
+
+        if (fire && changed && typeof cfg.onChange === 'function') {
+          try { cfg.onChange(active, cfg.items[active]); } catch (err) { /* noop */ }
+        }
+      }
+
+      function renderItems() {
+        hit.innerHTML = '';
+        buttons = [];
+        cfg.items.forEach((label, idx) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = String(label);
+          b.setAttribute('role', 'tab');
+          b.setAttribute('aria-label', String(label));
+          b.setAttribute('aria-selected', idx === active ? 'true' : 'false');
+          b.addEventListener('click', () => {
+            setActive(idx, true);
+            if (cfg.autoPlay) scheduleAutoPlay();
+          });
+          hit.appendChild(b);
+          buttons.push(b);
+        });
+        measure();
+      }
+
+      function paint() {
+        const capH = trackH - INSET * 2; // 高度全程不变，绝无 scaleY 压扁
+        const clampedL = Math.max(INSET, curL);
+        const clampedR = Math.min(trackW - INSET, curR);
+        const capW = Math.max(capH * 0.9, clampedR - clampedL);
+        const cx = (clampedL + clampedR) / 2;
+
+        if (glOK && glProg) {
+          const s = dpr;
+          const cxPx = (PAD + cx) * s;
+          const cyPx = (PAD + trackH / 2) * s;
+          const hwPx = (capW / 2) * s;
+          const hhPx = (capH / 2) * s;
+
+          // 计算胶囊 + 接触影的紧凑 scissor 包围盒（WebGL 坐标原点在左下）
+          const padX = Math.ceil(14 * s);
+          const padTop = Math.ceil(10 * s);
+          const padBot = Math.ceil(22 * s);
+          const sx = Math.max(0, Math.floor(cxPx - hwPx - padX));
+          const sy = Math.max(0, Math.floor(view.height - (cyPx + hhPx + padBot)));
+          const ex = Math.min(view.width, Math.ceil(cxPx + hwPx + padX));
+          const ey = Math.min(view.height, Math.ceil(view.height - (cyPx - hhPx - padTop)));
+          const sw = Math.max(1, ex - sx);
+          const sh = Math.max(1, ey - sy);
+
+          gl.viewport(0, 0, view.width, view.height);
+          gl.enable(gl.SCISSOR_TEST);
+          gl.clearColor(0, 0, 0, 0);
+          if (prevScissor) {
+            gl.scissor(prevScissor[0], prevScissor[1], prevScissor[2], prevScissor[3]);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+          } else {
+            gl.scissor(0, 0, view.width, view.height);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+          }
+
+          gl.scissor(sx, sy, sw, sh);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+          gl.useProgram(glProg);
+          gl.bindBuffer(gl.ARRAY_BUFFER, glBuf);
+          gl.enableVertexAttribArray(glLocPos);
+          gl.vertexAttribPointer(glLocPos, 2, gl.FLOAT, false, 0, 0);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, glTexInactive);
+          gl.uniform1i(U.uBgInactive, 0);
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, glTexActive);
+          gl.uniform1i(U.uBgActive, 1);
+          const actSlot = slotRects[active] || { x: 0, w: trackW };
+          gl.uniform2f(U.uActiveRange, (PAD + actSlot.x) * s, (PAD + actSlot.x + actSlot.w) * s);
+          gl.uniform2f(U.uRes, view.width, view.height);
+          gl.uniform2f(U.uCapC, cxPx, cyPx);
+          gl.uniform2f(U.uCapH, hwPx, hhPx);
+          gl.uniform1f(U.uBevel, Math.max(4, Number(cfg.bevel) || 10) * s);
+          gl.uniform1f(U.uDisp, Math.max(0, Math.min(2, cfg.dispersion == null ? 1 : Number(cfg.dispersion))));
+          gl.uniform1f(U.uRefr, Math.max(1, Math.min(1.15, Number(cfg.refraction) || 1.0)));
+          gl.uniform1f(U.uVel, isReduced ? 0 : velSmooth);
+          gl.uniform1f(U.uSweepPhase, sweepPhase);
+          gl.uniform1f(U.uSweepAmp, isReduced ? 0 : sweepAmp);
+          gl.uniform1f(U.uDark, cfg.theme === 'dark' ? 1 : 0);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          gl.disable(gl.SCISSOR_TEST);
+          prevScissor = [sx, sy, sw, sh];
+        } else if (view2d) {
+          // Canvas 2D 降级：零 filter、零 shadowBlur
+          const c = view2d;
+          c.setTransform(dpr, 0, 0, dpr, 0, 0);
+          c.clearRect(0, 0, viewW, viewH);
+          const x = PAD + clampedL;
+          const y = PAD + INSET;
+          const r = capH / 2;
+          roundRectPath(c, x, y + 3, capW, capH, r);
+          c.fillStyle = cfg.theme === 'dark' ? 'rgba(0,0,0,0.34)' : 'rgba(40,44,52,0.10)';
+          c.fill();
+          roundRectPath(c, x, y, capW, capH, r);
+          c.fillStyle = cfg.theme === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.16)';
+          c.fill();
+          c.lineWidth = 1.4;
+          c.strokeStyle = cfg.theme === 'dark' ? 'rgba(255,255,255,0.38)' : 'rgba(255,255,255,0.82)';
+          c.stroke();
+        }
+      }
+
+      // 临界阻尼二阶弹簧（ζ = 1.0，无振荡回弹）
+      function stepCritical(pos, vel, target, omega, dt) {
+        const diff = pos - target;
+        const exp = Math.exp(-omega * dt);
+        const temp = (vel + omega * diff) * dt;
+        const nextVel = (vel - omega * temp) * exp;
+        const nextPos = target + (diff + temp) * exp;
+        return [nextPos, nextVel];
+      }
+
+      function frame(now) {
+        if (dead) return;
+        const dt = Math.min(0.032, lastT ? (now - lastT) / 1000 : 0.016);
+        lastT = now;
+
+        const baseOmega = Math.sqrt(Math.max(64, Number(cfg.stiffness) || 256));
+        const leadOmega = baseOmega * 1.18;
+        const trailOmega = baseOmega * 0.56;
+
+        const omegaL = leadIsRight ? trailOmega : leadOmega;
+        const omegaR = leadIsRight ? leadOmega : trailOmega;
+        const resL = stepCritical(curL, velL, goalL, omegaL, dt);
+        const resR = stepCritical(curR, velR, goalR, omegaR, dt);
+        curL = resL[0];
+        velL = resL[1];
+        curR = resR[0];
+        velR = resR[1];
+
+        const targetW = Math.max(1, goalR - goalL);
+        const distRatio = Math.abs(goalL - curL) > targetW * 1.2 || Math.abs(goalR - curR) > targetW * 1.2 ? 1.62 : 1.30;
+        const maxW = targetW * distRatio;
+        if (curR - curL > maxW) {
+          if (leadIsRight) curL = curR - maxW;
+          else curR = curL + maxW;
+        }
+        const st = (curR - curL) / targetW;
+        if (st > peakStretch) peakStretch = st;
+
+        const speed = Math.max(Math.abs(velL), Math.abs(velR));
+        velSmooth = Math.min(1, speed / 950);
+
+        if (sweepActive) {
+          const periodSec = Math.max(0.4, (Number(cfg.sweepPeriod) || 1000) / 1000);
+          sweepPhase += dt / periodSec;
+          if (sweepPhase >= 1.0) {
+            sweepPhase = 1.0;
+            sweepAmp = 0;
+            sweepActive = false;
+          } else {
+            sweepAmp = Math.sin(sweepPhase * Math.PI) * (0.65 + velSmooth * 0.65);
+          }
+        }
+
+        paint();
+
+        const settled =
+          Math.abs(goalL - curL) < 0.3 && Math.abs(velL) < 1.5 &&
+          Math.abs(goalR - curR) < 0.3 && Math.abs(velR) < 1.5 &&
+          !sweepActive;
+
+        if (settled) {
+          curL = goalL;
+          curR = goalR;
+          velL = 0;
+          velR = 0;
+          velSmooth = 0;
+          sweepAmp = 0;
+          paint();
+          running = false;
+          raf = 0;
+          return;
+        }
+        raf = requestAnimationFrame(frame);
+      }
+
+      function start() {
+        if (dead || running) return;
+        running = true;
+        lastT = 0;
+        raf = requestAnimationFrame(frame);
+      }
+
+      function stopAutoPlay() {
+        if (autoTimer) {
+          clearInterval(autoTimer);
+          autoTimer = 0;
+        }
+      }
+
+      function scheduleAutoPlay() {
+        stopAutoPlay();
+        if (!cfg.autoPlay || isReduced || dead || cfg.items.length < 2) return;
+        const interval = Math.max(900, Number(cfg.autoPlayInterval) || 2200);
+        autoTimer = setInterval(() => {
+          if (dead) return;
+          setActive((active + 1) % cfg.items.length, true);
+        }, interval);
+      }
+
+      function onKey(e) {
+        const n = cfg.items.length;
+        let next = null;
+        if (e.key === 'ArrowRight') next = Math.min(n - 1, active + 1);
+        else if (e.key === 'ArrowLeft') next = Math.max(0, active - 1);
+        else if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = n - 1;
+        if (next === null) return;
+        e.preventDefault();
+        setActive(next, true);
+        if (buttons[next]) buttons[next].focus();
+        if (cfg.autoPlay) scheduleAutoPlay();
+      }
+      hit.addEventListener('keydown', onKey);
+
+      function applyTheme(t) {
+        const nextTheme = t === 'dark' ? 'dark' : 'light';
+        cfg.theme = nextTheme;
+        container.dataset.theme = nextTheme;
+        const acc = cfg.accentColor || (nextTheme === 'dark' ? '#8fb4ff' : '#6f8cff');
+        container.style.setProperty('--lgn-accent', acc);
+        const lbl = themeBtn.querySelector('.tb-label');
+        if (lbl) lbl.textContent = nextTheme === 'dark' ? '深色' : '浅色';
+        drawBg();
+        uploadBg();
+        paint();
+      }
+      function onThemeClick() {
+        applyTheme(container.dataset.theme === 'dark' ? 'light' : 'dark');
+      }
+      themeBtn.addEventListener('click', onThemeClick);
+
+      function onReducedChange(ev) {
+        isReduced = !!ev.matches;
+        if (isReduced) {
+          stopAutoPlay();
+          curL = goalL;
+          curR = goalR;
+          velL = 0;
+          velR = 0;
+          sweepAmp = 0;
+          sweepActive = false;
+          paint();
+        } else if (cfg.autoPlay) {
+          scheduleAutoPlay();
+        }
+      }
+      if (reducedMQ) {
+        if (reducedMQ.addEventListener) reducedMQ.addEventListener('change', onReducedChange);
+        else if (reducedMQ.addListener) reducedMQ.addListener(onReducedChange);
+      }
+
+      let ro = null;
+      function onResize() {
+        if (dead) return;
+        measure();
+        snapTargets();
+        curL = goalL;
+        curR = goalR;
+        velL = 0;
+        velR = 0;
+        paint();
+      }
+      if (window.ResizeObserver) {
+        ro = new ResizeObserver(onResize);
+        ro.observe(track);
+      }
+      window.addEventListener('resize', onResize);
+
+      // Boot
+      renderItems();
+      applyTheme(cfg.theme);
+      jumpToActive();
+      bootRaf = requestAnimationFrame(() => {
+        bootRaf = 0;
+        if (!dead) jumpToActive();
+      });
+      container.setAttribute('data-lgn-renderer', glOK ? 'webgl' : 'canvas2d');
+      scheduleAutoPlay();
+
+      const handle = {
+        destroy() {
+          if (dead) return;
+          dead = true;
+          stopAutoPlay();
+          if (raf) { cancelAnimationFrame(raf); raf = 0; }
+          if (bootRaf) { cancelAnimationFrame(bootRaf); bootRaf = 0; }
+          running = false;
+          window.removeEventListener('resize', onResize);
+          hit.removeEventListener('keydown', onKey);
+          themeBtn.removeEventListener('click', onThemeClick);
+          if (reducedMQ) {
+            if (reducedMQ.removeEventListener) reducedMQ.removeEventListener('change', onReducedChange);
+            else if (reducedMQ.removeListener) reducedMQ.removeListener(onReducedChange);
+          }
+          if (ro) { ro.disconnect(); ro = null; }
+          releaseGLResources();
+          gl = null;
+          delete container.__lgnHandle;
+
+          // 完整还原宿主容器属性与样式
+          if (hadStageClass === false) container.classList.remove('effect-stage');
+          if (hadDataTheme) container.setAttribute('data-theme', prevDataTheme);
+          else container.removeAttribute('data-theme');
+          if (hadRendererAttr) container.setAttribute('data-lgn-renderer', prevRendererAttr);
+          else container.removeAttribute('data-lgn-renderer');
+          if (prevAccent) container.style.setProperty('--lgn-accent', prevAccent, prevAccentPriority);
+          else container.style.removeProperty('--lgn-accent');
+
+          container.innerHTML = '';
+        },
+        update(nextConfig) {
+          if (dead) return;
+          const prevItems = cfg.items.join('\u0001');
+          Object.assign(cfg, nextConfig || {});
+          if (!Array.isArray(cfg.items) || cfg.items.length === 0) {
+            cfg.items = ['首页', '角色', '世界观', '预约'];
+          }
+          themeBtn.style.display = cfg.showThemeToggle === false ? 'none' : '';
+          if (cfg.items.join('\u0001') !== prevItems) {
+            if (active >= cfg.items.length) active = cfg.items.length - 1;
+            renderItems();
+            snapTargets();
+            curL = goalL;
+            curR = goalR;
+          }
+          applyTheme(cfg.theme);
+          if (nextConfig && typeof nextConfig.activeIndex === 'number') {
+            setActive(nextConfig.activeIndex, false);
+          }
+          scheduleAutoPlay();
+        },
+        setActive(index) {
+          if (dead) return;
+          setActive(index, false);
+        },
+        getState() {
+          const capH = trackH - INSET * 2;
+          const targetW = Math.max(1, goalR - goalL);
+          return {
+            active,
+            items: cfg.items.slice(),
+            theme: cfg.theme,
+            x: (curL + curR) / 2,
+            capW: curR - curL,
+            capH,
+            stretch: (curR - curL) / targetW,
+            peakStretch,
+            running,
+            renderer: glOK ? 'webgl' : 'canvas2d',
+            autoPlay: !!cfg.autoPlay,
+            reduced: isReduced,
+            scissor: prevScissor ? prevScissor.slice() : null
+          };
+        }
+      };
+
+      container.__lgnHandle = handle;
+      return handle;
     }
 
-    tabs.forEach((tab, index) => {
-      tab.addEventListener("pointerenter", (event) => {
-        if (!fine.matches || event.pointerType === "touch") return;
-        pointerIndex = index;
-      });
-      tab.addEventListener("click", () => select(index));
-    });
-    track.addEventListener("pointerleave", (event) => {
-      if (event.pointerType === "touch") return;
-      pointerIndex = null;
-    });
-    track.addEventListener("focusout", (event) => {
-      if (!track.contains(event.relatedTarget)) pointerIndex = null;
-    });
-    track.addEventListener("keydown", (event) => {
-      if (event.key === "Tab") pointerIndex = null;
-      const current = tabs.indexOf(document.activeElement);
-      if (current < 0) return;
-      let next = null;
-      if (event.key === "ArrowRight") next = (current + 1) % tabs.length;
-      else if (event.key === "ArrowLeft") next = (current - 1 + tabs.length) % tabs.length;
-      else if (event.key === "Home") next = 0;
-      else if (event.key === "End") next = tabs.length - 1;
-      if (next == null) return;
-      event.preventDefault();
-      pointerIndex = null;
-      select(next);
-      tabs[next].focus();
-    });
-    window.addEventListener("resize", () => { primed = false; });
-    requestAnimationFrame(place);
+    window.mountEffect = function (container, config) {
+      return createNav(container, config);
+    };
+
+    (function boot() {
+      const stage = document.getElementById('stage');
+      if (!stage) return;
+      const qp = new URLSearchParams(location.search);
+      const initCfg = Object.assign({}, window.EFFECT_CONFIG || {});
+      if (qp.get('lgntheme') === 'dark') initCfg.theme = 'dark';
+      if (qp.has('lgnactive')) initCfg.activeIndex = parseInt(qp.get('lgnactive'), 10) || 0;
+      if (qp.get('lgnauto') === '1') initCfg.autoPlay = true;
+      window.mountEffect(stage, initCfg);
+    })();
   </script>
 </body>
 </html>
