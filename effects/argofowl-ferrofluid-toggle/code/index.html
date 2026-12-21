@@ -216,64 +216,75 @@
         var trackOff = null;
         var trackOn = null;
         var trackGlow = null;
+        var trackScratch = null;
         var trackPad = 48;
         var glowCacheKey = "";
 
+        // 7 thick clustered primary spikes + 8 flanking shoulder spikes matching orig f024 silhouette
         var spikeSeeds = [];
         function rebuildSpikes() {
           spikeSeeds.length = 0;
-          var primary = Math.max(10, Math.round((cfg.spikeCount || 7) + 3));
-          var total = primary + 24; // 34 total: >=22-26 clearly exposed above dome
-          var glintCount = 0;
+          var primary = Math.max(6, Math.round(cfg.spikeCount || 7));
+          var total = primary + 8;
           for (var i = 0; i < total; i++) {
             var isPrimary = i < primary;
             var baseU = isPrimary
-              ? ((i + 0.5) / primary * 2 - 1) * 0.94 + (hash1(i * 13.7 + 1.1) - 0.5) * 0.16
-              : (hash1(i * 3.91 + 0.7) * 2 - 1) * 0.98;
-            var u = clamp(baseU, -0.98, 0.98);
-            var centerWeight = 1 - Math.abs(u) * 0.32;
-            var showGlint = isPrimary && glintCount < 4 && (i === 1 || i === 3 || i === 5 || i === 7);
-            if (showGlint) glintCount++;
+              ? ((i + 0.5) / primary * 2 - 1) * 0.88 + (hash1(i * 19.3 + 2.7) - 0.5) * 0.14
+              : (hash1(i * 7.41 + 1.3) * 2 - 1) * 0.94;
+            var u = clamp(baseU, -0.95, 0.95);
+            var centerWeight = 1 - Math.abs(u) * 0.36;
             spikeSeeds.push({
               u: u,
               isPrimary: isPrimary,
-              hOff: isPrimary ? 13 + centerWeight * 16 + hash1(i * 4.3) * 8 : 8 + centerWeight * 12 + hash1(i * 7.3) * 8,
-              // Tall exposed secondaries + primaries so >=20-24 spikes clearly protrude above dome
+              hOff: isPrimary ? 14 + centerWeight * 16 + hash1(i * 5.3) * 6 : 8 + centerWeight * 10 + hash1(i * 9.7) * 5,
               hOn: isPrimary
-                ? 56 + centerWeight * 36 + hash1(i * 5.7) * 16
-                : 38 + centerWeight * 32 + hash1(i * 9.2) * 20,
-              baseW: isPrimary ? 10 + hash1(i * 2.3) * 14 : 8 + hash1(i * 4.1) * 10,
-              lean: u * (0.28 + hash1(i * 6.9) * 0.32) + (hash1(i * 11.7) - 0.5) * 0.30,
-              curvL: 0.24 + hash1(i * 8.1) * 0.30,
-              curvR: 0.24 + hash1(i * 12.3) * 0.30,
-              glintShow: showGlint,
-              glintStart: 0.22 + hash1(i * 23.1) * 0.28,
-              glintLen: 0.08 + hash1(i * 29.7) * 0.08,
-              glintAlpha: 0.14 + hash1(i * 31.3) * 0.12,
+                ? 44 + centerWeight * 32 + hash1(i * 11.7) * 10
+                : 24 + centerWeight * 24 + hash1(i * 13.9) * 10,
+              // Broad thick overlapping cluster bases (not skinny uniform needles)
+              baseW: isPrimary ? 24 + hash1(i * 3.7) * 14 : 18 + hash1(i * 6.1) * 10,
+              lean: u * (0.22 + hash1(i * 8.3) * 0.26) + (hash1(i * 17.1) - 0.5) * 0.22,
+              curvL: 0.22 + hash1(i * 10.1) * 0.24,
+              curvR: 0.22 + hash1(i * 14.3) * 0.24,
+              // Organic non-periodic glint placement
+              glintShow: hash1(i * 41.7 + 0.9) > 0.58,
+              glintSide: hash1(i * 53.3) > 0.5 ? -1 : 1,
+              glintStart: 0.20 + hash1(i * 23.1) * 0.34,
+              glintLen: 0.08 + hash1(i * 29.7) * 0.14,
+              glintAlpha: 0.16 + hash1(i * 31.3) * 0.22,
               phase: hash1(i * 17.3) * Math.PI * 2,
-              depth: isPrimary ? 0.45 + hash1(i * 6.1) * 0.55 : hash1(i * 8.9) * 0.78
+              depth: isPrimary ? 0.50 + hash1(i * 6.7) * 0.50 : hash1(i * 8.9) * 0.65
             });
           }
           spikeSeeds.sort(function (a, b) { return a.depth - b.depth; });
         }
         rebuildSpikes();
 
+        // Dynamic satellite droplets descriptors (fly out on eruption, retract on ripple)
+        var dropSpecs = [
+          { ang: 0.50, dStart: 138, dEnd: 222, rx: 6.8, ry: 4.8, rot: 0.25 },  // signature bottom-right ~90px^2
+          { ang: 2.98, dStart: 145, dEnd: 242, rx: 4.4, ry: 3.1, rot: -0.32 }, // left
+          { ang: 2.60, dStart: 112, dEnd: 204, rx: 3.5, ry: 2.5, rot: 0.41 },  // top-left
+          { ang: -0.10, dStart: 142, dEnd: 228, rx: 3.8, ry: 2.8, rot: -0.18 },// right
+          { ang: -0.78, dStart: 88,  dEnd: 158, rx: 3.2, ry: 2.3, rot: 0.16 }, // top-right
+          { ang: 2.56, dStart: 115, dEnd: 212, rx: 4.2, ry: 2.8, rot: 0.52 }   // bottom-left
+        ];
+        var lastDrops = [];
+
         var splashPts = [];
         var SPLASH_COUNT = 56;
         for (var i = 0; i < SPLASH_COUNT; i++) {
           var ang = (i / SPLASH_COUNT) * Math.PI * 2;
-          // Controlled shorter rounded lobes matching orig bbox x103..575 / y118..385
+          // Distinct fingered bifurcations matching orig f12/f14 silhouette
           var tendril =
-            Math.pow(Math.max(0, Math.sin(ang * 6 + 0.4)), 4) * 0.16 +
-            Math.pow(Math.max(0, Math.cos(ang * 9 - 0.7)), 4) * 0.12 +
-            Math.pow(Math.max(0, Math.sin(ang * 13 + 1.5)), 4) * 0.07;
+            Math.pow(Math.max(0, Math.sin(ang * 6 + 0.45)), 4) * 0.22 +
+            Math.pow(Math.max(0, Math.cos(ang * 9 - 0.65)), 5) * 0.16 +
+            Math.pow(Math.max(0, Math.sin(ang * 13 + 1.55)), 4) * 0.09;
           var lobe =
-            0.84 +
+            0.81 +
             tendril +
-            0.08 * (hash1(i * 4.7 + 2.1) - 0.45) +
+            0.09 * (hash1(i * 4.7 + 2.1) - 0.44) +
             0.05 * Math.sin(ang * 4 - 0.3);
-          // Slight downward spill while keeping all four canvas edges clear
-          if (Math.sin(ang) > 0.22) lobe *= 1.12;
+          if (Math.sin(ang) > 0.20) lobe *= 1.13;
           splashPts.push({ ang: ang, lobe: lobe });
         }
 
@@ -324,14 +335,15 @@
           bgDark = makeOffscreen(viewW * dpr, viewH * dpr);
           var dc = bgDark.getContext("2d");
           dc.setTransform(dpr, 0, 0, dpr, 0, 0);
+          // Match original f48 corner luminance (~45) instead of crushing to pure black (9)
           var dGrad = dc.createRadialGradient(
-            viewW * 0.5, viewH * 0.24, Math.min(viewW, viewH) * 0.04,
-            viewW * 0.5, viewH * 0.55, Math.max(viewW, viewH) * 0.78
+            viewW * 0.5, viewH * 0.22, Math.min(viewW, viewH) * 0.05,
+            viewW * 0.5, viewH * 0.56, Math.max(viewW, viewH) * 0.82
           );
-          dGrad.addColorStop(0, "#3b3a3a");
-          dGrad.addColorStop(0.32, "#1c1816");
-          dGrad.addColorStop(0.68, "#0d0806");
-          dGrad.addColorStop(1, "#050202");
+          dGrad.addColorStop(0, "#5e5a57");
+          dGrad.addColorStop(0.35, "#3a3735");
+          dGrad.addColorStop(0.72, "#2c2928");
+          dGrad.addColorStop(1, "#242221");
           dc.fillStyle = dGrad;
           dc.fillRect(0, 0, viewW, viewH);
 
@@ -487,6 +499,8 @@
 
           bakeBackgrounds();
           bakeTracks();
+          // Pre-allocate feathering scratch canvas for seamless drag glow (zero alloc per frame)
+          trackScratch = makeOffscreen((tw + trackPad * 2) * dpr, (th + trackPad * 2) * dpr);
 
           var hitW = tw + 26 * scale;
           var hitH = th + 44 * scale;
@@ -499,19 +513,17 @@
 
         function drawRippleWave(radius) {
           if (radius <= 1) return;
-          var waveX = lerp(cx, rightX, 0.22);
+          var waveX = lerp(cx, rightX, 0.25);
           var waveY = cy;
-          var maxR = Math.hypot(viewW, viewH) * 0.85;
-          var fadeOut = clamp(1 - (radius - maxR * 0.72) / (maxR * 0.28), 0, 1);
+          var maxR = Math.hypot(viewW, viewH) * 0.90;
+          var fadeOut = clamp(1 - (radius - maxR * 0.62) / (maxR * 0.38), 0, 1);
 
-          // High-contrast alternating light/dark soft wide concentric wave bands on dark bg
+          // Soft, thin metallic-sheen concentric arcs (no hard vinyl-record target bands)
           var rings = [
-            { off: 26 * scale, width: 38 * scale, color: "rgba(0,0,0," + (0.45 * fadeOut) + ")" },
-            { off: -4 * scale, width: 22 * scale, color: "rgba(190,180,170," + (0.28 * fadeOut) + ")" },
-            { off: -28 * scale, width: 34 * scale, color: "rgba(0,0,0," + (0.48 * fadeOut) + ")" },
-            { off: -54 * scale, width: 20 * scale, color: "rgba(182,172,162," + (0.22 * fadeOut) + ")" },
-            { off: -80 * scale, width: 40 * scale, color: "rgba(4,2,2," + (0.38 * fadeOut) + ")" },
-            { off: -108 * scale, width: 18 * scale, color: "rgba(176,166,156," + (0.16 * fadeOut) + ")" }
+            { off: 10 * scale, width: 14 * scale, color: "rgba(18,14,12," + (0.20 * fadeOut) + ")" },
+            { off: -2 * scale, width: 5 * scale, color: "rgba(210,202,194," + (0.22 * fadeOut) + ")" },
+            { off: -14 * scale, width: 12 * scale, color: "rgba(12,8,7," + (0.18 * fadeOut) + ")" },
+            { off: -28 * scale, width: 4 * scale, color: "rgba(198,190,182," + (0.14 * fadeOut) + ")" }
           ];
           for (var j = 0; j < rings.length; j++) {
             var ring = rings[j];
@@ -526,15 +538,18 @@
         }
 
         function drawSplashPuddle(env) {
-          if (env <= 0.01) return;
-          // Center biased slightly left matching original x103..575 / y118..385 with clear canvas margins
+          if (env <= 0.01) {
+            lastDrops.length = 0;
+            return;
+          }
           var sx = cx - 10 * scale;
-          var sy = cy + 18 * scale;
-          var rxBase = (196 * scale) * lerp(0.54, 1.0, easeOutCubic(env));
-          var ryBase = (98 * scale) * lerp(0.46, 1.0, easeOutCubic(env));
+          var sy = cy + 16 * scale;
+          var envEase = easeOutCubic(env);
+          var rxBase = (196 * scale) * lerp(0.54, 1.0, envEase);
+          var ryBase = (98 * scale) * lerp(0.46, 1.0, envEase);
 
           ctx.save();
-          // Establish OUTSIDE-track clip region FIRST using evenodd so shrinking puddle NEVER inverts into groove!
+          // Establish OUTSIDE-track clip region FIRST using evenodd so shrinking puddle NEVER inverts into groove
           ctx.beginPath();
           ctx.rect(0, 0, viewW, viewH);
           var rad = Math.min(tr, tw / 2, th / 2);
@@ -550,7 +565,6 @@
           ctx.closePath();
           ctx.clip("evenodd");
 
-          // Draw smooth organic splash contour and normal-fill (zero evenodd inversion bug)
           ctx.beginPath();
           var pts = [];
           for (var k = 0; k < splashPts.length; k++) {
@@ -571,57 +585,65 @@
           }
           ctx.closePath();
 
-          // Warm-brown thick glossy liquid film (not flat pure black!)
-          var pGrad = ctx.createRadialGradient(cx - 10 * scale, cy + 4 * scale, tr * 1.1, sx, sy, rxBase * 1.15);
-          pGrad.addColorStop(0, "#5a220c");
-          pGrad.addColorStop(0.28, "#3a1206");
-          pGrad.addColorStop(0.58, "#200a03");
-          pGrad.addColorStop(0.86, "#0d0402");
-          pGrad.addColorStop(1, "#060201");
+          // Rich thickness gradient: near-black thick glossy core -> burnt copper translucent rim
+          var pGrad = ctx.createRadialGradient(cx - 6 * scale, cy + 2 * scale, tr * 0.9, sx, sy, rxBase * 1.15);
+          pGrad.addColorStop(0, "#170200");
+          pGrad.addColorStop(0.26, "#4c1d0d");
+          pGrad.addColorStop(0.52, "#1c0602");
+          pGrad.addColorStop(0.82, "#35160e");
+          pGrad.addColorStop(1, "#0d0301");
           ctx.fillStyle = pGrad;
           ctx.fill();
 
-          // Copper-soaked wet glow rim right outside the groove
+          // Copper-soaked wet glow rim & glossy thickness ridges inside splash silhouette
           ctx.save();
           ctx.clip();
           stadiumPath(ctx, trackX - 8 * scale, trackY - 8 * scale, tw + 16 * scale, th + 16 * scale, tr + 8 * scale);
-          ctx.strokeStyle = "rgba(247,131,96,0.36)";
+          ctx.strokeStyle = "rgba(247,131,96,0.44)";
           ctx.lineWidth = Math.max(3, 14 * scale);
           ctx.stroke();
 
-          // Wet glossy highlight ribbons on thick puddle lobes
+          // Wet dark inner ridge + specular highlight ribbons for thick 3D liquid volume
           ctx.beginPath();
-          ctx.arc(cx - 32 * scale, cy - 6 * scale, rxBase * 0.56, Math.PI * 1.18, Math.PI * 1.38);
-          ctx.strokeStyle = "rgba(255,228,208,0.24)";
-          ctx.lineWidth = Math.max(1.5, 4 * scale);
+          ctx.arc(cx - 32 * scale, cy - 4 * scale, rxBase * 0.58, Math.PI * 1.16, Math.PI * 1.38);
+          ctx.strokeStyle = "rgba(255,228,208,0.34)";
+          ctx.lineWidth = Math.max(1.5, 4.2 * scale);
           ctx.lineCap = "round";
           ctx.stroke();
 
           ctx.beginPath();
-          ctx.arc(cx + 12 * scale, cy + 28 * scale, rxBase * 0.64, Math.PI * 0.28, Math.PI * 0.44);
-          ctx.strokeStyle = "rgba(247,160,120,0.22)";
-          ctx.lineWidth = Math.max(1.5, 3.5 * scale);
+          ctx.arc(cx + 16 * scale, cy + 28 * scale, rxBase * 0.62, Math.PI * 0.24, Math.PI * 0.42);
+          ctx.strokeStyle = "rgba(247,156,118,0.28)";
+          ctx.lineWidth = Math.max(1.5, 3.8 * scale);
           ctx.stroke();
           ctx.restore();
 
-          // 6 independent satellite droplets placed STRICTLY OUTSIDE the tightened puddle bbox
-          var drops = [
-            { x: cx + 196 * scale, y: cy + 104 * scale, rx: 6.4 * scale, ry: 4.5 * scale, rot: 0.25 }, // bottom-right ~90px^2
-            { x: cx - 238 * scale, y: cy - 36 * scale, rx: 4.6 * scale, ry: 3.1 * scale, rot: -0.3 },  // left
-            { x: cx - 175 * scale, y: cy - 102 * scale, rx: 3.6 * scale, ry: 2.6 * scale, rot: 0.4 },  // top-left
-            { x: cx + 228 * scale, y: cy - 22 * scale, rx: 3.8 * scale, ry: 2.7 * scale, rot: -0.2 },  // right
-            { x: cx + 118 * scale, y: cy - 108 * scale, rx: 3.3 * scale, ry: 2.4 * scale, rot: 0.15 }, // top-right
-            { x: cx - 186 * scale, y: cy + 118 * scale, rx: 4.2 * scale, ry: 2.9 * scale, rot: 0.5 }   // bottom-left
-          ];
-          for (var d = 0; d < drops.length; d++) {
-            var dr = drops[d];
+          // 6 dynamic satellite droplets that travel outward during eruption & retract cleanly during ripple
+          lastDrops.length = 0;
+          var dropScale = clamp(env * 1.18, 0, 1);
+          for (var d = 0; d < dropSpecs.length; d++) {
+            var ds = dropSpecs[d];
+            var dist = lerp(ds.dStart, ds.dEnd, envEase) * scale;
+            var dx = cx + Math.cos(ds.ang) * dist;
+            var dy = cy + Math.sin(ds.ang) * dist * 0.68;
+            var drx = ds.rx * scale * dropScale;
+            var dry = ds.ry * scale * dropScale;
+            if (drx < 0.8) continue;
+            lastDrops.push({
+              x: Number(dx.toFixed(1)),
+              y: Number(dy.toFixed(1)),
+              rx: Number(drx.toFixed(2)),
+              ry: Number(dry.toFixed(2)),
+              s: Number(dropScale.toFixed(3))
+            });
             ctx.beginPath();
-            ctx.ellipse(dr.x, dr.y, dr.rx, dr.ry, dr.rot, 0, Math.PI * 2);
-            ctx.fillStyle = "#180803";
+            ctx.ellipse(dx, dy, drx, dry, ds.rot, 0, Math.PI * 2);
+            ctx.fillStyle = d % 2 === 0 ? "#180502" : "#2d0f06";
             ctx.fill();
+            // Subtle off-center wet sheen (no uniform eyeball dot)
             ctx.beginPath();
-            ctx.arc(dr.x - dr.rx * 0.28, dr.y - dr.ry * 0.26, Math.max(0.9, dr.rx * 0.24), 0, Math.PI * 2);
-            ctx.fillStyle = "rgba(255,244,236,0.82)";
+            ctx.arc(dx - drx * 0.26, dy - dry * 0.22, Math.max(0.7, drx * (0.18 + (d % 3) * 0.05)), 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(255,238,224," + (0.48 + (d % 2) * 0.22) + ")";
             ctx.fill();
           }
           ctx.restore();
@@ -709,13 +731,14 @@
               ctx.fillStyle = spGrad;
               ctx.fill();
 
-              // Broken short micro-glints at varied positions/lengths (no uniform wire strokes)
+              // Broken short micro-glints at varied organic flanks/lengths (no periodic vertical lines)
               if (sp.glintShow && sH > 18 * scale) {
                 var t0 = sp.glintStart;
-                var t1 = Math.min(0.92, t0 + sp.glintLen);
-                var gx0 = lerp(sx - bw * 0.14, tipX, t0);
+                var t1 = Math.min(0.90, t0 + sp.glintLen);
+                var flankX = sx + sp.glintSide * bw * 0.16;
+                var gx0 = lerp(flankX, tipX, t0);
                 var gy0 = lerp(sy + 4 * scale, tipY, t0);
-                var gx1 = lerp(sx - bw * 0.14, tipX, t1);
+                var gx1 = lerp(flankX, tipX, t1);
                 var gy1 = lerp(sy + 4 * scale, tipY, t1);
                 ctx.beginPath();
                 ctx.moveTo(gx0, gy0);
@@ -852,7 +875,7 @@
 
         function drawLabelsAndIcons() {
           var labelY = trackY + th + 26 * scale;
-          var offTextCol = [92, 87, 82];
+          var offTextCol = [62, 58, 54]; // ~4.9:1 contrast against light center #ded8d0
           var onTextCol = cfg.accentTextColor || [232, 126, 86];
           var col = mixRgb(offTextCol, onTextCol, clamp(darkLevel * 0.7 + glowLevel * 0.45, 0, 1));
           var labelAlpha = lerp(0.84, 0.96, glowLevel);
@@ -930,17 +953,41 @@
           ctx.drawImage(trackOff, trackX - trackPad, trackY - trackPad, tw + trackPad * 2, th + trackPad * 2);
 
           if (glowLevel > 0.005) {
-            ctx.save();
-            if (glowClipPos < 0.995) {
-              var clipRight = lerp(leftX + 18 * scale, trackX + tw + trackPad, glowClipPos);
-              ctx.beginPath();
-              ctx.rect(trackX - trackPad, trackY - trackPad, Math.max(0, clipRight - (trackX - trackPad)), th + trackPad * 2);
-              ctx.clip();
+            if (glowClipPos < 0.995 && trackScratch) {
+              // Feathered horizontal gradient mask on pre-allocated scratch canvas (ZERO hard vertical seam!)
+              var sc = trackScratch.getContext("2d");
+              var sw = tw + trackPad * 2;
+              var sh = th + trackPad * 2;
+              sc.setTransform(dpr, 0, 0, dpr, 0, 0);
+              sc.globalCompositeOperation = "source-over";
+              sc.clearRect(0, 0, sw, sh);
+              sc.drawImage(trackGlow, 0, 0, sw, sh);
+              sc.drawImage(trackOn, 0, 0, sw, sh);
+              var edgeLocal = lerp(trackPad + tr + 16 * scale, sw - trackPad * 0.25, glowClipPos);
+              var featherW = Math.max(44 * scale, 68 * scale);
+              sc.globalCompositeOperation = "destination-in";
+              var mGrad = sc.createLinearGradient(0, 0, sw, 0);
+              var stop0 = clamp((edgeLocal - featherW * 0.45) / sw, 0, 1);
+              var stop1 = clamp((edgeLocal + featherW * 0.55) / sw, stop0 + 0.01, 1);
+              mGrad.addColorStop(0, "rgba(0,0,0,1)");
+              mGrad.addColorStop(stop0, "rgba(0,0,0,1)");
+              mGrad.addColorStop(stop1, "rgba(0,0,0,0)");
+              mGrad.addColorStop(1, "rgba(0,0,0,0)");
+              sc.fillStyle = mGrad;
+              sc.fillRect(0, 0, sw, sh);
+              sc.globalCompositeOperation = "source-over";
+
+              ctx.save();
+              ctx.globalAlpha = glowLevel;
+              ctx.drawImage(trackScratch, trackX - trackPad, trackY - trackPad, sw, sh);
+              ctx.restore();
+            } else {
+              ctx.save();
+              ctx.globalAlpha = glowLevel;
+              ctx.drawImage(trackGlow, trackX - trackPad, trackY - trackPad, tw + trackPad * 2, th + trackPad * 2);
+              ctx.drawImage(trackOn, trackX - trackPad, trackY - trackPad, tw + trackPad * 2, th + trackPad * 2);
+              ctx.restore();
             }
-            ctx.globalAlpha = glowLevel;
-            ctx.drawImage(trackGlow, trackX - trackPad, trackY - trackPad, tw + trackPad * 2, th + trackPad * 2);
-            ctx.drawImage(trackOn, trackX - trackPad, trackY - trackPad, tw + trackPad * 2, th + trackPad * 2);
-            ctx.restore();
           }
 
           if (splashProgress > 0.01) {
@@ -1072,15 +1119,16 @@
               return;
             }
           } else if (phase === "collapsing") {
+            // Match orig: glow collapses over ~130ms; background recovers smoothly over ~530ms (not front-loaded!)
             var gd = dur(0.13);
-            var cd = dur(0.50);
+            var cd = dur(0.53);
             var gp = clamp(phaseTime / gd, 0, 1);
             var cp = clamp(phaseTime / cd, 0, 1);
-            glowLevel = 1 - easeOutCubic(gp);
-            darkLevel = 1 - easeOutCubic(clamp(phaseTime / dur(0.30), 0, 1));
+            glowLevel = 1 - easeInOutCubic(gp);
+            darkLevel = 1 - easeInOutCubic(cp);
             pos = 1 - easeInOutCubic(cp);
             tailPos = lerp(pos, Math.min(1, pos + 0.18), Math.sin(cp * Math.PI));
-            spikeLevel = lerp(1.0, 0.28, easeOutCubic(cp));
+            spikeLevel = lerp(1.0, 0.28, easeInOutCubic(cp));
             splashProgress = 0;
             glowClipPos = 1;
             if (cp >= 1) {
@@ -1104,8 +1152,9 @@
               else beadPos += (desiredBead - beadPos) * Math.min(1, dt * 9);
               beadSize += (7.5 - beadSize) * Math.min(1, dt * 10);
             } else {
-              beadSize += (0 - beadSize) * Math.min(1, dt * 10);
-              if (beadSize < 0.6) beadPos = -1;
+              beadSize += (0 - beadSize) * Math.min(1, dt * 14);
+              // Hide cleanly below 2.2px so no dirty 1-2px speck remains on the track
+              if (beadSize < 2.2) { beadSize = 0; beadPos = -1; }
             }
           } else if (phase === "snapping-back") {
             var force = (snapTarget - pos) * 140;
@@ -1118,8 +1167,8 @@
             glowLevel += (snapTarget - glowLevel) * Math.min(1, dt * 9);
             glowClipPos = snapTarget === 1 ? 1 : clamp(pos + 0.08, 0.08, 1);
             darkLevel += (snapTarget - darkLevel) * Math.min(1, dt * 8);
-            beadSize += (0 - beadSize) * Math.min(1, dt * 12);
-            if (beadSize < 0.6) beadPos = -1;
+            beadSize += (0 - beadSize) * Math.min(1, dt * 14);
+            if (beadSize < 2.2) { beadSize = 0; beadPos = -1; }
             if (Math.abs(pos - snapTarget) < 0.004 && Math.abs(vel) < 0.02) {
               settleToState(snapTarget === 1);
               return;
@@ -1195,6 +1244,23 @@
           startLoop();
         }
 
+        function onPointerCancel(e) {
+          if (activePointerId !== e.pointerId) return;
+          try { button.releasePointerCapture(e.pointerId); } catch (_err) {}
+          activePointerId = null;
+          movedDrag = false;
+          // NEVER commit checked, NEVER call onChange on pointercancel/touchcancel — restore original state!
+          button.setAttribute("aria-checked", checked ? "true" : "false");
+          if (reduceMotion) {
+            settleToState(checked);
+            return;
+          }
+          snapTarget = checked ? 1 : 0;
+          phase = "snapping-back";
+          phaseTime = 0;
+          startLoop();
+        }
+
         function onKeyDown(e) {
           if (e.repeat) return;
           if (e.key === "Enter" || e.key === " ") {
@@ -1218,7 +1284,7 @@
         button.addEventListener("pointerdown", onPointerDown);
         button.addEventListener("pointermove", onPointerMove);
         button.addEventListener("pointerup", onPointerUp);
-        button.addEventListener("pointercancel", onPointerUp);
+        button.addEventListener("pointercancel", onPointerCancel);
         button.addEventListener("keydown", onKeyDown);
         motionQuery.addEventListener("change", onMotionChange);
         if (typeof ResizeObserver === "function") {
@@ -1238,7 +1304,7 @@
             button.removeEventListener("pointerdown", onPointerDown);
             button.removeEventListener("pointermove", onPointerMove);
             button.removeEventListener("pointerup", onPointerUp);
-            button.removeEventListener("pointercancel", onPointerUp);
+            button.removeEventListener("pointercancel", onPointerCancel);
             button.removeEventListener("keydown", onKeyDown);
             motionQuery.removeEventListener("change", onMotionChange);
             if (resizeObserver) resizeObserver.disconnect();
@@ -1272,7 +1338,8 @@
               darkLevel: Number(darkLevel.toFixed(4)),
               splashProgress: Number(splashProgress.toFixed(4)),
               rippleProgress: Number(rippleProgress.toFixed(4)),
-              reducedMotion: reduceMotion
+              reducedMotion: reduceMotion,
+              drops: lastDrops.slice()
             };
           }
         };
