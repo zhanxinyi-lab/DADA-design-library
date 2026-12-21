@@ -979,35 +979,21 @@
 
     function drawTexturedQuad(img, p00, p10, p11, p01, u0, v0, du, dv, light) {
       if (du < 1e-4 || dv < 1e-4) return;
-      var u1 = u0 + du;
-      var v1 = v0 + dv;
-      // Check non-affine residual at p11: if nearly parallelogram, 1 affine draw suffices with zero internal seam
-      var ex = p10.x + p01.x - p00.x;
-      var ey = p10.y + p01.y - p00.y;
-      var twist = Math.hypot(p11.x - ex, p11.y - ey);
-      if (twist < 0.8) {
-        var clipPts = grow([p00, p10, p11, p01], 0.45);
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(clipPts[0].x, clipPts[0].y);
-        ctx.lineTo(clipPts[1].x, clipPts[1].y);
-        ctx.lineTo(clipPts[2].x, clipPts[2].y);
-        ctx.lineTo(clipPts[3].x, clipPts[3].y);
-        ctx.closePath();
-        ctx.clip();
-        var a = (p10.x - p00.x) / du;
-        var b = (p10.y - p00.y) / du;
-        var c = (p01.x - p00.x) / dv;
-        var d = (p01.y - p00.y) / dv;
-        var e = p00.x - a * u0 - c * v0;
-        var f = p00.y - b * u0 - d * v0;
-        ctx.transform(a, b, c, d, e, f);
-        ctx.drawImage(img, u0, v0, du, dv, u0, v0, du, dv);
-        ctx.restore();
-      } else {
-        drawTexturedTri(img, p00, p10, p11, u0, v0, u1, v0, u1, v1, 1);
-        drawTexturedTri(img, p00, p11, p01, u0, v0, u1, v1, u0, v1, 1);
-      }
+      // 4-corner symmetric least-squares affine fit: zero clip, zero diagonal seam, exact center alignment
+      var cx = (p00.x + p10.x + p11.x + p01.x) * 0.25;
+      var cy = (p00.y + p10.y + p11.y + p01.y) * 0.25;
+      var a = ((p10.x - p00.x) + (p11.x - p01.x)) / (2 * du);
+      var b = ((p10.y - p00.y) + (p11.y - p01.y)) / (2 * du);
+      var c = ((p01.x - p00.x) + (p11.x - p10.x)) / (2 * dv);
+      var d = ((p01.y - p00.y) + (p11.y - p10.y)) / (2 * dv);
+      var cu = u0 + du * 0.5;
+      var cv = v0 + dv * 0.5;
+      var e = cx - a * cu - c * cv;
+      var f = cy - b * cu - d * cv;
+      ctx.save();
+      ctx.transform(a, b, c, d, e, f);
+      ctx.drawImage(img, u0, v0, du, dv, u0, v0, du, dv);
+      ctx.restore();
       if (Math.abs(light - 1) > 0.02) {
         ctx.beginPath();
         ctx.moveTo(p00.x, p00.y);
@@ -1046,24 +1032,10 @@
           ctx.globalAlpha = 1;
           return;
         }
-        var nxImg = maxDistort >= 12 ? 2 : 1;
-        var nyImg = maxDistort >= 12 ? 2 : 1;
-        var du = src.w / nxImg;
-        var dv = src.h / nyImg;
-        for (var jj = 0; jj < nyImg; jj++) {
-          for (var ii = 0; ii < nxImg; ii++) {
-            var ip00 = sample(rect.x + rect.w * ii / nxImg, rect.y + rect.h * jj / nyImg, now);
-            var ip10 = sample(rect.x + rect.w * (ii + 1) / nxImg, rect.y + rect.h * jj / nyImg, now);
-            var ip11 = sample(rect.x + rect.w * (ii + 1) / nxImg, rect.y + rect.h * (jj + 1) / nyImg, now);
-            var ip01 = sample(rect.x + rect.w * ii / nxImg, rect.y + rect.h * (jj + 1) / nyImg, now);
-            var iArea = (ip10.x - ip00.x) * (ip01.y - ip00.y) - (ip10.y - ip00.y) * (ip01.x - ip00.x);
-            var iRest = (rect.w / nxImg) * (rect.h / nyImg);
-            var iLight = clamp(1 + ((iRest ? iArea / iRest : 1) - 1) * 0.18, 0.92, 1.04);
-            var u0 = src.x + du * ii;
-            var v0 = src.y + dv * jj;
-            drawTexturedQuad(item.img, ip00, ip10, ip11, ip01, u0, v0, du, dv, iLight);
-          }
-        }
+        var iArea = (q10.x - q00.x) * (q01.y - q00.y) - (q10.y - q00.y) * (q01.x - q00.x);
+        var iRest = rect.w * rect.h;
+        var iLight = clamp(1 + ((iRest ? iArea / iRest : 1) - 1) * 0.18, 0.92, 1.04);
+        drawTexturedQuad(item.img, q00, q10, q11, q01, src.x, src.y, src.w, src.h, iLight);
         ctx.globalAlpha = 1;
         return;
       }
