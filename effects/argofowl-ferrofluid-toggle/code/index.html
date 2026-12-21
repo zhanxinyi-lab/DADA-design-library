@@ -50,6 +50,26 @@
       overflow: hidden;
       user-select: none;
       -webkit-user-select: none;
+      background: #ded8d0;
+    }
+    .ff-bg-light, .ff-bg-dark {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .ff-bg-light {
+      background: radial-gradient(72% 72% at 50% 62%, #ede7df 0%, #ded8d0 45%, #c9c3bb 78%, #a9a39c 100%);
+    }
+    /* Exact f48 dark luminance distribution: corner(10,10)~45, topMid(360,100)~78, left/rightMid~16, botMid~1.7 */
+    .ff-bg-dark {
+      opacity: 0;
+      will-change: opacity;
+      background:
+        radial-gradient(28% 34% at 50% 24%, rgba(110, 106, 102, 0.42) 0%, rgba(72, 68, 65, 0.14) 55%, rgba(0, 0, 0, 0) 100%),
+        radial-gradient(62% 72% at 50% 30%, rgba(0, 0, 0, 0) 0%, rgba(6, 4, 3, 0.56) 76%, rgba(0, 0, 0, 0.80) 100%),
+        linear-gradient(180deg, #32302e 0%, #3a3735 24%, #131110 58%, #020101 100%);
     }
     .ff-canvas {
       position: absolute;
@@ -180,6 +200,14 @@
         root.className = "ff-root";
         root.setAttribute("data-theme", "light");
 
+        var bgLightEl = document.createElement("div");
+        bgLightEl.className = "ff-bg-light";
+        bgLightEl.setAttribute("aria-hidden", "true");
+
+        var bgDarkEl = document.createElement("div");
+        bgDarkEl.className = "ff-bg-dark";
+        bgDarkEl.setAttribute("aria-hidden", "true");
+
         var canvas = document.createElement("canvas");
         canvas.className = "ff-canvas";
         canvas.setAttribute("aria-hidden", "true");
@@ -191,11 +219,13 @@
         button.setAttribute("aria-checked", "false");
         button.setAttribute("aria-label", cfg.ariaLabel || cfg.label || "音效开关");
 
+        root.appendChild(bgLightEl);
+        root.appendChild(bgDarkEl);
         root.appendChild(canvas);
         root.appendChild(button);
         container.appendChild(root);
 
-        var ctx = canvas.getContext("2d", { alpha: false });
+        var ctx = canvas.getContext("2d", { alpha: true });
 
         var viewW = 0;
         var viewH = 0;
@@ -317,50 +347,8 @@
         }
 
         function bakeBackgrounds() {
-          bgLight = makeOffscreen(viewW * dpr, viewH * dpr);
-          var lc = bgLight.getContext("2d");
-          lc.setTransform(dpr, 0, 0, dpr, 0, 0);
-          var lGrad = lc.createRadialGradient(
-            viewW * 0.5, viewH * 0.62, Math.min(viewW, viewH) * 0.06,
-            viewW * 0.5, viewH * 0.52, Math.max(viewW, viewH) * 0.72
-          );
-          lGrad.addColorStop(0, "#ede7df");
-          lGrad.addColorStop(0.45, "#ded8d0");
-          lGrad.addColorStop(0.78, "#c9c3bb");
-          lGrad.addColorStop(1, "#a9a39c");
-          lc.fillStyle = lGrad;
-          lc.fillRect(0, 0, viewW, viewH);
-
-          bgDark = makeOffscreen(viewW * dpr, viewH * dpr);
-          var dc = bgDark.getContext("2d");
-          dc.setTransform(dpr, 0, 0, dpr, 0, 0);
-          // Match original f48 distribution: corner(10,10)~45, topMid(360,100)~78, bottomMid(360,370)~1.7
-          var dGrad = dc.createLinearGradient(0, 0, 0, viewH);
-          dGrad.addColorStop(0, "#3a3836");
-          dGrad.addColorStop(0.26, "#464341");
-          dGrad.addColorStop(0.54, "#242120");
-          dGrad.addColorStop(0.80, "#080504");
-          dGrad.addColorStop(1, "#020101");
-          dc.fillStyle = dGrad;
-          dc.fillRect(0, 0, viewW, viewH);
-
-          // Centered upper studio key-light lifting topMid (360,100) to ~78 while corners stay ~45
-          var topKey = dc.createRadialGradient(viewW * 0.5, viewH * 0.24, 0, viewW * 0.5, viewH * 0.24, viewW * 0.36);
-          topKey.addColorStop(0, "rgba(116,112,108,0.44)");
-          topKey.addColorStop(0.55, "rgba(86,82,78,0.18)");
-          topKey.addColorStop(1, "rgba(0,0,0,0)");
-          dc.fillStyle = topKey;
-          dc.fillRect(0, 0, viewW, viewH);
-
-          var dWarm = dc.createRadialGradient(
-            cx - tw * 0.10, cy, tr * 0.4,
-            cx, cy, tw * 0.85
-          );
-          dWarm.addColorStop(0, rgba(cfg.glowColor, 0.16));
-          dWarm.addColorStop(0.5, rgba(cfg.glowColor, 0.03));
-          dWarm.addColorStop(1, "rgba(0,0,0,0)");
-          dc.fillStyle = dWarm;
-          dc.fillRect(0, 0, viewW, viewH);
+          // Backgrounds are now pure compositor CSS gradient layers (.ff-bg-light / .ff-bg-dark).
+          // Zero per-frame full-screen canvas blit during rippling / collapsing!
         }
 
         function bakeTracks() {
@@ -605,6 +593,11 @@
           ctx.fillStyle = pGrad;
           ctx.fill();
 
+          // Soft warm copper outer-edge rim stroke on organic puddle silhouette
+          ctx.strokeStyle = "rgba(247,131,96,0.30)";
+          ctx.lineWidth = Math.max(1.5, 3.0 * scale);
+          ctx.stroke();
+
           // Copper-soaked wet glow rim & glossy thickness ridges inside splash silhouette
           ctx.save();
           ctx.clip();
@@ -723,9 +716,9 @@
           ctx.lineTo(trackX + tw - rad, trackY);
           ctx.arcTo(trackX + tw, trackY, trackX + tw, trackY + rad, rad);
           ctx.lineTo(trackX + tw, trackY + th - rad);
-          ctx.arcTo(trackX + tw, trackY + th + 2.5 * scale, trackX + tw - rad, trackY + th + 2.5 * scale, rad);
-          ctx.lineTo(trackX + rad, trackY + th + 2.5 * scale);
-          ctx.arcTo(trackX, trackY + th + 2.5 * scale, trackX, trackY + th - rad, rad);
+          ctx.arcTo(trackX + tw, trackY + th + 4.5 * scale, trackX + tw - rad, trackY + th + 4.5 * scale, rad);
+          ctx.lineTo(trackX + rad, trackY + th + 4.5 * scale);
+          ctx.arcTo(trackX, trackY + th + 4.5 * scale, trackX, trackY + th - rad, rad);
           ctx.lineTo(trackX, trackY + rad);
           ctx.arcTo(trackX, trackY, trackX + rad, trackY, rad);
           ctx.closePath();
@@ -768,9 +761,9 @@
                 ctx.quadraticCurveTo(lerp(sx, tipX, 0.42), sy - sH * 0.46, sx - bw * 0.04, sy + 14 * scale);
                 ctx.closePath();
                 var fGrad = ctx.createLinearGradient(sx - bw * 0.4, tipY, sx, sy);
-                fGrad.addColorStop(0, "rgba(180,170,185,0.22)");
-                fGrad.addColorStop(0.45, "rgba(86,74,84,0.12)");
-                fGrad.addColorStop(1, glowLevel > 0.25 ? "rgba(247,131,96,0.16)" : "rgba(0,0,0,0)");
+                fGrad.addColorStop(0, "rgba(210,198,214,0.32)");
+                fGrad.addColorStop(0.45, "rgba(104,88,96,0.18)");
+                fGrad.addColorStop(1, glowLevel > 0.25 ? "rgba(247,131,96,0.24)" : "rgba(0,0,0,0)");
                 ctx.fillStyle = fGrad;
                 ctx.fill();
               }
@@ -912,6 +905,11 @@
           }
 
           ctx.restore(); // dome clip
+          // Soft dark contact lip covering residual track bottom rim (y241-243) seamlessly
+          ctx.fillStyle = "rgba(6,3,2," + (0.68 + glowLevel * 0.24) + ")";
+          ctx.beginPath();
+          ctx.ellipse(headX, trackY + th + 0.5 * scale, rx * 0.86, 4.2 * scale, 0, 0, Math.PI * 2);
+          ctx.fill();
           ctx.restore(); // shared stadium clip
         }
 
@@ -967,22 +965,19 @@
         function render(now) {
           var time = now * 0.001;
 
-          ctx.drawImage(bgLight, 0, 0, viewW, viewH);
+          // Compositor-only background crossfade (ZERO per-frame 780x1688 bgDark/bgLight canvas blit!)
+          var bgOp = phase === "rippling"
+            ? clamp(easeOutCubic(rippleProgress * 1.15), 0, 1)
+            : clamp(darkLevel, 0, 1);
+          bgDarkEl.style.opacity = bgOp.toFixed(3);
+
+          // Transparent clear so CSS gradient layers shine through directly
+          ctx.clearRect(0, 0, viewW, viewH);
 
           var maxR = Math.hypot(viewW, viewH) * 0.56;
           if (phase === "rippling") {
-            // Zero offscreen rippleScratch blit! Direct alpha-composited bgDark + fast fine metallic arcs
             var rad = lerp(0.18, 1.0, rippleProgress) * maxR;
-            ctx.save();
-            ctx.globalAlpha = clamp(easeOutCubic(rippleProgress * 1.15), 0, 1);
-            ctx.drawImage(bgDark, 0, 0, viewW, viewH);
-            ctx.restore();
             drawRippleWave(rad, rippleProgress);
-          } else if (darkLevel > 0.005) {
-            ctx.save();
-            ctx.globalAlpha = darkLevel;
-            ctx.drawImage(bgDark, 0, 0, viewW, viewH);
-            ctx.restore();
           }
 
           ctx.drawImage(trackOff, trackX - trackPad, trackY - trackPad, tw + trackPad * 2, th + trackPad * 2);
