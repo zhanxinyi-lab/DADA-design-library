@@ -8,7 +8,9 @@
     重复挂载同一容器时会自动先 destroy() 旧实例，防止残留实例/rAF/监听。
     destroy() 释放 WebGL 上下文/着色器/纹理/缓冲、取消 rAF 与自动轮播定时器、
     解绑全部监听与 ResizeObserver，并还原宿主容器原有的 data-theme 与 --lgn-accent。
-  渲染架构: 整条导航（哑光平槽轨道 + 清晰文字）绘制在 DPR 2D Canvas（bgCanvas）后上传为 uBgTex；
+  渲染架构: 初始化/主题/尺寸/items 变更时预烘焙两套静态底图纹理（uBgInactive 全部未选中色 /
+    uBgActive 全部选中色），切换选中项时仅更新 uActiveRange uniform（热路径零 texImage2D /
+    texSubImage2D 上传、零文字光栅化）；底层 2D bgCanvas 同步从预烘焙画布内存拷贝变更槽位。
     透明 WebGL Canvas 叠在其上，每帧仅对胶囊包围盒 + 接触影区域启用 gl.SCISSOR_TEST 局部着色:
     L0 浅灰/深灰哑光背景与平槽凹槽细线；
     L1 胶囊下方轻量接触暗影（非模糊 drop-shadow）；
@@ -206,7 +208,9 @@
     const FRAG_SRC = [
       'precision highp float;',
       'uniform vec2 uRes;',
-      'uniform sampler2D uBgTex;',
+      'uniform sampler2D uBgInactive;',
+      'uniform sampler2D uBgActive;',
+      'uniform vec2 uActiveRange;',
       'uniform vec2 uCapC;',
       'uniform vec2 uCapH;',
       'uniform float uBevel;',
@@ -225,7 +229,9 @@
       '}',
       '',
       'vec3 bgAt(vec2 p){',
-      '  return texture2D(uBgTex, clamp(p / uRes, 0.001, 0.999)).rgb;',
+      '  vec2 uv = clamp(p / uRes, 0.001, 0.999);',
+      '  float inAct = step(uActiveRange.x, p.x) * step(p.x, uActiveRange.y);',
+      '  return mix(texture2D(uBgInactive, uv).rgb, texture2D(uBgActive, uv).rgb, inAct);',
       '}',
       '',
       'void main(){',
@@ -418,12 +424,13 @@
         gl = null;
       }
 
-      let glProg = null, glVS = null, glFS = null, glTex = null, glBuf = null, glLocPos = -1;
+      let glProg = null, glVS = null, glFS = null, glTexInactive = null, glTexActive = null, glBuf = null, glLocPos = -1;
       let U = {};
       function releaseGLResources() {
         if (!gl) return;
         try {
-          if (glTex) gl.deleteTexture(glTex);
+          if (glTexInactive) gl.deleteTexture(glTexInactive);
+          if (glTexActive) gl.deleteTexture(glTexActive);
           if (glBuf) gl.deleteBuffer(glBuf);
           if (glProg) gl.deleteProgram(glProg);
           if (glVS) gl.deleteShader(glVS);
@@ -431,7 +438,17 @@
           const ext = gl.getExtension('WEBGL_lose_context');
           if (ext) ext.loseContext();
         } catch (err) { /* noop */ }
-        glProg = glVS = glFS = glTex = glBuf = null;
+        glProg = glVS = glFS = glTexInactive = glTexActive = glBuf = null;
+      }
+
+      function createBgTexture() {
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        return tex;
       }
 
       function glInit() {
@@ -464,14 +481,10 @@
         glBuf = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, glBuf);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-        glTex = gl.createTexture();
-        gl.bindTexture(gl.TEXTURE_2D, glTex);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        glTexInactive = createBgTexture();
+        glTexActive = createBgTexture();
         const names = [
-          'uRes', 'uBgTex', 'uCapC', 'uCapH', 'uBevel',
+          'uRes', 'uBgInactive', 'uBgActive', 'uActiveRange', 'uCapC', 'uCapH', 'uBevel',
           'uDisp', 'uRefr', 'uVel', 'uSweepPhase', 'uSweepAmp', 'uDark'
         ];
         U = {};
@@ -550,8 +563,14 @@
         uploadBg();
       }
 
-      function drawBg() {
-        const c = bgCtx;
+      // 预烘焙两套完整静态底图（全部未选中色 / 全部选中色），切换时零 WebGL 纹理上传、零文字光栅化
+      const bgInactiveCanvas = document.createElement('canvas');
+      const bgInactiveCtx = bgInactiveCanvas.getContext('2d');
+      const bgActiveCanvas = document.createElement('canvas');
+      const bgActiveCtx = bgActiveCanvas.getContext('2d');
+      let bgTexAllocated = false;
+
+      function drawTrackSurface(c, isActiveSet) {
         c.setTransform(dpr, 0, 0, dpr, 0, 0);
         const dark = cfg.theme === 'dark';
         c.fillStyle = dark ? '#101114' : '#d8d8d8';
@@ -560,7 +579,6 @@
         const tx = PAD, ty = PAD, tw = trackW, th = trackH;
         const r = th / 2;
 
-        // L0: 平坦哑光凹槽轨道 + 上/下 1px 细线
         c.save();
         roundRectPath(c, tx, ty, tw, th, r);
         c.fillStyle = dark ? '#191a1f' : '#d2d2d2';
@@ -572,85 +590,68 @@
         c.fillRect(tx, ty + th - 1, tw, 1);
         c.restore();
 
-        // L6: 文字（选中清晰锐利，未选中明显更淡）
         const fs = Math.round(th * 0.24);
         c.font = '650 ' + fs + 'px "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
         c.textAlign = 'center';
         c.textBaseline = 'middle';
+        c.fillStyle = dark
+          ? (isActiveSet ? '#eef1f7' : '#4e525c')
+          : (isActiveSet ? '#2b2b30' : '#96979e');
         for (let i = 0; i < cfg.items.length; i++) {
           const slot = slotRects[i];
           if (!slot) continue;
-          const isAct = i === active;
-          c.fillStyle = dark
-            ? (isAct ? '#eef1f7' : '#4e525c')
-            : (isAct ? '#2b2b30' : '#96979e');
           c.fillText(String(cfg.items[i]), tx + slot.cx, ty + th / 2 + 0.5);
         }
       }
 
-      const slotCanvas = document.createElement('canvas');
-      const slotCtx = slotCanvas.getContext('2d');
-      let bgTexAllocated = false;
+      function blitSlotToBg(index) {
+        const slot = slotRects[index];
+        if (!slot) return;
+        const sxPx = Math.max(0, Math.floor((PAD + slot.x) * dpr));
+        const syPx = Math.max(0, Math.floor(PAD * dpr));
+        const exPx = Math.min(bgCanvas.width, Math.ceil((PAD + slot.x + slot.w) * dpr));
+        const eyPx = Math.min(bgCanvas.height, Math.ceil((PAD + trackH) * dpr));
+        const swPx = Math.max(1, exPx - sxPx);
+        const shPx = Math.max(1, eyPx - syPx);
+        const src = index === active ? bgActiveCanvas : bgInactiveCanvas;
+        bgCtx.save();
+        bgCtx.setTransform(1, 0, 0, 1, 0, 0);
+        bgCtx.drawImage(src, sxPx, syPx, swPx, shPx, sxPx, syPx, swPx, shPx);
+        bgCtx.restore();
+      }
+
+      function drawBg() {
+        const bw = bgCanvas.width, bh = bgCanvas.height;
+        if (bgInactiveCanvas.width !== bw || bgInactiveCanvas.height !== bh) {
+          bgInactiveCanvas.width = bw;
+          bgInactiveCanvas.height = bh;
+          bgActiveCanvas.width = bw;
+          bgActiveCanvas.height = bh;
+        }
+        drawTrackSurface(bgInactiveCtx, false);
+        drawTrackSurface(bgActiveCtx, true);
+        bgCtx.save();
+        bgCtx.setTransform(1, 0, 0, 1, 0, 0);
+        bgCtx.drawImage(bgInactiveCanvas, 0, 0);
+        bgCtx.restore();
+        blitSlotToBg(active);
+      }
 
       function uploadBg() {
-        if (!glOK || !glTex) return;
-        gl.bindTexture(gl.TEXTURE_2D, glTex);
+        if (!glOK || !glTexInactive || !glTexActive) return;
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bgCanvas);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, glTexInactive);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bgInactiveCanvas);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, glTexActive);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bgActiveCanvas);
         bgTexAllocated = true;
       }
 
-      // 局部更新单个标签槽位（避免切换时整画布重绘 + 全量 texImage2D 1536x280 上传）
+      // 切换时仅做零上传内存拷贝同步可见 bgCanvas；WebGL 路径零 texImage2D / texSubImage2D
       function updateBgSlot(index) {
-        const slot = slotRects[index];
-        if (!slot) return;
-        const dark = cfg.theme === 'dark';
-        const tx = PAD, ty = PAD, th = trackH;
-        const fs = Math.round(th * 0.24);
-        const label = String(cfg.items[index]);
-        const fontStr = '650 ' + fs + 'px "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
-        slotCtx.font = fontStr;
-        const textW = Math.ceil(slotCtx.measureText(label).width);
-        const boxW = Math.min(slot.w - 12, textW + 16);
-        const boxH = Math.min(th - 16, Math.ceil(fs * 1.45));
-        const lx = Math.max(tx + 4, tx + slot.cx - boxW / 2);
-        const ly = ty + (th - boxH) / 2;
-
-        const sxPx = Math.max(0, Math.floor(lx * dpr));
-        const syPx = Math.max(0, Math.floor(ly * dpr));
-        const exPx = Math.min(bgCanvas.width, Math.ceil((lx + boxW) * dpr));
-        const eyPx = Math.min(bgCanvas.height, Math.ceil((ly + boxH) * dpr));
-        const swPx = Math.max(1, exPx - sxPx);
-        const shPx = Math.max(1, eyPx - syPx);
-
-        if (slotCanvas.width !== swPx || slotCanvas.height !== shPx) {
-          slotCanvas.width = swPx;
-          slotCanvas.height = shPx;
-        }
-        slotCtx.setTransform(dpr, 0, 0, dpr, -sxPx, -syPx);
-        slotCtx.fillStyle = dark ? '#191a1f' : '#d2d2d2';
-        slotCtx.fillRect(sxPx / dpr, syPx / dpr, swPx / dpr, shPx / dpr);
-        slotCtx.font = fontStr;
-        slotCtx.textAlign = 'center';
-        slotCtx.textBaseline = 'middle';
-        const isAct = index === active;
-        slotCtx.fillStyle = dark
-          ? (isAct ? '#eef1f7' : '#4e525c')
-          : (isAct ? '#2b2b30' : '#96979e');
-        slotCtx.fillText(label, tx + slot.cx, ty + th / 2 + 0.5);
-
-        // 同步到底层可见 bgCanvas（1:1 像素拷贝）
-        bgCtx.save();
-        bgCtx.setTransform(1, 0, 0, 1, 0, 0);
-        bgCtx.drawImage(slotCanvas, sxPx, syPx);
-        bgCtx.restore();
-
-        // 仅局部上传变更槽位到 WebGL 纹理
-        if (glOK && glTex && bgTexAllocated) {
-          gl.bindTexture(gl.TEXTURE_2D, glTex);
-          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-          gl.texSubImage2D(gl.TEXTURE_2D, 0, sxPx, syPx, gl.RGBA, gl.UNSIGNED_BYTE, slotCanvas);
-        }
+        blitSlotToBg(index);
       }
 
       function slotBounds(index) {
@@ -789,8 +790,13 @@
           gl.enableVertexAttribArray(glLocPos);
           gl.vertexAttribPointer(glLocPos, 2, gl.FLOAT, false, 0, 0);
           gl.activeTexture(gl.TEXTURE0);
-          gl.bindTexture(gl.TEXTURE_2D, glTex);
-          gl.uniform1i(U.uBgTex, 0);
+          gl.bindTexture(gl.TEXTURE_2D, glTexInactive);
+          gl.uniform1i(U.uBgInactive, 0);
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, glTexActive);
+          gl.uniform1i(U.uBgActive, 1);
+          const actSlot = slotRects[active] || { x: 0, w: trackW };
+          gl.uniform2f(U.uActiveRange, (PAD + actSlot.x) * s, (PAD + actSlot.x + actSlot.w) * s);
           gl.uniform2f(U.uRes, view.width, view.height);
           gl.uniform2f(U.uCapC, cxPx, cyPx);
           gl.uniform2f(U.uCapH, hwPx, hhPx);
