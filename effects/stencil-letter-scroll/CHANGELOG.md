@@ -6,6 +6,7 @@
 - 修复 `<g data-letters>` 仍渲染占位词 `PORTAL` 的问题：内置硬朗建筑感几何镂空字形库，默认渲染 **DADA**，并通过 `CONFIG.word` / `CONFIG.letters` 及 `captions` / `cardTitles` / `cardTexts` / `footnote` / `letterColor` / `bg` / `trackHeight` / `hint` 全面参数化。
 - 修复窄屏 360–430px 横向溢出裁切：改为宽高双约束自适应居中缩放，底部标尺与三段小注改为 HTML 弹性排布，保证移动端清晰可读。
 - 补齐 `window.mountEffect(container, config)` / `{ getConfig(), update(), setProgress(), destroy() }` 契约，完整清理 `scroll` / `resize` / `matchMedia` / `ResizeObserver` / `rAF` 监听与动态 DOM，支持干净重挂。
+- 一审返工修复：底部标尺与三段小注包裹在独立不透明 `.sls-meta` 带内并避让穿行文案，调整 `data-anchor` 避免终帧与字母底边/标尺相交；`update()` 短数组/空数组统一清空缺失项；样式规则全部限定在 `.sls-track` 与 `[data-sls-standalone]` 作用域内。
 - 关联 Issue：#330。
 
 ## 1.0.0 — 2026-11-27
