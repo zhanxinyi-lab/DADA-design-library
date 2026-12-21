@@ -329,14 +329,18 @@
       const nB = [cB[0] / cB[2], cB[1] / cB[2]];
       const nL = [lB[0] / lB[2], lB[1] / lB[2]];
       const nR = [rB[0] / rB[2], rB[1] / rB[2]];
-      // Slight low-angle zoom so tower base extends past the bottom edge (no floating base gap).
-      let focal = (1.14 * h) / Math.max(0.001, nT[1] - nB[1]);
+      // Anchor top near topMargin and ensure the higher outer bottom corners (lB, rB)
+      // always extend past the bottom edge across desktop, square, and portrait viewports.
+      const minSideBottom = Math.min(nL[1], nR[1]);
+      const topMargin = 0.015 * h;
+      const targetBottom = h * 1.03;
+      const focal = (targetBottom - topMargin) / Math.max(0.001, nT[1] - minSideBottom);
       const span = (nR[0] - nL[0]) * focal;
-      if (span > w * 0.96) focal *= (w * 0.92) / span;
+      const oxRatio = span > w * 0.92 ? 0.5 : 0.54;
       view = {
         focal,
-        ox: w * 0.54 - ((nL[0] + nR[0]) / 2) * focal,
-        oy: 0.015 * h + nT[1] * focal,
+        ox: w * oxRatio - ((nL[0] + nR[0]) / 2) * focal,
+        oy: topMargin + nT[1] * focal,
       };
     }
 
@@ -449,19 +453,20 @@
       const H = t.height;
       const d = t.depth;
       const pil = t.pilaster * 0.5;
+      const yBase = -0.15;
       // Side returns
-      fill(poly([[-lw, -2, -d], [-lw, H, -d], [-lw, H, 0], [-lw, -2, 0]], cam), pal.shellSide);
-      fill(poly([[-d, -2, -rw], [-d, H, -rw], [0, H, -rw], [0, -2, -rw]], cam), pal.shellSide);
-      // Main facades (extend below y=0 so bottom edge never floats)
-      fill(poly([[-lw, -2, 0], [-lw, H, 0], [0, H, 0], [0, -2, 0]], cam), pal.shellLeft);
-      fill(poly([[0, -2, 0], [0, H, 0], [0, H, -rw], [0, -2, -rw]], cam), pal.shellRight);
+      fill(poly([[-lw, yBase, -d], [-lw, H, -d], [-lw, H, 0], [-lw, yBase, 0]], cam), pal.shellSide);
+      fill(poly([[-d, yBase, -rw], [-d, H, -rw], [0, H, -rw], [0, yBase, -rw]], cam), pal.shellSide);
+      // Main facades (flush with bottom window row sill; fit() keeps base past bottom edge)
+      fill(poly([[-lw, yBase, 0], [-lw, H, 0], [0, H, 0], [0, yBase, 0]], cam), pal.shellLeft);
+      fill(poly([[0, yBase, 0], [0, H, 0], [0, H, -rw], [0, yBase, -rw]], cam), pal.shellRight);
       // Roof cap
       fill(poly([[-lw, H, 0.08], [0.12, H, 0.08], [0.12, H, -rw], [-lw, H, -rw]], cam), pal.roof);
       // Subtle solid architectural pilasters on outer edges & corner seam
-      fill(poly([[-lw - pil * 0.4, -2, 0.04], [-lw - pil * 0.4, H, 0.04], [-lw + pil * 0.4, H, 0.04], [-lw + pil * 0.4, -2, 0.04]], cam), pal.shellLeft);
-      fill(poly([[0.04, -2, -rw - pil * 0.4], [0.04, H, -rw - pil * 0.4], [0.04, H, -rw + pil * 0.4], [0.04, -2, -rw + pil * 0.4]], cam), pal.shellRight);
-      fill(poly([[-pil * 0.65, -2, 0.05], [-pil * 0.65, H, 0.05], [0.06, H, 0.05], [0.06, -2, 0.05]], cam), pal.shellLeft);
-      fill(poly([[0.05, -2, 0.06], [0.05, H, 0.06], [0.05, H, -pil * 0.65], [0.05, -2, -pil * 0.65]], cam), pal.shellRight);
+      fill(poly([[-lw - pil * 0.4, yBase, 0.04], [-lw - pil * 0.4, H, 0.04], [-lw + pil * 0.4, H, 0.04], [-lw + pil * 0.4, yBase, 0.04]], cam), pal.shellLeft);
+      fill(poly([[0.04, yBase, -rw - pil * 0.4], [0.04, H, -rw - pil * 0.4], [0.04, H, -rw + pil * 0.4], [0.04, yBase, -rw + pil * 0.4]], cam), pal.shellRight);
+      fill(poly([[-pil * 0.65, yBase, 0.05], [-pil * 0.65, H, 0.05], [0.06, H, 0.05], [0.06, yBase, 0.05]], cam), pal.shellLeft);
+      fill(poly([[0.05, yBase, 0.06], [0.05, H, 0.06], [0.05, H, -pil * 0.65], [0.05, yBase, -pil * 0.65]], cam), pal.shellRight);
     }
 
     function pane(win, depth) {
