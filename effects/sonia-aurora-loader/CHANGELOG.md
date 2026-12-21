@@ -1,5 +1,12 @@
 # 更新记录
 
+## 1.3.0 — 2026-12-21
+
+- 同步发布版去 AXION 改造，默认文案切换为 DADA 游戏官网语境，增加 `logoUrl` 游戏 LOGO 配置与 `GAMEWEB-CONTRACT` 头部契约。
+- 移除全局 `body overflow: hidden` 与全局 `cursor: none`，作用域收束到 `.effect-stage`，支持 section 嵌入与 `ResizeObserver` 自适应。
+- 补齐 `window.mountEffect(container, config)` 返回 `{ destroy(), update(nextConfig), replay() }`，彻底清理 rAF、定时器、事件监听、ResizeObserver 与 WebGL 资源。
+- 恢复自定义光标 `translate3d` 合成层位移，消除每帧 `left/top` 重排。
+
 ## 1.2.1 — 2026-11-29
 
 - 补上自录复刻页 `preview.webm`（1280×720，vp9，25fps，338 帧，实测 13.52 秒）。开头灰边已裁掉，从满幅画面开始，末尾光柱仍在变。目录 `duration_s` 按这段时长四舍五入为 14。效果代码未改。

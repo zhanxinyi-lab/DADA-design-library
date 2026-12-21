@@ -13,11 +13,18 @@
 - 状态：has_code
 - 原文：https://x.com/sonia_axion/status/2086794940248437169
 - 素材 ID：2086794940248437169
-- 版本：1.2.1
+- 版本：1.3.0
 
 ## 复刻说明
 
-自包含首屏极光光柱与加载转场效果。修改代码顶部 `const BRAND` 即可替换品牌名称、颜色与文案。
+自包含首屏极光光柱与加载转场效果。顶部附 `GAMEWEB-CONTRACT` 契约，支持 `window.EFFECT_CONFIG` 全局配置与 `window.mountEffect(container, config)` 组件化挂载（返回 `{ destroy(), update(nextConfig), replay() }`）。
+
+## 1.3.0 新增
+
+- 同步发布版（Dec 8）去 AXION 改造，默认文案与配色切换为 DADA 游戏官网语境，新增 `logoUrl` 游戏 LOGO 图片配置（未传时回退 `logo` 文字）。
+- 移除全局 `body` 滚动锁定与全局 `cursor: none`，改由 `.effect-stage` 显式容器承载，支持 section 嵌入与 `ResizeObserver` 自适应。
+- 补齐 `window.mountEffect(container, config)` / `destroy()` / `update(nextConfig)` / `replay()` 完整生命周期契约，释放 rAF、定时器、事件监听、ResizeObserver 与 WebGL 资源。
+- 恢复合成层 `translate3d` 光标位移（消除 `left/top` 每帧重排）。
 
 `preview.webm` 是打开 `code/index.html` 后等视口停在 1280×720 再开录，按页面自己的开场和指针反馈走了一遍：1280×720、vp9、25fps、338 帧、实测 13.52 秒。开头三帧右侧和底边的灰底已从自录里裁掉，从满幅近黑、颜色刚从下方漫起开始；指针划过光柱和按钮，停在光柱还在变的时候。不是把原片 `preview.mp4` 重编码。`duration_s` 按这段时长四舍五入记为 14。
 
