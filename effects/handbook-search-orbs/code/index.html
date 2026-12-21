@@ -1,102 +1,305 @@
 <!doctype html>
 <html lang="zh-Hans">
 <head>
+<!--
+GAMEWEB-CONTRACT:
+  挂载: window.mountEffect(container, config?) → { destroy(), update(nextConfig), setQuery(q) }
+        独立打开本文件时自动挂载到 .effect-stage。
+  配置: window.EFFECT_CONFIG（Object.assign 合并默认值，mountEffect 第二参优先级更高），字段：
+        paperColor:        背景纸色（默认 '#E9E9E9'）
+        inkColor:          主墨色 / 宝蓝（默认 '#2A18C9'）
+        accentColor:       强调色（默认 '#3520D0'）
+        inkMuted:          搜索占位符浅紫蓝（默认 '#8D87DA'）
+        brand:             角标短字（默认 'DADA'）
+        placeholder:       搜索框占位文案
+        hint:              搜索框下方微提示语
+        searchLabel:       无障碍 search label
+        readingTitle:      阅读区标题
+        readingParagraphs: 阅读区正文段落数组 string[]
+        entries:           13 枚图鉴词条 [{ title, keywords, size, slot, tilt, arc }]
+                           size 为相对画布宽度的直径比例（连续变化 0.091~0.150）
+                           slot 为外围归一化锚点 [x, y]（0~1，中央留空）
+                           tilt 为球面文字倾角（度），arc 为文字弧度偏移
+        showReading:       是否显示上方阅读起伏段落（默认 true）
+        showOrbitBadge:    是否显示右上角虚线轨道角标（默认 true）
+  推荐容器: 宽 ≥ 360px、高 ≥ 460px（搜索球场区默认 100dvh / min-height 460px）。
+  推断标注:
+    - 原帖 preview.mp4（8.0s, 720×462, 30fps）仅包含阅读起伏与情绪板，未包含球搜索动态。
+    - 13 颗乳白 3D 球外观、尺寸分布与中央搜索框依据 poster0.jpg 逐像素测量还原；
+    - 输入后匹配球吸附成紧凑簇的运动轨迹与弹性碰撞物理，系基于 poster0.jpg 与文案提示的推断设计。
+  嵌入注意:
+    - 0 外链自包含，纯 DOM + inline SVG + transform，不使用 Canvas filter / shadowBlur；
+    - 不拦截 wheel（严禁 preventDefault 劫持滚轮），支持鼠标与触屏 pointer* 交互；
+    - 静止自动停帧（取消 rAF），支持 prefers-reduced-motion: reduce 直跳终态；
+    - destroy() 彻底取消 rAF、解绑事件/matchMedia/ResizeObserver 并移除自建 DOM，可重复调用。
+-->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>步行笔记搜索</title>
+  <title>DADA 图鉴搜索 · 阅读起伏与搜索吸球</title>
   <style>
+    *, *::before, *::after { box-sizing: border-box; }
     html, body {
       margin: 0;
+      padding: 0;
+      background: #E9E9E9;
+      color: #2A18C9;
+      font-family: Georgia, "Noto Serif SC", "Songti SC", "Times New Roman", serif;
       overflow-x: hidden;
-      background: #e7ebf2;
-      color: #24306a;
-      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
     }
-    #reading {
+    .effect-stage {
+      width: 100%;
+      min-height: 100vh;
+      min-height: 100dvh;
+    }
+
+    /* 组件根容器 */
+    .hso-root {
+      --hso-paper: #E9E9E9;
+      --hso-ink: #2A18C9;
+      --hso-accent: #3520D0;
+      --hso-muted: #8D87DA;
+      --hso-ink-rgb: 42, 24, 201;
+      position: relative;
+      width: 100%;
+      background: var(--hso-paper);
+      color: var(--hso-ink);
+      font-family: Georgia, "Noto Serif SC", "Songti SC", "Times New Roman", serif;
+      overflow: hidden;
+      border-left: 6px solid #4E56B9;
+      border-right: 6px solid #3A2E6D;
+      border-top: 3px solid #C2BBE3;
+      border-bottom: 5px solid #3A2E6D;
+      box-shadow: inset 0 0 0 2px #F4F4F6;
+    }
+
+    /* 阅读起伏区（对照视频 t00.6–t01.4） */
+    .hso-reading {
+      position: relative;
       box-sizing: border-box;
-      width: min(36rem, calc(100% - 2rem));
-      margin: 2.2rem auto 2.6rem;
-      color: #2a38c4;
-      font: 400 1.05rem/1.65 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      width: min(40rem, calc(100% - 3rem));
+      margin: 0 auto;
+      padding: 2.6rem 0 2rem;
+      color: var(--hso-ink);
     }
-    #reading h1 {
-      margin: 0 0 0.8rem;
-      font-size: 1.35rem;
-      font-weight: 650;
-      line-height: 1.3;
+    .hso-reading-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 1rem;
+      margin: 0 0 1.15rem;
+      padding-bottom: 0.65rem;
+      border-bottom: 1.5px solid rgba(var(--hso-ink-rgb), 0.24);
     }
-    #reading p { margin: 0 0 0.85rem; }
-    .ln {
+    .hso-reading-title {
+      margin: 0;
+      font-size: clamp(1.35rem, 2.8vw, 1.95rem);
+      font-weight: 700;
+      font-style: italic;
+      line-height: 1.25;
+      letter-spacing: 0.01em;
+    }
+    .hso-reading-meta {
+      margin: 0;
+      font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+      font-size: 0.68rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(var(--hso-ink-rgb), 0.62);
+      white-space: nowrap;
+    }
+    .hso-reading p {
+      margin: 0 0 1.05rem;
+      font-size: clamp(1.06rem, 2.1vw, 1.42rem);
+      font-weight: 700;
+      font-style: italic;
+      line-height: 1.38;
+      letter-spacing: 0.005em;
+    }
+    .hso-ln {
       display: block;
       transform-origin: center center;
+      will-change: auto;
     }
-    #field {
+    .hso-ln.is-moving {
+      will-change: transform;
+    }
+
+    /* 搜索吸球舞台（对照 poster0.jpg） */
+    .hso-field {
       position: relative;
-      height: 100vh;
-      height: 100dvh;
+      width: 100%;
+      height: clamp(460px, 100dvh, 920px);
       overflow: hidden;
+      background: var(--hso-paper);
+      border-top: 1px solid rgba(var(--hso-ink-rgb), 0.14);
     }
-    #stage {
+    .hso-field.is-compact {
+      height: 100%;
+      min-height: 460px;
+      border-top: 0;
+    }
+    .hso-stage {
       position: absolute;
       inset: 0;
-      touch-action: none;
       z-index: 1;
+      touch-action: none;
     }
-    .orb {
+
+    /* 右上角虚线轨道角标（致敬 poster0.jpg 轨道母题，文案为 DADA） */
+    .hso-orbit-badge {
+      position: absolute;
+      top: 18px;
+      right: 22px;
+      width: 84px;
+      height: 92px;
+      z-index: 2;
+      pointer-events: none;
+      opacity: 0.88;
+    }
+    .hso-orbit-badge text {
+      fill: var(--hso-ink);
+      font-family: Georgia, "Times New Roman", serif;
+      font-weight: 700;
+      font-style: italic;
+      font-size: 13px;
+    }
+
+    /* 左下角图例小标 */
+    .hso-legend {
+      position: absolute;
+      left: 20px;
+      bottom: 18px;
+      z-index: 2;
+      max-width: 196px;
+      pointer-events: none;
+      color: var(--hso-ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+      font-size: 10px;
+      line-height: 1.45;
+      opacity: 0.72;
+    }
+    .hso-legend-chip {
+      display: inline-block;
+      margin-top: 5px;
+      padding: 2px 7px;
+      background: var(--hso-ink);
+      color: #FFFFFF;
+      font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+      font-size: 9px;
+      letter-spacing: 0.08em;
+      border-radius: 1px;
+    }
+
+    /* 右下角分类角标 */
+    .hso-corner-tag {
+      position: absolute;
+      right: 20px;
+      bottom: 18px;
+      z-index: 2;
+      pointer-events: none;
+      color: var(--hso-ink);
+      font-family: Georgia, "Noto Serif SC", serif;
+      font-weight: 700;
+      font-style: italic;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      opacity: 0.86;
+    }
+
+    /* 乳白 3D 球体（靠下缘暗环 + 柔和投影与 #E9E9E9 纸底分离） */
+    .hso-orb {
       position: absolute;
       left: 0;
       top: 0;
-      display: grid;
-      place-items: center;
-      box-sizing: border-box;
+      display: block;
       margin: 0;
-      padding: 0.35rem;
+      padding: 0;
       border: 0;
       border-radius: 50%;
       appearance: none;
+      -webkit-appearance: none;
       min-width: 0;
       min-height: 0;
+      cursor: grab;
       background:
-        radial-gradient(circle at 32% 28%, #ffffff 0%, #f3f6fb 46%, #c5ccda 100%);
+        radial-gradient(circle at 31% 26%, #FFFFFF 0%, #FBFBFD 22%, #EAEAEF 55%, #D0CFD6 79%, #B1B0B8 100%);
       box-shadow:
-        inset 0 -10px 16px rgba(62, 74, 120, 0.2),
-        0 12px 20px rgba(36, 44, 80, 0.16);
-      color: #3140d6;
-      font: 650 1rem/1.15 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-      text-align: center;
+        inset 0 -10px 18px rgba(70, 68, 92, 0.24),
+        inset 0 2px 7px rgba(255, 255, 255, 0.9),
+        0 12px 24px rgba(45, 42, 72, 0.14),
+        0 2px 6px rgba(45, 42, 72, 0.09);
       user-select: none;
+      -webkit-user-select: none;
+      transform: translate(-50%, -50%);
+      transition: opacity 220ms ease, box-shadow 180ms ease;
     }
-    .orb span { pointer-events: none; }
-    .orb.match { color: #1826b0; }
-    .orb.dim { opacity: 0.42; }
-    .orb.picked {
+    .hso-orb:active {
+      cursor: grabbing;
+    }
+    .hso-orb svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      overflow: visible;
+    }
+    .hso-orb-text {
+      fill: var(--hso-ink);
+      font-family: Georgia, "Noto Serif SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      pointer-events: none;
+    }
+    .hso-orb.is-match {
+      z-index: 3;
       box-shadow:
-        inset 0 -10px 16px rgba(62, 74, 120, 0.2),
-        0 0 0 3px #1d2bb8;
+        inset 0 -10px 18px rgba(56, 48, 120, 0.26),
+        inset 0 2px 7px rgba(255, 255, 255, 0.95),
+        0 14px 28px rgba(42, 24, 201, 0.22),
+        0 0 0 1.5px rgba(var(--hso-ink-rgb), 0.34);
     }
-    .orb:focus-visible {
-      outline: 3px solid #1d2bb8;
+    .hso-orb.is-match .hso-orb-text {
+      fill: #1A0CA6;
+    }
+    .hso-orb.is-dim {
+      opacity: 0.36;
+    }
+    .hso-orb.is-picked {
+      z-index: 4;
+      box-shadow:
+        inset 0 -10px 18px rgba(56, 48, 120, 0.24),
+        inset 0 2px 7px rgba(255, 255, 255, 0.95),
+        0 0 0 2.5px var(--hso-ink),
+        0 16px 30px rgba(42, 24, 201, 0.24);
+    }
+    .hso-orb:focus-visible {
+      outline: 2.5px solid var(--hso-ink);
       outline-offset: 4px;
     }
-    #find {
+
+    /* 中央搜索区（衬线斜体 + 手绘波浪下划线） */
+    .hso-find {
       position: absolute;
-      left: 0;
-      right: 0;
-      top: 40vh;
-      top: 40dvh;
-      z-index: 2;
+      inset: 0;
+      z-index: 5;
       display: flex;
+      align-items: center;
       justify-content: center;
       margin: 0;
       pointer-events: none;
+      transform: translateY(-2%);
     }
-    .panel {
-      box-sizing: border-box;
-      width: min(20rem, calc(100% - 7.5rem));
-      pointer-events: auto;
+    .hso-find.is-searching {
+      transform: translateY(-16%);
+      transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .hso-panel {
+      position: relative;
+      width: min(31rem, calc(100% - 4rem));
       text-align: center;
+      pointer-events: auto;
     }
-    label {
+    .hso-sr-only {
       position: absolute;
       width: 1px;
       height: 1px;
@@ -107,664 +310,1086 @@
       white-space: nowrap;
       border: 0;
     }
-    input {
+    .hso-input {
       display: block;
-      box-sizing: border-box;
       width: 100%;
       margin: 0;
-      padding: 0.15rem 0.25rem 0.4rem;
+      padding: 0.15rem 0.4rem 0.28rem;
       border: 0;
-      border-bottom: 2px solid #3140d6;
       border-radius: 0;
       background: transparent;
-      color: #5d6bef;
-      font: 650 1.55rem/1.25 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: var(--hso-ink);
+      caret-color: var(--hso-ink);
+      font-family: Georgia, "Noto Serif SC", "Songti SC", "Times New Roman", serif;
+      font-weight: 700;
+      font-style: italic;
+      font-size: clamp(1.55rem, 3.8vw, 2.75rem);
+      line-height: 1.18;
+      letter-spacing: -0.015em;
       text-align: center;
     }
-    input:focus {
+    .hso-input::placeholder {
+      color: var(--hso-muted);
+      opacity: 0.82;
+    }
+    .hso-input:focus {
       outline: none;
-      color: #1d2bb8;
-      border-bottom-color: #1d2bb8;
     }
-    input:focus-visible {
-      outline: 2px solid #1d2bb8;
-      outline-offset: 4px;
+    .hso-input:focus-visible {
+      outline: none;
     }
-    .hint, #live {
-      margin: 0.7rem 0 0;
-      font-size: 0.78rem;
-      letter-spacing: 0.04em;
-      line-height: 1.45;
+    .hso-panel:focus-within .hso-wave-line path {
+      stroke-width: 2.3;
+      opacity: 1;
     }
-    #live { min-height: 1.45em; font-weight: 650; }
-    #find.searching .hint { visibility: hidden; }
-    @media (max-width: 360px) {
-      input { font-size: 1.2rem; }
-      .hint, #live { font-size: 0.72rem; }
+    .hso-wave-line {
+      display: block;
+      width: 100%;
+      height: 12px;
+      margin: -2px auto 0;
+      overflow: visible;
+      pointer-events: none;
+    }
+    .hso-wave-line path {
+      fill: none;
+      stroke: var(--hso-ink);
+      stroke-width: 1.65;
+      stroke-linecap: round;
+      transition: stroke-width 200ms ease, opacity 200ms ease;
+    }
+    .hso-panel:focus-within .hso-wave-line path {
+      stroke-width: 2.2;
+    }
+    .hso-hint {
+      margin: 0.45rem auto 0;
+      max-width: 34rem;
+      color: var(--hso-ink);
+      font-family: ui-monospace, "Cascadia Mono", Consolas, -apple-system, sans-serif;
+      font-size: clamp(0.62rem, 1.15vw, 0.72rem);
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      line-height: 1.5;
+      text-transform: uppercase;
+      opacity: 0.88;
+    }
+    .hso-live {
+      min-height: 1.3em;
+      margin: 0.35rem auto 0;
+      color: var(--hso-accent);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+      font-size: 0.76rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    @media (max-width: 560px) {
+      .hso-reading {
+        width: calc(100% - 2rem);
+        padding: 1.6rem 0 1.4rem;
+      }
+      .hso-legend {
+        display: none;
+      }
+      .hso-orbit-badge {
+        width: 60px;
+        height: 68px;
+        top: 10px;
+        right: 10px;
+      }
+      .hso-find.is-searching {
+        transform: translateY(-20%);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .hso-find,
+      .hso-find.is-searching,
+      .hso-orb,
+      .hso-wave-line path {
+        transition: none !important;
+      }
     }
   </style>
 </head>
 <body>
-  <article id="reading">
-    <h1>夜路</h1>
-  </article>
-  <section id="field">
-  <div id="stage"></div>
-  <form id="find" role="search">
-    <div class="panel">
-    <label for="q">搜索步行笔记</label>
-    <input id="q" name="q" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24" placeholder="找一条步行笔记">
-    <p class="hint">十二条步行笔记。写下想找的词，对上的球会靠向搜索；指针可以把它们推开。回车确认。</p>
-    <p id="live" role="status" aria-live="polite"></p>
-    </div>
-  </form>
-  </section>
+  <div class="effect-stage" id="standalone-stage"></div>
+
   <script>
-    const NOTES = [
-      { title: "路灯", words: "路灯 灯 夜 光" },
-      { title: "雨棚", words: "雨棚 雨 避雨" },
-      { title: "台阶", words: "台阶 梯 高低" },
-      { title: "橱窗", words: "橱窗 窗 玻璃" },
-      { title: "长椅", words: "长椅 椅 坐" },
-      { title: "树影", words: "树影 树 影 叶" },
-      { title: "桥洞", words: "桥洞 桥 拱" },
-      { title: "晚风", words: "晚风 风 夜" },
-      { title: "回声", words: "回声 声 回" },
-      { title: "地图", words: "地图 图 方向" },
-      { title: "转角", words: "转角 角 弯" },
-      { title: "门槛", words: "门槛 门 入口" }
-    ];
+    (function () {
+      "use strict";
 
-    const PARAS = [
-      "夜里出门，先看路灯还亮不亮。灯下的影子比人走得慢，过了路口才跟上来。",
-      "雨棚只盖住店门口那一块。雨从棚沿连成线，站进去能听见水打在铁皮上。",
-      "台阶的高低不写在牌上。脚先碰到，才知道这一级比上一级矮一点。",
-      "橱窗里的灯比街上的白。玻璃上叠着自己的脸，和里面的杯子分不开。",
-      "长椅是湿的就站着。树影铺到椅背上时，风还没到脸上。",
-      "桥洞把声音收短。喊一声，回声在砖上走一圈再回来。",
-      "晚风从河面来，比街上凉。口袋里的地图折出白边，方向还是靠灯认。"
-    ];
+      const DEFAULT_ENTRIES = [
+        { title: "世界起源", keywords: "世界起源 起源 创世 世界观 故事 开端 历史 纪元", size: 0.148, slot: [0.87, 0.70], tilt: -4, arc: -8 },
+        { title: "熊猫纪元", keywords: "熊猫纪元 熊猫 DADA 纪元 年代 时代 编年 起源", size: 0.128, slot: [0.76, 0.12], tilt: -10, arc: -10 },
+        { title: "角色谱系", keywords: "角色谱系 角色 人物 伙伴 职业 档案 谱系 英雄", size: 0.120, slot: [0.64, 0.87], tilt: -68, arc: -9 },
+        { title: "武器图鉴", keywords: "武器图鉴 武器 装备 刀剑 道具 图鉴 战斗 强化", size: 0.114, slot: [0.11, 0.34], tilt: -28, arc: 8 },
+        { title: "秘境地理", keywords: "秘境地理 秘境 地图 地理 区域 探索 场景 地标", size: 0.110, slot: [0.90, 0.35], tilt: 22, arc: -7 },
+        { title: "阵营势力", keywords: "阵营势力 阵营 势力 公会 组织 派系 冲突 关系", size: 0.108, slot: [0.49, 0.17], tilt: -8, arc: -11 },
+        { title: "技能树", keywords: "技能树 技能 天赋 连招 战斗 机制 成长 职业", size: 0.104, slot: [0.27, 0.85], tilt: -4, arc: -6 },
+        { title: "遗物收藏", keywords: "遗物收藏 遗物 收藏 宝物 道具 图鉴 徽章 稀缺", size: 0.102, slot: [0.83, 0.51], tilt: 14, arc: -8 },
+        { title: "怪物图鉴", keywords: "怪物图鉴 怪物 首领 敌方 图鉴 战斗 弱点 生态", size: 0.100, slot: [0.05, 0.55], tilt: 6, arc: -9 },
+        { title: "主线情报", keywords: "主线情报 主线 情报 任务 章节 剧情 公告 线索", size: 0.098, slot: [0.33, 0.06], tilt: -6, arc: -8 },
+        { title: "语音档案", keywords: "语音档案 语音 台词 声优 档案 音乐 音效 角色", size: 0.095, slot: [0.06, 0.72], tilt: 18, arc: 10 },
+        { title: "美术设定", keywords: "美术设定 美术 设定 原画 概念 视觉 风格 色彩", size: 0.093, slot: [0.16, 0.13], tilt: -14, arc: -7 },
+        { title: "版本日志", keywords: "版本日志 版本 更新 日志 公告 补丁 活动 情报", size: 0.091, slot: [0.58, 0.07], tilt: 8, arc: -9 }
+      ];
 
-    const reading = document.getElementById("reading");
-    const stage = document.getElementById("stage");
-    const form = document.getElementById("find");
-    const input = document.getElementById("q");
-    const live = document.getElementById("live");
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const DEFAULT_PARAGRAPHS = [
+        "DADA 世界观的每一次迭代，都先从词条之间的关系出发。与其把设定塞进僵硬的目录树，不如让核心概念像浮标一样环绕在视野四周。",
+        "阅读时，正文的每一行会跟随滚动速度产生轻柔的正弦起伏：上半屏与下半屏倾斜方向相反，停住滚动后约半秒内回正归平。",
+        "当你输入关键词检索熊猫纪元、角色谱系或秘境地理时，命中的图鉴球会被平滑吸附到搜索线下方，形成紧凑的可拖拽簇。",
+        "每枚球体都保留了柔和的乳白色三维明暗过渡与球面弯字，靠下缘暗环和轻阴影从浅灰纸面上自然浮起。",
+        "松手后小球会依靠弹性阻尼回到目标锚点，彼此之间保留碰撞排斥；开启系统减少动态偏好时，全部过渡会直接落定终态。"
+      ];
 
-    const balls = NOTES.map((note) => {
-      const el = document.createElement("button");
-      el.type = "button";
-      el.className = "orb";
-      el.setAttribute("aria-pressed", "false");
-      el.setAttribute("aria-label", note.title);
-      const label = document.createElement("span");
-      label.textContent = note.title;
-      el.append(label);
-      el.dataset.title = note.title;
-      stage.append(el);
-      return {
-        title: note.title,
-        words: note.words,
-        el,
-        r: 28,
-        x: 0, y: 0, vx: 0, vy: 0,
-        homeX: 0, homeY: 0, goalX: 0, goalY: 0,
-        match: false,
-        picked: false,
-        ready: false
+      const DEFAULT_CONFIG = {
+        brand: "DADA",
+        paperColor: "#E9E9E9",
+        inkColor: "#2A18C9",
+        accentColor: "#3520D0",
+        inkMuted: "#8D87DA",
+        placeholder: "检索 DADA 图鉴词条…",
+        searchLabel: "搜索 DADA 图鉴词条",
+        hint: "13 枚图鉴词条 · 输入关键词吸附成簇，指针可推动碰撞",
+        readingTitle: "DADA 图鉴手记",
+        readingMeta: "ARCHIVE · 13 ENTRIES",
+        readingParagraphs: DEFAULT_PARAGRAPHS,
+        cornerTag: "图鉴",
+        legendText: "输入关键词并按回车，匹配词条会向中心吸附；拖动可推动球体。",
+        legendChip: "DADA",
+        entries: DEFAULT_ENTRIES,
+        showReading: true,
+        showOrbitBadge: true
       };
-    });
 
-    const lineEls = [];
-    let amp = 0;
-    let scrollVel = 0;
-    let scrollStamp = 0;
-    let raf = 0;
-    let last = 0;
-    let calm = 0;
-    let pointerDown = false;
-    let pushX = 0;
-    let pushY = 0;
-    let pressBall = null;
-    let pressX = 0;
-    let pressY = 0;
+      const MAX_WAVE_DEG = 2.2;
+      const MAX_WAVE_SHIFT_PX = 2.5;
+      const WAVE_TAU = 0.30;
+      const MAX_BALL_SPEED = 320;
+      const ORB_SVG_NS = "http://www.w3.org/2000/svg";
+      let instanceCounter = 0;
 
-    function flowLines() {
-      const width = reading.clientWidth;
-      const probe = document.createElement("span");
-      probe.style.cssText = "position:absolute;left:0;top:0;visibility:hidden;white-space:nowrap;font:400 1.05rem/1.65 Segoe UI,PingFang SC,Microsoft YaHei,sans-serif";
-      document.body.append(probe);
-      const heading = reading.querySelector("h1");
-      reading.replaceChildren(heading);
-      lineEls.length = 0;
-      for (const para of PARAS) {
-        const block = document.createElement("p");
-        let line = "";
-        for (const ch of para) {
-          probe.textContent = line + ch;
-          if (probe.offsetWidth > width && line) {
-            addLine(block, line);
-            line = ch;
-          } else line += ch;
+      function clamp(val, min, max) {
+        return Math.min(max, Math.max(min, val));
+      }
+
+      function hexToRgbTuple(hex) {
+        const clean = String(hex || "").replace("#", "").trim();
+        if (clean.length === 3) {
+          const r = parseInt(clean[0] + clean[0], 16);
+          const g = parseInt(clean[1] + clean[1], 16);
+          const b = parseInt(clean[2] + clean[2], 16);
+          if (!Number.isNaN(r)) return r + ", " + g + ", " + b;
         }
-        if (line) addLine(block, line);
-        reading.append(block);
+        if (clean.length === 6) {
+          const r = parseInt(clean.slice(0, 2), 16);
+          const g = parseInt(clean.slice(2, 4), 16);
+          const b = parseInt(clean.slice(4, 6), 16);
+          if (!Number.isNaN(r)) return r + ", " + g + ", " + b;
+        }
+        return "42, 24, 201";
       }
-      probe.remove();
-    }
 
-    function addLine(block, text) {
-      const span = document.createElement("span");
-      span.className = "ln";
-      span.textContent = text;
-      block.append(span);
-      lineEls.push(span);
-    }
-
-    function clearWave() {
-      amp = 0;
-      scrollVel = 0;
-      for (const el of lineEls) el.style.transform = "";
-    }
-
-    function stepWave(dt) {
-      if (performance.now() - scrollStamp > 80) scrollVel *= Math.exp(-dt / 0.08);
-      const target = clamp(scrollVel / 200, -2.4, 2.4);
-      amp += (target - amp) * (1 - Math.exp(-dt / 0.3));
-      const viewH = window.innerHeight || 1;
-      for (const el of lineEls) {
-        const rect = el.getBoundingClientRect();
-        const u = (rect.top + rect.height / 2) / viewH;
-        const deg = amp * Math.sin(Math.PI * 2 * u);
-        el.style.transform = Math.abs(deg) < 0.03 ? "" : "rotate(" + deg.toFixed(3) + "deg)";
+      function createSvgEl(tag, attrs) {
+        const el = document.createElementNS(ORB_SVG_NS, tag);
+        if (attrs) {
+          for (const key of Object.keys(attrs)) {
+            el.setAttribute(key, String(attrs[key]));
+          }
+        }
+        return el;
       }
-    }
 
-    function waveAlive() {
-      return Math.abs(amp) > 0.05 || Math.abs(scrollVel) > 12;
-    }
+      function buildOrbLabelSvg(entry, uid, index) {
+        const svg = createSvgEl("svg", {
+          viewBox: "0 0 100 100",
+          "aria-hidden": "true"
+        });
+        const defs = createSvgEl("defs");
+        const pathId = uid + "-arc-" + index;
+        const arcOffset = typeof entry.arc === "number" ? entry.arc : -8;
+        const midY = 50 + arcOffset;
+        const path = createSvgEl("path", {
+          id: pathId,
+          d: "M 8,54 Q 50," + (midY - 6) + " 92,54"
+        });
+        defs.appendChild(path);
+        svg.appendChild(defs);
 
-    function reduced() { return motion.matches; }
-    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
-    function query() { return input.value.trim().toLowerCase(); }
+        const g = createSvgEl("g", {
+          transform: "rotate(" + (typeof entry.tilt === "number" ? entry.tilt : 0) + " 50 50)"
+        });
+        const title = String(entry.title || "");
+        const fontSize = title.length >= 5 ? 14.5 : (title.length >= 4 ? 15.8 : 17.5);
+        const text = createSvgEl("text", {
+          class: "hso-orb-text",
+          "font-size": fontSize,
+          "dominant-baseline": "middle"
+        });
+        const textPath = createSvgEl("textPath", {
+          href: "#" + pathId,
+          startOffset: "50%",
+          "text-anchor": "middle"
+        });
+        textPath.textContent = title;
+        text.appendChild(textPath);
+        g.appendChild(text);
+        svg.appendChild(g);
+        return svg;
+      }
 
-    function matches(ball, q) {
-      if (!q) return false;
-      const hay = (ball.title + " " + ball.words).toLowerCase();
-      return q.split(/\s+/).filter(Boolean).every((token) => hay.includes(token));
-    }
+      function buildOrbitBadgeSvg(brand) {
+        const svg = createSvgEl("svg", {
+          class: "hso-orbit-badge",
+          viewBox: "0 0 90 100",
+          "aria-hidden": "true"
+        });
+        const orbit = createSvgEl("path", {
+          d: "M 48 16 C 68 24, 24 44, 28 70 C 31 86, 60 72, 68 46",
+          fill: "none",
+          stroke: "currentColor",
+          "stroke-width": "1.6",
+          "stroke-dasharray": "3 4"
+        });
+        const mainStroke = createSvgEl("line", {
+          x1: "36", y1: "82", x2: "68", y2: "46",
+          stroke: "currentColor",
+          "stroke-width": "3.4",
+          "stroke-linecap": "round"
+        });
+        const subStroke = createSvgEl("line", {
+          x1: "22", y1: "38", x2: "68", y2: "46",
+          stroke: "currentColor",
+          "stroke-width": "1.9",
+          "stroke-linecap": "round"
+        });
+        svg.appendChild(orbit);
+        svg.appendChild(subStroke);
+        svg.appendChild(mainStroke);
 
-    function namesFor(q) {
-      return balls.filter((ball) => matches(ball, q)).map((ball) => ball.title);
-    }
+        const chars = Array.from((brand || "DADA").slice(0, 4));
+        const pts = [
+          [48, 12],
+          [16, 39],
+          [73, 47],
+          [29, 86]
+        ];
+        chars.forEach((ch, i) => {
+          const t = createSvgEl("text", {
+            x: pts[i][0],
+            y: pts[i][1],
+            "text-anchor": "middle"
+          });
+          t.textContent = ch;
+          svg.appendChild(t);
+        });
+        return svg;
+      }
 
-    function summary() {
-      const q = query();
-      if (!q) return "";
-      const names = namesFor(q);
-      if (!names.length) return "没有匹配的笔记";
-      return names.length + " 条靠向搜索：" + names.join("、");
-    }
+      function mountEffect(container, userConfig) {
+        const target = container || document.body;
+        const uid = "hso-" + (++instanceCounter);
+        let cfg = Object.assign({}, DEFAULT_CONFIG, window.EFFECT_CONFIG || {}, userConfig || {});
+        const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-    function radiusFor(w, h) {
-      return clamp(Math.min(w / 11, h / 16), 22, 54);
-    }
+        let destroyed = false;
+        let raf = 0;
+        let lastTime = 0;
+        let calmTime = 0;
+        let amp = 0;
+        let scrollVel = 0;
+        let scrollStamp = performance.now();
+        let lastWindowScrollY = window.scrollY || 0;
+        let lastContainerScrollTop = target.scrollTop || 0;
+        let pointerDown = false;
+        let pushX = 0;
+        let pushY = 0;
+        let pressBall = null;
+        let pressClientX = 0;
+        let pressClientY = 0;
+        let lineEls = [];
+        let balls = [];
+        let resizeObserver = null;
+        let scrollHost = null;
 
-    function computeHomes(w, h, r) {
-      const cx = w / 2;
-      const cy = h / 2;
-      const rx = Math.max(r + 8, w / 2 - r - 8);
-      const ry = Math.max(r + 8, h / 2 - r - 8);
-      const pts = NOTES.map((_, i) => {
-        const a = -Math.PI / 2 + (i + 0.5) * (Math.PI * 2 / NOTES.length);
-        const jr = 0.8 + (i % 5) * 0.045;
-        const jy = 0.74 + (i % 4) * 0.06;
-        return { x: cx + Math.cos(a) * rx * jr, y: cy + Math.sin(a) * ry * jy };
-      });
-      const stageBox = stage.getBoundingClientRect();
-      const panelBox = form.querySelector(".panel").getBoundingClientRect();
-      const hole = {
-        left: panelBox.left - stageBox.left - r - 8,
-        right: panelBox.right - stageBox.left + r + 8,
-        top: panelBox.top - stageBox.top - r - 8,
-        bottom: panelBox.bottom - stageBox.top + r + 8
-      };
-      for (let pass = 0; pass < 16; pass++) {
-        for (let i = 0; i < pts.length; i++) {
-          for (let j = i + 1; j < pts.length; j++) {
-            let dx = pts[j].x - pts[i].x;
-            let dy = pts[j].y - pts[i].y;
-            let dist = Math.hypot(dx, dy) || 0.001;
-            const min = r * 2 + 8;
-            if (dist < min) {
-              const push = (min - dist) / 2;
-              dx /= dist;
-              dy /= dist;
-              pts[i].x -= dx * push;
-              pts[i].y -= dy * push;
-              pts[j].x += dx * push;
-              pts[j].y += dy * push;
+        const root = document.createElement("div");
+        root.className = "hso-root";
+        root.dataset.rafActive = "0";
+
+        const reading = document.createElement("article");
+        reading.className = "hso-reading";
+        const readingHead = document.createElement("header");
+        readingHead.className = "hso-reading-head";
+        const readingTitle = document.createElement("h1");
+        readingTitle.className = "hso-reading-title";
+        const readingMeta = document.createElement("p");
+        readingMeta.className = "hso-reading-meta";
+        readingHead.append(readingTitle, readingMeta);
+        const readingBody = document.createElement("div");
+        reading.append(readingHead, readingBody);
+
+        const field = document.createElement("section");
+        field.className = "hso-field";
+        const stage = document.createElement("div");
+        stage.className = "hso-stage";
+
+        const form = document.createElement("form");
+        form.className = "hso-find";
+        form.setAttribute("role", "search");
+        const panel = document.createElement("div");
+        panel.className = "hso-panel";
+        const labelEl = document.createElement("label");
+        labelEl.className = "hso-sr-only";
+        labelEl.htmlFor = uid + "-q";
+        const input = document.createElement("input");
+        input.id = uid + "-q";
+        input.className = "hso-input";
+        input.type = "search";
+        input.autocomplete = "off";
+        input.setAttribute("enterkeyhint", "search");
+        input.setAttribute("autocapitalize", "off");
+        input.setAttribute("spellcheck", "false");
+        input.maxLength = 28;
+
+        const waveSvg = createSvgEl("svg", {
+          class: "hso-wave-line",
+          viewBox: "0 0 420 12",
+          preserveAspectRatio: "none",
+          "aria-hidden": "true"
+        });
+        const wavePath = createSvgEl("path", {
+          d: "M 2,6 Q 72,3 142,6.5 T 284,6 T 418,5.5"
+        });
+        waveSvg.appendChild(wavePath);
+
+        const hintEl = document.createElement("p");
+        hintEl.className = "hso-hint";
+        const liveEl = document.createElement("p");
+        liveEl.className = "hso-live";
+        liveEl.setAttribute("role", "status");
+        liveEl.setAttribute("aria-live", "polite");
+
+        panel.append(labelEl, input, waveSvg, hintEl, liveEl);
+        form.appendChild(panel);
+
+        const legendEl = document.createElement("aside");
+        legendEl.className = "hso-legend";
+        const legendCopy = document.createElement("div");
+        const legendChip = document.createElement("span");
+        legendChip.className = "hso-legend-chip";
+        legendEl.append(legendCopy, legendChip);
+
+        const cornerTag = document.createElement("div");
+        cornerTag.className = "hso-corner-tag";
+
+        let orbitBadge = buildOrbitBadgeSvg(cfg.brand);
+
+        field.append(stage, orbitBadge, legendEl, cornerTag, form);
+        root.append(reading, field);
+        target.appendChild(root);
+
+        function isReduced() {
+          return Boolean(motion.matches);
+        }
+
+        function currentQuery() {
+          return input.value.trim().toLowerCase();
+        }
+
+        function matchesBall(ball, q) {
+          if (!q) return false;
+          const haystack = (ball.title + " " + ball.keywords).toLowerCase();
+          return haystack.indexOf(q) !== -1;
+        }
+
+        function applyTheme() {
+          root.style.setProperty("--hso-paper", cfg.paperColor);
+          root.style.setProperty("--hso-ink", cfg.inkColor);
+          root.style.setProperty("--hso-accent", cfg.accentColor);
+          root.style.setProperty("--hso-muted", cfg.inkMuted);
+          root.style.setProperty("--hso-ink-rgb", hexToRgbTuple(cfg.inkColor));
+          readingTitle.textContent = cfg.readingTitle;
+          readingMeta.textContent = cfg.readingMeta;
+          labelEl.textContent = cfg.searchLabel;
+          input.placeholder = cfg.placeholder;
+          hintEl.textContent = cfg.hint;
+          legendCopy.textContent = cfg.legendText;
+          legendChip.textContent = cfg.legendChip;
+          cornerTag.textContent = cfg.cornerTag;
+
+          reading.style.display = cfg.showReading ? "" : "none";
+          field.classList.toggle("is-compact", !cfg.showReading);
+          orbitBadge.style.display = cfg.showOrbitBadge ? "" : "none";
+        }
+
+        function rebuildOrbitBadge() {
+          const next = buildOrbitBadgeSvg(cfg.brand);
+          next.style.display = cfg.showOrbitBadge ? "" : "none";
+          if (orbitBadge.parentNode) orbitBadge.parentNode.replaceChild(next, orbitBadge);
+          orbitBadge = next;
+        }
+
+        function rebuildBalls() {
+          stage.replaceChildren();
+          const entries = Array.isArray(cfg.entries) ? cfg.entries : DEFAULT_ENTRIES;
+          balls = entries.map((entry, idx) => {
+            const el = document.createElement("button");
+            el.type = "button";
+            el.className = "hso-orb";
+            el.setAttribute("aria-pressed", "false");
+            el.setAttribute("aria-label", entry.title);
+            el.dataset.title = entry.title;
+            el.appendChild(buildOrbLabelSvg(entry, uid, idx));
+            stage.appendChild(el);
+            return {
+              title: String(entry.title || ""),
+              keywords: String(entry.keywords || entry.title || ""),
+              size: clamp(Number(entry.size) || 0.11, 0.085, 0.16),
+              slot: Array.isArray(entry.slot) && entry.slot.length === 2 ? entry.slot : [0.5, 0.5],
+              el,
+              r: 44,
+              x: 0, y: 0, vx: 0, vy: 0,
+              homeX: 0, homeY: 0, goalX: 0, goalY: 0,
+              match: false,
+              picked: false,
+              ready: false
+            };
+          });
+        }
+
+        function flowLines() {
+          readingBody.replaceChildren();
+          lineEls = [];
+          if (!cfg.showReading) return;
+          const width = readingBody.clientWidth || 540;
+          if (width < 20) return;
+          const paras = Array.isArray(cfg.readingParagraphs) ? cfg.readingParagraphs : DEFAULT_PARAGRAPHS;
+          const cs = window.getComputedStyle(reading);
+          const probe = document.createElement("span");
+          probe.style.cssText =
+            "position:absolute;left:-9999px;top:0;visibility:hidden;white-space:nowrap;" +
+            "font-family:" + cs.fontFamily + ";font-size:clamp(1.06rem,2.1vw,1.42rem);font-weight:700;font-style:italic;letter-spacing:0.005em;";
+          reading.appendChild(probe);
+
+          for (const para of paras) {
+            const p = document.createElement("p");
+            let line = "";
+            for (const ch of String(para)) {
+              probe.textContent = line + ch;
+              if (probe.offsetWidth > width && line) {
+                const span = document.createElement("span");
+                span.className = "hso-ln";
+                span.textContent = line;
+                p.appendChild(span);
+                lineEls.push(span);
+                line = ch;
+              } else {
+                line += ch;
+              }
+            }
+            if (line) {
+              const span = document.createElement("span");
+              span.className = "hso-ln";
+              span.textContent = line;
+              p.appendChild(span);
+              lineEls.push(span);
+            }
+            readingBody.appendChild(p);
+          }
+          probe.remove();
+        }
+
+        function clearWave() {
+          amp = 0;
+          scrollVel = 0;
+          for (const el of lineEls) {
+            el.style.transform = "";
+            el.style.textShadow = "";
+            el.classList.remove("is-moving");
+          }
+        }
+
+        function stepWave(dt) {
+          if (!lineEls.length) return false;
+          if (performance.now() - scrollStamp > 65) {
+            scrollVel *= Math.exp(-dt / 0.065);
+          }
+          const targetAmp = clamp(scrollVel / 180, -MAX_WAVE_DEG, MAX_WAVE_DEG);
+          const tau = Math.abs(targetAmp) < Math.abs(amp) ? 0.14 : 0.18;
+          amp += (targetAmp - amp) * (1 - Math.exp(-dt / tau));
+          const absAmp = Math.abs(amp);
+          if (absAmp < 0.03 && Math.abs(scrollVel) < 6) {
+            clearWave();
+            return false;
+          }
+          const viewH = window.innerHeight || 1;
+          const trailRatio = clamp(absAmp / MAX_WAVE_DEG, 0, 1);
+          const trailPx = (4 + 4 * trailRatio) * (amp >= 0 ? 1 : -1);
+          const trailAlpha = (0.14 + 0.16 * trailRatio).toFixed(3);
+          const rgb = hexToRgbTuple(cfg.inkColor);
+          const shadow = trailRatio > 0.08
+            ? trailPx.toFixed(1) + "px 0 0 rgba(" + rgb + "," + trailAlpha + "), " +
+              (trailPx * 0.5).toFixed(1) + "px 0 0 rgba(" + rgb + "," + (trailAlpha * 0.55).toFixed(3) + ")"
+            : "";
+
+          for (const el of lineEls) {
+            const rect = el.getBoundingClientRect();
+            if (rect.bottom < -60 || rect.top > viewH + 60) {
+              el.style.transform = "";
+              el.style.textShadow = "";
+              el.classList.remove("is-moving");
+              continue;
+            }
+            const u = (rect.top + rect.height / 2) / viewH;
+            const phase = Math.PI * 2 * u;
+            const deg = amp * Math.sin(phase);
+            const shiftX = (amp / MAX_WAVE_DEG) * MAX_WAVE_SHIFT_PX * Math.cos(phase);
+            el.classList.add("is-moving");
+            el.style.transform = "translateX(" + shiftX.toFixed(2) + "px) rotate(" + deg.toFixed(2) + "deg)";
+            el.style.textShadow = shadow;
+          }
+          return true;
+        }
+
+        function computeRadiusScale(w, h) {
+          const minDim = Math.min(w, h);
+          if (w >= 900) return 1.0;
+          if (w >= 640) return clamp(minDim / 520, 0.86, 1.0);
+          return clamp(w / 480, 0.68, 0.88);
+        }
+
+        function layoutBalls() {
+          const w = stage.clientWidth;
+          const h = stage.clientHeight;
+          if (w < 4 || h < 4) return;
+          const scale = computeRadiusScale(w, h);
+          const pad = Math.max(8, Math.round(w * 0.015));
+
+          balls.forEach((ball) => {
+            const diameter = clamp(w * ball.size * scale, 58, 224);
+            ball.r = diameter / 2;
+            ball.el.style.width = diameter.toFixed(1) + "px";
+            ball.el.style.height = diameter.toFixed(1) + "px";
+            ball.homeX = clamp(ball.slot[0] * w, ball.r * 0.72, w - ball.r * 0.72);
+            ball.homeY = clamp(ball.slot[1] * h, ball.r * 0.72, h - ball.r * 0.72);
+          });
+
+          // 轻推外围锚点避免重叠并留空中央搜索区
+          const holeW = Math.min(w * 0.50, 500);
+          const holeH = Math.min(h * 0.28, 175);
+          const hole = {
+            left: w / 2 - holeW / 2,
+            right: w / 2 + holeW / 2,
+            top: h * 0.48 - holeH / 2,
+            bottom: h * 0.48 + holeH / 2
+          };
+
+          for (let iter = 0; iter < 18; iter++) {
+            for (let i = 0; i < balls.length; i++) {
+              for (let j = i + 1; j < balls.length; j++) {
+                const a = balls[i];
+                const b = balls[j];
+                let dx = b.homeX - a.homeX;
+                let dy = b.homeY - a.homeY;
+                const dist = Math.hypot(dx, dy) || 0.001;
+                const minDist = a.r + b.r + 8;
+                if (dist < minDist) {
+                  const push = (minDist - dist) / 2;
+                  dx /= dist;
+                  dy /= dist;
+                  a.homeX -= dx * push;
+                  a.homeY -= dy * push;
+                  b.homeX += dx * push;
+                  b.homeY += dy * push;
+                }
+              }
+            }
+            for (const b of balls) {
+              if (b.homeX + b.r * 0.6 > hole.left && b.homeX - b.r * 0.6 < hole.right &&
+                  b.homeY + b.r * 0.6 > hole.top && b.homeY - b.r * 0.6 < hole.bottom) {
+                const mid = (hole.top + hole.bottom) / 2;
+                b.homeY = b.homeY < mid ? hole.top - b.r * 0.65 : hole.bottom + b.r * 0.65;
+              }
+              b.homeX = clamp(b.homeX, b.r * 0.62 + pad * 0.2, w - b.r * 0.62 - pad * 0.2);
+              b.homeY = clamp(b.homeY, b.r * 0.58 + pad * 0.2, h - b.r * 0.58 - pad * 0.2);
+            }
+          }
+
+          balls.forEach((ball) => {
+            if (!ball.ready) {
+              ball.x = ball.homeX;
+              ball.y = ball.homeY;
+              ball.vx = 0;
+              ball.vy = 0;
+              ball.ready = true;
+            }
+            ball.x = clamp(ball.x, ball.r * 0.55, w - ball.r * 0.55);
+            ball.y = clamp(ball.y, ball.r * 0.55, h - ball.r * 0.55);
+          });
+
+          assignGoals();
+        }
+
+        function assignGoals() {
+          const w = stage.clientWidth;
+          const h = stage.clientHeight;
+          if (w < 4 || h < 4) return;
+          const q = currentQuery();
+          const matched = q ? balls.filter((b) => matchesBall(b, q)) : [];
+          form.classList.toggle("is-searching", matched.length > 0);
+
+          if (!matched.length) {
+            for (const b of balls) {
+              b.match = false;
+              b.goalX = b.homeX;
+              b.goalY = b.homeY;
+            }
+            return;
+          }
+
+          // 吸附目标：在搜索框下方紧凑汇聚成有机向心簇（非僵硬网格）
+          const clusterCx = w / 2;
+          const clusterCy = clamp(h * 0.58, 180, h - 108);
+          const avgR = matched.reduce((acc, b) => acc + b.r, 0) / matched.length;
+          const goldenAngle = 2.399963229728653;
+
+          const clusterTargets = matched.map((b, i) => {
+            if (matched.length === 1) return { x: clusterCx, y: clusterCy };
+            const ringDist = i === 0 ? 0 : Math.sqrt(i) * (avgR * 1.48);
+            const theta = i * goldenAngle - Math.PI / 2;
+            return {
+              x: clusterCx + Math.cos(theta) * ringDist * 1.18,
+              y: clusterCy + Math.sin(theta) * ringDist * 0.68
+            };
+          });
+
+          // 迭代解开簇内重叠，保持紧凑成团感
+          for (let iter = 0; iter < 24; iter++) {
+            for (let i = 0; i < matched.length; i++) {
+              for (let j = i + 1; j < matched.length; j++) {
+                let dx = clusterTargets[j].x - clusterTargets[i].x;
+                let dy = clusterTargets[j].y - clusterTargets[i].y;
+                const dist = Math.hypot(dx, dy) || 0.001;
+                const minDist = matched[i].r + matched[j].r + 6;
+                if (dist < minDist) {
+                  const push = (minDist - dist) / 2;
+                  dx /= dist;
+                  dy /= dist;
+                  clusterTargets[i].x -= dx * push;
+                  clusterTargets[i].y -= dy * push;
+                  clusterTargets[j].x += dx * push;
+                  clusterTargets[j].y += dy * push;
+                }
+              }
+            }
+            for (let i = 0; i < matched.length; i++) {
+              const r = matched[i].r;
+              clusterTargets[i].x = clamp(clusterTargets[i].x, r + 10, w - r - 10);
+              clusterTargets[i].y = clamp(clusterTargets[i].y, h * 0.44 + r * 0.65, h - r - 10);
+            }
+          }
+
+          matched.forEach((b, i) => {
+            b.match = true;
+            b.goalX = clusterTargets[i].x;
+            b.goalY = clusterTargets[i].y;
+          });
+          for (const b of balls) {
+            if (!matched.includes(b)) {
+              b.match = false;
+              b.goalX = b.homeX;
+              b.goalY = b.homeY;
             }
           }
         }
-        for (const p of pts) {
-          if (p.x > hole.left && p.x < hole.right && p.y > hole.top && p.y < hole.bottom) {
-            const mid = (hole.top + hole.bottom) / 2;
-            p.y = p.y < mid ? hole.top : hole.bottom;
+
+        function summaryText() {
+          const q = currentQuery();
+          if (!q) return "";
+          const count = balls.filter((b) => b.match).length;
+          return count ? ("已吸附 " + count + " 枚匹配词条") : "没有找到匹配词条";
+        }
+
+        function renderBalls() {
+          const hasQuery = Boolean(currentQuery());
+          for (const b of balls) {
+            const scale = b.match ? 1.035 : 1;
+            b.el.style.transform =
+              "translate3d(" + b.x.toFixed(1) + "px, " + b.y.toFixed(1) + "px, 0) translate(-50%, -50%) scale(" + scale + ")";
+            b.el.classList.toggle("is-match", b.match);
+            b.el.classList.toggle("is-picked", b.picked);
+            b.el.classList.toggle("is-dim", hasQuery && !b.match);
+            b.el.dataset.match = b.match ? "1" : "0";
+            b.el.dataset.picked = b.picked ? "1" : "0";
+            b.el.setAttribute("aria-pressed", (b.picked || b.match) ? "true" : "false");
+            let label = b.title;
+            if (b.picked && b.match) label += "，已选中，匹配";
+            else if (b.picked) label += "，已选中";
+            else if (b.match) label += "，匹配";
+            b.el.setAttribute("aria-label", label);
           }
-          p.x = clamp(p.x, r + 4, w - r - 4);
-          p.y = clamp(p.y, r + 4, h - r - 4);
         }
-      }
-      return pts;
-    }
 
-    function layout() {
-      const w = stage.clientWidth;
-      const h = stage.clientHeight;
-      if (w < 2 || h < 2) return;
-      const r = radiusFor(w, h);
-      const homes = computeHomes(w, h, r);
-      balls.forEach((ball, i) => {
-        ball.r = r;
-        ball.homeX = homes[i].x;
-        ball.homeY = homes[i].y;
-        const size = (r * 2) + "px";
-        ball.el.style.width = size;
-        ball.el.style.height = size;
-        ball.el.style.fontSize = Math.max(12, Math.min(18, r * 0.36)) + "px";
-        if (!ball.ready) {
-          ball.x = ball.homeX;
-          ball.y = ball.homeY;
-          ball.vx = 0;
-          ball.vy = 0;
-          ball.ready = true;
+        function stepPhysics(dt) {
+          const w = stage.clientWidth;
+          const h = stage.clientHeight;
+          const spring = 14.5;
+          const damping = Math.exp(-dt * 5.8);
+          let active = false;
+
+          for (const b of balls) {
+            const ax = (b.goalX - b.x) * spring;
+            const ay = (b.goalY - b.y) * spring;
+            b.vx = (b.vx + ax * dt) * damping;
+            b.vy = (b.vy + ay * dt) * damping;
+            const speed = Math.hypot(b.vx, b.vy);
+            if (speed > MAX_BALL_SPEED) {
+              b.vx *= MAX_BALL_SPEED / speed;
+              b.vy *= MAX_BALL_SPEED / speed;
+            }
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+          }
+
+          // 弹性球-球碰撞
+          for (let i = 0; i < balls.length; i++) {
+            for (let j = i + 1; j < balls.length; j++) {
+              const a = balls[i];
+              const b = balls[j];
+              let dx = b.x - a.x;
+              let dy = b.y - a.y;
+              const dist = Math.hypot(dx, dy) || 0.001;
+              const minDist = a.r + b.r + 3;
+              if (dist < minDist) {
+                const nx = dx / dist;
+                const ny = dy / dist;
+                const overlap = (minDist - dist) / 2;
+                a.x -= nx * overlap;
+                a.y -= ny * overlap;
+                b.x += nx * overlap;
+                b.y += ny * overlap;
+                const relVx = b.vx - a.vx;
+                const relVy = b.vy - a.vy;
+                const sepVel = relVx * nx + relVy * ny;
+                if (sepVel < 0) {
+                  const imp = sepVel * 0.55;
+                  a.vx += nx * imp;
+                  a.vy += ny * imp;
+                  b.vx -= nx * imp;
+                  b.vy -= ny * imp;
+                }
+                if (overlap > 0.4) active = true;
+              }
+            }
+          }
+
+          for (const b of balls) {
+            const minX = b.r * 0.55;
+            const maxX = w - b.r * 0.55;
+            const minY = b.r * 0.55;
+            const maxY = h - b.r * 0.55;
+            if (b.x < minX) { b.x = minX; b.vx = Math.abs(b.vx) * 0.35; }
+            if (b.x > maxX) { b.x = maxX; b.vx = -Math.abs(b.vx) * 0.35; }
+            if (b.y < minY) { b.y = minY; b.vy = Math.abs(b.vy) * 0.35; }
+            if (b.y > maxY) { b.y = maxY; b.vy = -Math.abs(b.vy) * 0.35; }
+            if (Math.abs(b.goalX - b.x) > 0.35 || Math.abs(b.goalY - b.y) > 0.35 ||
+                Math.hypot(b.vx, b.vy) > 1.2) {
+              active = true;
+            }
+          }
+
+          return active;
         }
-        ball.x = clamp(ball.x, r + 4, w - r - 4);
-        ball.y = clamp(ball.y, r + 4, h - r - 4);
-      });
-      assignGoals();
-    }
 
-    function assignGoals() {
-      const w = stage.clientWidth;
-      const q = query();
-      const matched = q ? balls.filter((ball) => matches(ball, q)) : [];
-      const r = balls[0].r;
-      const gap = r * 2 + 10;
-      const cols = Math.max(1, Math.floor((w - 12) / gap));
-      const field = document.getElementById("field");
-      form.classList.toggle("searching", matched.length > 0);
-      if (!matched.length) {
-        if (field.style.minHeight) field.style.minHeight = "";
-        for (const ball of balls) {
-          ball.match = false;
-          ball.goalX = ball.homeX;
-          ball.goalY = ball.homeY;
+        function stopRaf() {
+          if (!raf) return;
+          cancelAnimationFrame(raf);
+          raf = 0;
+          root.dataset.rafActive = "0";
         }
-        return;
-      }
-      const placeRow = () => {
-        const stageBox = stage.getBoundingClientRect();
-        const panel = form.querySelector(".panel").getBoundingClientRect();
-        const box = input.getBoundingClientRect();
-        const panelBottom = panel.bottom - stageBox.top;
-        const rows = Math.ceil(matched.length / cols);
-        const firstY = panelBottom + r + 12;
-        const lastY = firstY + (rows - 1) * gap;
-        return { firstY, lastY, cx: box.left + box.width / 2 - stageBox.left };
-      };
-      let placed = placeRow();
-      const need = placed.lastY + r + 16;
-      if (need > stage.clientHeight + 0.5) field.style.minHeight = Math.ceil(need) + "px";
-      placed = placeRow();
-      matched.forEach((ball, i) => {
-        const line = Math.floor(i / cols);
-        const col = i % cols;
-        const rowCount = Math.min(cols, matched.length - line * cols);
-        const x = placed.cx - ((rowCount - 1) * gap) / 2 + col * gap;
-        ball.goalX = clamp(x, r + 4, w - r - 4);
-        ball.goalY = placed.firstY + line * gap;
-        ball.match = true;
-      });
-      for (const ball of balls) {
-        if (matched.includes(ball)) continue;
-        ball.match = false;
-        ball.goalX = ball.homeX;
-        ball.goalY = ball.homeY;
-      }
-    }
 
-    function render() {
-      const q = query();
-      for (const ball of balls) {
-        ball.el.style.transform = "translate(" + ball.x + "px, " + ball.y + "px) translate(-50%, -50%)";
-        ball.el.classList.toggle("match", ball.match);
-        ball.el.classList.toggle("picked", ball.picked);
-        ball.el.classList.toggle("dim", Boolean(q) && !ball.match);
-        const pressed = ball.picked || ball.match;
-        ball.el.setAttribute("aria-pressed", pressed ? "true" : "false");
-        let name = ball.title;
-        if (ball.picked && ball.match) name += "，已选中，匹配";
-        else if (ball.picked) name += "，已选中";
-        else if (ball.match) name += "，匹配";
-        ball.el.setAttribute("aria-label", name);
-      }
-    }
+        function tick(now) {
+          if (destroyed) { stopRaf(); return; }
+          const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+          lastTime = now;
 
-    function stop() {
-      if (!raf) return;
-      cancelAnimationFrame(raf);
-      raf = 0;
-    }
+          const waveBusy = stepWave(dt);
+          assignGoals();
+          const physBusy = stepPhysics(dt);
+          renderBalls();
 
-    function settleNow() {
-      stop();
-      layout();
-      for (const ball of balls) {
-        ball.x = ball.goalX;
-        ball.y = ball.goalY;
-        ball.vx = 0;
-        ball.vy = 0;
-      }
-      clearWave();
-      render();
-    }
+          if (!waveBusy && !physBusy && !pointerDown) {
+            calmTime += dt;
+            if (calmTime > 0.14) {
+              stopRaf();
+              return;
+            }
+          } else {
+            calmTime = 0;
+          }
+          raf = requestAnimationFrame(tick);
+        }
 
-    function localPoint(event) {
-      const rect = stage.getBoundingClientRect();
-      return { x: event.clientX - rect.left, y: event.clientY - rect.top };
-    }
+        function wake() {
+          if (destroyed || isReduced()) return;
+          calmTime = 0;
+          if (!raf) {
+            lastTime = performance.now();
+            root.dataset.rafActive = "1";
+            raf = requestAnimationFrame(tick);
+          }
+        }
 
-    function collide() {
-      const rest = 0.22;
-      for (let pass = 0; pass < 4; pass++) {
-        for (let i = 0; i < balls.length; i++) {
-          for (let j = i + 1; j < balls.length; j++) {
-            const a = balls[i];
-            const b = balls[j];
-            let dx = b.x - a.x;
-            let dy = b.y - a.y;
-            let dist = Math.hypot(dx, dy) || 0.001;
-            const min = a.r + b.r;
-            if (dist >= min) continue;
-            dx /= dist;
-            dy /= dist;
-            const overlap = min - dist;
-            a.x -= dx * overlap * 0.5;
-            a.y -= dy * overlap * 0.5;
-            b.x += dx * overlap * 0.5;
-            b.y += dy * overlap * 0.5;
-            const rel = (b.vx - a.vx) * dx + (b.vy - a.vy) * dy;
-            if (rel < 0) {
-              const impulse = -(1 + rest) * rel / 2;
-              a.vx -= impulse * dx;
-              a.vy -= impulse * dy;
-              b.vx += impulse * dx;
-              b.vy += impulse * dy;
+        function settleNow() {
+          stopRaf();
+          clearWave();
+          layoutBalls();
+          assignGoals();
+          for (const b of balls) {
+            b.x = b.goalX;
+            b.y = b.goalY;
+            b.vx = 0;
+            b.vy = 0;
+          }
+          renderBalls();
+        }
+
+        function shove(px, py, dx, dy) {
+          for (const b of balls) {
+            const d = Math.hypot(b.x - px, b.y - py);
+            const reach = b.r + 74;
+            if (d < reach) {
+              const weight = 1 - d / reach;
+              b.vx += dx * 18 * weight;
+              b.vy += dy * 18 * weight;
             }
           }
         }
-      }
-    }
 
-    function walls(ball) {
-      const w = stage.clientWidth;
-      const h = stage.clientHeight;
-      const pad = 4;
-      if (ball.x < ball.r + pad) {
-        ball.x = ball.r + pad;
-        if (ball.vx < 0) ball.vx *= -0.35;
-      } else if (ball.x > w - ball.r - pad) {
-        ball.x = w - ball.r - pad;
-        if (ball.vx > 0) ball.vx *= -0.35;
-      }
-      if (ball.y < ball.r + pad) {
-        ball.y = ball.r + pad;
-        if (ball.vy < 0) ball.vy *= -0.35;
-      } else if (ball.y > h - ball.r - pad) {
-        ball.y = h - ball.r - pad;
-        if (ball.vy > 0) ball.vy *= -0.35;
-      }
-    }
-
-    const MAX_SPEED = 240;
-
-    function capSpeed(ball) {
-      const speed = Math.hypot(ball.vx, ball.vy);
-      if (speed > MAX_SPEED) {
-        ball.vx *= MAX_SPEED / speed;
-        ball.vy *= MAX_SPEED / speed;
-      }
-    }
-
-    function shove(x, y, dx, dy) {
-      if (reduced()) return;
-      for (const ball of balls) {
-        const ox = ball.x - x;
-        const oy = ball.y - y;
-        const dist = Math.hypot(ox, oy) || 0.001;
-        const reach = ball.r + 34;
-        if (dist > reach) continue;
-        const falloff = (1 - dist / reach) ** 2;
-        ball.vx += dx * 5 * falloff;
-        ball.vy += dy * 5 * falloff;
-        if (dist < ball.r * 0.92) {
-          ball.vx += (ox / dist) * 36 * (1 - dist / ball.r);
-          ball.vy += (oy / dist) * 36 * (1 - dist / ball.r);
+        function localPoint(event) {
+          const box = stage.getBoundingClientRect();
+          return { x: event.clientX - box.left, y: event.clientY - box.top };
         }
-        capSpeed(ball);
-      }
-    }
 
-    function step(dt) {
-      for (const ball of balls) {
-        const omega = ball.match ? 8.5 : 5.2;
-        const zeta = 1.05;
-        const ax = omega * omega * (ball.goalX - ball.x) - 2 * zeta * omega * ball.vx;
-        const ay = omega * omega * (ball.goalY - ball.y) - 2 * zeta * omega * ball.vy;
-        ball.vx += ax * dt;
-        ball.vy += ay * dt;
-        ball.x += ball.vx * dt;
-        ball.y += ball.vy * dt;
-        capSpeed(ball);
-      }
-      collide();
-      for (const ball of balls) {
-        walls(ball);
-        capSpeed(ball);
-      }
-    }
+        function pickBall(ball) {
+          if (!ball) return;
+          for (const other of balls) other.picked = other === ball;
+          liveEl.textContent = "已选中「" + ball.title + "」";
+          renderBalls();
+        }
 
-    function movingFast() {
-      if (pointerDown) return true;
-      for (const ball of balls) {
-        if (ball.vx * ball.vx + ball.vy * ball.vy > 144) return true;
-      }
-      return false;
-    }
+        function onPointerDown(event) {
+          if (event.button !== 0 && event.pointerType === "mouse") return;
+          pressBall = event.target.closest ? event.target.closest(".hso-orb") : null;
+          pressClientX = event.clientX;
+          pressClientY = event.clientY;
+          if (isReduced()) return;
+          pointerDown = true;
+          const p = localPoint(event);
+          pushX = p.x;
+          pushY = p.y;
+          try { stage.setPointerCapture(event.pointerId); } catch (_) {}
+          wake();
+        }
 
-    function frame(now) {
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-      assignGoals();
-      const slices = Math.max(1, Math.ceil(dt / 0.016));
-      const h = dt / slices;
-      for (let i = 0; i < slices; i++) step(h);
-      stepWave(dt);
-      render();
-      if (movingFast() || waveAlive()) calm = 0;
-      else calm += 1;
-      if (pointerDown || calm < 10) raf = requestAnimationFrame(frame);
-      else {
-        raf = 0;
-        calm = 0;
-        for (const ball of balls) {
+        function onPointerMove(event) {
+          if (!pointerDown || isReduced()) return;
+          const p = localPoint(event);
+          let dx = p.x - pushX;
+          let dy = p.y - pushY;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 44) {
+            dx *= 44 / dist;
+            dy *= 44 / dist;
+          }
+          pushX = p.x;
+          pushY = p.y;
+          if (dx || dy) shove(p.x, p.y, dx, dy);
+          wake();
+        }
+
+        function finishPointer(event, cancel) {
+          const hitEl = pressBall;
+          const moved = Math.hypot(event.clientX - pressClientX, event.clientY - pressClientY);
+          pressBall = null;
+          if (pointerDown) {
+            pointerDown = false;
+            try {
+              if (event.pointerId != null && stage.hasPointerCapture(event.pointerId)) {
+                stage.releasePointerCapture(event.pointerId);
+              }
+            } catch (_) {}
+          }
+          if (!cancel && hitEl && moved < 9) {
+            pickBall(balls.find((b) => b.el === hitEl));
+          } else {
+            wake();
+          }
+        }
+
+        function onPointerUp(event) { finishPointer(event, false); }
+        function onPointerCancel(event) { finishPointer(event, true); }
+
+        function onStageKeyDown(event) {
+          const ball = balls.find((item) => item.el === event.target);
+          if (!ball) return;
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            pickBall(ball);
+            return;
+          }
+          const map = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+          const dir = map[event.key];
+          if (!dir) return;
+          event.preventDefault();
+          const step = 18;
+          const w = stage.clientWidth;
+          const h = stage.clientHeight;
+          ball.x = clamp(ball.x + dir[0] * step, ball.r * 0.55, w - ball.r * 0.55);
+          ball.y = clamp(ball.y + dir[1] * step, ball.r * 0.55, h - ball.r * 0.55);
           ball.vx = 0;
           ball.vy = 0;
+          renderBalls();
+          if (!isReduced()) wake();
         }
+
+        function onInput() {
+          assignGoals();
+          liveEl.textContent = summaryText();
+          if (isReduced()) settleNow();
+          else wake();
+        }
+
+        function onSubmit(event) {
+          event.preventDefault();
+          assignGoals();
+          const q = currentQuery();
+          liveEl.textContent = q ? ("已确认：" + summaryText()) : "先输入一个图鉴关键词再按回车。";
+          if (isReduced()) settleNow();
+          else wake();
+        }
+
+        function onMotionChange() {
+          if (isReduced()) settleNow();
+          else { renderBalls(); wake(); }
+        }
+
+        function pushScrollVelocity(v) {
+          if (isReduced()) {
+            clearWave();
+            return;
+          }
+          scrollVel = scrollVel * 0.35 + v * 0.65;
+          wake();
+        }
+
+        function onWindowScroll() {
+          const now = performance.now();
+          const dt = Math.max(0.016, Math.min(0.05, (now - scrollStamp) / 1000));
+          const y = window.scrollY || 0;
+          const v = (y - lastWindowScrollY) / dt;
+          lastWindowScrollY = y;
+          scrollStamp = now;
+          pushScrollVelocity(v);
+        }
+
+        function onContainerScroll() {
+          const now = performance.now();
+          const dt = Math.max(0.016, Math.min(0.05, (now - scrollStamp) / 1000));
+          const y = target.scrollTop || 0;
+          const v = (y - lastContainerScrollTop) / dt;
+          lastContainerScrollTop = y;
+          scrollStamp = now;
+          pushScrollVelocity(v);
+        }
+
+        function onResize() {
+          flowLines();
+          if (isReduced()) settleNow();
+          else {
+            layoutBalls();
+            renderBalls();
+            wake();
+          }
+        }
+
+        stage.addEventListener("pointerdown", onPointerDown);
+        stage.addEventListener("pointermove", onPointerMove);
+        stage.addEventListener("pointerup", onPointerUp);
+        stage.addEventListener("pointercancel", onPointerCancel);
+        stage.addEventListener("keydown", onStageKeyDown);
+        input.addEventListener("input", onInput);
+        form.addEventListener("submit", onSubmit);
+        window.addEventListener("scroll", onWindowScroll, { passive: true });
+        window.addEventListener("resize", onResize);
+        if (target && target !== document.body && target !== document.documentElement) {
+          scrollHost = target;
+          scrollHost.addEventListener("scroll", onContainerScroll, { passive: true });
+        }
+        if (typeof motion.addEventListener === "function") motion.addEventListener("change", onMotionChange);
+        else if (typeof motion.addListener === "function") motion.addListener(onMotionChange);
+
+        if (typeof ResizeObserver === "function") {
+          resizeObserver = new ResizeObserver(onResize);
+          resizeObserver.observe(stage);
+        }
+
+        applyTheme();
+        rebuildBalls();
+        flowLines();
+        layoutBalls();
+        if (isReduced()) settleNow();
+        else renderBalls();
+
+        function update(nextConfig) {
+          if (destroyed) return;
+          cfg = Object.assign({}, cfg, nextConfig || {});
+          applyTheme();
+          rebuildOrbitBadge();
+          rebuildBalls();
+          flowLines();
+          layoutBalls();
+          if (isReduced()) settleNow();
+          else { renderBalls(); wake(); }
+        }
+
+        function setQuery(q) {
+          if (destroyed) return;
+          input.value = String(q || "");
+          onInput();
+        }
+
+        function destroy() {
+          if (destroyed) return;
+          destroyed = true;
+          stopRaf();
+          stage.removeEventListener("pointerdown", onPointerDown);
+          stage.removeEventListener("pointermove", onPointerMove);
+          stage.removeEventListener("pointerup", onPointerUp);
+          stage.removeEventListener("pointercancel", onPointerCancel);
+          stage.removeEventListener("keydown", onStageKeyDown);
+          input.removeEventListener("input", onInput);
+          form.removeEventListener("submit", onSubmit);
+          window.removeEventListener("scroll", onWindowScroll);
+          window.removeEventListener("resize", onResize);
+          if (scrollHost) scrollHost.removeEventListener("scroll", onContainerScroll);
+          if (typeof motion.removeEventListener === "function") motion.removeEventListener("change", onMotionChange);
+          else if (typeof motion.removeListener === "function") motion.removeListener(onMotionChange);
+          if (resizeObserver) { resizeObserver.disconnect(); resizeObserver = null; }
+          if (root.parentNode) root.parentNode.removeChild(root);
+        }
+
+        return { destroy, update, setQuery };
       }
-    }
 
-    function wake() {
-      if (reduced() || raf) return;
-      calm = 0;
-      last = performance.now();
-      raf = requestAnimationFrame(frame);
-    }
+      window.EFFECT_CONFIG = Object.assign({}, DEFAULT_CONFIG, window.EFFECT_CONFIG || {});
+      window.mountEffect = mountEffect;
 
-    stage.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0) return;
-      pressBall = event.target.closest ? event.target.closest(".orb") : null;
-      pressX = event.clientX;
-      pressY = event.clientY;
-      if (reduced()) return;
-      pointerDown = true;
-      const p = localPoint(event);
-      pushX = p.x;
-      pushY = p.y;
-      stage.setPointerCapture(event.pointerId);
-      wake();
-    });
-
-    stage.addEventListener("pointermove", (event) => {
-      if (!pointerDown || reduced()) return;
-      const p = localPoint(event);
-      let dx = p.x - pushX;
-      let dy = p.y - pushY;
-      const dist = Math.hypot(dx, dy);
-      const cap = 42;
-      if (dist > cap) {
-        dx *= cap / dist;
-        dy *= cap / dist;
+      const standaloneStage = document.getElementById("standalone-stage");
+      if (standaloneStage) {
+        mountEffect(standaloneStage, window.EFFECT_CONFIG);
       }
-      pushX = p.x;
-      pushY = p.y;
-      if (dx || dy) shove(p.x, p.y, dx, dy);
-      wake();
-    });
-
-    function endPointer(event) {
-      if (!pointerDown) return;
-      pointerDown = false;
-      for (const ball of balls) {
-        ball.vx = 0;
-        ball.vy = 0;
-      }
-      if (event.pointerId != null && stage.hasPointerCapture(event.pointerId)) {
-        stage.releasePointerCapture(event.pointerId);
-      }
-      render();
-    }
-
-    function pickBall(ball) {
-      for (const other of balls) other.picked = other === ball;
-      live.textContent = "已选中" + ball.title;
-      render();
-    }
-
-    function nudgeBall(ball, dx, dy) {
-      const step = 16;
-      const w = stage.clientWidth;
-      const h = stage.clientHeight;
-      ball.x = clamp(ball.x + dx * step, ball.r + 4, w - ball.r - 4);
-      ball.y = clamp(ball.y + dy * step, ball.r + 4, h - ball.r - 4);
-      ball.vx = 0;
-      ball.vy = 0;
-      if (reduced()) {
-        ball.homeX = ball.x;
-        ball.homeY = ball.y;
-        ball.goalX = ball.x;
-        ball.goalY = ball.y;
-        render();
-        return;
-      }
-      render();
-      wake();
-    }
-
-    stage.addEventListener("keydown", (event) => {
-      const ball = balls.find((item) => item.el === event.target);
-      if (!ball) return;
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        pickBall(ball);
-        return;
-      }
-      const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
-      if (!dir) return;
-      event.preventDefault();
-      nudgeBall(ball, dir[0], dir[1]);
-    });
-
-    function finishPointer(event, cancel) {
-      const ball = pressBall;
-      const moved = Math.hypot(event.clientX - pressX, event.clientY - pressY);
-      pressBall = null;
-      endPointer(event);
-      if (!cancel && ball && moved < 8) pickBall(balls.find((item) => item.el === ball));
-    }
-
-    stage.addEventListener("pointerup", (event) => finishPointer(event, false));
-    stage.addEventListener("pointercancel", (event) => finishPointer(event, true));
-
-    input.addEventListener("input", () => {
-      live.textContent = summary();
-      if (reduced()) settleNow();
-      else wake();
-    });
-
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      const q = query();
-      live.textContent = q ? ("已确认。" + summary()) : "先写一个词，再按回车。";
-      if (reduced()) settleNow();
-      else wake();
-    });
-
-    function onMotionChange() {
-      if (reduced()) settleNow();
-      else {
-        render();
-        wake();
-      }
-    }
-    if (typeof motion.addEventListener === "function") motion.addEventListener("change", onMotionChange);
-    else motion.addListener(onMotionChange);
-
-    let scrollY = window.scrollY;
-    scrollStamp = performance.now();
-
-    window.addEventListener("scroll", () => {
-      if (reduced()) {
-        clearWave();
-        return;
-      }
-      const now = performance.now();
-      const dt = Math.max(0.016, Math.min(0.05, (now - scrollStamp) / 1000));
-      const y = window.scrollY;
-      const v = (y - scrollY) / dt;
-      scrollY = y;
-      scrollStamp = now;
-      scrollVel = scrollVel * 0.35 + v * 0.65;
-      wake();
-    }, { passive: true });
-
-    window.addEventListener("resize", () => {
-      flowLines();
-      if (reduced()) settleNow();
-      else {
-        layout();
-        render();
-        wake();
-      }
-    });
-
-    flowLines();
-    layout();
-    if (reduced()) settleNow();
-    else render();
+    })();
   </script>
 </body>
 </html>
