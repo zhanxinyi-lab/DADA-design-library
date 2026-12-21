@@ -1,5 +1,12 @@
 # 更新记录
 
+## 1.3.1 — 2026-12-21
+
+- 对照原作将默认 `intro` 改为 `loader`：细百分比进度环（0→100%，默认 `loadMs: 950`）收紧厚度与亮度并加柔外晕，完成后淡出并由底部向上揭示极光首屏（默认 `revealMs: 620`），移除 `scale(18)` 径向爆破。保留显式 `intro: 'rise'` 选项。
+- 适当柔化光柱条纹边缘反差，保留配色与结构。
+- 定向更新 `snapshot.webp` 为最终稳定 DADA 首屏。
+- 修复 `destroy()` 补充 `WEBGL_lose_context.loseContext()` 与无条件解绑鼠标监听、`intro === 'rise' && reduced` 同步 `ui.ready`、`.cursor` hover 颜色/边框过渡。
+
 ## 1.3.0 — 2026-12-21
 
 - 同步发布版去 AXION 改造，默认文案切换为 DADA 游戏官网语境，增加 `logoUrl` 游戏 LOGO 配置与 `GAMEWEB-CONTRACT` 头部契约。

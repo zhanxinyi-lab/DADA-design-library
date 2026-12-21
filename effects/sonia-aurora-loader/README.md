@@ -13,11 +13,18 @@
 - 状态：has_code
 - 原文：https://x.com/sonia_axion/status/2086794940248437169
 - 素材 ID：2086794940248437169
-- 版本：1.3.0
+- 版本：1.3.1
 
 ## 复刻说明
 
 自包含首屏极光光柱与加载转场效果。顶部附 `GAMEWEB-CONTRACT` 契约，支持 `window.EFFECT_CONFIG` 全局配置与 `window.mountEffect(container, config)` 组件化挂载（返回 `{ destroy(), update(nextConfig), replay() }`）。
+
+## 1.3.1 修复（二审对照原作）
+
+- 默认开屏切换回 `intro: 'loader'`：先展示对照原作尺寸、粗细与亮度的细百分比进度环（0→100%，约 0.95s），再柔光淡出并自下而上揭示极光首屏（约 0.62s），移除 `scale(18)` 径向爆破替代。仍保留显式 `intro: 'rise'` 兼容。
+- 柔化光柱条纹边缘明暗反差，保留原作配色与纵向分栏结构。
+- 同步更新 `snapshot.webp` 为最终稳定 DADA 首屏。
+- 顺手修复一审 4 条 LOW：`destroy()` 调用 `WEBGL_lose_context.loseContext()`、无条件移除鼠标监听、`intro === 'rise' && reduced` 同步添加 `ui.ready`、`.cursor` hover 背景/边框过渡。
 
 ## 1.3.0 新增
 
