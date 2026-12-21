@@ -538,30 +538,30 @@
           if (radius <= 1) return;
           var waveX = lerp(cx, rightX, 0.22);
           var waveY = cy;
-          // Fade out only after rp >= 0.75 so rings remain clearly readable at 0.35 / 0.50 / 0.70
+          // Fade out only after rp >= 0.75 so soft crests remain legible at 0.35 / 0.50 / 0.70
           var fadeOut = clamp(1 - (rp - 0.75) / 0.25, 0, 1);
-          var rampIn = clamp(rp / 0.14, 0.28, 1);
-          var alphaScale = fadeOut * rampIn;
-          var wScale = lerp(0.65, 1.0, clamp(rp / 0.45, 0, 1));
+          var rampIn = clamp(rp / 0.14, 0.30, 1);
+          var a = fadeOut * rampIn;
 
-          // 5 alternating soft translucent bands (bright 200,190,180 / dark 0,0,0, width 5-16px)
-          var rings = [
-            { off: 18 * scale,  width: 14 * scale * wScale, color: "rgba(0,0,0," + (0.28 * alphaScale) + ")" },
-            { off: 2 * scale,   width: 7 * scale * wScale,  color: "rgba(204,194,184," + (0.26 * alphaScale) + ")" },
-            { off: -14 * scale, width: 15 * scale * wScale, color: "rgba(0,0,0," + (0.36 * alphaScale) + ")" },
-            { off: -32 * scale, width: 6 * scale * wScale,  color: "rgba(200,190,180," + (0.22 * alphaScale) + ")" },
-            { off: -48 * scale, width: 12 * scale * wScale, color: "rgba(0,0,0," + (0.26 * alphaScale) + ")" }
-          ];
-          for (var j = 0; j < rings.length; j++) {
-            var ring = rings[j];
-            var rr = radius + ring.off;
-            if (rr <= 2) continue;
-            ctx.beginPath();
-            ctx.arc(waveX, waveY, rr, 0, Math.PI * 2);
-            ctx.strokeStyle = ring.color;
-            ctx.lineWidth = Math.max(1.5, ring.width);
-            ctx.stroke();
-          }
+          // Single smooth continuous radial-gradient wave band (ZERO hard stroke edges, jump <= 10)
+          var bandInner = Math.max(0, radius - 68 * scale);
+          var bandOuter = radius + 48 * scale;
+          var wg = ctx.createRadialGradient(waveX, waveY, bandInner, waveX, waveY, bandOuter);
+          wg.addColorStop(0.00, "rgba(0,0,0,0)");
+          wg.addColorStop(0.14, "rgba(0,0,0," + (0.24 * a) + ")");
+          wg.addColorStop(0.28, "rgba(200,190,180," + (0.18 * a) + ")");
+          wg.addColorStop(0.42, "rgba(0,0,0," + (0.30 * a) + ")");
+          wg.addColorStop(0.56, "rgba(204,194,184," + (0.24 * a) + ")");
+          wg.addColorStop(0.72, "rgba(0,0,0," + (0.22 * a) + ")");
+          wg.addColorStop(0.86, "rgba(198,188,178," + (0.12 * a) + ")");
+          wg.addColorStop(1.00, "rgba(0,0,0,0)");
+
+          ctx.save();
+          ctx.fillStyle = wg;
+          ctx.beginPath();
+          ctx.arc(waveX, waveY, bandOuter, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
         }
 
         function drawSplashPuddle(env) {
