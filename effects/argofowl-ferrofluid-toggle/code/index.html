@@ -217,7 +217,6 @@
         var trackOn = null;
         var trackGlow = null;
         var trackScratch = null;
-        var rippleScratch = null;
         var trackPad = 48;
         var glowCacheKey = "";
 
@@ -274,15 +273,15 @@
         var SPLASH_COUNT = 64;
         for (var i = 0; i < SPLASH_COUNT; i++) {
           var ang = (i / SPLASH_COUNT) * Math.PI * 2;
-          // Deeper fingered bifurcations and crisp bays matching orig f12/f14
+          // Deeper fingered bifurcations matching orig f12/f14
           var tendril =
-            Math.pow(Math.max(0, Math.sin(ang * 6 + 0.45)), 3) * 0.26 +
-            Math.pow(Math.max(0, Math.cos(ang * 9 - 0.65)), 4) * 0.20 +
-            Math.pow(Math.max(0, Math.sin(ang * 13 + 1.55)), 4) * 0.12;
+            Math.pow(Math.max(0, Math.sin(ang * 6 + 0.45)), 3) * 0.30 +
+            Math.pow(Math.max(0, Math.cos(ang * 9 - 0.65)), 4) * 0.24 +
+            Math.pow(Math.max(0, Math.sin(ang * 13 + 1.55)), 4) * 0.14;
           var lobe =
-            0.76 +
+            0.73 +
             tendril +
-            0.11 * (hash1(i * 4.7 + 2.1) - 0.45) +
+            0.12 * (hash1(i * 4.7 + 2.1) - 0.45) +
             0.06 * Math.sin(ang * 4 - 0.3);
           if (Math.sin(ang) > 0.20) lobe *= 1.16;
           splashPts.push({ ang: ang, lobe: lobe });
@@ -335,38 +334,22 @@
           bgDark = makeOffscreen(viewW * dpr, viewH * dpr);
           var dc = bgDark.getContext("2d");
           dc.setTransform(dpr, 0, 0, dpr, 0, 0);
-          // Match original f48 distribution: top-center ~79, corners ~45, bottom-center ~4
+          // Match original f48 distribution: corner(10,10)~45, topMid(360,100)~78, bottomMid(360,370)~1.7
           var dGrad = dc.createLinearGradient(0, 0, 0, viewH);
-          dGrad.addColorStop(0, "#514e4c");
-          dGrad.addColorStop(0.32, "#322f2d");
-          dGrad.addColorStop(0.66, "#140e0b");
-          dGrad.addColorStop(1, "#050201");
+          dGrad.addColorStop(0, "#3a3836");
+          dGrad.addColorStop(0.26, "#464341");
+          dGrad.addColorStop(0.54, "#242120");
+          dGrad.addColorStop(0.80, "#080504");
+          dGrad.addColorStop(1, "#020101");
           dc.fillStyle = dGrad;
           dc.fillRect(0, 0, viewW, viewH);
 
-          // Gentle corner lift matching original f48 studio edge fill (~45) while keeping bottom-center dark (~4)
-          var cL = dc.createRadialGradient(0, 0, 0, 0, 0, viewW * 0.42);
-          cL.addColorStop(0, "rgba(68,66,64,0.38)");
-          cL.addColorStop(1, "rgba(0,0,0,0)");
-          dc.fillStyle = cL;
-          dc.fillRect(0, 0, viewW, viewH);
-
-          var cR = dc.createRadialGradient(viewW, 0, 0, viewW, 0, viewW * 0.42);
-          cR.addColorStop(0, "rgba(68,66,64,0.38)");
-          cR.addColorStop(1, "rgba(0,0,0,0)");
-          dc.fillStyle = cR;
-          dc.fillRect(0, 0, viewW, viewH);
-
-          var cBL = dc.createRadialGradient(0, viewH, 0, 0, viewH, viewW * 0.32);
-          cBL.addColorStop(0, "rgba(42,38,36,0.06)");
-          cBL.addColorStop(1, "rgba(0,0,0,0)");
-          dc.fillStyle = cBL;
-          dc.fillRect(0, 0, viewW, viewH);
-
-          var cBR = dc.createRadialGradient(viewW, viewH, 0, viewW, viewH, viewW * 0.32);
-          cBR.addColorStop(0, "rgba(42,38,36,0.06)");
-          cBR.addColorStop(1, "rgba(0,0,0,0)");
-          dc.fillStyle = cBR;
+          // Centered upper studio key-light lifting topMid (360,100) to ~78 while corners stay ~45
+          var topKey = dc.createRadialGradient(viewW * 0.5, viewH * 0.24, 0, viewW * 0.5, viewH * 0.24, viewW * 0.36);
+          topKey.addColorStop(0, "rgba(116,112,108,0.44)");
+          topKey.addColorStop(0.55, "rgba(86,82,78,0.18)");
+          topKey.addColorStop(1, "rgba(0,0,0,0)");
+          dc.fillStyle = topKey;
           dc.fillRect(0, 0, viewW, viewH);
 
           var dWarm = dc.createRadialGradient(
@@ -521,9 +504,8 @@
 
           bakeBackgrounds();
           bakeTracks();
-          // Pre-allocate feathering scratch canvases (zero alloc per frame)
+          // Pre-allocate feathering scratch canvas for drag glow only (zero per-frame ripple offscreen cost)
           trackScratch = makeOffscreen((tw + trackPad * 2) * dpr, (th + trackPad * 2) * dpr);
-          rippleScratch = makeOffscreen(viewW * dpr, viewH * dpr);
 
           var hitW = tw + 26 * scale;
           var hitH = th + 44 * scale;
@@ -538,29 +520,30 @@
           if (radius <= 1) return;
           var waveX = lerp(cx, rightX, 0.22);
           var waveY = cy;
-          // Fade from rp=0.62 to 0.92 so soft crests stay clearly legible inside frame at rp=0.70..0.80
+          // Fade from rp=0.62 to 0.92; ultra-light direct strokes (no full-screen offscreen blit!)
           var fadeOut = clamp(1 - (rp - 0.62) / 0.30, 0, 1);
           var rampIn = clamp(rp / 0.14, 0.30, 1);
           var a = fadeOut * rampIn;
 
-          // Single smooth continuous radial-gradient wave band (ZERO hard stroke edges, jump <= 10)
-          var bandInner = Math.max(0, radius - 68 * scale);
-          var bandOuter = radius + 48 * scale;
-          var wg = ctx.createRadialGradient(waveX, waveY, bandInner, waveX, waveY, bandOuter);
-          wg.addColorStop(0.00, "rgba(0,0,0,0)");
-          wg.addColorStop(0.14, "rgba(0,0,0," + (0.28 * a) + ")");
-          wg.addColorStop(0.28, "rgba(204,194,184," + (0.26 * a) + ")");
-          wg.addColorStop(0.42, "rgba(0,0,0," + (0.34 * a) + ")");
-          wg.addColorStop(0.56, "rgba(208,198,188," + (0.32 * a) + ")");
-          wg.addColorStop(0.72, "rgba(0,0,0," + (0.26 * a) + ")");
-          wg.addColorStop(0.86, "rgba(200,190,180," + (0.18 * a) + ")");
-          wg.addColorStop(1.00, "rgba(0,0,0,0)");
-
+          // Fine crisp metallic concentric arcs inspired by orig f18/f24 (not wide sonar blur)
+          var arcs = [
+            { off: 8 * scale,   w: 2.2 * scale, color: "rgba(218,210,202," + (0.34 * a) + ")" },
+            { off: 1 * scale,   w: 3.4 * scale, color: "rgba(8,5,4,"       + (0.36 * a) + ")" },
+            { off: -10 * scale, w: 1.8 * scale, color: "rgba(210,202,194," + (0.28 * a) + ")" },
+            { off: -18 * scale, w: 3.0 * scale, color: "rgba(10,6,5,"      + (0.26 * a) + ")" },
+            { off: -30 * scale, w: 1.4 * scale, color: "rgba(202,194,186," + (0.20 * a) + ")" }
+          ];
           ctx.save();
-          ctx.fillStyle = wg;
-          ctx.beginPath();
-          ctx.arc(waveX, waveY, bandOuter, 0, Math.PI * 2);
-          ctx.fill();
+          for (var i = 0; i < arcs.length; i++) {
+            var arc = arcs[i];
+            var rr = radius + arc.off;
+            if (rr <= 2) continue;
+            ctx.beginPath();
+            ctx.arc(waveX, waveY, rr, 0, Math.PI * 2);
+            ctx.strokeStyle = arc.color;
+            ctx.lineWidth = Math.max(1.0, arc.w);
+            ctx.stroke();
+          }
           ctx.restore();
         }
 
@@ -740,9 +723,9 @@
           ctx.lineTo(trackX + tw - rad, trackY);
           ctx.arcTo(trackX + tw, trackY, trackX + tw, trackY + rad, rad);
           ctx.lineTo(trackX + tw, trackY + th - rad);
-          ctx.arcTo(trackX + tw, trackY + th, trackX + tw - rad, trackY + th, rad);
-          ctx.lineTo(trackX + rad, trackY + th);
-          ctx.arcTo(trackX, trackY + th, trackX, trackY + th - rad, rad);
+          ctx.arcTo(trackX + tw, trackY + th + 2.5 * scale, trackX + tw - rad, trackY + th + 2.5 * scale, rad);
+          ctx.lineTo(trackX + rad, trackY + th + 2.5 * scale);
+          ctx.arcTo(trackX, trackY + th + 2.5 * scale, trackX, trackY + th - rad, rad);
           ctx.lineTo(trackX, trackY + rad);
           ctx.arcTo(trackX, trackY, trackX + rad, trackY, rad);
           ctx.closePath();
@@ -776,6 +759,21 @@
               spGrad.addColorStop(1, glowLevel > 0.2 ? "#1e0a04" : "#050406");
               ctx.fillStyle = spGrad;
               ctx.fill();
+
+              // Lit left facet polygon for 3D sculpted volume under 6x zoom (not flat silhouette)
+              if (sp.isPrimary) {
+                ctx.beginPath();
+                ctx.moveTo(sx - bw * 0.44, sy + 14 * scale);
+                ctx.quadraticCurveTo(sx - bw * sp.curvL, sy - sH * 0.44, tipX, tipY);
+                ctx.quadraticCurveTo(lerp(sx, tipX, 0.42), sy - sH * 0.46, sx - bw * 0.04, sy + 14 * scale);
+                ctx.closePath();
+                var fGrad = ctx.createLinearGradient(sx - bw * 0.4, tipY, sx, sy);
+                fGrad.addColorStop(0, "rgba(180,170,185,0.22)");
+                fGrad.addColorStop(0.45, "rgba(86,74,84,0.12)");
+                fGrad.addColorStop(1, glowLevel > 0.25 ? "rgba(247,131,96,0.16)" : "rgba(0,0,0,0)");
+                ctx.fillStyle = fGrad;
+                ctx.fill();
+              }
 
               // Tapered glossy liquid facet glint (gives 3D sea-urchin sheen instead of flat silhouette)
               if (sp.glintShow && sH > 16 * scale) {
@@ -973,34 +971,12 @@
 
           var maxR = Math.hypot(viewW, viewH) * 0.56;
           if (phase === "rippling") {
-            // Smooth feathered radial mask; linear expansion keeps wave inside frame through rp=0.7..0.8
+            // Zero offscreen rippleScratch blit! Direct alpha-composited bgDark + fast fine metallic arcs
             var rad = lerp(0.18, 1.0, rippleProgress) * maxR;
-            var waveX = lerp(cx, rightX, 0.22);
-            var waveY = cy;
             ctx.save();
-            ctx.globalAlpha = clamp(darkLevel * 0.72, 0, 0.85);
+            ctx.globalAlpha = clamp(easeOutCubic(rippleProgress * 1.15), 0, 1);
             ctx.drawImage(bgDark, 0, 0, viewW, viewH);
             ctx.restore();
-
-            if (rippleScratch) {
-              var rc = rippleScratch.getContext("2d");
-              rc.setTransform(dpr, 0, 0, dpr, 0, 0);
-              rc.globalCompositeOperation = "source-over";
-              rc.clearRect(0, 0, viewW, viewH);
-              rc.drawImage(bgDark, 0, 0, viewW, viewH);
-              rc.globalCompositeOperation = "destination-in";
-              var feather = Math.max(140 * scale, 160 * scale);
-              var rIn = Math.max(0, rad - feather * 0.5);
-              var rOut = rad + feather * 0.5;
-              var rg = rc.createRadialGradient(waveX, waveY, rIn, waveX, waveY, Math.max(rIn + 1, rOut));
-              rg.addColorStop(0, "rgba(0,0,0,1)");
-              rg.addColorStop(0.55, "rgba(0,0,0,0.45)");
-              rg.addColorStop(1, "rgba(0,0,0,0)");
-              rc.fillStyle = rg;
-              rc.fillRect(0, 0, viewW, viewH);
-              rc.globalCompositeOperation = "source-over";
-              ctx.drawImage(rippleScratch, 0, 0, viewW, viewH);
-            }
             drawRippleWave(rad, rippleProgress);
           } else if (darkLevel > 0.005) {
             ctx.save();
