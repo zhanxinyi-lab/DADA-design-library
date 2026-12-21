@@ -76,8 +76,18 @@
     backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
   }
+  .lgt-root {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
   .effect-stage:hover .lgt-replay,
   .effect-stage:focus-within .lgt-replay,
+  .lgt-root:hover .lgt-replay,
+  .lgt-root:focus-within .lgt-replay,
   .lgt-replay:focus-visible {
     opacity: 0.88;
   }
@@ -477,11 +487,16 @@ void main() {
     container.setAttribute('aria-label', `${cfg.word} 液态玻璃字动效`);
     container.setAttribute('data-lgt-reduced-motion', reducedMotion ? 'true' : 'false');
 
+    // 创建内部隔离根节点，确保传入普通非定位容器时 canvas 与按钮也不会逃逸到视口
+    const root = document.createElement('div');
+    root.className = 'lgt-root';
+    container.appendChild(root);
+
     // 创建画布与重播按钮
     let canvas = document.createElement('canvas');
     canvas.className = 'lgt-canvas';
     canvas.setAttribute('aria-hidden', 'true');
-    container.appendChild(canvas);
+    root.appendChild(canvas);
 
     const replayBtn = document.createElement('button');
     replayBtn.type = 'button';
@@ -489,10 +504,11 @@ void main() {
     replayBtn.textContent = 'REPLAY';
     replayBtn.setAttribute('aria-label', '重播液态玻璃字动画');
     replayBtn.hidden = !cfg.showReplay;
-    container.appendChild(replayBtn);
+    root.appendChild(replayBtn);
 
     let destroyed = false;
     let rafId = null;
+    let manualPlaying = false;
     let t0 = performance.now();
     let currentTime = 0;
     let width = 1, height = 1;
@@ -617,7 +633,7 @@ void main() {
         nextCanvas.className = 'lgt-canvas';
         nextCanvas.setAttribute('aria-hidden', 'true');
         unbindCanvasEvents(canvas);
-        container.replaceChild(nextCanvas, canvas);
+        root.replaceChild(nextCanvas, canvas);
         canvas = nextCanvas;
         bindCanvasEvents(canvas);
       }
@@ -628,7 +644,7 @@ void main() {
     }
 
     function fit() {
-      const rect = container.getBoundingClientRect();
+      const rect = root.getBoundingClientRect();
       const cw = Math.max(1, Math.round(rect.width || window.innerWidth || 320));
       const ch = Math.max(1, Math.round(rect.height || window.innerHeight || 180));
       const dprCap = cfg.quality === 'low' ? 1 : 2;
@@ -755,7 +771,7 @@ void main() {
     }
 
     function shouldAnimate() {
-      return !destroyed && !reducedMotion && cfg.autoplay && cfg.freeze === null;
+      return !destroyed && !reducedMotion && cfg.freeze === null && (cfg.autoplay || manualPlaying);
     }
 
     function stopLoop() {
@@ -780,6 +796,7 @@ void main() {
           t0 = now;
           t = 0;
         } else {
+          manualPlaying = false;
           t = T.end;
           drawAt(t);
           return;
@@ -803,13 +820,16 @@ void main() {
       if (destroyed) return;
       t0 = performance.now();
       if (cfg.freeze !== null) {
+        manualPlaying = false;
         drawAt(cfg.freeze);
         return;
       }
       if (reducedMotion) {
+        manualPlaying = false;
         drawAt(REDUCED_T);
         return;
       }
+      manualPlaying = true;
       drawAt(0);
       startLoop();
     }
@@ -844,6 +864,7 @@ void main() {
       reducedMotion = !!e.matches;
       container.setAttribute('data-lgt-reduced-motion', reducedMotion ? 'true' : 'false');
       if (reducedMotion) {
+        manualPlaying = false;
         stopLoop();
         drawAt(cfg.freeze !== null ? cfg.freeze : REDUCED_T);
       } else {
@@ -912,6 +933,12 @@ void main() {
           gl.uniform3fv(U.uGB, cfg.glowB);
         }
         fit();
+        if (nextConfig && nextConfig.autoplay === false) {
+          manualPlaying = false;
+        }
+        if (cfg.freeze !== null) {
+          manualPlaying = false;
+        }
         if (shouldAnimate()) {
           if (rafId === null) startLoop();
         } else {
@@ -960,8 +987,7 @@ void main() {
           gl = null;
         }
         ctx2d = null;
-        if (canvas.parentNode === container) container.removeChild(canvas);
-        if (replayBtn.parentNode === container) container.removeChild(replayBtn);
+        if (root.parentNode === container) container.removeChild(root);
         if (prevAriaLabel === null) container.removeAttribute('aria-label');
         else container.setAttribute('aria-label', prevAriaLabel);
         if (prevDataRenderer === null) container.removeAttribute('data-lgt-renderer');
