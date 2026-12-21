@@ -83,9 +83,10 @@ GAMEWEB-CONTRACT:
     }
     .hso-reading-head {
       display: flex;
+      flex-wrap: wrap;
       align-items: baseline;
       justify-content: space-between;
-      gap: 1rem;
+      gap: 0.45rem 1rem;
       margin: 0 0 1.15rem;
       padding-bottom: 0.65rem;
       border-bottom: 1.5px solid rgba(var(--hso-ink-rgb), 0.24);
@@ -97,6 +98,7 @@ GAMEWEB-CONTRACT:
       font-style: italic;
       line-height: 1.25;
       letter-spacing: 0.01em;
+      white-space: nowrap;
     }
     .hso-reading-meta {
       margin: 0;
@@ -396,8 +398,19 @@ GAMEWEB-CONTRACT:
         top: 10px;
         right: 10px;
       }
+      .hso-panel {
+        width: min(26rem, calc(100% - 2rem));
+      }
+      .hso-input {
+        font-size: clamp(1.25rem, 5.2vw, 1.62rem);
+      }
+      .hso-hint {
+        font-size: 0.62rem;
+        letter-spacing: 0.04em;
+        line-height: 1.4;
+      }
       .hso-find.is-searching {
-        transform: translateY(-20%);
+        transform: translateY(-28%);
       }
     }
 
@@ -520,7 +533,7 @@ GAMEWEB-CONTRACT:
           transform: "rotate(" + (typeof entry.tilt === "number" ? entry.tilt : 0) + " 50 50)"
         });
         const title = String(entry.title || "");
-        const fontSize = title.length >= 5 ? 14.5 : (title.length >= 4 ? 15.8 : 17.5);
+        const fontSize = title.length >= 5 ? 16.0 : (title.length >= 4 ? 17.5 : 19.5);
         const text = createSvgEl("text", {
           class: "hso-orb-text",
           "font-size": fontSize,
@@ -596,6 +609,8 @@ GAMEWEB-CONTRACT:
         let raf = 0;
         let lastTime = 0;
         let calmTime = 0;
+        let settleTime = 0;
+        let physElapsed = 0;
         let amp = 0;
         let scrollVel = 0;
         let scrollStamp = performance.now();
@@ -771,12 +786,30 @@ GAMEWEB-CONTRACT:
             "font-family:" + cs.fontFamily + ";font-size:clamp(1.06rem,2.1vw,1.42rem);font-weight:700;font-style:italic;letter-spacing:0.005em;";
           reading.appendChild(probe);
 
+          const NO_LINE_START = /^[。，、；：！？）》】”’.,;:!?)\]]/;
           for (const para of paras) {
             const p = document.createElement("p");
+            const chars = Array.from(String(para));
             let line = "";
-            for (const ch of String(para)) {
+            for (let i = 0; i < chars.length; i++) {
+              const ch = chars[i];
               probe.textContent = line + ch;
               if (probe.offsetWidth > width && line) {
+                if (NO_LINE_START.test(ch) && line.length >= 2) {
+                  // 避头标点：把上一字一起带到下一行，杜绝孤立句号
+                  const prevChars = Array.from(line);
+                  const carry = prevChars.pop();
+                  const head = prevChars.join("");
+                  if (head) {
+                    const span = document.createElement("span");
+                    span.className = "hso-ln";
+                    span.textContent = head;
+                    p.appendChild(span);
+                    lineEls.push(span);
+                    line = carry + ch;
+                    continue;
+                  }
+                }
                 const span = document.createElement("span");
                 span.className = "hso-ln";
                 span.textContent = line;
@@ -858,33 +891,69 @@ GAMEWEB-CONTRACT:
           return clamp(w / 480, 0.68, 0.88);
         }
 
+        function diameterForBall(size, w, h) {
+          if (w < 640) {
+            // 窄屏将 0.091..0.148 连续映射至可读可触控且有明显层次的区间，避免被下限拉平
+            const t = clamp((size - 0.091) / (0.148 - 0.091), 0, 1);
+            const minD = clamp(w * 0.122, 44, 56);
+            const maxD = clamp(w * 0.192, 70, 92);
+            return minD + t * (maxD - minD);
+          }
+          const scale = computeRadiusScale(w, h);
+          return clamp(w * size * scale, 58, 224);
+        }
+
+        function measurePanelRect(w, h) {
+          const stageBox = stage.getBoundingClientRect();
+          const panelBox = panel.getBoundingClientRect();
+          if (panelBox.width < 10 || panelBox.height < 10) {
+            const hw = Math.min(w * 0.56, 500);
+            const hh = Math.min(h * 0.24, 160);
+            return { left: w / 2 - hw / 2, right: w / 2 + hw / 2, top: h * 0.48 - hh / 2, bottom: h * 0.48 + hh / 2 };
+          }
+          const padX = w < 640 ? 10 : 18;
+          const padY = w < 640 ? 18 : 22;
+          return {
+            left: panelBox.left - stageBox.left - padX,
+            right: panelBox.right - stageBox.left + padX,
+            top: panelBox.top - stageBox.top - padY,
+            bottom: panelBox.bottom - stageBox.top + padY
+          };
+        }
+
         function layoutBalls() {
           const w = stage.clientWidth;
           const h = stage.clientHeight;
           if (w < 4 || h < 4) return;
-          const scale = computeRadiusScale(w, h);
-          const pad = Math.max(8, Math.round(w * 0.015));
+          const isNarrow = w < 640;
+          const pad = isNarrow ? 6 : Math.max(8, Math.round(w * 0.015));
 
           balls.forEach((ball) => {
-            const diameter = clamp(w * ball.size * scale, 58, 224);
+            const diameter = diameterForBall(ball.size, w, h);
             ball.r = diameter / 2;
             ball.el.style.width = diameter.toFixed(1) + "px";
             ball.el.style.height = diameter.toFixed(1) + "px";
-            ball.homeX = clamp(ball.slot[0] * w, ball.r * 0.72, w - ball.r * 0.72);
-            ball.homeY = clamp(ball.slot[1] * h, ball.r * 0.72, h - ball.r * 0.72);
+            if (isNarrow) {
+              // 窄屏按上下两翼分布，避免球挤在中央搜索行两侧
+              const yNorm = ball.slot[1] < 0.48
+                ? 0.06 + (ball.slot[1] / 0.48) * 0.27
+                : 0.67 + ((ball.slot[1] - 0.48) / 0.52) * 0.27;
+              ball.homeX = clamp(ball.slot[0] * w, ball.r + pad, w - ball.r - pad);
+              ball.homeY = clamp(yNorm * h, ball.r + pad, h - ball.r - pad);
+            } else {
+              ball.homeX = clamp(ball.slot[0] * w, ball.r * 0.72, w - ball.r * 0.72);
+              ball.homeY = clamp(ball.slot[1] * h, ball.r * 0.72, h - ball.r * 0.72);
+            }
           });
 
-          // 轻推外围锚点避免重叠并留空中央搜索区
-          const holeW = Math.min(w * 0.50, 500);
-          const holeH = Math.min(h * 0.28, 175);
-          const hole = {
-            left: w / 2 - holeW / 2,
-            right: w / 2 + holeW / 2,
-            top: h * 0.48 - holeH / 2,
-            bottom: h * 0.48 + holeH / 2
-          };
+          // 使用真实面板边界留空中央搜索区，确保零遮挡
+          const hole = measurePanelRect(w, h);
+          const minGap = isNarrow ? 6 : 8;
+          const edgeKeep = isNarrow ? 1.0 : 0.62;
+          const holePad = isNarrow ? 1.04 : 0.65;
+          const iters = isNarrow ? 48 : 20;
 
-          for (let iter = 0; iter < 18; iter++) {
+          for (let iter = 0; iter < iters; iter++) {
             for (let i = 0; i < balls.length; i++) {
               for (let j = i + 1; j < balls.length; j++) {
                 const a = balls[i];
@@ -892,7 +961,7 @@ GAMEWEB-CONTRACT:
                 let dx = b.homeX - a.homeX;
                 let dy = b.homeY - a.homeY;
                 const dist = Math.hypot(dx, dy) || 0.001;
-                const minDist = a.r + b.r + 8;
+                const minDist = a.r + b.r + minGap;
                 if (dist < minDist) {
                   const push = (minDist - dist) / 2;
                   dx /= dist;
@@ -905,13 +974,15 @@ GAMEWEB-CONTRACT:
               }
             }
             for (const b of balls) {
-              if (b.homeX + b.r * 0.6 > hole.left && b.homeX - b.r * 0.6 < hole.right &&
-                  b.homeY + b.r * 0.6 > hole.top && b.homeY - b.r * 0.6 < hole.bottom) {
+              const rx = b.r * (isNarrow ? 1.02 : 0.6);
+              const ry = b.r * (isNarrow ? 1.02 : 0.6);
+              if (b.homeX + rx > hole.left && b.homeX - rx < hole.right &&
+                  b.homeY + ry > hole.top && b.homeY - ry < hole.bottom) {
                 const mid = (hole.top + hole.bottom) / 2;
-                b.homeY = b.homeY < mid ? hole.top - b.r * 0.65 : hole.bottom + b.r * 0.65;
+                b.homeY = b.homeY < mid ? hole.top - b.r * holePad : hole.bottom + b.r * holePad;
               }
-              b.homeX = clamp(b.homeX, b.r * 0.62 + pad * 0.2, w - b.r * 0.62 - pad * 0.2);
-              b.homeY = clamp(b.homeY, b.r * 0.58 + pad * 0.2, h - b.r * 0.58 - pad * 0.2);
+              b.homeX = clamp(b.homeX, b.r * edgeKeep + pad * (isNarrow ? 1 : 0.2), w - b.r * edgeKeep - pad * (isNarrow ? 1 : 0.2));
+              b.homeY = clamp(b.homeY, b.r * (isNarrow ? 1.0 : 0.58) + pad * (isNarrow ? 1 : 0.2), h - b.r * (isNarrow ? 1.0 : 0.58) - pad * (isNarrow ? 1 : 0.2));
             }
           }
 
@@ -923,8 +994,9 @@ GAMEWEB-CONTRACT:
               ball.vy = 0;
               ball.ready = true;
             }
-            ball.x = clamp(ball.x, ball.r * 0.55, w - ball.r * 0.55);
-            ball.y = clamp(ball.y, ball.r * 0.55, h - ball.r * 0.55);
+            const c = isNarrow ? 1.0 : 0.55;
+            ball.x = clamp(ball.x, ball.r * c, w - ball.r * c);
+            ball.y = clamp(ball.y, ball.r * c, h - ball.r * c);
           });
 
           assignGoals();
@@ -948,29 +1020,33 @@ GAMEWEB-CONTRACT:
           }
 
           // 吸附目标：在搜索框下方紧凑汇聚成有机向心簇（非僵硬网格）
+          const isNarrow = w < 640;
           const clusterCx = w / 2;
-          const clusterCy = clamp(h * 0.58, 180, h - 108);
+          const minTop = isNarrow ? h * 0.36 : h * 0.43;
+          const clusterCy = matched.length > 6
+            ? clamp(h * 0.61, minTop + 70, h - 120)
+            : clamp(h * 0.58, minTop + 50, h - 108);
           const avgR = matched.reduce((acc, b) => acc + b.r, 0) / matched.length;
           const goldenAngle = 2.399963229728653;
 
           const clusterTargets = matched.map((b, i) => {
             if (matched.length === 1) return { x: clusterCx, y: clusterCy };
-            const ringDist = i === 0 ? 0 : Math.sqrt(i) * (avgR * 1.48);
+            const ringDist = i === 0 ? 0 : Math.sqrt(i) * (avgR * (isNarrow ? 1.56 : 1.52));
             const theta = i * goldenAngle - Math.PI / 2;
             return {
-              x: clusterCx + Math.cos(theta) * ringDist * 1.18,
-              y: clusterCy + Math.sin(theta) * ringDist * 0.68
+              x: clusterCx + Math.cos(theta) * ringDist * (isNarrow ? 1.02 : 1.24),
+              y: clusterCy + Math.sin(theta) * ringDist * (isNarrow ? 0.92 : 0.72)
             };
           });
 
-          // 迭代解开簇内重叠，保持紧凑成团感
-          for (let iter = 0; iter < 24; iter++) {
+          // 充分解开簇内重叠，确保与物理碰撞半径留出余量，避免多球全命中时持续振荡
+          for (let iter = 0; iter < 48; iter++) {
             for (let i = 0; i < matched.length; i++) {
               for (let j = i + 1; j < matched.length; j++) {
                 let dx = clusterTargets[j].x - clusterTargets[i].x;
                 let dy = clusterTargets[j].y - clusterTargets[i].y;
                 const dist = Math.hypot(dx, dy) || 0.001;
-                const minDist = matched[i].r + matched[j].r + 6;
+                const minDist = matched[i].r + matched[j].r + (isNarrow ? 6 : 8);
                 if (dist < minDist) {
                   const push = (minDist - dist) / 2;
                   dx /= dist;
@@ -984,8 +1060,8 @@ GAMEWEB-CONTRACT:
             }
             for (let i = 0; i < matched.length; i++) {
               const r = matched[i].r;
-              clusterTargets[i].x = clamp(clusterTargets[i].x, r + 10, w - r - 10);
-              clusterTargets[i].y = clamp(clusterTargets[i].y, h * 0.44 + r * 0.65, h - r - 10);
+              clusterTargets[i].x = clamp(clusterTargets[i].x, r + 6, w - r - 6);
+              clusterTargets[i].y = clamp(clusterTargets[i].y, minTop + r * 0.65, h - r - 6);
             }
           }
 
@@ -1021,11 +1097,11 @@ GAMEWEB-CONTRACT:
             b.el.classList.toggle("is-dim", hasQuery && !b.match);
             b.el.dataset.match = b.match ? "1" : "0";
             b.el.dataset.picked = b.picked ? "1" : "0";
-            b.el.setAttribute("aria-pressed", (b.picked || b.match) ? "true" : "false");
+            b.el.setAttribute("aria-pressed", b.picked ? "true" : "false");
             let label = b.title;
-            if (b.picked && b.match) label += "，已选中，匹配";
+            if (b.picked && b.match) label += "，已选中，匹配搜索结果";
             else if (b.picked) label += "，已选中";
-            else if (b.match) label += "，匹配";
+            else if (b.match) label += "，匹配搜索结果";
             b.el.setAttribute("aria-label", label);
           }
         }
@@ -1033,9 +1109,15 @@ GAMEWEB-CONTRACT:
         function stepPhysics(dt) {
           const w = stage.clientWidth;
           const h = stage.clientHeight;
+          const isNarrow = w < 640;
           const spring = 14.5;
           const damping = Math.exp(-dt * 5.8);
+          const edgeC = isNarrow ? 1.0 : 0.55;
+          let maxMove = 0;
           let active = false;
+
+          const prevX = balls.map((b) => b.x);
+          const prevY = balls.map((b) => b.y);
 
           for (const b of balls) {
             const ax = (b.goalX - b.x) * spring;
@@ -1072,30 +1154,59 @@ GAMEWEB-CONTRACT:
                 const relVy = b.vy - a.vy;
                 const sepVel = relVx * nx + relVy * ny;
                 if (sepVel < 0) {
-                  const imp = sepVel * 0.55;
+                  const imp = sepVel * 0.52;
                   a.vx += nx * imp;
                   a.vy += ny * imp;
                   b.vx -= nx * imp;
                   b.vy -= ny * imp;
                 }
-                if (overlap > 0.4) active = true;
               }
             }
           }
 
-          for (const b of balls) {
-            const minX = b.r * 0.55;
-            const maxX = w - b.r * 0.55;
-            const minY = b.r * 0.55;
-            const maxY = h - b.r * 0.55;
+          for (let i = 0; i < balls.length; i++) {
+            const b = balls[i];
+            const minX = b.r * edgeC;
+            const maxX = w - b.r * edgeC;
+            const minY = b.r * edgeC;
+            const maxY = h - b.r * edgeC;
             if (b.x < minX) { b.x = minX; b.vx = Math.abs(b.vx) * 0.35; }
             if (b.x > maxX) { b.x = maxX; b.vx = -Math.abs(b.vx) * 0.35; }
             if (b.y < minY) { b.y = minY; b.vy = Math.abs(b.vy) * 0.35; }
             if (b.y > maxY) { b.y = maxY; b.vy = -Math.abs(b.vy) * 0.35; }
-            if (Math.abs(b.goalX - b.x) > 0.35 || Math.abs(b.goalY - b.y) > 0.35 ||
-                Math.hypot(b.vx, b.vy) > 1.2) {
+            const move = Math.hypot(b.x - prevX[i], b.y - prevY[i]);
+            const spd = Math.hypot(b.vx, b.vy);
+            if (move > maxMove) maxMove = move;
+            if (Math.abs(b.goalX - b.x) > 0.45 || Math.abs(b.goalY - b.y) > 0.45 || spd > 1.4) {
               active = true;
             }
+          }
+
+          if (!pointerDown) {
+            physElapsed += dt;
+            // 密集多球碰撞在 1.6s 后平滑增阻收敛，杜绝弹簧-碰撞微小振荡导致永久 rAF
+            if (physElapsed > 1.6) {
+              const brake = Math.exp(-dt * 9.5);
+              for (const b of balls) {
+                b.vx *= brake;
+                b.vy *= brake;
+              }
+            }
+            if (maxMove < 0.35 || physElapsed > 2.2) {
+              settleTime += dt;
+              if (settleTime > 0.28 || physElapsed > 2.55) {
+                for (const b of balls) {
+                  b.vx = 0;
+                  b.vy = 0;
+                }
+                return false;
+              }
+            } else {
+              settleTime = 0;
+            }
+          } else {
+            physElapsed = 0;
+            settleTime = 0;
           }
 
           return active;
@@ -1114,7 +1225,6 @@ GAMEWEB-CONTRACT:
           lastTime = now;
 
           const waveBusy = stepWave(dt);
-          assignGoals();
           const physBusy = stepPhysics(dt);
           renderBalls();
 
@@ -1133,6 +1243,8 @@ GAMEWEB-CONTRACT:
         function wake() {
           if (destroyed || isReduced()) return;
           calmTime = 0;
+          settleTime = 0;
+          physElapsed = 0;
           if (!raf) {
             lastTime = performance.now();
             root.dataset.rafActive = "1";
