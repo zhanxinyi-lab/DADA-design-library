@@ -10,14 +10,14 @@
     - 配置：window.EFFECT_CONFIG（加载本页前声明）或 mountEffect 的 config（浅合并默认值）：
       label: 底部主文案（默认 "音效"）；
       ariaLabel: 无障碍开关名（默认 "音效开关"）；
-      offText / onText: 状态语义文案（默认 "关" / "开"）；
+      offText / onText: 状态语义文案（默认 "关" / "开"），随 onChange(checked, { source, text }) 回传给宿主使用，不强制覆盖底部主文案 label；
       icons: 是否显示左右极简指示图标（默认 true）；
       trackWidth / trackHeight: 720×386 参考画幅下的轨道尺寸（默认 350 / 46）；
-      spikeCount: 驻留高刺主针数量（默认 7）；
+      spikeCount: 驻留高刺主针数量（默认 7，内部叠加副针构成 ≥20 根非均匀刺冠）；
       glowColor: [r, g, b] 轨道发光铜橙色（默认 [247, 131, 96]）；
       accentTextColor: [r, g, b] 开启态文字与指示色（默认 [232, 126, 86]）；
       durationScale: 动画时长倍率（默认 1）；
-      qualityExample: 游戏官网画质切换配置示例 { label: "画质", offText: "流畅", onText: "极致" }；
+      qualityExample: 仅供宿主参考的画质切换配置示例 { label: "画质", offText: "流畅", onText: "极致" }（非默认生效配置）；
       onChange: 状态变更回调 (checked, meta)。
     - 约束：0 外链；支持点击切换 + 按住拖拽（跟手滑动、尖刺压平、拖尾卫星珠、松手回弹）+ Enter/Space 键盘切换；
       role="switch" / aria-checked / focus-visible；prefers-reduced-motion 直达终态且停帧；
@@ -222,23 +222,34 @@
         var spikeSeeds = [];
         function rebuildSpikes() {
           spikeSeeds.length = 0;
-          var primary = Math.max(7, Math.round(cfg.spikeCount || 7));
-          var total = primary + 14; // dense overlapping hedgehog crown like frame_024
+          var primary = Math.max(8, Math.round(cfg.spikeCount || 7));
+          var total = primary + 20; // >=20 overlapping irregular spikes visibly above dome
           for (var i = 0; i < total; i++) {
             var isPrimary = i < primary;
-            var u = isPrimary
-              ? (i + 0.5) / primary * 2 - 1
-              : (hash1(i * 3.17) * 2 - 1) * 0.94;
-            var centerWeight = 1 - Math.abs(u) * 0.42;
+            // Non-uniform jittered angular spread (no rigid equal spacing)
+            var baseU = isPrimary
+              ? ((i + 0.5) / primary * 2 - 1) * 0.92 + (hash1(i * 13.7 + 1.1) - 0.5) * 0.24
+              : (hash1(i * 3.91 + 0.7) * 2 - 1) * 0.98;
+            var u = clamp(baseU, -0.98, 0.98);
+            var centerWeight = 1 - Math.abs(u) * 0.38;
             spikeSeeds.push({
               u: u,
               isPrimary: isPrimary,
-              hOff: isPrimary ? 13 + centerWeight * 15 : 7 + hash1(i * 7.3) * 10,
-              hOn: isPrimary ? 46 + centerWeight * 40 + hash1(i * 5.7) * 14 : 22 + centerWeight * 34 + hash1(i * 9.2) * 18,
-              baseW: isPrimary ? 21 + hash1(i * 2.3) * 8 : 15 + hash1(i * 4.1) * 7,
-              lean: u * (isPrimary ? 0.34 : 0.44) + (hash1(i * 11.7) - 0.5) * 0.16,
+              hOff: isPrimary ? 11 + centerWeight * 16 + hash1(i * 4.3) * 8 : 6 + centerWeight * 11 + hash1(i * 7.3) * 8,
+              // Wide height spread 25..100 for lush magnetic hedgehog silhouette
+              hOn: isPrimary
+                ? 54 + centerWeight * 36 + hash1(i * 5.7) * 18
+                : 26 + centerWeight * 38 + hash1(i * 9.2) * 26,
+              baseW: isPrimary ? 11 + hash1(i * 2.3) * 15 : 8 + hash1(i * 4.1) * 13,
+              lean: u * (0.28 + hash1(i * 6.9) * 0.34) + (hash1(i * 11.7) - 0.5) * 0.32,
+              curvL: 0.24 + hash1(i * 8.1) * 0.32,
+              curvR: 0.24 + hash1(i * 12.3) * 0.32,
+              glintShow: hash1(i * 19.3) > 0.45,
+              glintStart: 0.14 + hash1(i * 23.1) * 0.38,
+              glintLen: 0.14 + hash1(i * 29.7) * 0.28,
+              glintAlpha: 0.12 + hash1(i * 31.3) * 0.24,
               phase: hash1(i * 17.3) * Math.PI * 2,
-              depth: isPrimary ? 0.55 + hash1(i * 6.1) * 0.45 : hash1(i * 8.9) * 0.62
+              depth: isPrimary ? 0.48 + hash1(i * 6.1) * 0.52 : hash1(i * 8.9) * 0.72
             });
           }
           spikeSeeds.sort(function (a, b) { return a.depth - b.depth; });
@@ -246,15 +257,22 @@
         rebuildSpikes();
 
         var splashPts = [];
-        var SPLASH_COUNT = 32;
+        var SPLASH_COUNT = 64;
         for (var i = 0; i < SPLASH_COUNT; i++) {
           var ang = (i / SPLASH_COUNT) * Math.PI * 2;
+          // High-frequency fingered splatter tendrils matching original x103..575 / y118..385
+          var tendril =
+            Math.pow(Math.max(0, Math.sin(ang * 7 + 0.5)), 4) * 0.34 +
+            Math.pow(Math.max(0, Math.cos(ang * 11 - 0.9)), 6) * 0.28 +
+            Math.pow(Math.max(0, Math.sin(ang * 15 + 1.8)), 4) * 0.16;
           var lobe =
-            0.84 +
-            0.16 * Math.sin(ang * 4 + 0.6) +
-            0.14 * (hash1(i * 4.7 + 2.1) - 0.45) +
-            0.09 * Math.cos(ang * 7 - 0.8);
-          if (Math.sin(ang) > 0.18) lobe *= 1.14;
+            0.78 +
+            tendril +
+            0.14 * (hash1(i * 4.7 + 2.1) - 0.42) +
+            0.09 * Math.sin(ang * 5 - 0.4);
+          // Wider horizontal wings + longer lower spill
+          if (Math.sin(ang) > 0.18) lobe *= 1.24;
+          if (Math.abs(Math.cos(ang)) > 0.78 && Math.sin(ang) > -0.2) lobe *= 1.12;
           splashPts.push({ ang: ang, lobe: lobe });
         }
 
@@ -480,17 +498,19 @@
 
         function drawRippleWave(radius) {
           if (radius <= 1) return;
-          var waveX = rightX;
+          var waveX = lerp(cx, rightX, 0.25);
           var waveY = cy;
-          var maxR = Math.hypot(viewW, viewH) * 0.96;
-          var fadeOut = clamp(1 - (radius - maxR * 0.72) / (maxR * 0.28), 0, 1);
+          var maxR = Math.hypot(viewW, viewH) * 0.92;
+          var fadeOut = clamp(1 - (radius - maxR * 0.68) / (maxR * 0.32), 0, 1);
 
+          // Wide soft translucent concentric wave bands (no hard gray stroke lines)
           var rings = [
-            { off: 0, width: 12 * scale, color: "rgba(4,2,2," + (0.85 * fadeOut) + ")" },
-            { off: -5 * scale, width: 3.5 * scale, color: "rgba(182,178,176," + (0.48 * fadeOut) + ")" },
-            { off: -13 * scale, width: 9 * scale, color: "rgba(14,10,9," + (0.68 * fadeOut) + ")" },
-            { off: -21 * scale, width: 2.2 * scale, color: "rgba(145,140,138," + (0.34 * fadeOut) + ")" },
-            { off: -32 * scale, width: 14 * scale, color: "rgba(6,3,3," + (0.32 * fadeOut) + ")" }
+            { off: 28 * scale, width: 42 * scale, color: "rgba(22,14,12," + (0.28 * fadeOut) + ")" },
+            { off: 4 * scale, width: 28 * scale, color: "rgba(4,2,2," + (0.48 * fadeOut) + ")" },
+            { off: -10 * scale, width: 14 * scale, color: "rgba(130,124,120," + (0.20 * fadeOut) + ")" },
+            { off: -22 * scale, width: 24 * scale, color: "rgba(10,6,6," + (0.36 * fadeOut) + ")" },
+            { off: -38 * scale, width: 10 * scale, color: "rgba(165,160,156," + (0.14 * fadeOut) + ")" },
+            { off: -52 * scale, width: 32 * scale, color: "rgba(6,3,3," + (0.24 * fadeOut) + ")" }
           ];
           for (var j = 0; j < rings.length; j++) {
             var ring = rings[j];
@@ -506,15 +526,14 @@
 
         function drawSplashPuddle(env) {
           if (env <= 0.01) return;
-          var sx = cx - 2 * scale;
-          var sy = cy + 8 * scale;
-          var rxBase = (tw * 0.57 + 16 * scale) * lerp(0.58, 1.06, easeOutCubic(env));
-          var ryBase = (th * 1.48 + 20 * scale) * lerp(0.46, 1.18, easeOutCubic(env));
-          var alpha = clamp(env * 1.35, 0, 1);
+          var sx = cx - 8 * scale;
+          var sy = cy + 16 * scale;
+          // Reach original peak footprint x103..575 / y118..385
+          var rxBase = (tw * 0.60 + 20 * scale) * lerp(0.55, 1.04, easeOutCubic(env));
+          var ryBase = (th * 1.95 + 18 * scale) * lerp(0.45, 1.12, easeOutCubic(env));
 
           ctx.save();
           ctx.beginPath();
-          // Smooth closed quadratic midpoint spline for glossy organic liquid edge
           var pts = [];
           for (var k = 0; k < splashPts.length; k++) {
             var p = splashPts[k];
@@ -533,7 +552,7 @@
           }
           ctx.closePath();
 
-          // Cut out stadium track interior so glowing copper shines right through
+          // Subtract glowing stadium track interior via evenodd
           var rad = Math.min(tr, tw / 2, th / 2);
           ctx.moveTo(trackX + rad, trackY);
           ctx.lineTo(trackX + tw - rad, trackY);
@@ -546,28 +565,49 @@
           ctx.arcTo(trackX, trackY, trackX + rad, trackY, rad);
           ctx.closePath();
 
-          ctx.globalAlpha = alpha;
-          var pGrad = ctx.createRadialGradient(cx, cy, tr * 1.4, cx, cy, rxBase);
-          pGrad.addColorStop(0, "#3a1606");
-          pGrad.addColorStop(0.28, "#160703");
-          pGrad.addColorStop(0.65, "#080302");
-          pGrad.addColorStop(1, "#040202");
+          // Fully opaque thick dark ferrofluid puddle (NO ghosty translucent fade-in!)
+          var pGrad = ctx.createRadialGradient(cx, cy, tr * 1.15, cx, cy, rxBase);
+          pGrad.addColorStop(0, "#4c1c08");
+          pGrad.addColorStop(0.24, "#1e0903");
+          pGrad.addColorStop(0.54, "#0b0302");
+          pGrad.addColorStop(1, "#040101");
           ctx.fillStyle = pGrad;
           ctx.fill("evenodd");
 
+          // Subtle copper-soaked wet rim highlight inside puddle right around groove
+          ctx.save();
+          ctx.clip("evenodd");
+          stadiumPath(ctx, trackX - 5 * scale, trackY - 5 * scale, tw + 10 * scale, th + 10 * scale, tr + 5 * scale);
+          ctx.strokeStyle = "rgba(247,131,96,0.42)";
+          ctx.lineWidth = Math.max(2, 6 * scale);
+          ctx.stroke();
+
+          // Curved glossy wet reflection ribbon on upper puddle crest
+          ctx.beginPath();
+          ctx.arc(cx - 24 * scale, cy + 12 * scale, rxBase * 0.68, Math.PI * 1.24, Math.PI * 1.44);
+          ctx.strokeStyle = "rgba(255,244,236,0.22)";
+          ctx.lineWidth = Math.max(1.5, 4.5 * scale);
+          ctx.lineCap = "round";
+          ctx.stroke();
+          ctx.restore();
+
+          // 6 irregular satellite droplets (including bottom-right ~90px^2 signature drop)
           var drops = [
-            { x: cx + tw * 0.56 + 18 * scale, y: cy + th * 1.72, r: 7.5 * scale },
-            { x: cx - tw * 0.52 - 18 * scale, y: cy - th * 0.92, r: 4.5 * scale },
-            { x: cx + tw * 0.22, y: cy + th * 2.15, r: 5 * scale }
+            { x: cx + tw * 0.56 + 18 * scale, y: cy + th * 2.18, rx: 6.2 * scale, ry: 4.6 * scale, rot: 0.25 },
+            { x: cx - tw * 0.64 - 16 * scale, y: cy - th * 0.48, rx: 4.2 * scale, ry: 3.0 * scale, rot: -0.35 },
+            { x: cx + tw * 0.28, y: cy + th * 2.68, rx: 4.8 * scale, ry: 3.4 * scale, rot: 0.12 },
+            { x: cx - tw * 0.42, y: cy - th * 1.55, rx: 3.4 * scale, ry: 2.5 * scale, rot: 0.4 },
+            { x: cx + tw * 0.66, y: cy + th * 0.65, rx: 3.8 * scale, ry: 2.6 * scale, rot: -0.2 },
+            { x: cx - tw * 0.22, y: cy + th * 2.55, rx: 3.2 * scale, ry: 2.2 * scale, rot: 0.55 }
           ];
           for (var d = 0; d < drops.length; d++) {
             var dr = drops[d];
             ctx.beginPath();
-            ctx.ellipse(dr.x, dr.y, dr.r * 1.25, dr.r * 0.78, 0.2, 0, Math.PI * 2);
-            ctx.fillStyle = "#080404";
+            ctx.ellipse(dr.x, dr.y, dr.rx, dr.ry, dr.rot, 0, Math.PI * 2);
+            ctx.fillStyle = "#080302";
             ctx.fill();
             ctx.beginPath();
-            ctx.arc(dr.x - dr.r * 0.3, dr.y - dr.r * 0.22, dr.r * 0.26, 0, Math.PI * 2);
+            ctx.arc(dr.x - dr.rx * 0.28, dr.y - dr.ry * 0.26, Math.max(0.9, dr.rx * 0.24), 0, Math.PI * 2);
             ctx.fillStyle = "rgba(255,244,236,0.78)";
             ctx.fill();
           }
@@ -630,37 +670,46 @@
 
           if (spikeLevel > 0.03) {
             var breathe = running ? Math.sin(time * 5.2) * 0.04 : 0;
+            var eruptBurst = phase === "erupting" ? 1.12 : 1.0;
             for (var s = 0; s < spikeSeeds.length; s++) {
               var sp = spikeSeeds[s];
-              var sH = lerp(sp.hOff, sp.hOn, crownBoost) * (spikeLevel < 0.28 ? spikeLevel / 0.28 : 1);
+              var sH = lerp(sp.hOff, sp.hOn, crownBoost) * eruptBurst * (spikeLevel < 0.28 ? spikeLevel / 0.28 : 1);
               sH *= (1 + breathe * Math.sin(sp.phase + time * 4.1)) * scale;
               if (sH < 2 * scale) continue;
 
-              var sx = headX + sp.u * rx * 0.74;
-              var sy = bodyCy - ry * (0.04 + (1 - Math.abs(sp.u)) * 0.26);
-              var bw = sp.baseW * scale * (0.88 + crownBoost * 0.28);
+              var sx = headX + sp.u * rx * 0.78;
+              var sy = bodyCy - ry * (0.0 + (1 - Math.abs(sp.u)) * 0.28);
+              var bw = sp.baseW * scale * (0.9 + crownBoost * 0.28);
               var tipX = sx + sp.lean * sH * 0.68;
               var tipY = sy - sH;
 
               ctx.beginPath();
-              ctx.moveTo(sx - bw * 0.56, sy + 14 * scale);
-              ctx.quadraticCurveTo(sx - bw * 0.16, sy - sH * 0.42, tipX, tipY);
-              ctx.quadraticCurveTo(sx + bw * 0.16, sy - sH * 0.42, sx + bw * 0.56, sy + 14 * scale);
+              ctx.moveTo(sx - bw * 0.56, sy + 16 * scale);
+              ctx.quadraticCurveTo(sx - bw * sp.curvL, sy - sH * 0.44, tipX, tipY);
+              ctx.quadraticCurveTo(sx + bw * sp.curvR, sy - sH * 0.40, sx + bw * 0.56, sy + 16 * scale);
               ctx.closePath();
 
               var spGrad = ctx.createLinearGradient(sx - bw * 0.5, tipY, sx + bw * 0.5, sy);
-              spGrad.addColorStop(0, "#1a141d");
-              spGrad.addColorStop(0.5, "#050307");
-              spGrad.addColorStop(1, glowLevel > 0.2 ? "#220d06" : "#07060a");
+              spGrad.addColorStop(0, "#1d1620");
+              spGrad.addColorStop(0.48, "#050307");
+              spGrad.addColorStop(1, glowLevel > 0.2 ? "#260f07" : "#060508");
               ctx.fillStyle = spGrad;
               ctx.fill();
 
-              if (sp.isPrimary && sp.depth > 0.72) {
+              // Broken short micro-glints at varied positions/lengths (no uniform wire strokes)
+              if (sp.glintShow && sH > 18 * scale) {
+                var t0 = sp.glintStart;
+                var t1 = Math.min(0.92, t0 + sp.glintLen);
+                var gx0 = lerp(sx - bw * 0.14, tipX, t0);
+                var gy0 = lerp(sy + 4 * scale, tipY, t0);
+                var gx1 = lerp(sx - bw * 0.14, tipX, t1);
+                var gy1 = lerp(sy + 4 * scale, tipY, t1);
                 ctx.beginPath();
-                ctx.moveTo(sx - bw * 0.14, sy - sH * 0.12);
-                ctx.quadraticCurveTo(sx - bw * 0.06, sy - sH * 0.45, tipX, tipY + 2 * scale);
-                ctx.strokeStyle = "rgba(255,244,238," + (0.18 + crownBoost * 0.14) + ")";
-                ctx.lineWidth = Math.max(0.6, 0.95 * scale);
+                ctx.moveTo(gx0, gy0);
+                ctx.lineTo(gx1, gy1);
+                ctx.strokeStyle = "rgba(255,244,238," + (sp.glintAlpha * (0.65 + crownBoost * 0.35)) + ")";
+                ctx.lineWidth = Math.max(0.6, 1.0 * scale);
+                ctx.lineCap = "round";
                 ctx.stroke();
               }
             }
@@ -720,56 +769,67 @@
           ctx.closePath();
           ctx.clip();
 
+          // Multi-lobe organic ferrofluid dome (never a pure regular ellipse!)
           ctx.beginPath();
-          ctx.ellipse(headX, bodyCy + 1 * scale, rx, ry * 0.96, 0, 0, Math.PI * 2);
+          var domeSteps = 40;
+          var lobeAmp = lerp(0.055, 0.095, crownBoost) * (spikeLevel < 0.08 ? 0.45 : 1);
+          for (var di = 0; di <= domeSteps; di++) {
+            var da = (di / domeSteps) * Math.PI * 2;
+            var sinA = Math.sin(da);
+            var cosA = Math.cos(da);
+            var perturb =
+              1 +
+              lobeAmp * Math.sin(da * 3 + 0.5) +
+              lobeAmp * 0.55 * Math.cos(da * 5 - 0.8) +
+              (sinA < 0 ? 0.06 * Math.sin(da * 7 + 1.3) : 0);
+            var dx = headX + cosA * rx * perturb;
+            var dy = bodyCy + 1 * scale + sinA * ry * 0.98 * perturb;
+            if (di === 0) ctx.moveTo(dx, dy);
+            else ctx.lineTo(dx, dy);
+          }
           ctx.closePath();
 
           var domeGrad = ctx.createRadialGradient(
-            headX - rx * 0.24, bodyCy - ry * 0.38, rx * 0.08,
-            headX, bodyCy + ry * 0.1, rx * 1.18
+            headX - rx * 0.24, bodyCy - ry * 0.36, rx * 0.06,
+            headX, bodyCy + ry * 0.12, rx * 1.2
           );
-          domeGrad.addColorStop(0, "#1c1820");
-          domeGrad.addColorStop(0.32, "#060408");
-          domeGrad.addColorStop(0.84, "#030204");
+          domeGrad.addColorStop(0, "#241d28");
+          domeGrad.addColorStop(0.28, "#07040a");
+          domeGrad.addColorStop(0.78, "#020103");
           domeGrad.addColorStop(1, "#000000");
           ctx.fillStyle = domeGrad;
           ctx.fill();
 
           ctx.clip();
-          if (glowLevel > 0.02) {
-            var bounce = ctx.createLinearGradient(headX, baseY - 18 * scale, headX, baseY + 4 * scale);
-            bounce.addColorStop(0, "rgba(0,0,0,0)");
-            bounce.addColorStop(1, rgba(mixRgb(cfg.glowColor, [120, 42, 16], 0.55), 0.72 * glowLevel));
-            ctx.fillStyle = bounce;
-            ctx.fillRect(headX - rx * 1.2, baseY - 22 * scale, rx * 2.4, 30 * scale);
-          }
+          // Soft dark contact base blend + warm copper bounce (eliminates hard flat bottom line)
+          var baseBlend = ctx.createLinearGradient(headX, baseY - 22 * scale, headX, baseY + 5 * scale);
+          baseBlend.addColorStop(0, "rgba(0,0,0,0)");
+          baseBlend.addColorStop(0.68, glowLevel > 0.05 ? rgba(mixRgb(cfg.glowColor, [110, 36, 14], 0.6), 0.58 * glowLevel) : "rgba(0,0,0,0.45)");
+          baseBlend.addColorStop(1, glowLevel > 0.05 ? rgba(mixRgb(cfg.glowColor, [48, 16, 6], 0.68), 0.82 * glowLevel) : "rgba(0,0,0,0.72)");
+          ctx.fillStyle = baseBlend;
+          ctx.fillRect(headX - rx * 1.25, baseY - 24 * scale, rx * 2.5, 32 * scale);
 
-          var specAlpha = lerp(0.92, 0.56, crownBoost);
-          ctx.fillStyle = "rgba(255,252,248," + specAlpha + ")";
-          ctx.beginPath();
-          ctx.ellipse(
-            headX - rx * 0.24,
-            bodyCy - ry * 0.34,
-            rx * (spikeLevel < 0.12 ? 0.28 : 0.18),
-            ry * (spikeLevel < 0.12 ? 0.19 : 0.13),
-            -0.55, 0, Math.PI * 2
-          );
-          ctx.fill();
-
-          ctx.beginPath();
-          ctx.arc(headX - rx * 0.04, bodyCy + ry * 0.04, rx * 0.72, Math.PI * 1.12, Math.PI * 1.38);
-          ctx.strokeStyle = "rgba(255,248,244," + (0.62 * specAlpha) + ")";
-          ctx.lineWidth = Math.max(1.2, 2.8 * scale);
+          // 5 irregular curved/broken glossy white ribbon streaks (replaces rule ellipse + mirrored arcs)
+          var specAlpha = lerp(0.92, 0.62, crownBoost);
           ctx.lineCap = "round";
-          ctx.stroke();
-
-          ctx.beginPath();
-          ctx.arc(headX + rx * 0.06, bodyCy + ry * 0.06, rx * 0.78, Math.PI * 1.72, Math.PI * 1.89);
-          ctx.strokeStyle = glowLevel > 0.2
-            ? rgba(mixRgb(cfg.glowColor, [255, 226, 210], 0.5), 0.55 * glowLevel)
-            : "rgba(240,236,232,0.34)";
-          ctx.lineWidth = Math.max(1, 2 * scale);
-          ctx.stroke();
+          var ribbons = [
+            { x0: -0.52, y0: -0.14, cx: -0.34, cy: -0.54, x1: -0.06, y1: -0.62, w: 3.4, a: 0.90 },
+            { x0: -0.36, y0: -0.02, cx: -0.18, cy: -0.22, x1: 0.04, y1: -0.20, w: 2.0, a: 0.58 },
+            { x0: 0.14, y0: -0.58, cx: 0.34, cy: -0.50, x1: 0.48, y1: -0.26, w: 1.8, a: 0.44 },
+            { x0: -0.66, y0: 0.12, cx: -0.58, cy: -0.18, x1: -0.44, y1: -0.42, w: 1.5, a: 0.48 },
+            { x0: 0.22, y0: -0.14, cx: 0.40, cy: -0.08, x1: 0.54, y1: 0.12, w: 1.6, a: 0.36 }
+          ];
+          for (var ri = 0; ri < ribbons.length; ri++) {
+            var rb = ribbons[ri];
+            ctx.beginPath();
+            ctx.moveTo(headX + rb.x0 * rx, bodyCy + rb.y0 * ry);
+            ctx.quadraticCurveTo(headX + rb.cx * rx, bodyCy + rb.cy * ry, headX + rb.x1 * rx, bodyCy + rb.y1 * ry);
+            ctx.strokeStyle = ri === 2 && glowLevel > 0.2
+              ? rgba(mixRgb(cfg.glowColor, [255, 228, 212], 0.55), rb.a * specAlpha)
+              : "rgba(255,250,246," + (rb.a * specAlpha) + ")";
+            ctx.lineWidth = Math.max(1.0, rb.w * scale * (spikeLevel < 0.12 ? 1.35 : 1));
+            ctx.stroke();
+          }
 
           ctx.restore();
         }
@@ -828,12 +888,18 @@
 
           ctx.drawImage(bgLight, 0, 0, viewW, viewH);
 
-          var maxR = Math.hypot(viewW, viewH) * 0.96;
+          var maxR = Math.hypot(viewW, viewH) * 0.92;
           if (phase === "rippling") {
+            // Sync full-stage ambient darkening as ripple begins so no bright isolated cutout remains
             var rad = easeOutCubic(rippleProgress) * maxR;
             ctx.save();
+            ctx.globalAlpha = clamp(darkLevel * 0.72, 0, 0.85);
+            ctx.drawImage(bgDark, 0, 0, viewW, viewH);
+            ctx.restore();
+
+            ctx.save();
             ctx.beginPath();
-            ctx.arc(rightX, cy, Math.max(1, rad), 0, Math.PI * 2);
+            ctx.arc(lerp(cx, rightX, 0.25), cy, Math.max(1, rad), 0, Math.PI * 2);
             ctx.clip();
             ctx.drawImage(bgDark, 0, 0, viewW, viewH);
             ctx.restore();
@@ -964,8 +1030,9 @@
             tailPos = 1;
             glowLevel = 1;
             glowClipPos = 1;
-            splashProgress = Math.sin(ep * Math.PI * 0.65);
-            spikeLevel = lerp(0.42, 0.95, easeOutCubic(ep));
+            // Fast immediate burst: full opaque puddle right away (no ghost fade)
+            splashProgress = clamp(0.45 + ep * 0.65, 0, 1);
+            spikeLevel = lerp(0.55, 0.96, easeOutCubic(ep));
             beadPos = lerp(0.24, 0.56, ep);
             beadSize = lerp(7, 4.5, ep);
             if (ep >= 1) {
@@ -977,9 +1044,10 @@
             var rd = dur(0.42);
             var rp = clamp(phaseTime / rd, 0, 1);
             rippleProgress = rp;
-            darkLevel = easeOutCubic(rp);
-            splashProgress = Math.max(0, 1 - rp * 2.2);
-            spikeLevel = lerp(0.95, 1.0, rp);
+            darkLevel = easeOutCubic(clamp(rp * 1.18, 0, 1));
+            // Pull back splash puddle in lockstep with the expanding wave
+            splashProgress = Math.max(0, 1 - easeOutCubic(rp * 1.35));
+            spikeLevel = lerp(0.96, 1.0, rp);
             glowLevel = 1;
             beadPos = -1;
             beadSize = 0;
@@ -1112,6 +1180,7 @@
         }
 
         function onKeyDown(e) {
+          if (e.repeat) return;
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
             triggerToggle("keyboard");
@@ -1179,11 +1248,14 @@
             return {
               checked: checked,
               phase: phase,
+              phaseTime: Number(phaseTime.toFixed(4)),
               running: running,
               pos: Number(pos.toFixed(4)),
               spikeLevel: Number(spikeLevel.toFixed(4)),
               glowLevel: Number(glowLevel.toFixed(4)),
               darkLevel: Number(darkLevel.toFixed(4)),
+              splashProgress: Number(splashProgress.toFixed(4)),
+              rippleProgress: Number(rippleProgress.toFixed(4)),
               reducedMotion: reduceMotion
             };
           }
