@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<!--
+GAMEWEB-CONTRACT: adrien-rainbow-fluid (rainbow-edge fluid cursor follower)
+
+本文件是零依赖、零外链的单文件动效页。可作为 gameweb 首屏 Section 独立嵌入：
+
+  · 整体嵌入：将 class 为 effect-stage 的根容器连同本页 style 块与 script 块
+    放入任何 section；.effect-stage 用 position:absolute inset:0 铺满宿主容器，
+    宿主容器只要给 position:relative + 一个高度（如 100vh / 72vh）即可。
+  · 脚本挂载：调用 window.mountEffect(container, config)，返回
+    { destroy(), update(nextConfig), getConfig() }，销毁时彻底释放 rAF、
+    ResizeObserver、IntersectionObserver、事件监听及 WebGL 资源。
+  · iframe 预览：直接以本文件 URL 作为 iframe src，自动全屏挂载。
+
+配置契约 —— 在加载本脚本之前设置 window.EFFECT_CONFIG（或传入 mountEffect，全部可选）：
+  titleLines        string[]  主标题分行；以 * 包裹的片段渲染为斜体衬线花笔
+                              （默认 ["DADA", "*REALM*"]）
+  eyebrow           string    左上角眉标小字（默认 "DADA STUDIO · GAMEWEB"）
+  subtitle          string    左下角说明小字（默认工作室宣言短句）
+  bgColor           string    页面底色（默认 "#8f8f8f" 中性灰）
+  textColor         string    文字颜色（默认 "#f4f1ea" 暖白）
+  blobCoreColor     string    流体墨色内核颜色（默认 "#07070a"）
+  blobRadius        number    流体基础半径，CSS px，范围 24–220（默认 98）
+  chromaticStrength number    彩虹薄膜色散边缘强度，范围 0–2（默认 1.0）
+  hueShift          number    彩虹色带色相偏移，单位度，范围 -360–360（默认 0）
+  viscosity         number    跟随粘度/惯性，范围 0.02–0.6，越小越拖（默认 0.16）
+  idleMotion        number    无人操作时自主漂移幅度系数，范围 0–2（默认 1.0）
+  flowSpeed         number    流体波动与色散流速倍率，范围 0–3（默认 1.0）
+
+行为保证：
+  · 纯原生 WebGL fragment shader：多点轨迹 metaball 液态场 + 缎面褶皱法线高光
+    + 薄膜干涉彩虹色散边缘（暖金琥珀 / 青蓝 / 紫粉）；WebGL 不可用时自动降级
+    Canvas 2D，绝不黑屏。
+  · pointermove / pointerdown / pointerup / pointercancel / pointerleave，
+    桌面鼠标与触屏通用；.effect-stage 使用 touch-action: pan-y，不锁移动端纵滚，
+    不劫持滚轮。
+  · prefers-reduced-motion: reduce 时呈现静止的彩虹边缘液态构图且无 rAF 循环，
+    支持运行期偏好变化动态切换。
+  · document.hidden 与离屏（IntersectionObserver）时暂停 rAF 循环（停帧）。
+  · ResizeObserver + Math.min(devicePixelRatio, 2) 自适应容器与高清屏。
+-->
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DADA REALM — 彩虹边缘流体</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: #8f8f8f;
+    font-family: system-ui, sans-serif;
+    overflow: hidden;
+  }
+
+  .effect-stage {
+    position: absolute; inset: 0;
+    overflow: hidden;
+    touch-action: pan-y;
+    cursor: crosshair;
+    -webkit-user-select: none; user-select: none;
+  }
+  .effect-stage canvas {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    display: block;
+  }
+
+  /* ---------- 叠加文案层 ---------- */
+  .effect-copy {
+    position: absolute; inset: 0;
+    pointer-events: none;
+    color: #f4f1ea;
+    z-index: 2;
+  }
+  .serif {
+    font-family: 'Playfair Display', 'Didot', 'Bodoni MT', 'Noto Serif SC', Georgia, serif;
+  }
+
+  .eyebrow {
+    position: absolute; top: 26px; left: 32px;
+    font-size: 11px; letter-spacing: 0.32em;
+    text-transform: uppercase;
+    opacity: 0.85;
+    max-width: calc(55% - 32px);
+    line-height: 1.4;
+  }
+  .corner-tr {
+    position: absolute; top: 26px; right: 32px;
+    font-size: 11px; letter-spacing: 0.28em;
+    text-transform: uppercase;
+    opacity: 0.7;
+    text-align: right;
+    line-height: 1.4;
+  }
+
+  .hero {
+    position: absolute; top: 13%; left: 0; right: 0;
+    padding: 0 16px;
+    text-align: center;
+  }
+  .hero h1 {
+    font-weight: 400;
+    font-size: clamp(48px, 10.5vw, 148px);
+    line-height: 0.94;
+    letter-spacing: 0.015em;
+    text-transform: uppercase;
+  }
+  .hero h1 .ln { display: block; }
+  .hero h1 em {
+    font-style: italic;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+  }
+
+  .meta-row {
+    margin-top: 30px;
+    display: flex; justify-content: center; gap: clamp(24px, 6vw, 90px);
+    font-size: 10px; letter-spacing: 0.18em;
+    text-transform: uppercase;
+    opacity: 0.82;
+    font-family: system-ui, sans-serif;
+  }
+  .meta-row span { display: block; text-align: left; line-height: 1.7; white-space: pre-line; }
+
+  .corner-bl {
+    position: absolute; left: 32px; bottom: 30px;
+    font-size: 10px; letter-spacing: 0.16em;
+    text-transform: uppercase;
+    line-height: 1.75;
+    opacity: 0.8;
+    max-width: 300px;
+    white-space: pre-line;
+  }
+  .corner-br {
+    position: absolute; right: 32px; bottom: 30px;
+    font-size: 10px; letter-spacing: 0.26em;
+    text-transform: uppercase;
+    opacity: 0.7;
+    text-align: right;
+  }
+  .tick {
+    position: absolute; bottom: 30px;
+    font-size: 12px; opacity: 0.75;
+  }
+  .tick.l { left: 12px; }
+  .tick.r { right: 12px; }
+
+  @media (max-width: 640px) {
+    .meta-row { display: none; }
+    .eyebrow { top: 20px; left: 20px; font-size: 10px; letter-spacing: 0.2em; max-width: calc(58% - 20px); }
+    .corner-tr { top: 20px; right: 20px; font-size: 10px; letter-spacing: 0.18em; }
+    .hero { top: 18%; }
+    .hero h1 { font-size: clamp(44px, 14vw, 84px); }
+    .corner-bl { left: 26px; bottom: 26px; max-width: 52%; font-size: 9px; letter-spacing: 0.12em; }
+    .corner-br { right: 26px; bottom: 26px; font-size: 9px; letter-spacing: 0.16em; max-width: 36%; }
+    .tick { bottom: 26px; }
+    .tick.l { left: 8px; }
+    .tick.r { right: 8px; }
+  }
+  @media (max-width: 440px) {
+    .eyebrow { top: 18px; left: 16px; font-size: 9px; letter-spacing: 0.16em; max-width: 54%; }
+    .corner-tr { top: 18px; right: 16px; font-size: 9px; letter-spacing: 0.14em; }
+    .hero h1 { font-size: clamp(40px, 13.5vw, 60px); }
+    .corner-bl { left: 26px; bottom: 24px; max-width: 48%; font-size: 8.5px; letter-spacing: 0.08em; line-height: 1.55; }
+    .corner-br { right: 26px; bottom: 24px; font-size: 8.5px; letter-spacing: 0.12em; max-width: 34%; line-height: 1.55; }
+  }
+</style>
+</head>
+<body>
+<div class="effect-stage" id="stage">
+  <canvas id="fx"></canvas>
+  <div class="effect-copy serif" id="copy">
+    <div class="eyebrow" id="eyebrow"></div>
+    <div class="corner-tr">EST. MMXXVI<br>PLAYFIRST</div>
+    <div class="hero">
+      <h1 id="title"></h1>
+      <div class="meta-row" id="metaRow">
+        <span>(IN)HOUSE</span>
+        <span>Crafted in the void
+48.85° N — 2.35° E</span>
+        <span>▪ DADA Realm</span>
+        <span>Powered by the
+Dada Engine</span>
+      </div>
+    </div>
+    <div class="corner-bl" id="subtitle"></div>
+    <div class="corner-br">Scroll to enter</div>
+    <div class="tick l">⌐</div>
+    <div class="tick r">¬</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var DEFAULTS = {
+    titleLines: ['DADA', '*REALM*'],
+    eyebrow: 'DADA STUDIO · GAMEWEB',
+    subtitle: 'Interactive worlds & fluid motion —\nevery frame built to be remembered.',
+    bgColor: '#8f8f8f',
+    textColor: '#f4f1ea',
+    blobCoreColor: '#07070a',
+    blobRadius: 98,
+    chromaticStrength: 1.0,
+    hueShift: 0,
+    viscosity: 0.16,
+    idleMotion: 1.0,
+    flowSpeed: 1.0
+  };
+
+  function clamp(v, lo, hi, fallback) {
+    var n = Number(v);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(hi, Math.max(lo, n));
+  }
+
+  function safeHex(val, fallback) {
+    var s = String(val || '').trim();
+    if (/^#([0-9a-f]{6})$/i.test(s)) return s;
+    if (/^#([0-9a-f]{3})$/i.test(s)) {
+      return '#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
+    }
+    return fallback;
+  }
+
+  function normalizeConfig(raw) {
+    var src = raw && typeof raw === 'object' ? raw : {};
+    var titleLines = Array.isArray(src.titleLines)
+      ? src.titleLines.map(function (x) { return String(x); })
+      : (src.titleLines != null ? [String(src.titleLines)] : DEFAULTS.titleLines.slice());
+    if (!titleLines.length) titleLines = DEFAULTS.titleLines.slice();
+    return {
+      titleLines: titleLines,
+      eyebrow: src.eyebrow != null ? String(src.eyebrow) : DEFAULTS.eyebrow,
+      subtitle: src.subtitle != null ? String(src.subtitle) : DEFAULTS.subtitle,
+      bgColor: safeHex(src.bgColor, DEFAULTS.bgColor),
+      textColor: safeHex(src.textColor, DEFAULTS.textColor),
+      blobCoreColor: safeHex(src.blobCoreColor, DEFAULTS.blobCoreColor),
+      blobRadius: clamp(src.blobRadius, 24, 220, DEFAULTS.blobRadius),
+      chromaticStrength: clamp(src.chromaticStrength, 0, 2, DEFAULTS.chromaticStrength),
+      hueShift: clamp(src.hueShift, -360, 360, DEFAULTS.hueShift),
+      viscosity: clamp(src.viscosity, 0.02, 0.6, DEFAULTS.viscosity),
+      idleMotion: clamp(src.idleMotion, 0, 2, DEFAULTS.idleMotion),
+      flowSpeed: clamp(src.flowSpeed, 0, 3, DEFAULTS.flowSpeed)
+    };
+  }
+
+  function hexToRgb(hex) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(String(hex).trim());
+    if (!m) return [0.027, 0.027, 0.039];
+    var v = parseInt(m[1], 16);
+    return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
+  }
+
+  function shade(hex, mul) {
+    var c = hexToRgb(hex);
+    var r = Math.min(255, Math.max(0, Math.round(c[0] * 255 * mul)));
+    var g = Math.min(255, Math.max(0, Math.round(c[1] * 255 * mul)));
+    var b = Math.min(255, Math.max(0, Math.round(c[2] * 255 * mul)));
+    return 'rgb(' + r + ',' + g + ',' + b + ')';
+  }
+
+  function renderTitle(h1, lines) {
+    h1.textContent = '';
+    lines.forEach(function (line) {
+      var span = document.createElement('span');
+      span.className = 'ln';
+      // *segment* → 斜体花笔
+      String(line).split(/(\*[^*]+\*)/g).forEach(function (part) {
+        if (!part) return;
+        if (part.length > 1 && part.charAt(0) === '*' && part.charAt(part.length - 1) === '*') {
+          var em = document.createElement('em');
+          em.textContent = part.slice(1, -1);
+          span.appendChild(em);
+        } else {
+          span.appendChild(document.createTextNode(part));
+        }
+      });
+      h1.appendChild(span);
+    });
+  }
+
+  /* ================= WebGL Shaders ================= */
+  var VERT = [
+    'attribute vec2 aPos;',
+    'void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }'
+  ].join('\n');
+
+  var FRAG = [
+    'precision highp float;',
+    '',
+    'uniform vec2  uRes;',
+    'uniform float uTime;',
+    'uniform vec3  uBg;',
+    'uniform vec3  uCore;',
+    'uniform float uChroma;',
+    'uniform float uHueShift;',
+    'uniform float uRadius;',
+    'uniform float uSpeed;',
+    'uniform vec3  uBalls[9];',
+    '',
+    'vec3 mod289(vec3 x){ return x - floor(x * (1.0/289.0)) * 289.0; }',
+    'vec2 mod289(vec2 x){ return x - floor(x * (1.0/289.0)) * 289.0; }',
+    'vec3 permute(vec3 x){ return mod289(((x*34.0)+1.0)*x); }',
+    'float snoise(vec2 v){',
+    '  const vec4 C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);',
+    '  vec2 i  = floor(v + dot(v, C.yy));',
+    '  vec2 x0 = v - i + dot(i, C.xx);',
+    '  vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);',
+    '  vec4 x12 = x0.xyxy + C.xxzz;',
+    '  x12.xy -= i1;',
+    '  i = mod289(i);',
+    '  vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));',
+    '  vec3 m = max(0.5 - vec3(dot(x0,x0), dot(x12.xy,x12.xy), dot(x12.zw,x12.zw)), 0.0);',
+    '  m = m*m; m = m*m;',
+    '  vec3 x = 2.0 * fract(p * C.www) - 1.0;',
+    '  vec3 h = abs(x) - 0.5;',
+    '  vec3 ox = floor(x + 0.5);',
+    '  vec3 a0 = x - ox;',
+    '  m *= 1.79284291400159 - 0.85373472095314 * (a0*a0 + h*h);',
+    '  vec3 g;',
+    '  g.x = a0.x * x0.x + h.x * x0.y;',
+    '  g.yz = a0.yz * x12.xz + h.yz * x12.yw;',
+    '  return 130.0 * dot(m, g);',
+    '}',
+    '',
+    '// 油墨薄膜干涉调色板：暖金琥珀 → 柔粉紫 → 蓝紫 → 青蓝 → 暖金，贴近原作且避开刺眼霓虹绿',
+    'vec3 thinFilm(float x){',
+    '  x = fract(x) * 5.0;',
+    '  float i = floor(x);',
+    '  float f = fract(x);',
+    '  f = f * f * (3.0 - 2.0 * f);',
+    '  if (i < 0.5)      return mix(vec3(0.92, 0.65, 0.28), vec3(0.76, 0.44, 0.62), f);',
+    '  else if (i < 1.5) return mix(vec3(0.76, 0.44, 0.62), vec3(0.42, 0.34, 0.72), f);',
+    '  else if (i < 2.5) return mix(vec3(0.42, 0.34, 0.72), vec3(0.28, 0.70, 0.90), f);',
+    '  else if (i < 3.5) return mix(vec3(0.28, 0.70, 0.90), vec3(0.62, 0.78, 0.86), f);',
+    '  else              return mix(vec3(0.62, 0.78, 0.86), vec3(0.92, 0.65, 0.28), f);',
+    '}',
+    '',
+    'float metaballs(vec2 p){',
+    '  float f = 0.0;',
+    '  for (int i = 0; i < 9; i++) {',
+    '    vec2 d = p - uBalls[i].xy;',
+    '    float r = max(uBalls[i].z, 1.0);',
+    '    float rr = (r * r) / (dot(d, d) + r * r * 0.18);',
+    '    f += rr * rr * 1.15;',
+    '  }',
+    '  return f;',
+    '}',
+    '',
+    '// 有机液态场：低频大幅流动 + 速度驱动的边缘卷曲',
+    'float fullField(vec2 p, vec2 np){',
+    '  vec2 warp = vec2(',
+    '    snoise(np * 0.95 + vec2(uTime * 0.16, -uTime * 0.12)),',
+    '    snoise(np * 0.95 + vec2(-uTime * 0.14, uTime * 0.18) + 4.3)',
+    '  ) * (0.15 + uSpeed * 0.13);',
+    '  float wob = snoise((np + warp) * 1.22 + vec2(uTime * 0.20, -uTime * 0.15)) * (0.22 + uSpeed * 0.16)',
+    '            + snoise((np + warp) * 2.75 + vec2(-uTime * 0.27, uTime * 0.21)) * 0.08;',
+    '  return metaballs(p) + wob;',
+    '}',
+    '',
+    '// 缎面褶皱高度场（模拟厚重玻璃后的亮面黑墨折痕）',
+    'float silkFold(vec2 np){',
+    '  float w1 = snoise(np * 1.45 + vec2(uTime * 0.11, -uTime * 0.08));',
+    '  float w2 = snoise(np * 2.85 + vec2(-uTime * 0.15, uTime * 0.12) + w1 * 0.90);',
+    '  float ridge = 1.0 - abs(w2);',
+    '  return w1 * 0.55 + ridge * ridge * 0.92;',
+    '}',
+    '',
+    'void main(){',
+    '  vec2 frag = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);',
+    '  vec2 uv = frag / uRes;',
+    '  float vig = smoothstep(1.18, 0.20, length((uv - vec2(0.5, 0.46)) * vec2(1.05, 1.25)));',
+    '  vec3 col = uBg * (0.72 + 0.34 * vig);',
+    '  float grain = fract(sin(dot(frag, vec2(12.9898, 78.233))) * 43758.5453) * 0.010 - 0.005;',
+    '',
+    '  // 快速预剔除：远离所有 metaball 的像素跳过 snoise，大幅降低软/硬件耗时',
+    '  float baseField = metaballs(frag);',
+    '  if (baseField < 0.24) {',
+    '    gl_FragColor = vec4(col + grain, 1.0);',
+    '    return;',
+    '  }',
+    '',
+    '  float minRes = max(min(uRes.x, uRes.y), 1.0);',
+    '  vec2 np = frag / minRes * 3.0;',
+    '  float field = fullField(frag, np);',
+    '',
+    '  if (field < 0.58) {',
+    '    gl_FragColor = vec4(col + grain, 1.0);',
+    '    return;',
+    '  }',
+    '',
+    '  float e = 1.6;',
+    '  vec2 ex = vec2(e, 0.0) / minRes * 3.0;',
+    '  vec2 ey = vec2(0.0, e) / minRes * 3.0;',
+    '  float fx1 = fullField(frag + vec2(e, 0.0), np + ex);',
+    '  float fx0 = fullField(frag - vec2(e, 0.0), np - ex);',
+    '  float fy1 = fullField(frag + vec2(0.0, e), np + ey);',
+    '  float fy0 = fullField(frag - vec2(0.0, e), np - ey);',
+    '  vec2 grad = vec2(fx1 - fx0, fy1 - fy0);',
+    '  // 柔和限制内部梯度峰值，避免单个球心出现圆形鼓包高光',
+    '  vec2 rimGrad = grad / (1.0 + length(grad) * 0.55);',
+    '',
+    '  // 内部缎面褶皱梯度',
+    '  float silk = silkFold(np);',
+    '  float silkX = silkFold(np + ex * 1.4);',
+    '  float silkY = silkFold(np + ey * 1.4);',
+    '  vec2 silkGrad = vec2(silkX - silk, silkY - silk) * 1.15;',
+    '  vec3 n = normalize(vec3(-rimGrad * 0.72 - silkGrad, 1.0));',
+    '',
+    '  // 紧贴轮廓的薄膜干涉彩虹边缘（使用连续方向分量消除 atan ±π 接缝）',
+    '  float rimOut = smoothstep(0.72, 0.92, field) * (1.0 - smoothstep(0.96, 1.04, field));',
+    '  float rimGlow = smoothstep(0.62, 0.93, field) * (1.0 - smoothstep(0.95, 1.10, field));',
+    '  float rimIn  = smoothstep(0.99, 1.05, field) * (1.0 - smoothstep(1.09, 1.34, field));',
+    '  vec2 gDir = normalize(grad + vec2(1e-5, 0.0));',
+    '  float phase = snoise(np * 1.10 + uTime * 0.05) * 0.48 + (gDir.x * 0.22 - gDir.y * 0.18) + field * 0.78 + uHueShift;',
+    '  vec3 film = thinFilm(phase);',
+    '  float filmAmt = clamp((rimOut * 0.90 + rimGlow * 0.30 + rimIn * 0.60), 0.0, 1.0) * uChroma;',
+    '',
+    '  // 内部深色亮面墨核 + 尖锐缎面高光折痕',
+    '  float inside = smoothstep(0.98, 1.05, field);',
+    '  vec3 L1 = normalize(vec3(-0.46, -0.58, 0.68));',
+    '  vec3 L2 = normalize(vec3(0.55, 0.32, 0.76));',
+    '  vec3 H1 = normalize(L1 + vec3(0.0, 0.0, 1.0));',
+    '  vec3 H2 = normalize(L2 + vec3(0.0, 0.0, 1.0));',
+    '  float diff = max(dot(n, L1), 0.0);',
+    '  float spec1 = pow(max(dot(n, H1), 0.0), 56.0);',
+    '  float spec2 = pow(max(dot(n, H2), 0.0), 22.0);',
+    '  float fres = pow(1.0 - max(n.z, 0.0), 3.0);',
+    '  float foldSheen = smoothstep(0.58, 1.22, silk);',
+    '  float depth = smoothstep(1.12, 2.5, field);',
+    '',
+    '  vec3 ink = uCore;',
+    '  ink += vec3(0.11, 0.12, 0.15) * diff * (0.30 + foldSheen * 1.05);',
+    '  ink += vec3(0.84, 0.86, 0.90) * spec1 * (0.28 + foldSheen * 0.72);',
+    '  ink += vec3(0.30, 0.32, 0.38) * spec2 * foldSheen * 0.42;',
+    '  ink += film * fres * 0.34 * uChroma;',
+    '  ink *= 1.0 - depth * 0.40;',
+    '',
+    '  col = mix(col, mix(col, film, 0.86) + film * 0.12 * rimOut, filmAmt);',
+    '  col = mix(col, ink, inside);',
+    '  col += film * rimIn * inside * 0.28 * uChroma;',
+    '  col += grain;',
+    '',
+    '  gl_FragColor = vec4(col, 1.0);',
+    '}'
+  ].join('\n');
+
+  function compileShader(glCtx, type, src) {
+    var sh = glCtx.createShader(type);
+    if (!sh) return null;
+    glCtx.shaderSource(sh, src);
+    glCtx.compileShader(sh);
+    if (!glCtx.getShaderParameter(sh, glCtx.COMPILE_STATUS)) {
+      glCtx.deleteShader(sh);
+      return null;
+    }
+    return sh;
+  }
+
+  function createStageDOM(host) {
+    var existingStage = host.classList && host.classList.contains('effect-stage')
+      ? host
+      : host.querySelector('.effect-stage');
+
+    if (existingStage) {
+      var canvas = existingStage.querySelector('canvas');
+      var ownedCanvas = false;
+      if (!canvas) {
+        canvas = document.createElement('canvas');
+        existingStage.insertBefore(canvas, existingStage.firstChild);
+        ownedCanvas = true;
+      }
+      var copy = existingStage.querySelector('.effect-copy');
+      var eyebrow = existingStage.querySelector('#eyebrow, .eyebrow');
+      var subtitle = existingStage.querySelector('#subtitle, .corner-bl');
+      var title = existingStage.querySelector('#title, h1');
+      return {
+        stage: existingStage,
+        canvas: canvas,
+        copy: copy,
+        eyebrow: eyebrow,
+        subtitle: subtitle,
+        title: title,
+        ownedStage: false,
+        ownedCanvas: ownedCanvas
+      };
+    }
+
+    var stageEl = document.createElement('div');
+    stageEl.className = 'effect-stage';
+    var canvasEl = document.createElement('canvas');
+    var copyEl = document.createElement('div');
+    copyEl.className = 'effect-copy serif';
+    copyEl.innerHTML =
+      '<div class="eyebrow"></div>' +
+      '<div class="corner-tr">EST. MMXXVI<br>PLAYFIRST</div>' +
+      '<div class="hero"><h1></h1>' +
+      '<div class="meta-row">' +
+      '<span>(IN)HOUSE</span>' +
+      '<span>Crafted in the void\n48.85° N — 2.35° E</span>' +
+      '<span>▪ DADA Realm</span>' +
+      '<span>Powered by the\nDada Engine</span>' +
+      '</div></div>' +
+      '<div class="corner-bl"></div>' +
+      '<div class="corner-br">Scroll to enter</div>' +
+      '<div class="tick l">⌐</div>' +
+      '<div class="tick r">¬</div>';
+    stageEl.appendChild(canvasEl);
+    stageEl.appendChild(copyEl);
+    host.appendChild(stageEl);
+
+    return {
+      stage: stageEl,
+      canvas: canvasEl,
+      copy: copyEl,
+      eyebrow: copyEl.querySelector('.eyebrow'),
+      subtitle: copyEl.querySelector('.corner-bl'),
+      title: copyEl.querySelector('h1'),
+      ownedStage: true,
+      ownedCanvas: true
+    };
+  }
+
+  function mountEffect(container, initialConfig) {
+    var host = container || document.getElementById('stage') || document.body;
+    var dom = createStageDOM(host);
+    var stage = dom.stage;
+    var canvas = dom.canvas;
+    var CONFIG = normalizeConfig(initialConfig != null ? initialConfig : window.EFFECT_CONFIG);
+    var bgRgb = hexToRgb(CONFIG.bgColor);
+    var coreRgb = hexToRgb(CONFIG.blobCoreColor);
+
+    var destroyed = false;
+    var rafId = 0;
+    var inView = true;
+    var lastTs = performance.now();
+    var simTime = 0;
+    var W = 0, H = 0, DPR = 1;
+
+    var TRAIL = 9;
+    var nodes = [];
+    var radii = [];
+    var orbX = new Array(TRAIL).fill(0);
+    var orbY = new Array(TRAIL).fill(0);
+    var ballsArr = new Float32Array(TRAIL * 3);
+    var pointer = { x: null, y: null, active: false, lastMove: 0 };
+    var speedEma = 0;
+    var initialized = false;
+
+    var gl = null, prog = null, vs = null, fs = null, buf = null, uni = {};
+    var webglOk = false;
+    var ctx2d = null;
+
+    var mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    var reducedMotion = !!(mq && mq.matches);
+
+    var isStandalone = (stage === document.getElementById('stage') && stage.parentElement === document.body);
+
+    function applyConfigToDOM() {
+      if (isStandalone) document.body.style.background = CONFIG.bgColor;
+      stage.style.background = CONFIG.bgColor;
+      if (dom.copy) dom.copy.style.color = CONFIG.textColor;
+      if (dom.eyebrow) dom.eyebrow.textContent = CONFIG.eyebrow;
+      if (dom.subtitle) dom.subtitle.textContent = CONFIG.subtitle;
+      if (dom.title) renderTitle(dom.title, CONFIG.titleLines);
+      bgRgb = hexToRgb(CONFIG.bgColor);
+      coreRgb = hexToRgb(CONFIG.blobCoreColor);
+      chainConfig();
+    }
+
+    function chainConfig() {
+      var scale = 1;
+      if (W && H) scale = Math.max(0.5, Math.min(1.15, Math.min(W, H) / 760));
+      radii = [];
+      for (var i = 0; i < TRAIL; i++) {
+        radii.push(CONFIG.blobRadius * scale * (i === 0 ? 1.18 : Math.max(0.36, 0.95 - i * 0.07)));
+      }
+    }
+
+    function ensureNodes(cx, cy) {
+      if (initialized) return;
+      initialized = true;
+      nodes = [];
+      for (var i = 0; i < TRAIL; i++) nodes.push({ x: cx, y: cy });
+    }
+
+    function initGL() {
+      try {
+        gl = canvas.getContext('webgl', { alpha: false, antialias: true, preserveDrawingBuffer: false })
+          || canvas.getContext('experimental-webgl', { alpha: false, antialias: true });
+        if (!gl) return false;
+        vs = compileShader(gl, gl.VERTEX_SHADER, VERT);
+        fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG);
+        if (!vs || !fs) return false;
+        prog = gl.createProgram();
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
+        gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return false;
+        gl.useProgram(prog);
+
+        buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+        var loc = gl.getAttribLocation(prog, 'aPos');
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+        ['uRes', 'uTime', 'uBg', 'uCore', 'uChroma', 'uHueShift', 'uRadius', 'uSpeed', 'uBalls'].forEach(function (name) {
+          uni[name] = gl.getUniformLocation(prog, name);
+        });
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
+
+    function init2D() {
+      try {
+        ctx2d = canvas.getContext('2d');
+        return !!ctx2d;
+      } catch (err) {
+        return false;
+      }
+    }
+
+    function drawGL(time) {
+      if (!gl || !prog) return;
+      for (var i = 0; i < TRAIL; i++) {
+        ballsArr[i * 3] = (nodes[i].x + orbX[i]) * DPR;
+        ballsArr[i * 3 + 1] = (H - nodes[i].y - orbY[i]) * DPR;
+        ballsArr[i * 3 + 2] = radii[i] * DPR;
+      }
+      gl.useProgram(prog);
+      gl.uniform2f(uni.uRes, canvas.width, canvas.height);
+      gl.uniform1f(uni.uTime, time);
+      gl.uniform3f(uni.uBg, bgRgb[0], bgRgb[1], bgRgb[2]);
+      gl.uniform3f(uni.uCore, coreRgb[0], coreRgb[1], coreRgb[2]);
+      gl.uniform1f(uni.uChroma, CONFIG.chromaticStrength);
+      gl.uniform1f(uni.uHueShift, CONFIG.hueShift / 360.0);
+      gl.uniform1f(uni.uSpeed, speedEma);
+      gl.uniform1f(uni.uRadius, radii[0] * DPR);
+      gl.uniform3fv(uni.uBalls, ballsArr);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    function draw2D(time) {
+      if (!ctx2d) return;
+      ctx2d.setTransform(DPR, 0, 0, DPR, 0, 0);
+      var g0 = ctx2d.createRadialGradient(W * 0.5, H * 0.46, 0, W * 0.5, H * 0.46, Math.max(W, H) * 0.72);
+      g0.addColorStop(0, shade(CONFIG.bgColor, 1.06));
+      g0.addColorStop(1, shade(CONFIG.bgColor, 0.72));
+      ctx2d.globalCompositeOperation = 'source-over';
+      ctx2d.fillStyle = g0;
+      ctx2d.fillRect(0, 0, W, H);
+
+      var cx = nodes[0].x, cy = nodes[0].y;
+      var R = radii[0] * 1.28;
+      var hue = ((time * 22 + cx * 0.25 + cy * 0.18 + CONFIG.hueShift) % 360 + 360) % 360;
+
+      // 暖金琥珀 / 紫粉 / 青蓝柔光外环
+      if (CONFIG.chromaticStrength > 0) {
+        var palette = [
+          (34 + CONFIG.hueShift + 360) % 360,
+          (202 + CONFIG.hueShift + 360) % 360,
+          (285 + CONFIG.hueShift + 360) % 360
+        ];
+        for (var ring = 0; ring < 3; ring++) {
+          var ang = ring * 2.1 + time * 0.35;
+          var ox = Math.cos(ang) * R * 0.12;
+          var oy = Math.sin(ang) * R * 0.12;
+          var rr = R * 1.18;
+          var hh = (palette[ring] + (hue * 0.08)) % 360;
+          var gRing = ctx2d.createRadialGradient(cx + ox, cy + oy, R * 0.65, cx + ox, cy + oy, rr);
+          gRing.addColorStop(0, 'hsla(' + hh.toFixed(1) + ',82%,52%,0)');
+          gRing.addColorStop(0.58, 'hsla(' + hh.toFixed(1) + ',82%,56%,' + (0.42 * CONFIG.chromaticStrength).toFixed(3) + ')');
+          gRing.addColorStop(1, 'hsla(' + hh.toFixed(1) + ',82%,52%,0)');
+          ctx2d.fillStyle = gRing;
+          ctx2d.beginPath();
+          ctx2d.arc(cx + ox, cy + oy, rr, 0, Math.PI * 2);
+          ctx2d.fill();
+        }
+      }
+
+      // 液态拖尾墨核链
+      for (var i = TRAIL - 1; i >= 0; i--) {
+        var ndx = nodes[i].x + orbX[i];
+        var ndy = nodes[i].y + orbY[i];
+        var r = radii[i] * (1 + Math.sin(time * 1.4 + i * 1.7) * 0.06);
+        var gb = ctx2d.createRadialGradient(ndx - r * 0.28, ndy - r * 0.3, r * 0.06, ndx, ndy, r);
+        gb.addColorStop(0, shade(CONFIG.blobCoreColor, 4.2));
+        gb.addColorStop(0.42, CONFIG.blobCoreColor);
+        gb.addColorStop(1, shade(CONFIG.blobCoreColor, 0.55));
+        ctx2d.fillStyle = gb;
+        ctx2d.beginPath();
+        ctx2d.arc(ndx, ndy, r, 0, Math.PI * 2);
+        ctx2d.fill();
+      }
+
+      // 湿润缎面高光
+      ctx2d.globalCompositeOperation = 'screen';
+      var gs = ctx2d.createRadialGradient(cx - R * 0.18, cy - R * 0.22, 0, cx - R * 0.18, cy - R * 0.22, R * 0.36);
+      gs.addColorStop(0, 'rgba(220,226,236,0.42)');
+      gs.addColorStop(1, 'rgba(220,226,236,0)');
+      ctx2d.fillStyle = gs;
+      ctx2d.beginPath();
+      ctx2d.arc(cx - R * 0.18, cy - R * 0.22, R * 0.36, 0, Math.PI * 2);
+      ctx2d.fill();
+      ctx2d.globalCompositeOperation = 'source-over';
+    }
+
+    function renderCurrent(time) {
+      if (!W || !H) return;
+      if (webglOk) drawGL(time);
+      else if (ctx2d) draw2D(time);
+    }
+
+    function freezeNodes() {
+      var cx = W * 0.44, cy = H * 0.50;
+      var scale = Math.max(0.5, Math.min(1.15, Math.min(W, H) / 760));
+      var rad = CONFIG.blobRadius * scale;
+      nodes = [];
+      var offsets = [
+        [0, 0], [-0.48, 0.12], [-0.90, 0.28], [0.42, 0.10],
+        [0.82, 0.26], [-0.22, -0.28], [0.22, -0.34], [-1.22, 0.40], [1.14, 0.38]
+      ];
+      for (var i = 0; i < TRAIL; i++) {
+        nodes.push({ x: cx + offsets[i][0] * rad, y: cy + offsets[i][1] * rad });
+        orbX[i] = 0;
+        orbY[i] = 0;
+      }
+      initialized = true;
+      speedEma = 0.22;
+    }
+
+    function drawStaticFrame() {
+      if (!W || !H) return;
+      freezeNodes();
+      renderCurrent(4.2);
+    }
+
+    function stepTrail(dt, time) {
+      if (!initialized) ensureNodes(W * 0.5, H * 0.48);
+      var idleAmp = Math.min(W, H) * 0.16 * CONFIG.idleMotion;
+      var idleX = W * 0.5 + Math.cos(time * 0.31) * idleAmp;
+      var idleY = H * 0.50 + Math.sin(time * 0.47) * idleAmp * 0.56;
+      var recentlyActive = pointer.active && (performance.now() - pointer.lastMove < 3200);
+      var tx, ty;
+      if (recentlyActive && pointer.x != null) {
+        tx = pointer.x + Math.cos(time * 0.9) * idleAmp * 0.05;
+        ty = pointer.y + Math.sin(time * 1.1) * idleAmp * 0.04;
+      } else {
+        tx = idleX;
+        ty = idleY;
+      }
+
+      var step = Math.min(dt, 50) / 16.667;
+      var k0 = 1 - Math.pow(1 - CONFIG.viscosity, step);
+      var n0 = nodes[0];
+      var prevX = n0.x, prevY = n0.y;
+      n0.x += (tx - n0.x) * k0;
+      n0.y += (ty - n0.y) * k0;
+      var v = Math.hypot(n0.x - prevX, n0.y - prevY) / Math.max(dt, 1) * 1000;
+      speedEma += (Math.min(1, v / 420) - speedEma) * 0.08 * step;
+      for (var i = 1; i < TRAIL; i++) {
+        var ki = 1 - Math.pow(1 - Math.max(0.045, CONFIG.viscosity * (1 - i * 0.058)), step);
+        nodes[i].x += (nodes[i - 1].x - nodes[i].x) * ki;
+        nodes[i].y += (nodes[i - 1].y - nodes[i].y) * ki;
+      }
+      for (var j = 0; j < TRAIL; j++) {
+        var ph = time * (0.5 + j * 0.07) + j * 2.1;
+        var amp = j === 0 ? 0 : CONFIG.idleMotion;
+        orbX[j] = Math.cos(ph) * 10.5 * amp;
+        orbY[j] = Math.sin(ph * 1.3) * 8.0 * amp;
+      }
+    }
+
+    function stopLoop() {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    }
+
+    function shouldAnimate() {
+      return !destroyed && !reducedMotion && !document.hidden && inView;
+    }
+
+    function frame(now) {
+      if (!shouldAnimate()) {
+        rafId = 0;
+        return;
+      }
+      var dt = now - lastTs;
+      lastTs = now;
+      simTime += (Math.min(Math.max(dt, 0), 50) / 1000) * CONFIG.flowSpeed;
+      stepTrail(dt, simTime);
+      renderCurrent(simTime);
+      rafId = requestAnimationFrame(frame);
+    }
+
+    function startLoop() {
+      if (rafId || !shouldAnimate()) return;
+      ensureNodes(W * 0.5, H * 0.50);
+      lastTs = performance.now();
+      rafId = requestAnimationFrame(frame);
+    }
+
+    function resize() {
+      if (destroyed) return;
+      var rect = stage.getBoundingClientRect();
+      W = Math.max(1, rect.width);
+      H = Math.max(1, rect.height);
+      DPR = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(W * DPR);
+      canvas.height = Math.round(H * DPR);
+      chainConfig();
+      if (gl) gl.viewport(0, 0, canvas.width, canvas.height);
+      if (reducedMotion || !shouldAnimate()) drawStaticFrame();
+    }
+
+    function updatePointer(e) {
+      var r = stage.getBoundingClientRect();
+      pointer.x = e.clientX - r.left;
+      pointer.y = e.clientY - r.top;
+      pointer.active = true;
+      pointer.lastMove = performance.now();
+      ensureNodes(pointer.x, pointer.y);
+    }
+
+    function onPointerMove(e) { updatePointer(e); }
+    function onPointerDown(e) { updatePointer(e); }
+    function onPointerUp() { pointer.active = false; }
+    function onPointerCancel() { pointer.active = false; }
+    function onPointerLeave() { pointer.active = false; }
+
+    function onVisibilityChange() {
+      if (document.hidden) stopLoop();
+      else if (reducedMotion) drawStaticFrame();
+      else startLoop();
+    }
+
+    function onMotionChange(e) {
+      reducedMotion = !!(e && e.matches);
+      if (reducedMotion) {
+        stopLoop();
+        drawStaticFrame();
+      } else {
+        startLoop();
+      }
+    }
+
+    /* ================= 初始化 ================= */
+    applyConfigToDOM();
+    webglOk = initGL();
+    if (!webglOk) {
+      gl = null;
+      init2D();
+    }
+    resize();
+
+    stage.addEventListener('pointermove', onPointerMove, { passive: true });
+    stage.addEventListener('pointerdown', onPointerDown, { passive: true });
+    stage.addEventListener('pointerup', onPointerUp, { passive: true });
+    stage.addEventListener('pointercancel', onPointerCancel, { passive: true });
+    stage.addEventListener('pointerleave', onPointerLeave, { passive: true });
+    window.addEventListener('resize', resize);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    var ro = null;
+    if (window.ResizeObserver) {
+      ro = new ResizeObserver(resize);
+      ro.observe(stage);
+    }
+
+    var io = null;
+    if (window.IntersectionObserver) {
+      io = new IntersectionObserver(function (entries) {
+        if (!entries || !entries.length) return;
+        inView = entries[0].isIntersecting !== false;
+        if (!inView) stopLoop();
+        else if (reducedMotion) drawStaticFrame();
+        else startLoop();
+      }, { threshold: 0 });
+      io.observe(stage);
+    }
+
+    if (mq) {
+      if (mq.addEventListener) mq.addEventListener('change', onMotionChange);
+      else if (mq.addListener) mq.addListener(onMotionChange);
+    }
+
+    if (reducedMotion) {
+      drawStaticFrame();
+    } else {
+      startLoop();
+    }
+
+    return {
+      update: function (nextConfig) {
+        if (destroyed) return;
+        CONFIG = normalizeConfig(Object.assign({}, CONFIG, nextConfig || {}));
+        applyConfigToDOM();
+        if (reducedMotion || !shouldAnimate()) drawStaticFrame();
+        else renderCurrent(simTime);
+      },
+      getConfig: function () {
+        return Object.assign({}, CONFIG, { titleLines: CONFIG.titleLines.slice() });
+      },
+      destroy: function () {
+        if (destroyed) return;
+        destroyed = true;
+        stopLoop();
+        stage.removeEventListener('pointermove', onPointerMove);
+        stage.removeEventListener('pointerdown', onPointerDown);
+        stage.removeEventListener('pointerup', onPointerUp);
+        stage.removeEventListener('pointercancel', onPointerCancel);
+        stage.removeEventListener('pointerleave', onPointerLeave);
+        window.removeEventListener('resize', resize);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        if (ro) { ro.disconnect(); ro = null; }
+        if (io) { io.disconnect(); io = null; }
+        if (mq) {
+          if (mq.removeEventListener) mq.removeEventListener('change', onMotionChange);
+          else if (mq.removeListener) mq.removeListener(onMotionChange);
+        }
+        if (gl) {
+          try {
+            if (buf) gl.deleteBuffer(buf);
+            if (prog) gl.deleteProgram(prog);
+            if (vs) gl.deleteShader(vs);
+            if (fs) gl.deleteShader(fs);
+            var loseExt = gl.getExtension('WEBGL_lose_context');
+            if (loseExt) loseExt.loseContext();
+          } catch (e) {}
+          gl = null; prog = null; vs = null; fs = null; buf = null;
+        }
+        ctx2d = null;
+        if (dom.ownedStage && stage.parentNode) {
+          stage.parentNode.removeChild(stage);
+        } else if (dom.ownedCanvas && canvas.parentNode) {
+          canvas.parentNode.removeChild(canvas);
+        }
+      }
+    };
+  }
+
+  window.mountEffect = mountEffect;
+
+  // 独立打开本页时自动挂载；若已存在挂载容器则直接运行
+  if (document.getElementById('stage')) {
+    mountEffect(document.getElementById('stage'), window.EFFECT_CONFIG);
+  }
+})();
+</script>
+</body>
+</html>
