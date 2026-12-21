@@ -1,83 +1,173 @@
 <!doctype html>
 <html lang="zh-CN">
+<!-- GAMEWEB-CONTRACT: DADA 镂空大字随滚动重组（滚动叙事 / 标题字效）
+     用法：
+       1) 独立预览：直接打开本文件，会自动以 window.EFFECT_CONFIG 挂载到内置 .scroll-track。
+       2) 嵌入长页：将本文件样式与脚本引入后调用：
+          const api = window.mountEffect(container, {
+            word: 'DADA',                     // 任意大写字母/数字字符串，自动生成几何镂空字形
+            letters: null,                    // 可选自定义 SVG 路径数组 [{ d, width }]，优先于 word
+            captions: ['...', '...', '...'],  // 3 条穿行说明文案（data-cap="0..2"）
+            cardTitles: ['...', '...'],       // 2 张卡片标题（data-cardtitle="0..1"）
+            cardTexts: ['...', '...'],        // 2 张卡片正文（data-cardtext="0..1"）
+            footnote: ['DADA', '随滚动上升', '从字腔穿过'], // 底部 3 个小注
+            letterColor: '#f5f5f2',           // 大字与底线颜色
+            bg: '#0c0c0c',                    // 轨道与舞台背景色
+            textColor: '#f4f4f1',             // 说明文字颜色
+            hintColor: '#bdbdb8',             // 顶部提示文字颜色
+            trackHeight: '300vh',             // 滚动轨道高度（越大越慢越稳）
+            hint: '自然向下滚动。字母从下沿升到顶上。',
+            ariaLabel: '镂空字母滚动重组',
+          });
+          返回值：{ getConfig(), update(nextConfig), destroy(), setProgress(p) }
+          destroy() 会完整清理 scroll / resize / matchMedia / ResizeObserver / rAF 监听及动态创建的 DOM。
+     布局注意：父级祖先元素不要设置 overflow: hidden，否则 sticky 舞台无法吸附。
+     交互：纯自然页面滚动驱动（passive scroll 监听，绝不劫持滚轮/触摸/键盘）。
+     无障碍：支持 ARIA progressbar 语义、aria-live、focus-visible 与 prefers-reduced-motion: reduce。
+     零外链自包含。 -->
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>镂空字母随滚动让开</title>
-  <style>
+  <title>DADA 镂空字母随滚动重组</title>
+  <style id="stencil-letter-scroll-style">
     * { box-sizing: border-box; }
     html, body {
       margin: 0;
-      height: 100%;
-      overflow: hidden;
+      padding: 0;
       background: #0c0c0c;
       color: #f4f4f1;
-      font: 15px/1.4 system-ui, "Segoe UI", sans-serif;
+      font: 15px/1.4 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
     }
-    #stage {
-      position: fixed;
-      inset: 0;
+    .sls-track {
+      position: relative;
+      width: 100%;
+      height: var(--track-h, 300vh);
+      background: var(--sls-bg, #0c0c0c);
+      color: var(--sls-text, #f4f4f1);
+      font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    .sls-stage {
+      position: sticky;
+      top: 0;
+      width: 100%;
+      height: 100vh;
+      height: 100svh;
       overflow: hidden;
-      background: #0c0c0c;
-      touch-action: none;
-      cursor: ns-resize;
+      background: var(--sls-bg, #0c0c0c);
     }
-    #stage:focus { outline: none; }
-    #stage:focus-visible { outline: 2px solid #f4f4f1; outline-offset: -6px; }
-    #stream, #word { position: absolute; left: 0; top: 0; pointer-events: none; }
-    #stream { width: 100%; height: 100%; }
-    #word { display: block; overflow: visible; }
-    .piece {
+    .sls-stage:focus { outline: none; }
+    .sls-stage:focus-visible { outline: 2px solid var(--sls-text, #f4f4f1); outline-offset: -6px; }
+    .sls-stream {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      pointer-events: none;
+      will-change: transform;
+    }
+    .sls-lockup {
+      position: absolute;
+      left: 0;
+      top: 0;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      pointer-events: none;
+      will-change: transform;
+    }
+    .sls-word {
+      display: block;
+      width: 100%;
+      height: auto;
+      overflow: visible;
+    }
+    .sls-rule {
+      width: 100%;
+      height: 2px;
+      margin-top: clamp(6px, 1.2vh, 14px);
+      background: var(--sls-letter, #f5f5f2);
+    }
+    .sls-footnotes {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-top: clamp(4px, 0.8vh, 10px);
+      font-size: clamp(11px, 1.25vw, 14px);
+      line-height: 1.2;
+      letter-spacing: 0.04em;
+      color: var(--sls-letter, #f5f5f2);
+      white-space: nowrap;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.75);
+    }
+    .sls-footnotes span:nth-child(2) { text-align: center; }
+    .sls-footnotes span:nth-child(3) { text-align: right; }
+    .sls-piece {
       position: absolute;
       left: 50%;
+      width: 100%;
       transform: translateX(-50%);
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 10px;
+      padding: 0 12px;
     }
-    .pair { display: flex; gap: 22px; align-items: center; }
-    .disk {
-      width: min(28vh, 168px);
-      height: min(28vh, 168px);
+    .sls-pair { display: flex; gap: clamp(12px, 3vw, 22px); align-items: center; }
+    .sls-disk {
+      width: min(28vh, 168px, 34vw);
+      height: min(28vh, 168px, 34vw);
       border-radius: 50%;
       display: block;
+      flex: 0 0 auto;
     }
-    .disk.sm { width: min(9vh, 54px); height: min(9vh, 54px); }
-    .bar {
-      width: min(52vw, 460px);
-      height: 26px;
+    .sls-disk.sm {
+      width: min(9vh, 54px, 14vw);
+      height: min(9vh, 54px, 14vw);
+    }
+    .sls-bar {
+      width: min(52vw, 460px, calc(100% - 24px));
+      height: clamp(18px, 3vh, 26px);
       border-radius: 999px;
       background: #d7d2c8;
     }
-    .tri {
+    .sls-tri {
       width: 0;
       height: 0;
-      border-left: min(11vh, 78px) solid transparent;
-      border-right: min(11vh, 78px) solid transparent;
-      border-bottom: min(16vh, 118px) solid #cbbba6;
+      border-left: min(11vh, 78px, 18vw) solid transparent;
+      border-right: min(11vh, 78px, 18vw) solid transparent;
+      border-bottom: min(16vh, 118px, 26vw) solid #cbbba6;
     }
-    .sq { width: min(14vh, 96px); height: min(14vh, 96px); background: #9aab9a; }
-    .card, .slab {
-      width: min(42vw, 300px);
+    .sls-card, .sls-slab {
+      width: min(82vw, 300px);
       background: #f3f0e8;
       color: #1a1a1a;
       padding: 16px 16px 14px;
     }
-    .card b, .slab b { display: block; font-size: 15px; font-weight: 650; }
-    .card span, .slab span { display: block; margin-top: 6px; font-size: 13px; line-height: 1.45; }
-    .cap { margin: 0; font-size: 13px; letter-spacing: 0.04em; color: #f4f4f1; }
-    #hint {
+    .sls-card b, .sls-slab b { display: block; font-size: 15px; font-weight: 650; }
+    .sls-card span, .sls-slab span { display: block; margin-top: 6px; font-size: 13px; line-height: 1.45; }
+    .sls-cap {
+      margin: 0;
+      font-size: clamp(12px, 1.4vw, 13px);
+      letter-spacing: 0.04em;
+      color: var(--sls-text, #f4f4f1);
+      text-align: center;
+    }
+    .sls-hint {
       position: absolute;
       left: 16px;
       top: 14px;
+      z-index: 3;
       margin: 0;
       max-width: calc(100% - 32px);
       font-size: 12px;
-      color: #bdbdb8;
+      color: var(--sls-hint, #bdbdb8);
       pointer-events: none;
     }
-    .sr {
+    .sls-sr {
       position: absolute;
       width: 1px;
       height: 1px;
@@ -91,77 +181,154 @@
   </style>
 </head>
 <body>
-  <div id="stage" tabindex="0" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="字母贴着下沿" aria-label="镂空字母滚动">
-    <div id="stream">
-      <div class="piece" data-anchor="0.74">
-        <span class="disk sm" style="background:#e4dfd6"></span>
-        <span class="bar"></span>
-      </div>
-      <div class="piece" data-anchor="1.00">
-        <div class="pair">
-          <span class="disk" style="background:#d9d3c7"></span>
-          <span class="disk" style="background:#c8b8a4"></span>
+  <div class="scroll-track sls-track" id="track" data-standalone-stage="true">
+    <div class="effect-stage sls-stage" id="stage" tabindex="0" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="字母贴着下沿" aria-label="镂空字母滚动重组">
+      <div class="sls-stream" id="stream">
+        <div class="sls-piece piece" data-anchor="0.74">
+          <span class="sls-disk sm" style="background:#e4dfd6"></span>
+          <span class="sls-bar"></span>
         </div>
-        <p class="cap">两圆从字腔里上去</p>
-      </div>
-      <div class="piece" data-anchor="1.30">
-        <span class="tri"></span>
-        <p class="cap">三角继续穿</p>
-      </div>
-      <div class="piece" data-anchor="1.62">
-        <div class="pair">
-          <span class="disk" style="background:#c5d0c4"></span>
-          <span class="disk" style="background:#8ea0ae"></span>
+        <div class="sls-piece piece" data-anchor="1.00">
+          <div class="sls-pair">
+            <span class="sls-disk" style="background:#d9d3c7"></span>
+            <span class="sls-disk" style="background:#c8b8a4"></span>
+          </div>
+          <p class="sls-cap" data-cap="0">世界观碎片正穿过字腔</p>
         </div>
-        <p class="cap">到顶时仍在字腔里</p>
-      </div>
-      <div class="piece" data-anchor="1.98">
-        <div class="card">
-          <b>一块平面</b>
-          <span>短说明贴在色块上，跟着同一段进度从空隙里走过去。</span>
+        <div class="sls-piece piece" data-anchor="1.30">
+          <span class="sls-tri"></span>
+          <p class="sls-cap" data-cap="1">角色图鉴继续穿行</p>
+        </div>
+        <div class="sls-piece piece" data-anchor="1.62">
+          <div class="sls-pair">
+            <span class="sls-disk" style="background:#c5d0c4"></span>
+            <span class="sls-disk" style="background:#8ea0ae"></span>
+          </div>
+          <p class="sls-cap" data-cap="2">到顶时仍在字腔里</p>
+        </div>
+        <div class="sls-piece piece" data-anchor="1.98">
+          <div class="sls-card">
+            <b data-cardtitle="0">版本纪事</b>
+            <span data-cardtext="0">版本说明贴在色块上，跟着同一段进度从空隙里走过去。</span>
+          </div>
+        </div>
+        <div class="sls-piece piece" data-anchor="2.34">
+          <div class="sls-slab">
+            <b data-cardtitle="1">旅途不停</b>
+            <span data-cardtext="1">字母到上沿以后，旅程仍连续向上，不会换一帧切掉。</span>
+          </div>
         </div>
       </div>
-      <div class="piece" data-anchor="2.34">
-        <div class="slab">
-          <b>贴住之后还在穿</b>
-          <span>字母到上沿以后，色块仍连续往上，不会换一帧切掉。</span>
+      <div class="sls-lockup" id="lockup" aria-hidden="true">
+        <svg class="sls-word" id="word" viewBox="0 0 918 196" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+          <g fill="#f5f5f2" fill-rule="evenodd" data-letters></g>
+        </svg>
+        <div class="sls-rule" data-rule></div>
+        <div class="sls-footnotes" data-footnotes>
+          <span>DADA</span>
+          <span>随滚动上升</span>
+          <span>从字腔穿过</span>
         </div>
       </div>
+      <p class="sls-hint" id="hint">自然向下滚动。字母从下沿升到顶上。</p>
     </div>
-    <svg id="word" viewBox="0 0 1280 280" aria-hidden="true">
-      <g fill="#f5f5f2" fill-rule="evenodd">
-        <path d="M16 18H188V122H100V214H16Z M96 50H154V98H96Z"/>
-        <path d="M206 18H420V214H206Z M262 52H364V180H262Z"/>
-        <path d="M438 18H616V118H530L650 214H580L516 150V214H438Z M512 48V94H578V48Z"/>
-        <path d="M678 18H900V72H812V214H766V72H678Z"/>
-        <path d="M918 18H1136V214H1064V158H990V214H918Z M990 62H1064V116H990Z"/>
-        <path d="M1154 18H1224V156H1264V214H1154Z"/>
-      </g>
-      <line x1="16" y1="236" x2="1264" y2="236" stroke="#f5f5f2" stroke-width="3"/>
-      <g fill="#f5f5f2" font-family="system-ui, sans-serif" font-size="18">
-        <text x="16" y="264">占位字</text>
-        <text x="548" y="264">随滚动上升</text>
-        <text x="980" y="264">从字腔穿过</text>
-      </g>
-    </svg>
-    <p id="hint">滚轮、拖动或方向键。字母从下沿升到顶上。</p>
+    <p class="sls-sr" id="live" aria-live="polite"></p>
   </div>
-  <p class="sr" id="live" aria-live="polite"></p>
+
   <script>
     (function () {
-      var stage = document.getElementById("stage");
-      var stream = document.getElementById("stream");
-      var word = document.getElementById("word");
-      var hint = document.getElementById("hint");
-      var live = document.getElementById("live");
-      var pieces = Array.prototype.slice.call(stream.querySelectorAll(".piece"));
-      var motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-      var progress = 0;
-      var touchY = null;
-      var announced = "";
-      var SPAN = 980;
+      'use strict';
 
-      function clamp(n) { return n < 0 ? 0 : n > 1 ? 1 : n; }
+      var GLYPH_H = 196;
+      var GLYPH_GAP = 22;
+
+      // 几何镂空字形库（统一高 196，fill-rule="evenodd" 硬朗建筑感）
+      // D / A 专门精调大字腔，确保色块与短说明从空隙中清晰透出。
+      var GLYPHS = {
+        'A': { width: 216, d: 'M0 196V52L56 0H160L216 52V196H152V146H64V196Z M64 98H152V64L134 46H82L64 64Z' },
+        'B': { width: 204, d: 'M0 0H150L198 38V82L168 98L204 118V160L154 196H0Z M58 44V82H132L144 68V54L132 44Z M58 118V154H136L148 142V128L136 118Z' },
+        'C': { width: 202, d: 'M52 0H202V54H72L58 68V128L72 142H202V196H52L0 144V52Z' },
+        'D': { width: 210, d: 'M0 0H156L210 54V142L156 196H0Z M60 48H128L152 72V124L128 148H60Z' },
+        'E': { width: 186, d: 'M0 0H186V48H60V76H164V120H60V148H186V196H0Z' },
+        'F': { width: 182, d: 'M0 0H182V48H60V80H160V126H60V196H0Z' },
+        'G': { width: 210, d: 'M52 0H204V52H72L58 66V130L72 144H152V118H106V78H210V196H52L0 144V52Z' },
+        'H': { width: 204, d: 'M0 0H60V74H144V0H204V196H144V122H60V196H0Z' },
+        'I': { width: 72,  d: 'M0 0H72V196H0Z' },
+        'J': { width: 176, d: 'M116 0H176V144L124 196H48L0 148V118H60V136L72 148H104L116 136Z' },
+        'K': { width: 204, d: 'M0 0H60V76L132 0H204L116 94L204 196H132L60 112V196H0Z' },
+        'L': { width: 176, d: 'M0 0H62V144H176V196H0Z' },
+        'M': { width: 236, d: 'M0 0H68L118 82L168 0H236V196H178V86L130 162H106L58 86V196H0Z' },
+        'N': { width: 208, d: 'M0 0H64L148 110V0H208V196H146L60 84V196H0Z' },
+        'O': { width: 212, d: 'M52 0H160L212 52V144L160 196H52L0 144V52Z M60 66V130L76 146H136L152 130V66L136 50H76Z' },
+        'P': { width: 200, d: 'M0 0H152L200 46V94L152 136H62V196H0Z M62 46V90H130L142 78V58L130 46Z' },
+        'Q': { width: 216, d: 'M52 0H160L212 52V140L192 162L216 196H158L142 174L130 196H52L0 144V52Z M60 66V130L76 146H136L152 130V66L136 50H76Z' },
+        'R': { width: 208, d: 'M0 0H152L200 46V90L166 122L208 196H142L108 134H62V196H0Z M62 46V88H130L142 76V58L130 46Z' },
+        'S': { width: 200, d: 'M48 0H194V48H68L58 58V68L68 78H154L200 116V152L152 196H0V148H132L142 138V126L132 116H46L0 78V42Z' },
+        'T': { width: 204, d: 'M0 0H204V52H132V196H72V52H0Z' },
+        'U': { width: 204, d: 'M0 0H60V132L74 146H130L144 132V0H204V146L154 196H50L0 146Z' },
+        'V': { width: 212, d: 'M0 0H64L106 118L148 0H212L138 196H74Z' },
+        'W': { width: 248, d: 'M0 0H58L82 114L114 26H134L166 114L190 0H248L198 196H142L124 134L106 196H50Z' },
+        'X': { width: 204, d: 'M0 0H68L102 58L136 0H204L138 98L204 196H136L102 138L68 196H0L66 98Z' },
+        'Y': { width: 204, d: 'M0 0H66L102 68L138 0H204L132 122V196H72V122Z' },
+        'Z': { width: 196, d: 'M0 0H196V48L78 148H196V196H0V148L118 48H0Z' },
+        '0': { width: 200, d: 'M48 0H152L200 48V148L152 196H48L0 148V48Z M58 64V132L72 146H128L142 132V64L128 50H72Z' },
+        '1': { width: 120, d: 'M24 0H96V196H38V50H0V16Z' },
+        '2': { width: 196, d: 'M0 46L46 0H150L196 46V92L150 128H64V148H196V196H0V108L128 80V58L116 46H68L56 58V68H0Z' },
+        '3': { width: 196, d: 'M0 0H152L196 42V78L170 98L196 118V154L152 196H0V148H126L138 136V124L126 112H58V78H126L138 66V58L126 48H0Z' },
+        '4': { width: 204, d: 'M98 0H164V110H204V156H164V196H104V156H0V108Z M104 110V64L62 110Z' },
+        '5': { width: 196, d: 'M0 0H188V48H60V78H150L196 118V154L150 196H0V148H124L136 136V124L124 112H0Z' },
+        '6': { width: 200, d: 'M48 0H194V48H72L58 62V82H154L200 122V154L152 196H48L0 152V48Z M58 124V140L70 150H130L142 140V128L130 118H58Z' },
+        '7': { width: 192, d: 'M0 0H192V48L108 196H44L122 48H0Z' },
+        '8': { width: 200, d: 'M48 0H152L198 42V78L172 98L200 118V154L152 196H48L0 154V118L28 98L2 78V42Z M58 50V72L70 82H130L142 72V50L130 42H70Z M58 124V142L70 152H130L142 142V124L130 114H70Z' },
+        '9': { width: 200, d: 'M48 0H152L200 44V148L152 196H6V148H128L142 134V114H46L0 74V42Z M58 56V68L70 78H142V62L130 50H70Z' },
+        '-': { width: 112, d: 'M0 78H112V122H0Z' },
+        '_': { width: 120, d: 'M0 154H120V196H0Z' },
+        '.': { width: 64,  d: 'M0 138H64V196H0Z' },
+        ' ': { width: 88,  d: '' }
+      };
+
+      var DEFAULT_CONFIG = {
+        word: 'DADA',
+        letters: null,
+        captions: [
+          '世界观碎片正穿过字腔',
+          '角色图鉴继续穿行',
+          '到顶时仍在字腔里',
+        ],
+        cardTitles: ['版本纪事', '旅途不停'],
+        cardTexts: [
+          '版本说明贴在色块上，跟着同一段进度从空隙里走过去。',
+          '字母到上沿以后，旅程仍连续向上，不会换一帧切掉。',
+        ],
+        footnote: ['DADA', '随滚动上升', '从字腔穿过'],
+        letterColor: '#f5f5f2',
+        bg: '#0c0c0c',
+        textColor: '#f4f4f1',
+        hintColor: '#bdbdb8',
+        trackHeight: '300vh',
+        hint: '自然向下滚动。字母从下沿升到顶上。',
+        ariaLabel: '镂空字母滚动重组',
+      };
+
+      function mergeConfig(base, override) {
+        var out = {};
+        var k;
+        for (k in base) {
+          if (Object.prototype.hasOwnProperty.call(base, k)) {
+            out[k] = Array.isArray(base[k]) ? base[k].slice() : base[k];
+          }
+        }
+        if (override && typeof override === 'object') {
+          for (k in override) {
+            if (Object.prototype.hasOwnProperty.call(override, k) && override[k] !== undefined) {
+              out[k] = Array.isArray(override[k]) ? override[k].slice() : override[k];
+            }
+          }
+        }
+        return out;
+      }
+
+      function clamp01(n) { return n < 0 ? 0 : n > 1 ? 1 : n; }
       function smooth(t) { return t * t * (3 - 2 * t); }
       function liftOf(p) {
         var t = (p - 0.18) / 0.4;
@@ -169,107 +336,353 @@
         if (t > 1) t = 1;
         return smooth(t);
       }
-      function shown() { return motion.matches ? 1 : progress; }
 
-      function layoutPieces() {
-        var h = stage.clientHeight;
-        pieces.forEach(function (el) {
-          el.style.top = (Number(el.getAttribute("data-anchor")) * h) + "px";
-        });
-      }
-
-      function phrase(p, lift) {
-        if (motion.matches) return "已直接停在顶上。字母贴着上沿，色块停在穿过之后。";
-        if (lift < 0.04) return "字母贴着下沿。进度 " + Math.round(p * 100) + "。";
-        if (lift > 0.96) return "字母贴着上沿。进度 " + Math.round(p * 100) + "。";
-        return "字母正在上升。进度 " + Math.round(p * 100) + "。";
-      }
-
-      function paint() {
-        var h = stage.clientHeight;
-        var w = stage.clientWidth;
-        var p = shown();
-        var lift = liftOf(p);
-        var letterH = Math.min(Math.max(h * 0.28, 108), h * 0.42);
-        var letterW = letterH * (1280 / 280);
-        var bottomY = h - letterH - Math.max(6, h * 0.012);
-        var topY = Math.max(6, h * 0.012);
-        var y = bottomY + (topY - bottomY) * lift;
-        word.style.width = letterW + "px";
-        word.style.height = letterH + "px";
-        word.style.left = ((w - letterW) / 2) + "px";
-        word.style.transform = "translate3d(0," + y + "px,0)";
-        stream.style.transform = "translate3d(0," + (-p * h * 1.5) + "px,0)";
-        var now = String(Math.round(p * 100));
-        var text = phrase(p, lift);
-        stage.setAttribute("aria-valuenow", now);
-        stage.setAttribute("aria-valuetext", text);
-        hint.hidden = p > 0.03;
-        if (text !== announced) {
-          announced = text;
-          live.textContent = text;
+      function resolveGlyphs(cfg) {
+        if (Array.isArray(cfg.letters) && cfg.letters.length > 0) {
+          var custom = [];
+          for (var c = 0; c < cfg.letters.length; c++) {
+            var item = cfg.letters[c];
+            if (item && typeof item.d === 'string') {
+              custom.push({
+                d: item.d,
+                width: Number(item.width) > 0 ? Number(item.width) : 200,
+              });
+            }
+          }
+          if (custom.length > 0) return custom;
         }
+        var raw = String(cfg.word == null ? 'DADA' : cfg.word).toUpperCase().trim();
+        if (!raw) raw = 'DADA';
+        var list = [];
+        for (var i = 0; i < raw.length; i++) {
+          var ch = raw.charAt(i);
+          var g = GLYPHS[ch];
+          if (g) list.push(g);
+        }
+        if (!list.length) {
+          return [GLYPHS.D, GLYPHS.A, GLYPHS.D, GLYPHS.A];
+        }
+        return list;
       }
 
-      function setProgress(next) {
-        if (motion.matches) return;
-        progress = clamp(next);
-        paint();
+      function buildStageDOM() {
+        var track = document.createElement('div');
+        track.className = 'scroll-track sls-track';
+        track.innerHTML =
+          '<div class="effect-stage sls-stage" tabindex="0" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="字母贴着下沿" aria-label="镂空字母滚动重组">' +
+            '<div class="sls-stream">' +
+              '<div class="sls-piece piece" data-anchor="0.74">' +
+                '<span class="sls-disk sm" style="background:#e4dfd6"></span>' +
+                '<span class="sls-bar"></span>' +
+              '</div>' +
+              '<div class="sls-piece piece" data-anchor="1.00">' +
+                '<div class="sls-pair">' +
+                  '<span class="sls-disk" style="background:#d9d3c7"></span>' +
+                  '<span class="sls-disk" style="background:#c8b8a4"></span>' +
+                '</div>' +
+                '<p class="sls-cap" data-cap="0"></p>' +
+              '</div>' +
+              '<div class="sls-piece piece" data-anchor="1.30">' +
+                '<span class="sls-tri"></span>' +
+                '<p class="sls-cap" data-cap="1"></p>' +
+              '</div>' +
+              '<div class="sls-piece piece" data-anchor="1.62">' +
+                '<div class="sls-pair">' +
+                  '<span class="sls-disk" style="background:#c5d0c4"></span>' +
+                  '<span class="sls-disk" style="background:#8ea0ae"></span>' +
+                '</div>' +
+                '<p class="sls-cap" data-cap="2"></p>' +
+              '</div>' +
+              '<div class="sls-piece piece" data-anchor="1.98">' +
+                '<div class="sls-card">' +
+                  '<b data-cardtitle="0"></b>' +
+                  '<span data-cardtext="0"></span>' +
+                '</div>' +
+              '</div>' +
+              '<div class="sls-piece piece" data-anchor="2.34">' +
+                '<div class="sls-slab">' +
+                  '<b data-cardtitle="1"></b>' +
+                  '<span data-cardtext="1"></span>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="sls-lockup" aria-hidden="true">' +
+              '<svg class="sls-word" viewBox="0 0 918 196" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
+                '<g fill="#f5f5f2" fill-rule="evenodd" data-letters></g>' +
+              '</svg>' +
+              '<div class="sls-rule" data-rule></div>' +
+              '<div class="sls-footnotes" data-footnotes><span></span><span></span><span></span></div>' +
+            '</div>' +
+            '<p class="sls-hint"></p>' +
+          '</div>' +
+          '<p class="sls-sr" aria-live="polite"></p>';
+        return track;
       }
 
-      function onMotion() { paint(); }
+      function mountEffect(container, userConfig) {
+        var host = container || document.body;
+        var isExistingTrack = host.classList && (host.classList.contains('sls-track') || host.classList.contains('scroll-track'));
+        var track = isExistingTrack ? host : buildStageDOM();
+        if (!isExistingTrack) {
+          host.appendChild(track);
+        }
 
-      window.addEventListener("wheel", function (e) {
-        e.preventDefault();
-        var dy = e.deltaY;
-        if (e.deltaMode === 1) dy *= 16;
-        else if (e.deltaMode === 2) dy *= stage.clientHeight;
-        setProgress(progress + dy / SPAN);
-      }, { passive: false });
+        var stage = track.querySelector('.sls-stage, .effect-stage');
+        var stream = track.querySelector('.sls-stream');
+        var lockup = track.querySelector('.sls-lockup');
+        var word = track.querySelector('.sls-word');
+        var lettersGroup = word.querySelector('[data-letters]');
+        var footnotesEl = track.querySelector('[data-footnotes]');
+        var hint = track.querySelector('.sls-hint');
+        var live = track.querySelector('.sls-sr');
+        var pieces = Array.prototype.slice.call(stream.querySelectorAll('.sls-piece'));
+        var motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-      stage.addEventListener("touchstart", function (e) {
-        if (e.touches.length === 1) touchY = e.touches[0].clientY;
-      }, { passive: true });
+        var config = mergeConfig(DEFAULT_CONFIG, userConfig);
+        var destroyed = false;
+        var progress = 0;
+        var announced = '';
+        var lastNow = '';
+        var lastHidden = null;
+        var rafId = 0;
+        var ro = null;
+        var stageW = 0;
+        var stageH = 0;
+        var vbW = 918;
+        var vbH = GLYPH_H;
+        var wordAspect = vbW / vbH;
+        var isStandalone = isExistingTrack && track.getAttribute('data-standalone-stage') === 'true';
 
-      stage.addEventListener("touchmove", function (e) {
-        if (touchY == null) return;
-        var y = e.touches[0].clientY;
-        var dy = touchY - y;
-        touchY = y;
-        e.preventDefault();
-        setProgress(progress + dy / SPAN);
-      }, { passive: false });
+        function renderLetters() {
+          var glyphs = resolveGlyphs(config);
+          var x = 0;
+          var parts = [];
+          for (var i = 0; i < glyphs.length; i++) {
+            var g = glyphs[i];
+            if (g.d) {
+              parts.push('<path transform="translate(' + x + ',0)" d="' + g.d + '"/>');
+            }
+            x += g.width + (i < glyphs.length - 1 ? GLYPH_GAP : 0);
+          }
+          vbW = Math.max(100, x);
+          vbH = GLYPH_H;
+          wordAspect = vbW / vbH;
+          word.setAttribute('viewBox', '0 0 ' + vbW + ' ' + vbH);
+          lettersGroup.innerHTML = parts.join('');
+          lettersGroup.setAttribute('fill', config.letterColor);
+        }
 
-      stage.addEventListener("touchend", function () { touchY = null; });
-      stage.addEventListener("touchcancel", function () { touchY = null; });
+        function applyConfig(next) {
+          config = mergeConfig(config, next);
+          track.style.setProperty('--track-h', config.trackHeight);
+          track.style.setProperty('--sls-bg', config.bg);
+          track.style.setProperty('--sls-letter', config.letterColor);
+          track.style.setProperty('--sls-text', config.textColor);
+          track.style.setProperty('--sls-hint', config.hintColor);
+          if (isStandalone) {
+            document.documentElement.style.background = config.bg;
+            document.body.style.background = config.bg;
+          }
+          stage.setAttribute('aria-label', config.ariaLabel || DEFAULT_CONFIG.ariaLabel);
+          renderLetters();
+          var fnSpans = footnotesEl.querySelectorAll('span');
+          var fnList = Array.isArray(config.footnote) ? config.footnote : [];
+          for (var i = 0; i < fnSpans.length; i++) {
+            fnSpans[i].textContent = fnList[i] != null ? fnList[i] : '';
+          }
+          var caps = track.querySelectorAll('[data-cap]');
+          for (var j = 0; j < caps.length; j++) {
+            var ci = Number(caps[j].getAttribute('data-cap'));
+            if (config.captions && config.captions[ci] != null) caps[j].textContent = config.captions[ci];
+          }
+          var titles = track.querySelectorAll('[data-cardtitle]');
+          for (var t = 0; t < titles.length; t++) {
+            var ti = Number(titles[t].getAttribute('data-cardtitle'));
+            if (config.cardTitles && config.cardTitles[ti] != null) titles[t].textContent = config.cardTitles[ti];
+          }
+          var texts = track.querySelectorAll('[data-cardtext]');
+          for (var k = 0; k < texts.length; k++) {
+            var ki = Number(texts[k].getAttribute('data-cardtext'));
+            if (config.cardTexts && config.cardTexts[ki] != null) texts[k].textContent = config.cardTexts[ki];
+          }
+          hint.textContent = config.hint || '';
+        }
 
-      window.addEventListener("keydown", function (e) {
-        var step = null;
-        if (e.key === "ArrowDown") step = 0.06;
-        else if (e.key === "ArrowUp") step = -0.06;
-        else if (e.key === "PageDown" || e.key === " ") step = 0.18;
-        else if (e.key === "PageUp") step = -0.18;
-        else if (e.key === "Home") step = -progress;
-        else if (e.key === "End") step = 1 - progress;
-        if (step == null) return;
-        e.preventDefault();
-        setProgress(progress + step);
-      });
+        function layout() {
+          if (destroyed) return;
+          stageW = stage.clientWidth || window.innerWidth;
+          stageH = stage.clientHeight || window.innerHeight;
+          for (var i = 0; i < pieces.length; i++) {
+            var anchor = Number(pieces[i].getAttribute('data-anchor'));
+            pieces[i].style.top = (anchor * stageH) + 'px';
+          }
+          // 双约束自适应：宽/高同时受容器约束，保证 360–430px 竖屏完整居中不裁切
+          var sidePad = Math.max(12, Math.min(32, stageW * 0.04));
+          var maxW = Math.max(120, stageW - sidePad * 2);
+          var chromeH = Math.max(26, Math.min(40, stageH * 0.055));
+          var maxLetterH = Math.min(Math.max(stageH * 0.36, 72), stageH * 0.44);
+          var letterH = maxLetterH;
+          var letterW = letterH * wordAspect;
+          if (letterW > maxW) {
+            letterW = maxW;
+            letterH = letterW / wordAspect;
+          }
+          lockup.style.width = letterW + 'px';
+          lockup.style.left = ((stageW - letterW) / 2) + 'px';
+          lockup.dataset.totalH = String(letterH + chromeH);
+          paint();
+        }
 
-      if (motion.addEventListener) motion.addEventListener("change", onMotion);
-      else if (motion.addListener) motion.addListener(onMotion);
-      window.addEventListener("resize", function () {
-        layoutPieces();
-        paint();
-      });
+        function phrase(p, lift) {
+          if (motion.matches) return '已直接停在顶上。字母贴着上沿，色块停在穿过之后。';
+          var pct = Math.round(p * 100);
+          if (lift < 0.04) return '字母贴着下沿。进度 ' + pct + '。';
+          if (lift > 0.96) return '字母贴着上沿。进度 ' + pct + '。';
+          return '字母正在上升。进度 ' + pct + '。';
+        }
 
-      var params = new URLSearchParams(location.search);
-      if (params.has("at")) {
-        var n = Number(params.get("at"));
-        if (isFinite(n)) progress = clamp(n > 1 ? n / 100 : n);
+        function paint() {
+          if (destroyed) return;
+          var p = motion.matches ? 1 : progress;
+          var lift = liftOf(p);
+          var totalH = Number(lockup.dataset.totalH) || (stageH * 0.34);
+          var edgePad = Math.max(8, stageH * 0.015);
+          var bottomY = stageH - totalH - edgePad;
+          var topY = edgePad;
+          var y = bottomY + (topY - bottomY) * lift;
+          lockup.style.transform = 'translate3d(0,' + y.toFixed(2) + 'px,0)';
+          stream.style.transform = 'translate3d(0,' + (-p * stageH * 1.5).toFixed(2) + 'px,0)';
+
+          var now = String(Math.round(p * 100));
+          var text = phrase(p, lift);
+          if (now !== lastNow) {
+            lastNow = now;
+            stage.setAttribute('aria-valuenow', now);
+          }
+          if (text !== announced) {
+            announced = text;
+            stage.setAttribute('aria-valuetext', text);
+            live.textContent = text;
+          }
+          var hideHint = p > 0.03;
+          if (hideHint !== lastHidden) {
+            lastHidden = hideHint;
+            hint.hidden = hideHint;
+          }
+        }
+
+        function readScroll() {
+          if (destroyed || motion.matches) return;
+          var rect = track.getBoundingClientRect();
+          var vh = window.innerHeight || document.documentElement.clientHeight;
+          var total = rect.height - vh;
+          if (total <= 0) {
+            progress = 1;
+            paint();
+            return;
+          }
+          var done = clamp01(-rect.top / total);
+          if (done !== progress) {
+            progress = done;
+            paint();
+          }
+        }
+
+        function onScroll() {
+          if (destroyed || rafId) return;
+          rafId = requestAnimationFrame(function () {
+            rafId = 0;
+            readScroll();
+          });
+        }
+
+        function onResize() {
+          layout();
+          readScroll();
+        }
+
+        function onMotion() {
+          paint();
+        }
+
+        applyConfig(config);
+        window.addEventListener('scroll', onScroll, { passive: true });
+        window.addEventListener('resize', onResize);
+        if (motion.addEventListener) motion.addEventListener('change', onMotion);
+        else if (motion.addListener) motion.addListener(onMotion);
+        if (typeof ResizeObserver === 'function') {
+          ro = new ResizeObserver(function () { layout(); });
+          ro.observe(stage);
+        }
+
+        if (isStandalone) {
+          var params = new URLSearchParams(location.search);
+          if (params.has('at')) {
+            var n = Number(params.get('at'));
+            if (isFinite(n)) {
+              progress = clamp01(n > 1 ? n / 100 : n);
+              var initTotal = track.scrollHeight - (window.innerHeight || document.documentElement.clientHeight);
+              if (initTotal > 0 && !motion.matches) {
+                rafId = requestAnimationFrame(function () {
+                  rafId = 0;
+                  window.scrollTo(0, progress * initTotal);
+                  paint();
+                });
+              }
+            }
+          }
+        }
+
+        layout();
+        if (!(isStandalone && new URLSearchParams(location.search).has('at'))) {
+          readScroll();
+        } else {
+          paint();
+        }
+
+        return {
+          getConfig: function () {
+            return mergeConfig(config, {});
+          },
+          update: function (nextConfig) {
+            if (destroyed) return;
+            applyConfig(nextConfig);
+            layout();
+            readScroll();
+          },
+          setProgress: function (p) {
+            if (destroyed || motion.matches) return;
+            progress = clamp01(Number(p) || 0);
+            paint();
+          },
+          destroy: function () {
+            if (destroyed) return;
+            destroyed = true;
+            if (rafId) {
+              cancelAnimationFrame(rafId);
+              rafId = 0;
+            }
+            if (ro) {
+              ro.disconnect();
+              ro = null;
+            }
+            window.removeEventListener('scroll', onScroll);
+            window.removeEventListener('resize', onResize);
+            if (motion.removeEventListener) motion.removeEventListener('change', onMotion);
+            else if (motion.removeListener) motion.removeListener(onMotion);
+            if (!isExistingTrack && track.parentNode) {
+              track.parentNode.removeChild(track);
+            }
+          }
+        };
       }
-      layoutPieces();
-      paint();
+
+      window.mountEffect = mountEffect;
+
+      var standaloneTrack = document.querySelector('.scroll-track[data-standalone-stage="true"]');
+      if (standaloneTrack) {
+        window.__stencilLetterScroll = mountEffect(standaloneTrack, window.EFFECT_CONFIG || {});
+      }
     })();
   </script>
 </body>
