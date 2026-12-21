@@ -5,17 +5,18 @@
   挂载: 单文件直接打开时自动挂载到页面 .effect-stage；嵌入时用
     const handle = window.mountEffect(container, config)
     返回 { destroy(), update(nextConfig), setActive(index), getState() }
+    重复挂载同一容器时会自动先 destroy() 旧实例，防止残留实例/rAF/监听。
     destroy() 释放 WebGL 上下文/着色器/纹理/缓冲、取消 rAF 与自动轮播定时器、
-    解绑全部 pointer/keyboard/resize/mediaQuery 监听与 ResizeObserver，切路由零泄漏。
-  渲染架构: 整条导航（哑光平槽轨道 + 清晰文字）绘制在 DPR 离屏 2D Canvas 后上传为 uBgTex；
-    WebGL fragment shader 逐像素执行胶囊 stadium SDF 光学分层:
+    解绑全部监听与 ResizeObserver，并还原宿主容器原有的 data-theme 与 --lgn-accent。
+  渲染架构: 整条导航（哑光平槽轨道 + 清晰文字）绘制在 DPR 2D Canvas（bgCanvas）后上传为 uBgTex；
+    透明 WebGL Canvas 叠在其上，每帧仅对胶囊包围盒 + 接触影区域启用 gl.SCISSOR_TEST 局部着色:
     L0 浅灰/深灰哑光背景与平槽凹槽细线；
     L1 胶囊下方轻量接触暗影（非模糊 drop-shadow）；
     L2 胶囊体内均匀微亮（+4%~6%），平顶区域法线 (0,0,1) 文字 100% 锐利不折射；
     L3 倒角带（默认 10px）三通道 RGB 沿法向不同偏移量真折射色散（冷/暖连续过渡，无彩虹环）；
-    L4 四角微弱常驻高光 + 约 1s 周期切向扫光带（切换时激发增强，静止后停帧）；
+    L4 四角微弱棱镜高光 + 约 1s 周期切向扫光带（切换时激发增强，静止后停帧）；
     L5 临界阻尼双边（lead/trail）弹簧形变，先伸后收、高度全程恒定（无 scaleY 压扁）、
-       相邻切换 peak stretch ≈ 1.28×、无振荡回弹；WebGL 不可用时降级 Canvas 2D（零 shadowBlur）。
+       相邻切换 peak stretch ≈ 1.28×、无振荡回弹；WebGL 或 shader 失败时自动重建画布降级 Canvas 2D（零 shadowBlur）。
   配置: window.EFFECT_CONFIG 或 mountEffect 第二参，字段
     items             导航项数组（默认 ['首页','角色','世界观','预约']）
     activeIndex       初始激活下标（默认 0）
@@ -31,7 +32,7 @@
     stiffness         弹簧刚度参数（默认 256，临界阻尼计算）
     damping           弹簧阻尼参数（默认 32；ζ ≈ 1.0 无回弹）
     onChange          function(index, label) 切换回调
-  交互: 点击切换 / 可选自动轮播 / 键盘 ← → Home End / 按住胶囊水平拖拽（无悬停跟随）。
+  交互: 点击切换 / 可选自动轮播 / 键盘 ← → Home End（无悬停跟随，无拖拽）。
   推荐容器高度: >= 200px，宽自适应父容器与 DPR，无滚轮劫持。
   零外链、零 CDN、零外部字体、零 CSS filter/backdrop-filter/shadowBlur；
   支持 prefers-reduced-motion: reduce。
@@ -130,29 +131,19 @@
       .lgn-wrap { width: calc(100% - 20px); }
     }
 
+    canvas.lgn-bg,
     canvas.lgn-gl,
     canvas.lgn-c2d {
       position: absolute;
       left: 50%;
       top: 50%;
       transform: translate(-50%, -50%);
-      z-index: 5;
       pointer-events: none;
       display: block;
     }
-
-    .lgn-caphit {
-      position: absolute;
-      z-index: 15;
-      top: 50%;
-      left: 0;
-      transform: translate3d(0, -50%, 0);
-      border-radius: 999px;
-      cursor: grab;
-      touch-action: pan-y;
-      -webkit-tap-highlight-color: transparent;
-    }
-    .lgn-caphit.dragging { cursor: grabbing; }
+    canvas.lgn-bg { z-index: 4; }
+    canvas.lgn-gl,
+    canvas.lgn-c2d { z-index: 6; }
 
     .lgn-hit {
       position: absolute;
@@ -211,6 +202,7 @@
       'void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }'
     ].join('\n');
 
+    // 透明叠加 Shader：胶囊外 alpha=0（露出底部 bgCanvas），仅在胶囊与接触影范围内着色
     const FRAG_SRC = [
       'precision highp float;',
       'uniform vec2 uRes;',
@@ -241,20 +233,24 @@
       '  vec2 p = frag - uCapC;',
       '  float d = sdCap(p);',
       '  float aa = 1.4;',
-      '  vec3 bg = bgAt(frag);',
-      '  vec3 col = bg;',
+      '',
+      '  // 胶囊及软影之外直接丢弃（配合 scissor 实现最小像素着色）',
+      '  if (d > 20.0) { discard; }',
+      '',
+      '  vec3 outCol = vec3(0.0);',
+      '  float outAlpha = 0.0;',
       '',
       '  // L1: 轻量接触暗影（厚玻璃贴压底面，偏下约 3px）',
       '  if (d > -0.5) {',
       '    float dsh = sdCap(p - vec2(0.0, 3.2));',
       '    float sh = exp(-max(dsh, 0.0) / 5.2);',
       '    float amb = sh * (uDark > 0.5 ? 0.38 : 0.115);',
-      '    col *= (1.0 - amb);',
+      '    outCol = vec3(0.0);',
+      '    outAlpha = amb;',
       '  }',
       '',
       '  float inMask = 1.0 - smoothstep(-aa, aa, d);',
       '  if (inMask > 0.001) {',
-      '    // 连续倒角法线',
       '    float e = 1.15;',
       '    vec2 g = vec2(',
       '      sdCap(p + vec2(e, 0.0)) - sdCap(p - vec2(e, 0.0)),',
@@ -295,7 +291,6 @@
       '    vec3 glass = refr + vec3(lift);',
       '    glass = mix(glass, glass * dispTint + dispTint * (uDark > 0.5 ? 0.09 : 0.055), tintAmt);',
       '',
-      '    // 轻微边缘厚度明暗（左右微冷银灰、下缘微压暗，无塑料环）',
       '    float sideThick = pow(abs(N.x), 1.7) * bevelMask * (1.0 - smoothstep(0.65, 1.0, t));',
       '    float topThick = pow(clamp(-N.y, 0.0, 1.0), 2.2) * bevelMask;',
       '    float botThick = pow(clamp(N.y, 0.0, 1.0), 2.0) * bevelMask;',
@@ -333,14 +328,17 @@
       '      glass += sweepCol * band * (lowerArc + upperArc) * sweepRim * uSweepAmp * (uDark > 0.5 ? 0.48 : 0.36);',
       '    }',
       '',
-      '    col = mix(col, glass, inMask);',
+      '    // 锐白菲涅尔外缘细线 (~1.3px)',
+      '    float rim = smoothstep(-2.1, -0.6, d) * (1.0 - smoothstep(-0.6, 0.55, d));',
+      '    glass += vec3(1.0) * rim * (uDark > 0.5 ? 0.22 : 0.28);',
+      '',
+      '    // 以 alpha 与底部接触影平滑合成',
+      '    outCol = mix(outCol, clamp(glass, 0.0, 1.0), inMask);',
+      '    outAlpha = mix(outAlpha, 1.0, inMask);',
       '  }',
       '',
-      '  // 锐白菲涅尔外缘细线 (~1.3px)',
-      '  float rim = smoothstep(-2.1, -0.6, d) * (1.0 - smoothstep(-0.6, 0.55, d));',
-      '  col += vec3(1.0) * rim * (uDark > 0.5 ? 0.22 : 0.28);',
-      '',
-      '  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);',
+      '  if (outAlpha < 0.002) { discard; }',
+      '  gl_FragColor = vec4(outCol, outAlpha);',
       '}'
     ].join('\n');
 
@@ -356,6 +354,20 @@
     }
 
     function createNav(container, userConfig) {
+      // 重复挂载保护：先销毁同一容器上的旧实例，防止残留实例/rAF/监听
+      if (container.__lgnHandle && typeof container.__lgnHandle.destroy === 'function') {
+        container.__lgnHandle.destroy();
+      }
+
+      // 记录宿主容器初始状态，destroy() 时完整还原
+      const hadStageClass = container.classList.contains('effect-stage');
+      const hadDataTheme = container.hasAttribute('data-theme');
+      const prevDataTheme = container.getAttribute('data-theme');
+      const hadRendererAttr = container.hasAttribute('data-lgn-renderer');
+      const prevRendererAttr = container.getAttribute('data-lgn-renderer');
+      const prevAccent = container.style.getPropertyValue('--lgn-accent');
+      const prevAccentPriority = container.style.getPropertyPriority('--lgn-accent');
+
       const cfg = Object.assign({}, window.EFFECT_CONFIG, userConfig || {});
       if (!Array.isArray(cfg.items) || cfg.items.length === 0) {
         cfg.items = ['首页', '角色', '世界观', '预约'];
@@ -363,7 +375,7 @@
       const reducedMQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
       let isReduced = reducedMQ ? reducedMQ.matches : false;
 
-      if (!container.classList.contains('effect-stage')) container.classList.add('effect-stage');
+      if (!hadStageClass) container.classList.add('effect-stage');
       container.innerHTML = '';
 
       const themeBtn = document.createElement('button');
@@ -389,36 +401,43 @@
       track.setAttribute('aria-label', 'DADA 主导航');
       wrap.appendChild(track);
 
+      // 底层可见 2D 画布（轨道 + 清晰文字，兼作 uBgTex 数据源）
       const bgCanvas = document.createElement('canvas');
+      bgCanvas.className = 'lgn-bg';
       const bgCtx = bgCanvas.getContext('2d');
+      track.appendChild(bgCanvas);
 
-      const view = document.createElement('canvas');
+      // 叠加渲染画布：优先 WebGL（透明背景 + scissor 局部着色）；若 context 或 shader 失败则替换新 canvas 降级 Canvas 2D
+      let view = document.createElement('canvas');
       let gl = null;
       try {
-        gl = view.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false })
-          || view.getContext('experimental-webgl', { alpha: false, antialias: false });
+        gl = view.getContext('webgl', { alpha: true, antialias: false, depth: false, stencil: false, premultipliedAlpha: false })
+          || view.getContext('experimental-webgl', { alpha: true, antialias: false, premultipliedAlpha: false });
       } catch (err) {
         gl = null;
       }
-      view.className = gl ? 'lgn-gl' : 'lgn-c2d';
-      track.appendChild(view);
-      const view2d = gl ? null : view.getContext('2d');
-
-      const capHit = document.createElement('div');
-      capHit.className = 'lgn-caphit';
-      capHit.setAttribute('role', 'presentation');
-      track.appendChild(capHit);
-
-      const hit = document.createElement('div');
-      hit.className = 'lgn-hit';
-      track.appendChild(hit);
 
       let glProg = null, glVS = null, glFS = null, glTex = null, glBuf = null, glLocPos = -1;
       let U = {};
+      function releaseGLResources() {
+        if (!gl) return;
+        try {
+          if (glTex) gl.deleteTexture(glTex);
+          if (glBuf) gl.deleteBuffer(glBuf);
+          if (glProg) gl.deleteProgram(glProg);
+          if (glVS) gl.deleteShader(glVS);
+          if (glFS) gl.deleteShader(glFS);
+          const ext = gl.getExtension('WEBGL_lose_context');
+          if (ext) ext.loseContext();
+        } catch (err) { /* noop */ }
+        glProg = glVS = glFS = glTex = glBuf = null;
+      }
+
       function glInit() {
         if (!gl) return false;
         function compile(type, src) {
           const s = gl.createShader(type);
+          if (!s) return null;
           gl.shaderSource(s, src);
           gl.compileShader(s);
           if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
@@ -431,6 +450,7 @@
         glFS = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
         if (!glVS || !glFS) return false;
         const p = gl.createProgram();
+        if (!p) return false;
         gl.attachShader(p, glVS);
         gl.attachShader(p, glFS);
         gl.linkProgram(p);
@@ -459,7 +479,24 @@
         }
         return true;
       }
-      const glOK = gl ? glInit() : false;
+
+      let glOK = gl ? glInit() : false;
+      let view2d = null;
+      if (!glOK) {
+        // 若 WebGL context 创建成功但 shader 编译/链接失败，必须释放并重建全新 canvas 才能获取 2d 上下文
+        releaseGLResources();
+        gl = null;
+        view = document.createElement('canvas');
+        view.className = 'lgn-c2d';
+        view2d = view.getContext('2d');
+      } else {
+        view.className = 'lgn-gl';
+      }
+      track.appendChild(view);
+
+      const hit = document.createElement('div');
+      hit.className = 'lgn-hit';
+      track.appendChild(hit);
 
       const INSET = 5;
       const PAD = 24;
@@ -474,13 +511,11 @@
       let leadIsRight = true;
       let sweepPhase = 0, sweepAmp = 0, sweepActive = false;
       let velSmooth = 0;
-      let dragging = false, dragMoved = false, dragOffset = 0, dragWidth = 0;
-      let dragTimer = 0;
       let autoTimer = 0;
       let raf = 0, bootRaf = 0, running = false, dead = false;
-      let lastCapL = -1, lastCapR = -1;
       let lastT = 0;
       let peakStretch = 1;
+      let prevScissor = null;
 
       function measure() {
         const rect = track.getBoundingClientRect();
@@ -495,6 +530,8 @@
         dpr = Math.min(2, window.devicePixelRatio || 1);
         viewW = trackW + PAD * 2;
         viewH = trackH + PAD * 2;
+        bgCanvas.style.width = viewW + 'px';
+        bgCanvas.style.height = viewH + 'px';
         view.style.width = viewW + 'px';
         view.style.height = viewH + 'px';
         const bw = Math.round(viewW * dpr);
@@ -502,6 +539,7 @@
         if (view.width !== bw || view.height !== bh) {
           view.width = bw;
           view.height = bh;
+          prevScissor = null;
         }
         if (bgCanvas.width !== bw || bgCanvas.height !== bh) {
           bgCanvas.width = bw;
@@ -632,10 +670,8 @@
           b.setAttribute('aria-label', String(label));
           b.setAttribute('aria-selected', idx === active ? 'true' : 'false');
           b.addEventListener('click', () => {
-            if (!dragMoved) {
-              setActive(idx, true);
-              if (cfg.autoPlay) scheduleAutoPlay();
-            }
+            setActive(idx, true);
+            if (cfg.autoPlay) scheduleAutoPlay();
           });
           hit.appendChild(b);
           buttons.push(b);
@@ -650,17 +686,37 @@
         const capW = Math.max(capH * 0.9, clampedR - clampedL);
         const cx = (clampedL + clampedR) / 2;
 
-        if (Math.abs(clampedL - lastCapL) > 0.25 || Math.abs(clampedR - lastCapR) > 0.25) {
-          capHit.style.width = capW.toFixed(2) + 'px';
-          capHit.style.height = capH.toFixed(2) + 'px';
-          capHit.style.transform = 'translate3d(' + clampedL.toFixed(2) + 'px,-50%,0)';
-          lastCapL = clampedL;
-          lastCapR = clampedR;
-        }
-
         if (glOK && glProg) {
           const s = dpr;
+          const cxPx = (PAD + cx) * s;
+          const cyPx = (PAD + trackH / 2) * s;
+          const hwPx = (capW / 2) * s;
+          const hhPx = (capH / 2) * s;
+
+          // 计算胶囊 + 接触影的紧凑 scissor 包围盒（WebGL 坐标原点在左下）
+          const padX = Math.ceil(14 * s);
+          const padTop = Math.ceil(10 * s);
+          const padBot = Math.ceil(22 * s);
+          const sx = Math.max(0, Math.floor(cxPx - hwPx - padX));
+          const sy = Math.max(0, Math.floor(view.height - (cyPx + hhPx + padBot)));
+          const ex = Math.min(view.width, Math.ceil(cxPx + hwPx + padX));
+          const ey = Math.min(view.height, Math.ceil(view.height - (cyPx - hhPx - padTop)));
+          const sw = Math.max(1, ex - sx);
+          const sh = Math.max(1, ey - sy);
+
           gl.viewport(0, 0, view.width, view.height);
+          gl.enable(gl.SCISSOR_TEST);
+          gl.clearColor(0, 0, 0, 0);
+          if (prevScissor) {
+            gl.scissor(prevScissor[0], prevScissor[1], prevScissor[2], prevScissor[3]);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+          } else {
+            gl.scissor(0, 0, view.width, view.height);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+          }
+
+          gl.scissor(sx, sy, sw, sh);
+          gl.clear(gl.COLOR_BUFFER_BIT);
           gl.useProgram(glProg);
           gl.bindBuffer(gl.ARRAY_BUFFER, glBuf);
           gl.enableVertexAttribArray(glLocPos);
@@ -669,8 +725,8 @@
           gl.bindTexture(gl.TEXTURE_2D, glTex);
           gl.uniform1i(U.uBgTex, 0);
           gl.uniform2f(U.uRes, view.width, view.height);
-          gl.uniform2f(U.uCapC, (PAD + cx) * s, (PAD + trackH / 2) * s);
-          gl.uniform2f(U.uCapH, (capW / 2) * s, (capH / 2) * s);
+          gl.uniform2f(U.uCapC, cxPx, cyPx);
+          gl.uniform2f(U.uCapH, hwPx, hhPx);
           gl.uniform1f(U.uBevel, Math.max(4, Number(cfg.bevel) || 10) * s);
           gl.uniform1f(U.uDisp, Math.max(0, Math.min(2, cfg.dispersion == null ? 1 : Number(cfg.dispersion))));
           gl.uniform1f(U.uRefr, Math.max(1, Math.min(1.15, Number(cfg.refraction) || 1.0)));
@@ -679,25 +735,24 @@
           gl.uniform1f(U.uSweepAmp, isReduced ? 0 : sweepAmp);
           gl.uniform1f(U.uDark, cfg.theme === 'dark' ? 1 : 0);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
+          gl.disable(gl.SCISSOR_TEST);
+          prevScissor = [sx, sy, sw, sh];
         } else if (view2d) {
           // Canvas 2D 降级：零 filter、零 shadowBlur
           const c = view2d;
           c.setTransform(dpr, 0, 0, dpr, 0, 0);
           c.clearRect(0, 0, viewW, viewH);
-          c.drawImage(bgCanvas, 0, 0, bgCanvas.width, bgCanvas.height, 0, 0, viewW, viewH);
           const x = PAD + clampedL;
           const y = PAD + INSET;
           const r = capH / 2;
-          // 轻量偏移接触影
           roundRectPath(c, x, y + 3, capW, capH, r);
           c.fillStyle = cfg.theme === 'dark' ? 'rgba(0,0,0,0.34)' : 'rgba(40,44,52,0.10)';
           c.fill();
-          // 透明玻璃体
           roundRectPath(c, x, y, capW, capH, r);
           c.fillStyle = cfg.theme === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.16)';
           c.fill();
           c.lineWidth = 1.4;
-          c.strokeStyle = cfg.theme === 'dark' ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.78)';
+          c.strokeStyle = cfg.theme === 'dark' ? 'rgba(255,255,255,0.38)' : 'rgba(255,255,255,0.82)';
           c.stroke();
         }
       }
@@ -721,27 +776,24 @@
         const leadOmega = baseOmega * 1.18;
         const trailOmega = baseOmega * 0.56;
 
-        if (!dragging) {
-          const omegaL = leadIsRight ? trailOmega : leadOmega;
-          const omegaR = leadIsRight ? leadOmega : trailOmega;
-          const resL = stepCritical(curL, velL, goalL, omegaL, dt);
-          const resR = stepCritical(curR, velR, goalR, omegaR, dt);
-          curL = resL[0];
-          velL = resL[1];
-          curR = resR[0];
-          velR = resR[1];
+        const omegaL = leadIsRight ? trailOmega : leadOmega;
+        const omegaR = leadIsRight ? leadOmega : trailOmega;
+        const resL = stepCritical(curL, velL, goalL, omegaL, dt);
+        const resR = stepCritical(curR, velR, goalR, omegaR, dt);
+        curL = resL[0];
+        velL = resL[1];
+        curR = resR[0];
+        velR = resR[1];
 
-          // 宽度拉伸钳制：相邻切换峰值自然落在 ≈1.28×
-          const targetW = Math.max(1, goalR - goalL);
-          const distRatio = Math.abs(goalL - curL) > targetW * 1.2 || Math.abs(goalR - curR) > targetW * 1.2 ? 1.62 : 1.30;
-          const maxW = targetW * distRatio;
-          if (curR - curL > maxW) {
-            if (leadIsRight) curL = curR - maxW;
-            else curR = curL + maxW;
-          }
-          const st = (curR - curL) / targetW;
-          if (st > peakStretch) peakStretch = st;
+        const targetW = Math.max(1, goalR - goalL);
+        const distRatio = Math.abs(goalL - curL) > targetW * 1.2 || Math.abs(goalR - curR) > targetW * 1.2 ? 1.62 : 1.30;
+        const maxW = targetW * distRatio;
+        if (curR - curL > maxW) {
+          if (leadIsRight) curL = curR - maxW;
+          else curR = curL + maxW;
         }
+        const st = (curR - curL) / targetW;
+        if (st > peakStretch) peakStretch = st;
 
         const speed = Math.max(Math.abs(velL), Math.abs(velR));
         velSmooth = Math.min(1, speed / 950);
@@ -760,7 +812,7 @@
 
         paint();
 
-        const settled = !dragging &&
+        const settled =
           Math.abs(goalL - curL) < 0.3 && Math.abs(velL) < 1.5 &&
           Math.abs(goalR - curR) < 0.3 && Math.abs(velR) < 1.5 &&
           !sweepActive;
@@ -799,64 +851,10 @@
         if (!cfg.autoPlay || isReduced || dead || cfg.items.length < 2) return;
         const interval = Math.max(900, Number(cfg.autoPlayInterval) || 2200);
         autoTimer = setInterval(() => {
-          if (dead || dragging) return;
+          if (dead) return;
           setActive((active + 1) % cfg.items.length, true);
         }, interval);
       }
-
-      // ---- Drag (仅按住胶囊拖拽，不做任何悬停跟随) ----
-      function onDown(e) {
-        if (dead) return;
-        dragging = true;
-        dragMoved = false;
-        dragWidth = Math.max(1, curR - curL);
-        capHit.classList.add('dragging');
-        const rect = track.getBoundingClientRect();
-        dragOffset = (e.clientX - rect.left) - (curL + curR) / 2;
-        try { capHit.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
-        e.preventDefault();
-      }
-      function onMove(e) {
-        if (!dragging || dead) return;
-        const rect = track.getBoundingClientRect();
-        const half = dragWidth / 2;
-        const nextCx = Math.max(INSET + half, Math.min(trackW - INSET - half, (e.clientX - rect.left) - dragOffset));
-        const prevCx = (curL + curR) / 2;
-        if (Math.abs(nextCx - prevCx) > 2) dragMoved = true;
-        const instV = (nextCx - prevCx) * 60;
-        velL = velL * 0.55 + instV * 0.45;
-        velR = velR * 0.55 + instV * 0.45;
-        curL = nextCx - half;
-        curR = nextCx + half;
-        sweepPhase = Math.max(0.1, Math.min(0.9, nextCx / Math.max(1, trackW)));
-        sweepAmp = Math.min(1, Math.abs(instV) / 900) * 0.7;
-        sweepActive = true;
-        paint();
-      }
-      function onUp(e) {
-        if (!dragging || dead) return;
-        dragging = false;
-        capHit.classList.remove('dragging');
-        try { capHit.releasePointerCapture(e.pointerId); } catch (err) { /* noop */ }
-        const cx = (curL + curR) / 2;
-        let best = 0, bestDist = Infinity;
-        for (let i = 0; i < slotRects.length; i++) {
-          const dist = Math.abs(slotRects[i].cx - (cx + velL * 0.06));
-          if (dist < bestDist) {
-            bestDist = dist;
-            best = i;
-          }
-        }
-        setActive(best, true);
-        if (dragTimer) clearTimeout(dragTimer);
-        dragTimer = setTimeout(() => { dragMoved = false; dragTimer = 0; }, 60);
-        if (cfg.autoPlay) scheduleAutoPlay();
-      }
-
-      capHit.addEventListener('pointerdown', onDown);
-      window.addEventListener('pointermove', onMove, { passive: true });
-      window.addEventListener('pointerup', onUp);
-      window.addEventListener('pointercancel', onUp);
 
       function onKey(e) {
         const n = cfg.items.length;
@@ -915,12 +913,10 @@
         if (dead) return;
         measure();
         snapTargets();
-        if (!dragging) {
-          curL = goalL;
-          curR = goalR;
-          velL = 0;
-          velR = 0;
-        }
+        curL = goalL;
+        curR = goalR;
+        velL = 0;
+        velR = 0;
         paint();
       }
       if (window.ResizeObserver) {
@@ -947,12 +943,7 @@
           stopAutoPlay();
           if (raf) { cancelAnimationFrame(raf); raf = 0; }
           if (bootRaf) { cancelAnimationFrame(bootRaf); bootRaf = 0; }
-          if (dragTimer) { clearTimeout(dragTimer); dragTimer = 0; }
           running = false;
-          capHit.removeEventListener('pointerdown', onDown);
-          window.removeEventListener('pointermove', onMove);
-          window.removeEventListener('pointerup', onUp);
-          window.removeEventListener('pointercancel', onUp);
           window.removeEventListener('resize', onResize);
           hit.removeEventListener('keydown', onKey);
           themeBtn.removeEventListener('click', onThemeClick);
@@ -961,20 +952,19 @@
             else if (reducedMQ.removeListener) reducedMQ.removeListener(onReducedChange);
           }
           if (ro) { ro.disconnect(); ro = null; }
-          if (gl) {
-            try {
-              if (glTex) gl.deleteTexture(glTex);
-              if (glBuf) gl.deleteBuffer(glBuf);
-              if (glProg) gl.deleteProgram(glProg);
-              if (glVS) gl.deleteShader(glVS);
-              if (glFS) gl.deleteShader(glFS);
-              const ext = gl.getExtension('WEBGL_lose_context');
-              if (ext) ext.loseContext();
-            } catch (err) { /* noop */ }
-          }
-          glProg = glVS = glFS = glTex = glBuf = null;
+          releaseGLResources();
+          gl = null;
           delete container.__lgnHandle;
-          container.removeAttribute('data-lgn-renderer');
+
+          // 完整还原宿主容器属性与样式
+          if (hadStageClass === false) container.classList.remove('effect-stage');
+          if (hadDataTheme) container.setAttribute('data-theme', prevDataTheme);
+          else container.removeAttribute('data-theme');
+          if (hadRendererAttr) container.setAttribute('data-lgn-renderer', prevRendererAttr);
+          else container.removeAttribute('data-lgn-renderer');
+          if (prevAccent) container.style.setProperty('--lgn-accent', prevAccent, prevAccentPriority);
+          else container.style.removeProperty('--lgn-accent');
+
           container.innerHTML = '';
         },
         update(nextConfig) {
@@ -1017,7 +1007,8 @@
             running,
             renderer: glOK ? 'webgl' : 'canvas2d',
             autoPlay: !!cfg.autoPlay,
-            reduced: isReduced
+            reduced: isReduced,
+            scissor: prevScissor ? prevScissor.slice() : null
           };
         }
       };
