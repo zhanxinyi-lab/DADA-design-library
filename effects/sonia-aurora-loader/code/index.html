@@ -19,7 +19,7 @@
     lime / sky / teal / green / bg: 极光配色,
     intro: 'loader'（默认：原作细百分比进度环 → 柔光淡出并自下而上揭示极光首屏）或 'rise'（跳过进度环直接节拍蔓延）,
     loadMs: loader 模式加载时长毫秒（默认 950）,
-    revealMs: loader 模式上揭时长毫秒（默认 620）,
+    revealMs: loader 模式上揭时长毫秒（默认 450）,
     flow: 光柱颜色随节拍起伏（默认 true）,
     bpm: 节拍（默认 112）,
     replay: 点击舞台重播开屏（默认 true）
@@ -92,6 +92,9 @@
       transform: translateY(14px);
       transition: opacity 0.85s ease, transform 0.85s ease;
       pointer-events: none;
+    }
+    .effect-stage.is-loader-reveal .ui {
+      transition: opacity 0.22s ease, transform 0.26s ease;
     }
     .effect-stage .ui.ready {
       opacity: 1;
@@ -296,34 +299,35 @@
     }
     .effect-stage .loader-halo {
       position: absolute;
-      width: 34vmin;
-      height: 34vmin;
+      width: 39vmin;
+      height: 39vmin;
       will-change: transform, opacity;
-      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.42s ease;
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.36s ease;
     }
     .effect-stage .blob {
       position: absolute;
       inset: 0;
       border-radius: 50%;
-      filter: blur(11px);
-      -webkit-mask-image: radial-gradient(circle, transparent 36%, rgba(0, 0, 0, 0.72) 44%, rgba(0, 0, 0, 0.88) 49%, rgba(0, 0, 0, 0.34) 58%, rgba(0, 0, 0, 0.10) 72%, transparent 94%);
-      mask-image: radial-gradient(circle, transparent 36%, rgba(0, 0, 0, 0.72) 44%, rgba(0, 0, 0, 0.88) 49%, rgba(0, 0, 0, 0.34) 58%, rgba(0, 0, 0, 0.10) 72%, transparent 94%);
+      filter: blur(12px);
+      -webkit-mask-image: radial-gradient(circle, transparent 36%, rgba(0, 0, 0, 0.68) 44%, rgba(0, 0, 0, 0.86) 49%, rgba(0, 0, 0, 0.32) 59%, rgba(0, 0, 0, 0.10) 74%, transparent 94%);
+      mask-image: radial-gradient(circle, transparent 36%, rgba(0, 0, 0, 0.68) 44%, rgba(0, 0, 0, 0.86) 49%, rgba(0, 0, 0, 0.32) 59%, rgba(0, 0, 0, 0.10) 74%, transparent 94%);
     }
     .effect-stage .blob-a {
       background: var(--sky);
-      opacity: 0.28;
+      opacity: 0.26;
       transform: translate(-3%, -2%) scale(1.01);
     }
     .effect-stage .blob-b {
       background: var(--teal);
-      opacity: 0.26;
+      opacity: 0.25;
       transform: translate(3%, 2.5%) scale(1.02);
       mix-blend-mode: screen;
     }
     .effect-stage .blob-c {
       background: var(--green);
-      opacity: 0.18;
-      transform: translate(0.5%, -3.5%) scale(0.99);
+      opacity: 0.24;
+      transform: translate(0%, 10%) scale(1.06, 0.94);
+      filter: blur(16px);
       mix-blend-mode: screen;
     }
     .effect-stage .ring {
@@ -331,29 +335,29 @@
       inset: 0;
       border-radius: 50%;
       background: radial-gradient(
-        circle,
+        circle at 50% 51%,
         transparent 38%,
-        rgba(255, 255, 255, 0.12) 43%,
+        rgba(255, 255, 255, 0.11) 43%,
         rgba(133, 242, 77, 0.16) 46.5%,
-        rgba(56, 191, 170, 0.36) 49%,
-        rgba(51, 133, 217, 0.22) 53%,
-        rgba(56, 191, 170, 0.10) 63%,
+        rgba(56, 191, 170, 0.35) 49%,
+        rgba(51, 133, 217, 0.20) 53%,
+        rgba(102, 235, 122, 0.11) 62%,
         rgba(51, 133, 217, 0.03) 76%,
         transparent 94%
       );
       filter: blur(4px);
-      opacity: 0.90;
+      opacity: 0.88;
     }
     .effect-stage .loader-pct {
       position: relative;
       z-index: 2;
       color: #fff;
-      font-size: 0.88rem;
+      font-size: clamp(16px, 3.2vh, 26px);
       font-weight: 500;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.05em;
       font-variant-numeric: tabular-nums;
-      opacity: 0.9;
-      transition: opacity 0.28s ease;
+      opacity: 0.92;
+      transition: opacity 0.22s ease;
     }
     .effect-stage .loader.burst {
       background: transparent;
@@ -464,7 +468,7 @@
         bg: '#000105',
         loadText: '%',
         loadMs: 950,
-        revealMs: 620,
+        revealMs: 450,
         intro: 'loader', // 'loader' = 默认：细百分比进度环 → 自下而上揭示极光首屏；'rise' = 跳过进度环直接节拍蔓延
         flow: true,      // 光柱里的颜色按节拍上下起伏；false = 只随时间轻微摆动
         bpm: 112,
@@ -556,7 +560,24 @@
         var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         var finePointer = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
 
+        function replaceCanvas(oldCanvas) {
+          var fresh = document.createElement('canvas');
+          if (oldCanvas) {
+            if (oldCanvas.id) fresh.id = oldCanvas.id;
+            fresh.className = oldCanvas.className || 'aurora-view';
+            fresh.classList.remove('ready');
+            if (oldCanvas.parentNode) oldCanvas.parentNode.replaceChild(fresh, oldCanvas);
+          } else {
+            fresh.className = 'aurora-view';
+            stage.insertBefore(fresh, stage.firstChild);
+          }
+          return fresh;
+        }
+
         var canvas = stage.querySelector('canvas');
+        if (!canvas || canvas.__auroraDestroyed) {
+          canvas = replaceCanvas(canvas);
+        }
         var cursor = stage.querySelector('.cursor');
         var loader = stage.querySelector('.loader');
         var pctEl = stage.querySelector('.loader-pct');
@@ -957,6 +978,10 @@
         }
 
         var useGL = initGL();
+        if (!useGL && !createdStage) {
+          canvas = replaceCanvas(canvas);
+          useGL = initGL();
+        }
         if (!useGL) init2D();
 
         function resize() {
@@ -990,7 +1015,7 @@
             return Math.min((k + (k < nb ? fr * fr * (3 - 2 * fr) : 0)) / nb, 1);
           }
           if (!revealing) return 0;
-          var dur = Math.max(200, cfg.revealMs || 620) / 1000;
+          var dur = Math.max(200, cfg.revealMs || 450) / 1000;
           var p = clamp((performance.now() - riseStart) / 1000 / dur, 0, 1);
           return 1 - Math.pow(1 - p, 2.4);
         }
@@ -1113,13 +1138,11 @@
             }, 240);
             return;
           }
-          var revDur = Math.max(200, cfg.revealMs || 620);
-          timerUiId = setTimeout(function () {
-            if (!destroyed) ui.classList.add('ready');
-          }, Math.round(revDur * 0.48));
+          var revDur = Math.max(200, cfg.revealMs || 450);
+          ui.classList.add('ready');
           timerRevealId = setTimeout(function () {
             if (!destroyed) loader.classList.add('gone');
-          }, Math.max(520, revDur + 120));
+          }, Math.max(380, revDur + 60));
         }
 
         function runLoader() {
@@ -1146,6 +1169,7 @@
         function playIntro() {
           clearIntroTimers();
           if (cfg.intro === 'rise') {
+            stage.classList.remove('is-loader-reveal');
             revealing = true;
             loader.classList.add('gone');
             canvas.classList.add('ready');
@@ -1159,7 +1183,9 @@
               }, 1900);
             }
           } else {
+            stage.classList.add('is-loader-reveal');
             revealing = false;
+            ui.classList.remove('ready');
             canvas.style.transition = 'none';
             canvas.classList.add('ready');
             loader.classList.remove('gone');
@@ -1216,6 +1242,7 @@
               if (loseExt) loseExt.loseContext();
             } catch (e) {}
           }
+          if (canvas) canvas.__auroraDestroyed = true;
           gl = null;
           glState = null;
           ctx2d = null;

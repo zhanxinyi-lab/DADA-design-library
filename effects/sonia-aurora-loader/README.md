@@ -13,11 +13,17 @@
 - 状态：has_code
 - 原文：https://x.com/sonia_axion/status/2086794940248437169
 - 素材 ID：2086794940248437169
-- 版本：1.3.1
+- 版本：1.3.2
 
 ## 复刻说明
 
 自包含首屏极光光柱与加载转场效果。顶部附 `GAMEWEB-CONTRACT` 契约，支持 `window.EFFECT_CONFIG` 全局配置与 `window.mountEffect(container, config)` 组件化挂载（返回 `{ destroy(), update(nextConfig), replay() }`）。
+
+## 1.3.2 修复（二审复核）
+
+- 修复独立页同舞台 `destroy()` 后重新 `mountEffect(stage, cfg)` 复用已 `loseContext` 画布导致纯黑的回归：挂载时自动检测并原地替换失效 `<canvas>`，不删宿主内容、保留 `WEBGL_lose_context.loseContext()` 清理，支持反复同舞台重挂及加载中途销毁重挂。
+- 校准默认揭幕节奏：默认 `revealMs: 450`，上揭时同步置 `ui.ready` 并收紧 `.is-loader-reveal .ui` 淡入至 `0.22s`（保留显式 `intro: 'rise'` 原有 0.85s 淡入与自定义时长）。
+- 校准进度环尺寸（`39vmin`）、柔绿下晕与 `%100` 百分比字高（`clamp(16px, 3.2vh, 26px)`），保持亮度、DADA 快照、窄屏与减弱动效。
 
 ## 1.3.1 修复（二审对照原作）
 

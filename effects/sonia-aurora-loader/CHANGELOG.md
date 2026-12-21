@@ -1,5 +1,11 @@
 # 更新记录
 
+## 1.3.2 — 2026-12-21
+
+- 修复独立页 `destroy()` 后在同一 `.effect-stage` 重新 `mountEffect(stage, cfg)` 复用已丢失 WebGL 上下文画布导致纯黑的问题：挂载时检测 `canvas.__auroraDestroyed` / context 失效并原地重建 `<canvas>`，不删宿主内容、保留完整资源清理。
+- 校准默认揭幕节奏：默认 `revealMs` 由 `620` 调整为 `450`，上揭时同步置 `ui.ready` 并将 `.is-loader-reveal .ui` 过渡收紧至 `0.22s`，对齐原作 1.1–1.5s 节奏；保留显式 `intro: 'rise'` 与自定义时长。
+- 校准进度环与百分比字高：`loader-halo` `34vmin → 39vmin`、增加柔和下方绿晕，`loader-pct` 字号 `0.88rem → clamp(16px, 3.2vh, 26px)`。
+
 ## 1.3.1 — 2026-12-21
 
 - 对照原作将默认 `intro` 改为 `loader`：细百分比进度环（0→100%，默认 `loadMs: 950`）收紧厚度与亮度并加柔外晕，完成后淡出并由底部向上揭示极光首屏（默认 `revealMs: 620`），移除 `scale(18)` 径向爆破。保留显式 `intro: 'rise'` 选项。
