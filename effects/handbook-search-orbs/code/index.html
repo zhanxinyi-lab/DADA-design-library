@@ -289,11 +289,8 @@ GAMEWEB-CONTRACT:
       justify-content: center;
       margin: 0;
       pointer-events: none;
-      transform: translateY(-2%);
-    }
-    .hso-find.is-searching {
-      transform: translateY(-16%);
-      transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+      transform: translateY(var(--hso-search-y, -2%));
+      transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
     }
     .hso-panel {
       position: relative;
@@ -409,9 +406,7 @@ GAMEWEB-CONTRACT:
         letter-spacing: 0.04em;
         line-height: 1.4;
       }
-      .hso-find.is-searching {
-        transform: translateY(-28%);
-      }
+      /* narrow search shift controlled by --hso-search-y from JS */
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -478,7 +473,7 @@ GAMEWEB-CONTRACT:
       const MAX_WAVE_DEG = 2.2;
       const MAX_WAVE_SHIFT_PX = 2.5;
       const WAVE_TAU = 0.30;
-      const MAX_BALL_SPEED = 320;
+      const MAX_BALL_SPEED = 520;
       const ORB_SVG_NS = "http://www.w3.org/2000/svg";
       let instanceCounter = 0;
 
@@ -903,22 +898,174 @@ GAMEWEB-CONTRACT:
           return clamp(w * size * scale, 58, 224);
         }
 
-        function measurePanelRect(w, h) {
-          const stageBox = stage.getBoundingClientRect();
-          const panelBox = panel.getBoundingClientRect();
-          if (panelBox.width < 10 || panelBox.height < 10) {
-            const hw = Math.min(w * 0.56, 500);
-            const hh = Math.min(h * 0.24, 160);
-            return { left: w / 2 - hw / 2, right: w / 2 + hw / 2, top: h * 0.48 - hh / 2, bottom: h * 0.48 + hh / 2 };
+        function targetPanelShiftPct(w, h, matchedCount) {
+          if (matchedCount <= 0) return -2;
+          if (matchedCount > 6) {
+            // 全部/大量命中时把搜索面板平滑上移至顶部留白区，把下方完整舞台让给簇
+            const ph = panel.offsetHeight || (w < 640 ? 96 : 112);
+            const desiredCy = ph / 2 + (w < 640 ? 18 : 26);
+            return clamp(((desiredCy - h / 2) / h) * 100, -46, -12);
           }
-          const padX = w < 640 ? 10 : 18;
-          const padY = w < 640 ? 18 : 22;
+          if (w < 640) return -14;
+          // 桌面 1–6 命中：面板上移至足够上方或保留上翼 dim 球整颗空间
+          const maxUpperD = balls.length ? Math.max(...balls.map((b) => b.r * 2)) : 140;
+          const ph = panel.offsetHeight || 112;
+          const minPanelTop = maxUpperD * 0.92 + 24;
+          const idealCy = Math.max(h * 0.34, minPanelTop + ph / 2 + 12);
+          const maxCy = h * 0.44;
+          const cy = clamp(idealCy, ph / 2 + 20, maxCy);
+          return ((cy - h / 2) / h) * 100;
+        }
+
+        function computeTargetPanelRect(w, h, shiftPct) {
+          const pw = panel.offsetWidth || Math.min(w * 0.85, 496);
+          const ph = panel.offsetHeight || (w < 640 ? 96 : 112);
+          const shiftPx = (shiftPct / 100) * h;
+          const cy = h / 2 + shiftPx;
+          const padX = w < 640 ? 8 : 14;
+          const padY = w < 640 ? 12 : 16;
           return {
-            left: panelBox.left - stageBox.left - padX,
-            right: panelBox.right - stageBox.left + padX,
-            top: panelBox.top - stageBox.top - padY,
-            bottom: panelBox.bottom - stageBox.top + padY
+            left: w / 2 - pw / 2 - padX,
+            right: w / 2 + pw / 2 + padX,
+            top: cy - ph / 2 - padY,
+            bottom: cy + ph / 2 + padY
           };
+        }
+
+        function pushOutOfRect(pos, r, rect, h, margin) {
+          const nx = clamp(pos.x, rect.left, rect.right);
+          const ny = clamp(pos.y, rect.top, rect.bottom);
+          const dx = pos.x - nx;
+          const dy = pos.y - ny;
+          const distSq = dx * dx + dy * dy;
+          if (distSq >= r * r) return false;
+          const canAbove = (rect.top - margin) >= (r * 2 + 2);
+          const canBelow = (h - margin - rect.bottom) >= (r * 2 + 2);
+          if (canBelow && !canAbove) {
+            pos.y = rect.bottom + r + 1;
+            return true;
+          }
+          if (canAbove && !canBelow) {
+            pos.y = rect.top - r - 1;
+            return true;
+          }
+          if (distSq > 1e-6) {
+            const dist = Math.sqrt(distSq);
+            const push = r - dist + 0.5;
+            pos.x += (dx / dist) * push;
+            pos.y += (dy / dist) * push;
+          } else {
+            const dTop = pos.y - rect.top;
+            const dBottom = rect.bottom - pos.y;
+            if (dTop <= dBottom) pos.y = rect.top - r - 1;
+            else pos.y = rect.bottom + r + 1;
+          }
+          return true;
+        }
+
+        function checkFeasible(items, w, h, hole, minGap, margin) {
+          const n = items.length;
+          for (let i = 0; i < n; i++) {
+            const a = items[i];
+            if (a.x - a.r < margin - 0.5 || a.x + a.r > w - margin + 0.5 ||
+                a.y - a.r < margin - 0.5 || a.y + a.r > h - margin + 0.5) {
+              return false;
+            }
+            const nx = clamp(a.x, hole.left, hole.right);
+            const ny = clamp(a.y, hole.top, hole.bottom);
+            if (Math.hypot(a.x - nx, a.y - ny) < a.r - 0.5) return false;
+            for (let j = i + 1; j < n; j++) {
+              const b = items[j];
+              if (Math.hypot(b.x - a.x, b.y - a.y) < a.r + b.r + minGap - 0.5) return false;
+            }
+          }
+          return true;
+        }
+
+        function solveConstraints(items, w, h, hole, minGap, margin) {
+          const n = items.length;
+          for (let iter = 0; iter < 180; iter++) {
+            let moved = false;
+            for (let i = 0; i < n; i++) {
+              for (let j = i + 1; j < n; j++) {
+                const a = items[i];
+                const b = items[j];
+                let dx = b.x - a.x;
+                let dy = b.y - a.y;
+                const dist = Math.hypot(dx, dy) || 0.001;
+                const minDist = a.r + b.r + minGap;
+                if (dist < minDist) {
+                  const push = (minDist - dist) / 2;
+                  dx /= dist;
+                  dy /= dist;
+                  a.x -= dx * push;
+                  a.y -= dy * push;
+                  b.x += dx * push;
+                  b.y += dy * push;
+                  moved = true;
+                }
+              }
+            }
+            for (let i = 0; i < n; i++) {
+              if (pushOutOfRect(items[i], items[i].r, hole, h, margin)) moved = true;
+            }
+            for (let i = 0; i < n; i++) {
+              const p = items[i];
+              const cx = clamp(p.x, p.r + margin, w - p.r - margin);
+              const cy = clamp(p.y, p.r + margin, h - p.r - margin);
+              if (cx !== p.x || cy !== p.y) {
+                p.x = cx;
+                p.y = cy;
+                moved = true;
+              }
+            }
+            if (!moved) break;
+          }
+          return checkFeasible(items, w, h, hole, minGap, margin);
+        }
+
+        function packRowsInZone(indices, items, left, top, maxW, maxH, gap) {
+          // 确定性居中行打包器（保证无重叠、不越界，保留相对大小层次）
+          const ordered = [...indices].sort((ia, ib) => items[ib].r - items[ia].r);
+          const rows = [];
+          let cur = [];
+          let curW = 0;
+          let curH = 0;
+          for (const idx of ordered) {
+            const d = items[idx].r * 2;
+            const needW = cur.length ? curW + gap + d : d;
+            if (cur.length && needW > maxW) {
+              rows.push({ idxs: cur, width: curW, height: curH });
+              cur = [idx];
+              curW = d;
+              curH = d;
+            } else {
+              cur.push(idx);
+              curW = needW;
+              curH = Math.max(curH, d);
+            }
+          }
+          if (cur.length) rows.push({ idxs: cur, width: curW, height: curH });
+          const totalH = rows.reduce((acc, row) => acc + row.height, 0) + Math.max(0, rows.length - 1) * gap;
+          if (totalH > maxH) return false;
+          let y = top + (maxH - totalH) / 2;
+          for (const row of rows) {
+            let x = left + (maxW - row.width) / 2;
+            for (const idx of row.idxs) {
+              const r = items[idx].r;
+              items[idx].x = x + r;
+              items[idx].y = y + row.height / 2;
+              x += r * 2 + gap;
+            }
+            y += row.height + gap;
+          }
+          return true;
+        }
+
+        function applyBallDiameter(ball, d) {
+          ball.r = d / 2;
+          ball.el.style.width = d.toFixed(1) + "px";
+          ball.el.style.height = d.toFixed(1) + "px";
         }
 
         function layoutBalls() {
@@ -926,77 +1073,43 @@ GAMEWEB-CONTRACT:
           const h = stage.clientHeight;
           if (w < 4 || h < 4) return;
           const isNarrow = w < 640;
-          const pad = isNarrow ? 6 : Math.max(8, Math.round(w * 0.015));
+          const pad = isNarrow ? 5 : 8;
 
           balls.forEach((ball) => {
-            const diameter = diameterForBall(ball.size, w, h);
-            ball.r = diameter / 2;
-            ball.el.style.width = diameter.toFixed(1) + "px";
-            ball.el.style.height = diameter.toFixed(1) + "px";
+            const d = diameterForBall(ball.size, w, h);
+            ball.baseD = d;
+            applyBallDiameter(ball, d);
             if (isNarrow) {
-              // 窄屏按上下两翼分布，避免球挤在中央搜索行两侧
               const yNorm = ball.slot[1] < 0.48
-                ? 0.06 + (ball.slot[1] / 0.48) * 0.27
-                : 0.67 + ((ball.slot[1] - 0.48) / 0.52) * 0.27;
+                ? 0.06 + (ball.slot[1] / 0.48) * 0.26
+                : 0.68 + ((ball.slot[1] - 0.48) / 0.52) * 0.26;
               ball.homeX = clamp(ball.slot[0] * w, ball.r + pad, w - ball.r - pad);
               ball.homeY = clamp(yNorm * h, ball.r + pad, h - ball.r - pad);
             } else {
-              ball.homeX = clamp(ball.slot[0] * w, ball.r * 0.72, w - ball.r * 0.72);
-              ball.homeY = clamp(ball.slot[1] * h, ball.r * 0.72, h - ball.r * 0.72);
+              ball.homeX = clamp(ball.slot[0] * w, ball.r + pad, w - ball.r - pad);
+              ball.homeY = clamp(ball.slot[1] * h, ball.r + pad, h - ball.r - pad);
             }
           });
 
-          // 使用真实面板边界留空中央搜索区，确保零遮挡
-          const hole = measurePanelRect(w, h);
-          const minGap = isNarrow ? 6 : 8;
-          const edgeKeep = isNarrow ? 1.0 : 0.62;
-          const holePad = isNarrow ? 1.04 : 0.65;
-          const iters = isNarrow ? 48 : 20;
-
-          for (let iter = 0; iter < iters; iter++) {
-            for (let i = 0; i < balls.length; i++) {
-              for (let j = i + 1; j < balls.length; j++) {
-                const a = balls[i];
-                const b = balls[j];
-                let dx = b.homeX - a.homeX;
-                let dy = b.homeY - a.homeY;
-                const dist = Math.hypot(dx, dy) || 0.001;
-                const minDist = a.r + b.r + minGap;
-                if (dist < minDist) {
-                  const push = (minDist - dist) / 2;
-                  dx /= dist;
-                  dy /= dist;
-                  a.homeX -= dx * push;
-                  a.homeY -= dy * push;
-                  b.homeX += dx * push;
-                  b.homeY += dy * push;
-                }
-              }
-            }
-            for (const b of balls) {
-              const rx = b.r * (isNarrow ? 1.02 : 0.6);
-              const ry = b.r * (isNarrow ? 1.02 : 0.6);
-              if (b.homeX + rx > hole.left && b.homeX - rx < hole.right &&
-                  b.homeY + ry > hole.top && b.homeY - ry < hole.bottom) {
-                const mid = (hole.top + hole.bottom) / 2;
-                b.homeY = b.homeY < mid ? hole.top - b.r * holePad : hole.bottom + b.r * holePad;
-              }
-              b.homeX = clamp(b.homeX, b.r * edgeKeep + pad * (isNarrow ? 1 : 0.2), w - b.r * edgeKeep - pad * (isNarrow ? 1 : 0.2));
-              b.homeY = clamp(b.homeY, b.r * (isNarrow ? 1.0 : 0.58) + pad * (isNarrow ? 1 : 0.2), h - b.r * (isNarrow ? 1.0 : 0.58) - pad * (isNarrow ? 1 : 0.2));
-            }
+          const idleHole = computeTargetPanelRect(w, h, -2);
+          const homeItems = balls.map((b) => ({ x: b.homeX, y: b.homeY, r: b.r }));
+          const ok = solveConstraints(homeItems, w, h, idleHole, isNarrow ? 5 : 6, pad);
+          if (!ok) {
+            const allIdx = balls.map((_, i) => i);
+            packRowsInZone(allIdx, homeItems, pad, idleHole.bottom + 6, w - pad * 2, Math.max(80, h - idleHole.bottom - pad - 6), isNarrow ? 4 : 6);
           }
-
-          balls.forEach((ball) => {
-            if (!ball.ready) {
-              ball.x = ball.homeX;
-              ball.y = ball.homeY;
-              ball.vx = 0;
-              ball.vy = 0;
-              ball.ready = true;
+          balls.forEach((b, i) => {
+            b.homeX = homeItems[i].x;
+            b.homeY = homeItems[i].y;
+            if (!b.ready) {
+              b.x = b.homeX;
+              b.y = b.homeY;
+              b.vx = 0;
+              b.vy = 0;
+              b.ready = true;
             }
-            const c = isNarrow ? 1.0 : 0.55;
-            ball.x = clamp(ball.x, ball.r * c, w - ball.r * c);
-            ball.y = clamp(ball.y, ball.r * c, h - ball.r * c);
+            b.x = clamp(b.x, b.r + pad, w - b.r - pad);
+            b.y = clamp(b.y, b.r + pad, h - b.r - pad);
           });
 
           assignGoals();
@@ -1006,9 +1119,19 @@ GAMEWEB-CONTRACT:
           const w = stage.clientWidth;
           const h = stage.clientHeight;
           if (w < 4 || h < 4) return;
+          const isNarrow = w < 640;
+          const pad = isNarrow ? 5 : 8;
+          const gap = isNarrow ? 6 : 8;
           const q = currentQuery();
           const matched = q ? balls.filter((b) => matchesBall(b, q)) : [];
+          const shiftPct = targetPanelShiftPct(w, h, matched.length);
+          form.style.setProperty("--hso-search-y", shiftPct.toFixed(2) + "%");
           form.classList.toggle("is-searching", matched.length > 0);
+
+          // 恢复基础连续尺寸（若上次密集多球曾轻微等比缩放）
+          balls.forEach((b) => {
+            if (b.baseD) applyBallDiameter(b, b.baseD);
+          });
 
           if (!matched.length) {
             for (const b of balls) {
@@ -1019,64 +1142,61 @@ GAMEWEB-CONTRACT:
             return;
           }
 
-          // 吸附目标：在搜索框下方紧凑汇聚成有机向心簇（非僵硬网格）
-          const isNarrow = w < 640;
+          const searchHole = computeTargetPanelRect(w, h, shiftPct);
+          const lowerTop = searchHole.bottom + 6;
+          const lowerH = Math.max(100, h - lowerTop - pad);
           const clusterCx = w / 2;
-          const minTop = isNarrow ? h * 0.36 : h * 0.43;
-          const clusterCy = matched.length > 6
-            ? clamp(h * 0.61, minTop + 70, h - 120)
-            : clamp(h * 0.58, minTop + 50, h - 108);
+          const clusterCy = lowerTop + Math.min(lowerH * 0.48, isNarrow ? 170 : 260);
           const avgR = matched.reduce((acc, b) => acc + b.r, 0) / matched.length;
           const goldenAngle = 2.399963229728653;
 
-          const clusterTargets = matched.map((b, i) => {
-            if (matched.length === 1) return { x: clusterCx, y: clusterCy };
-            const ringDist = i === 0 ? 0 : Math.sqrt(i) * (avgR * (isNarrow ? 1.56 : 1.52));
-            const theta = i * goldenAngle - Math.PI / 2;
+          // 先构建有机向心簇 + 外围 dim 球初始目标
+          const goalItems = balls.map((b) => {
+            const idx = matched.indexOf(b);
+            if (idx === -1) {
+              b.match = false;
+              return { x: b.homeX, y: b.homeY, r: b.r };
+            }
+            b.match = true;
+            if (matched.length === 1) return { x: clusterCx, y: clusterCy, r: b.r };
+            const spread = matched.length > 6 ? 1.54 : 1.52;
+            const ringDist = idx === 0 ? 0 : Math.sqrt(idx) * (avgR * spread);
+            const theta = idx * goldenAngle - Math.PI / 2;
             return {
-              x: clusterCx + Math.cos(theta) * ringDist * (isNarrow ? 1.02 : 1.24),
-              y: clusterCy + Math.sin(theta) * ringDist * (isNarrow ? 0.92 : 0.72)
+              x: clusterCx + Math.cos(theta) * ringDist * (isNarrow ? 1.02 : 1.42),
+              y: clamp(clusterCy + Math.sin(theta) * ringDist * (isNarrow ? 0.90 : 0.78), lowerTop + b.r, h - b.r - pad),
+              r: b.r
             };
           });
 
-          // 充分解开簇内重叠，确保与物理碰撞半径留出余量，避免多球全命中时持续振荡
-          for (let iter = 0; iter < 48; iter++) {
-            for (let i = 0; i < matched.length; i++) {
-              for (let j = i + 1; j < matched.length; j++) {
-                let dx = clusterTargets[j].x - clusterTargets[i].x;
-                let dy = clusterTargets[j].y - clusterTargets[i].y;
-                const dist = Math.hypot(dx, dy) || 0.001;
-                const minDist = matched[i].r + matched[j].r + (isNarrow ? 6 : 8);
-                if (dist < minDist) {
-                  const push = (minDist - dist) / 2;
-                  dx /= dist;
-                  dy /= dist;
-                  clusterTargets[i].x -= dx * push;
-                  clusterTargets[i].y -= dy * push;
-                  clusterTargets[j].x += dx * push;
-                  clusterTargets[j].y += dy * push;
-                }
+          // 大量/全命中时直接使用确定性行打包（保证同查询 0.00px 幂等与无重叠）；少量命中用有机簇约束投影 + 兜底
+          let ok = false;
+          if (matched.length <= 6) {
+            ok = solveConstraints(goalItems, w, h, searchHole, gap, pad);
+          }
+
+          if (!ok) {
+            const allIdx = balls.map((_, i) => i);
+            for (let attempt = 0; attempt < 8; attempt++) {
+              const s = Math.pow(0.92, attempt);
+              if (attempt > 0) {
+                balls.forEach((b, i) => {
+                  const d = Math.max(38, b.baseD * s);
+                  applyBallDiameter(b, d);
+                  goalItems[i].r = b.r;
+                });
               }
-            }
-            for (let i = 0; i < matched.length; i++) {
-              const r = matched[i].r;
-              clusterTargets[i].x = clamp(clusterTargets[i].x, r + 6, w - r - 6);
-              clusterTargets[i].y = clamp(clusterTargets[i].y, minTop + r * 0.65, h - r - 6);
+              if (packRowsInZone(allIdx, goalItems, pad, lowerTop, w - pad * 2, lowerH, gap)) {
+                ok = checkFeasible(goalItems, w, h, searchHole, gap, pad);
+                if (ok) break;
+              }
             }
           }
 
-          matched.forEach((b, i) => {
-            b.match = true;
-            b.goalX = clusterTargets[i].x;
-            b.goalY = clusterTargets[i].y;
+          balls.forEach((b, i) => {
+            b.goalX = goalItems[i].x;
+            b.goalY = goalItems[i].y;
           });
-          for (const b of balls) {
-            if (!matched.includes(b)) {
-              b.match = false;
-              b.goalX = b.homeX;
-              b.goalY = b.homeY;
-            }
-          }
         }
 
         function summaryText() {
@@ -1089,9 +1209,8 @@ GAMEWEB-CONTRACT:
         function renderBalls() {
           const hasQuery = Boolean(currentQuery());
           for (const b of balls) {
-            const scale = b.match ? 1.035 : 1;
             b.el.style.transform =
-              "translate3d(" + b.x.toFixed(1) + "px, " + b.y.toFixed(1) + "px, 0) translate(-50%, -50%) scale(" + scale + ")";
+              "translate3d(" + b.x.toFixed(1) + "px, " + b.y.toFixed(1) + "px, 0) translate(-50%, -50%)";
             b.el.classList.toggle("is-match", b.match);
             b.el.classList.toggle("is-picked", b.picked);
             b.el.classList.toggle("is-dim", hasQuery && !b.match);
@@ -1110,106 +1229,139 @@ GAMEWEB-CONTRACT:
           const w = stage.clientWidth;
           const h = stage.clientHeight;
           const isNarrow = w < 640;
-          const spring = 14.5;
-          const damping = Math.exp(-dt * 5.8);
-          const edgeC = isNarrow ? 1.0 : 0.55;
+          const pad = isNarrow ? 5 : 8;
+          const spring = 28.0;
+          const damping = Math.exp(-dt * 10.6);
+          const q = currentQuery();
+          const matchedCount = q ? balls.filter((b) => b.match).length : 0;
+          const shiftPct = targetPanelShiftPct(w, h, matchedCount);
+          const activeHole = computeTargetPanelRect(w, h, shiftPct);
+          let maxErr = 0;
+          let maxSpd = 0;
           let maxMove = 0;
-          let active = false;
+          let hasViolation = false;
 
           const prevX = balls.map((b) => b.x);
           const prevY = balls.map((b) => b.y);
 
-          for (const b of balls) {
-            const ax = (b.goalX - b.x) * spring;
-            const ay = (b.goalY - b.y) * spring;
-            b.vx = (b.vx + ax * dt) * damping;
-            b.vy = (b.vy + ay * dt) * damping;
-            const speed = Math.hypot(b.vx, b.vy);
-            if (speed > MAX_BALL_SPEED) {
-              b.vx *= MAX_BALL_SPEED / speed;
-              b.vy *= MAX_BALL_SPEED / speed;
+          if (pointerDown) {
+            // 拖拽推动期：完整弹簧 + 全额弹性球-球碰撞物理
+            for (const b of balls) {
+              const ax = (b.goalX - b.x) * spring;
+              const ay = (b.goalY - b.y) * spring;
+              b.vx = (b.vx + ax * dt) * damping;
+              b.vy = (b.vy + ay * dt) * damping;
+              const speed = Math.hypot(b.vx, b.vy);
+              if (speed > MAX_BALL_SPEED) {
+                b.vx *= MAX_BALL_SPEED / speed;
+                b.vy *= MAX_BALL_SPEED / speed;
+              }
+              b.x += b.vx * dt;
+              b.y += b.vy * dt;
             }
-            b.x += b.vx * dt;
-            b.y += b.vy * dt;
-          }
-
-          // 弹性球-球碰撞
-          for (let i = 0; i < balls.length; i++) {
-            for (let j = i + 1; j < balls.length; j++) {
-              const a = balls[i];
-              const b = balls[j];
-              let dx = b.x - a.x;
-              let dy = b.y - a.y;
-              const dist = Math.hypot(dx, dy) || 0.001;
-              const minDist = a.r + b.r + 3;
-              if (dist < minDist) {
-                const nx = dx / dist;
-                const ny = dy / dist;
-                const overlap = (minDist - dist) / 2;
-                a.x -= nx * overlap;
-                a.y -= ny * overlap;
-                b.x += nx * overlap;
-                b.y += ny * overlap;
-                const relVx = b.vx - a.vx;
-                const relVy = b.vy - a.vy;
-                const sepVel = relVx * nx + relVy * ny;
-                if (sepVel < 0) {
-                  const imp = sepVel * 0.52;
-                  a.vx += nx * imp;
-                  a.vy += ny * imp;
-                  b.vx -= nx * imp;
-                  b.vy -= ny * imp;
+            for (let i = 0; i < balls.length; i++) {
+              for (let j = i + 1; j < balls.length; j++) {
+                const a = balls[i];
+                const b = balls[j];
+                let dx = b.x - a.x;
+                let dy = b.y - a.y;
+                const dist = Math.hypot(dx, dy) || 0.001;
+                const minDist = a.r + b.r + 2;
+                if (dist < minDist) {
+                  const nx = dx / dist;
+                  const ny = dy / dist;
+                  const overlap = (minDist - dist) / 2;
+                  a.x -= nx * overlap;
+                  a.y -= ny * overlap;
+                  b.x += nx * overlap;
+                  b.y += ny * overlap;
+                  const relVx = b.vx - a.vx;
+                  const relVy = b.vy - a.vy;
+                  const sepVel = relVx * nx + relVy * ny;
+                  if (sepVel < 0) {
+                    const imp = sepVel * 0.45;
+                    a.vx += nx * imp;
+                    a.vy += ny * imp;
+                    b.vx -= nx * imp;
+                    b.vy -= ny * imp;
+                  }
                 }
               }
             }
-          }
-
-          for (let i = 0; i < balls.length; i++) {
-            const b = balls[i];
-            const minX = b.r * edgeC;
-            const maxX = w - b.r * edgeC;
-            const minY = b.r * edgeC;
-            const maxY = h - b.r * edgeC;
-            if (b.x < minX) { b.x = minX; b.vx = Math.abs(b.vx) * 0.35; }
-            if (b.x > maxX) { b.x = maxX; b.vx = -Math.abs(b.vx) * 0.35; }
-            if (b.y < minY) { b.y = minY; b.vy = Math.abs(b.vy) * 0.35; }
-            if (b.y > maxY) { b.y = maxY; b.vy = -Math.abs(b.vy) * 0.35; }
-            const move = Math.hypot(b.x - prevX[i], b.y - prevY[i]);
-            const spd = Math.hypot(b.vx, b.vy);
-            if (move > maxMove) maxMove = move;
-            if (Math.abs(b.goalX - b.x) > 0.45 || Math.abs(b.goalY - b.y) > 0.45 || spd > 1.4) {
-              active = true;
-            }
-          }
-
-          if (!pointerDown) {
-            physElapsed += dt;
-            // 密集多球碰撞在 1.6s 后平滑增阻收敛，杜绝弹簧-碰撞微小振荡导致永久 rAF
-            if (physElapsed > 1.6) {
-              const brake = Math.exp(-dt * 9.5);
-              for (const b of balls) {
-                b.vx *= brake;
-                b.vy *= brake;
-              }
-            }
-            if (maxMove < 0.35 || physElapsed > 2.2) {
-              settleTime += dt;
-              if (settleTime > 0.28 || physElapsed > 2.55) {
-                for (const b of balls) {
-                  b.vx = 0;
-                  b.vy = 0;
-                }
-                return false;
-              }
-            } else {
-              settleTime = 0;
+            for (let i = 0; i < balls.length; i++) {
+              const b = balls[i];
+              pushOutOfRect(b, b.r, activeHole, h, pad);
+              const minX = b.r + pad;
+              const maxX = w - b.r - pad;
+              const minY = b.r + pad;
+              const maxY = h - b.r - pad;
+              if (b.x < minX) { b.x = minX; b.vx = Math.abs(b.vx) * 0.25; }
+              if (b.x > maxX) { b.x = maxX; b.vx = -Math.abs(b.vx) * 0.25; }
+              if (b.y < minY) { b.y = minY; b.vy = Math.abs(b.vy) * 0.25; }
+              if (b.y > maxY) { b.y = maxY; b.vy = -Math.abs(b.vy) * 0.25; }
             }
           } else {
-            physElapsed = 0;
-            settleTime = 0;
+            // 收敛期：平滑指数阻尼直达已求解的无重叠/避让面板目标，杜绝多球对穿死锁
+            const follow = 1 - Math.exp(-dt * 7.2);
+            for (let i = 0; i < balls.length; i++) {
+              const b = balls[i];
+              const dx = b.goalX - b.x;
+              const dy = b.goalY - b.y;
+              b.vx = dx * 7.2;
+              b.vy = dy * 7.2;
+              b.x += dx * follow;
+              b.y += dy * follow;
+              b.x = clamp(b.x, b.r + pad, w - b.r - pad);
+              b.y = clamp(b.y, b.r + pad, h - b.r - pad);
+              const err = Math.hypot(b.goalX - b.x, b.goalY - b.y);
+              const spd = Math.hypot(b.vx, b.vy);
+              const move = Math.hypot(b.x - prevX[i], b.y - prevY[i]);
+              if (err > maxErr) maxErr = err;
+              if (spd > maxSpd) maxSpd = spd;
+              if (move > maxMove) maxMove = move;
+            }
+            for (let i = 0; i < balls.length; i++) {
+              for (let j = i + 1; j < balls.length; j++) {
+                const a = balls[i];
+                const b = balls[j];
+                if (Math.hypot(b.x - a.x, b.y - a.y) < a.r + b.r - 0.5) {
+                  hasViolation = true;
+                }
+              }
+            }
           }
 
-          return active;
+          if (pointerDown) {
+            physElapsed = 0;
+            settleTime = 0;
+            return true;
+          }
+
+          physElapsed += dt;
+          const settled = !hasViolation && maxErr <= 0.55 && maxSpd <= 2.0;
+          if (settled) {
+            for (const b of balls) {
+              b.x = b.goalX;
+              b.y = b.goalY;
+              b.vx = 0;
+              b.vy = 0;
+            }
+            return false;
+          }
+          // 只有在不违反任何约束且连续极低位移时才允许自然休眠（禁止带碰撞硬停）
+          if (!hasViolation && maxMove < 0.15) {
+            settleTime += dt;
+            if (settleTime > 0.35) {
+              for (const b of balls) {
+                b.vx = 0;
+                b.vy = 0;
+              }
+              return false;
+            }
+          } else {
+            settleTime = 0;
+          }
+          return true;
         }
 
         function stopRaf() {
