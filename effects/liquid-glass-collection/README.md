@@ -110,7 +110,7 @@ SOFTWARE.
   深浅主题真实像素对比度 ≥ 4.5:1，保留玻璃高光与细节。
 - 并发打开 Popover + Toast + Dialog 时，Gather field 在每次 `take()` / `beginPass()` 显式绑定自身纹理与 unit 0，
   避免共享上下文被其他玻璃改写绑定后 `texSubImage2D` 写入错误尺寸纹理，消除 `GL_INVALID_VALUE: glCopySubTextureCHROMIUM` 噪声。
-- Search 高度 spring 保留 `done` 生命周期标志，并在 `springTo()` 同步测量 `body.offsetHeight`、ResizeObserver 更新 `bodyHeight` 后若展开中且高度变化则重新驱动 spring；修复慢速输入单个「雾」或「雾」「岛」时面板卡 48px 裁切；
+- Search 高度 spring 保留 `done` 生命周期标志，并在 `springTo()` 同步测量 `body.offsetHeight`、ResizeObserver 更新 `bodyHeight` 后若展开中且高度变化则重新驱动 spring；液滴 melting 计时结束（`meltTimer` 回调 `melting=false`）后若面板处于 open 也再次 `springTo()`；修复聚焦等待 3s（液滴 apart）/清空等待 1s / 立即输入单个「雾」等所有路径面板卡 48px 裁切；
   Popover 支持字符串/结构化 `content`（DOM API + `textContent`）渲染；ActionButton / SlideToConfirm 统一支持 `successLabel` 并兼容 `doneLabel`。
 - 对比度补充：深色未选中 Tab、深色 Dialog quiet 按钮、Gift Badge 在硬件 WebGL2 与无 WebGL2 fallback 的深/浅主题全部实测 ≥4.5:1；
   Sweep 过渡期间 window 级仅监听 `pointerdown`，无 wheel/keydown/scroll/touch 监听。
