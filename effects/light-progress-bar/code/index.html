@@ -2,63 +2,47 @@
 <html lang="zh-CN">
 <head>
 <!-- GAMEWEB-CONTRACT: DADA 灯珠进度条(蜂窝微 LED 舱体 + 霓虹数字 + 拖拽跟随)
-  挂载: 单文件直接打开时自动挂载到页面 .effect-stage;嵌入时用
-    const handle = window.mountEffect(container, config)
-    返回 { destroy(), update(nextConfig) }
-    destroy() 取消 rAF、解绑 pointer/keyboard/matchMedia 监听、断开 ResizeObserver、
-    移除组件创建的全部 DOM,重复调用安全;同一容器多实例互不干扰,切路由零泄漏。
-  配置: window.EFFECT_CONFIG 或 mountEffect 第二参(后者优先),字段
-    value        初始进度 0-1(默认 0.61;interactive=false 时即固定显示值)
-    autoPlay     自动往复演示(默认 false)
+  语境: DADA 熊猫家园游戏官网 —— 预约达成进度 / 森林能量充能灯珠。
+  挂载: 仅独立演示页(带 data-lpb-standalone)自动挂载到 #lpb-stage;
+    嵌入时用 const handle = window.mountEffect(container, config)
+    返回 { destroy(), update(nextConfig), getConfig() }
+    destroy() 取消 rAF、解绑 pointer/keyboard/matchMedia/visibility 监听、断开
+    ResizeObserver/IntersectionObserver、移除组件创建的全部 DOM,重复调用安全。
+    同一容器重复 mountEffect 会先清理旧实例;不搬运宿主子节点、不改 body/html 样式。
+  配置: window.EFFECT_CONFIG 或 mountEffect 第二参(后者优先),全部字段收口 CONFIG:
+    value            初始进度 0-1(默认 0.61)
+    autoPlay         自动往复演示(默认 false)
     autoPlaySeconds  0→100% 用时秒(默认 4)
-    ledRows      灯珠排数(默认 5,上 2 排冷白/下 3 排暖琥珀)
-    ledPitchX    灯珠水平节距 px(默认 8,按 622px 灯带长度计)
-    ledDiameter  灯珠直径 px(默认 3.6)
-    coolColor    上排冷色(默认 '#E4A6F2')
-    warmColor    下排暖琥珀(默认 '#EE9055')
-    baseColor    深红基座(默认 '#8A0A20')
-    glowColor    光晕色(默认 '#C83E7D')
-    glowRadius   光晕半径 px(默认 40)
-    falloff      前缘渐隐带宽 px(默认 20,恒定;实测原帖静止与扫掠均约 20px)
-    labelText    null=显示百分比;字符串则改显示该文本
-    interactive  拖拽跟随开关(默认 true)
-    ariaLabel    滑杆 aria-label(默认 '灯珠进度')
-  交互: 鼠标/触屏统一 pointer —— 在灯带上按下并拖动,填充边缘以约 2 帧延迟
-    缓动追踪目标值,快扫约 0.3s 冲过、回落自然减速、无过冲;数字始终跟随实际填充值。
-    键盘 ←→↑↓ 步进一格、Home/End 到两端;role=slider + aria-valuenow。
-  推荐容器: 宽 ≥ 480px,高 160–540px;灯带按容器宽度等比缩放,纵向居中。
-  嵌入注意: 组件根节点 touch-action: pan-y —— 竖向滑动正常滚页面;
-    不监听 wheel、不劫持滚动。prefers-reduced-motion: 值瞬移到目标,无缓动与自动播。
-  性能: 灯带静态纹理预烘焙进离屏画布,逐帧只做 clip + drawImage 切片与数字重绘;
-    无循环内 ctx.filter / shadowBlur;DPR 自适应(上限 2)。
+    ledRows          灯珠排数(默认 7)
+    ledPitchX        灯珠水平节距 px(默认 5.1)
+    ledDiameter      灯珠直径 px(默认 4.6)
+    coolColor        冷色灯珠(默认 '#E4A6F2')
+    warmColor        暖琥珀灯珠(默认 '#EE9055')
+    baseColor        深红基座(默认 '#9C0E24')
+    glowColor        光晕色(默认 '#CD18BE')
+    glowRadius       光晕半径 px(默认 26)
+    falloff          前缘渐隐带宽 px(默认 26)
+    labelText        null=显示百分比;字符串则改显示该文本
+    interactive      拖拽与键盘开关(默认 true)
+    ariaLabel        滑杆 aria-label
+    brandText/titleText/captionText/hintText  DADA 语境文案
+  交互: 鼠标/触屏统一 pointer,拖拽坐标按根容器 rect 映射,无偏移无 Y 镜像;
+    竖向触摸滚动保持自然(touch-action: pan-y + 纵向手势让行)。
+    键盘 ←→↑↓ 步进一格、Home/End 到两端,仅滑块聚焦时响应。
+  适配: prefers-reduced-motion 初始与运行时双向切换,切换 reduce 立即吸附停帧;
+    静止态不占用 rAF,动态帧稳态耗时 ≤ 8ms;静态纹理预烘焙,无循环内 filter/shadowBlur。
 -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>灯珠进度条</title>
-  <style>
-    :root { color-scheme: dark; }
-    * { box-sizing: border-box; }
-    html, body { height: 100%; }
-    body {
-      margin: 0;
-      background: #000;
-    }
-    .effect-stage {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      min-height: 200px;
-      overflow: hidden;
-    }
-  </style>
+  <title>DADA 熊猫家园 · 预约达成进度</title>
 </head>
-<body>
-  <div class="effect-stage"></div>
+<body data-lpb-standalone>
+  <div id="lpb-stage"></div>
   <script>
     (function () {
       'use strict';
 
-      var DEFAULTS = {
+      var CONFIG = {
         value: 0.61,
         autoPlay: false,
         autoPlaySeconds: 4,
@@ -68,15 +52,87 @@
         coolColor: '#E4A6F2',
         warmColor: '#EE9055',
         baseColor: '#9C0E24',
-        glowColor: '#D01898',
+        glowColor: '#CD18BE',
         glowRadius: 26,
         falloff: 26,
         labelText: null,
         interactive: true,
-        ariaLabel: '灯珠进度'
+        ariaLabel: 'DADA 熊猫家园 预约达成进度',
+        brandText: 'DADA 熊猫家园',
+        titleText: '预约达成进度',
+        captionText: '森林能量充能中 · 新伙伴即将登场',
+        hintText: '拖动灯带或用 ← → 方向键调节进度'
       };
+      window.DEFAULT_CONFIG = CONFIG;
 
-      // 设计坐标系:与原帖 720x540 帧一致
+      function isValidHex(v) { return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v); }
+      function clampNum(v, lo, hi, fb) {
+        if (v == null || v === '' || typeof v === 'boolean') return fb;
+        var n = Number(v);
+        if (!isFinite(n)) return fb;
+        return Math.min(hi, Math.max(lo, n));
+      }
+      function safeText(v, fb, max) {
+        if (v == null) return fb;
+        var t = String(v);
+        if (!t) return fb;
+        return t.length > (max || 120) ? t.slice(0, max || 120) : t;
+      }
+      function normalizeConfig(raw, base) {
+        var b = base || CONFIG;
+        var r = raw && typeof raw === 'object' ? raw : {};
+        var has = function (k) { return Object.prototype.hasOwnProperty.call(r, k); };
+        var pick = function (k) { return has(k) ? r[k] : b[k]; };
+        var out = {};
+        out.value = clampNum(pick('value'), 0, 1, b.value);
+        out.autoPlay = !!pick('autoPlay');
+        out.autoPlaySeconds = clampNum(pick('autoPlaySeconds'), 0.5, 60, b.autoPlaySeconds);
+        out.ledRows = Math.round(clampNum(pick('ledRows'), 1, 16, b.ledRows));
+        out.ledPitchX = clampNum(pick('ledPitchX'), 2, 30, b.ledPitchX);
+        out.ledDiameter = clampNum(pick('ledDiameter'), 1, 20, b.ledDiameter);
+        out.coolColor = isValidHex(pick('coolColor')) ? pick('coolColor') : b.coolColor;
+        out.warmColor = isValidHex(pick('warmColor')) ? pick('warmColor') : b.warmColor;
+        out.baseColor = isValidHex(pick('baseColor')) ? pick('baseColor') : b.baseColor;
+        out.glowColor = isValidHex(pick('glowColor')) ? pick('glowColor') : b.glowColor;
+        out.glowRadius = clampNum(pick('glowRadius'), 0, 80, b.glowRadius);
+        out.falloff = clampNum(pick('falloff'), 0, 80, b.falloff);
+        var lt = ensureLabel(pick('labelText'));
+        out.labelText = lt;
+        var iv = pick('interactive');
+        out.interactive = !(iv === false || iv === 0 || iv === 'false' || iv === '0');
+        out.ariaLabel = safeText(pick('ariaLabel'), b.ariaLabel, 80);
+        out.brandText = safeText(pick('brandText'), b.brandText, 60);
+        out.titleText = safeText(pick('titleText'), b.titleText, 60);
+        out.captionText = safeText(pick('captionText'), b.captionText, 120);
+        out.hintText = safeText(pick('hintText'), b.hintText, 120);
+        return out;
+      }
+      function ensureLabel(v) {
+        if (v == null) return null;
+        var t = String(v);
+        if (!t) return null;
+        return t.length > 24 ? t.slice(0, 24) : t;
+      }
+
+      var STYLE_CSS = [
+        '.lpb-root{position:relative;display:block;width:100%;height:100%;min-height:200px;overflow:hidden;touch-action:pan-y;background:#030104;color:#F5EEFF;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.35;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;box-sizing:border-box;}',
+        '.lpb-root.lpb-root--standalone{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;min-height:200px;}',
+        '.lpb-root .lpb-canvas{position:absolute;inset:0;display:block;width:100%;height:100%;}',
+        '.lpb-root .lpb-hit{position:absolute;inset:0;outline:none;touch-action:pan-y;}',
+        '.lpb-root .lpb-hit[data-interactive="1"]{cursor:ew-resize;}',
+        '.lpb-root .lpb-hit:focus-visible{box-shadow:inset 0 0 0 2px rgba(244,182,255,0.9);border-radius:10px;}',
+        '.lpb-root .lpb-chrome{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(12px,3vw,28px) clamp(14px,4vw,36px);pointer-events:none;}',
+        '.lpb-root .lpb-head{display:flex;flex-direction:column;gap:4px;max-width:min(520px,100%);}',
+        '.lpb-root .lpb-brand{font-size:clamp(10px,1.2vw,12px);letter-spacing:.18em;font-weight:700;color:#F3A7E6;}',
+        '.lpb-root .lpb-title{margin:0;font-size:clamp(18px,3vw,30px);font-weight:700;letter-spacing:.04em;color:#F8F1FF;text-shadow:0 2px 18px rgba(0,0,0,.75);}',
+        '.lpb-root .lpb-foot{display:flex;flex-direction:column;gap:4px;align-items:flex-start;max-width:min(620px,100%);}',
+        '.lpb-root .lpb-caption{font-size:clamp(12px,1.6vw,15px);font-weight:600;color:#F2E6FF;text-shadow:0 1px 12px rgba(0,0,0,.8);}',
+        '.lpb-root .lpb-hint{font-size:clamp(10px,1.3vw,12px);color:#D9C9EA;text-shadow:0 1px 10px rgba(0,0,0,.8);}',
+        '@media (max-width:600px){.lpb-root .lpb-chrome{padding:12px 14px;}.lpb-root .lpb-brand{letter-spacing:.12em;}}',
+        '@media (max-height:420px){.lpb-root .lpb-hint{display:none;}.lpb-root .lpb-chrome{padding:8px 14px;}.lpb-root .lpb-title{font-size:16px;}}'
+      ].join('\n');
+
+      // 设计坐标系:与原帖 720x540 帧一致      // 设计坐标系:与原帖 720x540 帧一致
       var DW = 720, DH = 540;
       var BAR_X0 = 50, BAR_X1 = 672;         // 灯珠区范围
       var BAR_TOP = 236, BAR_BOT = 305;      // 灯带主体纵向范围
@@ -347,30 +403,95 @@
         return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
       }
 
-      function mountEffect(container, config) {
-        var cfg = Object.assign({}, DEFAULTS, window.EFFECT_CONFIG || {}, config || {});
-        if (!container) throw new Error('mountEffect: container is required');
+      var mountedInstances = new WeakMap();
+
+      function mountEffect(containerArg, config, opts) {
+        var container = containerArg;
+        if (typeof container === 'string') {
+          try { container = document.querySelector(container); }
+          catch (err) { container = null; }
+        }
+        if (!container || container.nodeType !== 1 || typeof container.appendChild !== 'function') {
+          throw new TypeError('mountEffect: container element is required');
+        }
+        // 同一容器重复挂载:先彻底销毁旧实例(RAF/监听/RO/IO/DOM)
+        var prev = mountedInstances.get(container);
+        if (prev) { try { prev.destroy(); } catch (err) {} }
+        var isStandalone = !!(opts && opts.standalone);
+        var cfg = normalizeConfig(config, normalizeConfig(window.EFFECT_CONFIG, CONFIG));
         var reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-        // ---- DOM ----
+        // ---- DOM (所有样式收口 .lpb-root 前缀) ----
         var root = document.createElement('div');
-        root.style.cssText = 'position:absolute;inset:0;overflow:hidden;touch-action:pan-y;';
+        root.className = 'lpb-root' + (isStandalone ? ' lpb-root--standalone' : '');
+        var styleEl = document.createElement('style');
+        styleEl.textContent = STYLE_CSS;
+        root.appendChild(styleEl);
         var cv = document.createElement('canvas');
-        cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;';
+        cv.className = 'lpb-canvas';
         var hit = document.createElement('div');
+        hit.className = 'lpb-hit';
         hit.setAttribute('role', 'slider');
-        hit.setAttribute('tabindex', '0');
+        hit.setAttribute('tabindex', cfg.interactive ? '0' : '-1');
         hit.setAttribute('aria-label', cfg.ariaLabel);
+        hit.setAttribute('aria-orientation', 'horizontal');
         hit.setAttribute('aria-valuemin', '0');
         hit.setAttribute('aria-valuemax', '100');
-        hit.style.cssText = 'position:absolute;inset:0;outline:none;' + (cfg.interactive ? 'cursor:ew-resize;' : '');
+        hit.setAttribute('data-interactive', cfg.interactive ? '1' : '0');
+        var chrome = document.createElement('div');
+        chrome.className = 'lpb-chrome';
+        var head = document.createElement('div');
+        head.className = 'lpb-head';
+        var brandEl = document.createElement('div');
+        brandEl.className = 'lpb-brand';
+        var titleEl = document.createElement('div');
+        titleEl.className = 'lpb-title';
+        var foot = document.createElement('div');
+        foot.className = 'lpb-foot';
+        var captionEl = document.createElement('div');
+        captionEl.className = 'lpb-caption';
+        var hintEl = document.createElement('div');
+        hintEl.className = 'lpb-hint';
+        head.appendChild(brandEl); head.appendChild(titleEl);
+        foot.appendChild(captionEl); foot.appendChild(hintEl);
+        chrome.appendChild(head); chrome.appendChild(foot);
+        function syncChrome() {
+          brandEl.textContent = cfg.brandText;
+          titleEl.textContent = cfg.titleText;
+          captionEl.textContent = cfg.captionText;
+          hintEl.textContent = cfg.hintText;
+          hit.setAttribute('aria-label', cfg.ariaLabel);
+          hit.setAttribute('tabindex', cfg.interactive ? '0' : '-1');
+          hit.setAttribute('data-interactive', cfg.interactive ? '1' : '0');
+          hit.style.pointerEvents = cfg.interactive ? 'auto' : 'none';
+        }
+        syncChrome();
         root.appendChild(cv);
+        root.appendChild(chrome);
         root.appendChild(hit);
         container.appendChild(root);
 
         var ctx = cv.getContext('2d');
-        var ac = new AbortController();
-        var sig = { signal: ac.signal };
+        var listenerCleanup = [];
+        function listen(t, type, fn, opt) {
+          if (t.addEventListener) {
+            t.addEventListener(type, fn, opt);
+            listenerCleanup.push([t, type, fn, opt]);
+          } else if (t.addListener) {
+            t.addListener(fn);
+            listenerCleanup.push([t, '__addListener', fn, null]);
+          }
+        }
+        function unlistenAll() {
+          for (var i = 0; i < listenerCleanup.length; i++) {
+            var it = listenerCleanup[i];
+            try {
+              if (it[1] === '__addListener') { if (it[0].removeListener) it[0].removeListener(it[2]); }
+              else if (it[0].removeEventListener) it[0].removeEventListener(it[1], it[2], it[3]);
+            } catch (err) {}
+          }
+          listenerCleanup.length = 0;
+        }
         var raf = 0;
         var destroyed = false;
         var dpr = 1, scale = 1, ox = 0, oy = 0, cw = 0, chh = 0;
@@ -381,8 +502,9 @@
         var playing = !!cfg.autoPlay && !reduced.matches;
         var playT0 = performance.now();
         var pointerId = null;
+        var dragStartX = 0, dragStartY = 0, dragActive = false;
         var visible = true;
-        var fallW = 18;
+        var fallW = cfg.falloff;
         var advancing = true;
         var prevDisp = targetValue;
         var hlInit = false;
@@ -544,13 +666,26 @@
         function bakeLeds() {
           var g = lctx;
           g.clearRect(0, 0, DW, DH);
+          // 配置色相对默认色的通道倍率:默认全为 1,保持原帖调校画面逐像素不变
+          var coolRef = [228, 166, 242];   // CONFIG 默认 coolColor #E4A6F2
+          var warmRef = [238, 144, 85];    // CONFIG 默认 warmColor #EE9055
+          var baseRef = [156, 14, 36];     // CONFIG 默认 baseColor #9C0E24
+          var coolRgb = hexRgb(cfg.coolColor), warmRgb = hexRgb(cfg.warmColor), baseRgb = hexRgb(cfg.baseColor);
+          var coolMul = [coolRgb[0] / coolRef[0], coolRgb[1] / coolRef[1], coolRgb[2] / coolRef[2]];
+          var warmMul = [warmRgb[0] / warmRef[0], warmRgb[1] / warmRef[1], warmRgb[2] / warmRef[2]];
+          var baseMul = [baseRgb[0] / baseRef[0], baseRgb[1] / baseRef[1], baseRgb[2] / baseRef[2]];
+          function scaleRgb(rgb, mul) {
+            return 'rgb(' + clamp(Math.round(rgb[0] * mul[0]), 0, 255) + ',' +
+              clamp(Math.round(rgb[1] * mul[1]), 0, 255) + ',' +
+              clamp(Math.round(rgb[2] * mul[2]), 0, 255) + ')';
+          }
           // 深红基座(格间暗格线的来源,不能太黑——原帖格缝是暗红)
           var baseGrad = g.createLinearGradient(0, MAT_Y0, 0, HOUSE_Y1);
-          baseGrad.addColorStop(0, '#EA9494');
-          baseGrad.addColorStop(0.5, '#DE7E78');
-          baseGrad.addColorStop(0.8, '#B44648');
-          baseGrad.addColorStop(0.93, '#95081C');
-          baseGrad.addColorStop(1, '#6E0514');
+          baseGrad.addColorStop(0, scaleRgb([234, 148, 148], baseMul));
+          baseGrad.addColorStop(0.5, scaleRgb([222, 126, 120], baseMul));
+          baseGrad.addColorStop(0.8, scaleRgb([180, 70, 72], baseMul));
+          baseGrad.addColorStop(0.93, scaleRgb([149, 8, 28], baseMul));
+          baseGrad.addColorStop(1, scaleRgb([110, 5, 20], baseMul));
           g.fillStyle = baseGrad;
           g.fillRect(BAR_X0, MAT_Y0 + 2, BAR_X1 - BAR_X0 + 14, HOUSE_Y1 - MAT_Y0 - 2);
 
@@ -581,7 +716,8 @@
             [248,6,42],[240,2,39],[255,0,42],[252,0,40],[228,0,38],
             [222,0,35],[196,0,30],[176,0,27]
           ];
-          if (!bakeLeds._tile) {
+          var tileKey = [cfg.ledRows, cfg.ledPitchX, cfg.ledDiameter, cfg.coolColor, cfg.warmColor, cfg.baseColor].join('|');
+          if (!bakeLeds._tile || bakeLeds._tileKey !== tileKey) {
             var tc = document.createElement('canvas');
             tc.width = 20 * BAKE; tc.height = 58 * BAKE;
             var tg2 = tc.getContext('2d');
@@ -724,15 +860,49 @@
             drawArchRow(tg2, 24.0, 31.8, 0, '#FFF2E8', '#E89A92', '#C9746E');
             drawArchRow(tg2, 32.0, 40.4, 5, '#FFF0E0', '#EEA898', '#CE756C');
             drawArchRow(tg2, 41.0, 48.4, 0, '#FFAFB3', '#E77276', '#B53232');
+            // 冷/暖/基座配置色收口:按行带乘入通道倍率(默认倍率 1 → 像素不变)
+            var tcImg = tg2.getImageData(0, 0, tc.width, tc.height);
+            var tcPx = tcImg.data;
+            for (var tyd = 0; tyd < tc.height; tyd++) {
+              var trow = tyd / BAKE;
+              var mul = trow >= 9 && trow <= 23 ? coolMul : (trow >= 24 && trow <= 48 ? warmMul : (trow >= 49 ? baseMul : null));
+              if (!mul || (mul[0] === 1 && mul[1] === 1 && mul[2] === 1)) continue;
+              for (var txd = 0; txd < tc.width; txd++) {
+                var o4 = (tyd * tc.width + txd) * 4;
+                tcPx[o4] = clamp(Math.round(tcPx[o4] * mul[0]), 0, 255);
+                tcPx[o4 + 1] = clamp(Math.round(tcPx[o4 + 1] * mul[1]), 0, 255);
+                tcPx[o4 + 2] = clamp(Math.round(tcPx[o4 + 2] * mul[2]), 0, 255);
+              }
+            }
+            tg2.putImageData(tcImg, 0, 0);
+            bakeLeds._tileKey = tileKey;
             bakeLeds._tile = tc;
           }
           var tile = bakeLeds._tile;
-          // 平铺进灯珠矩阵区:每列实例带确定性轻微亮度差(打破机械重复,
-          // 幅度 ±8%,远小于噪声时代 ±20% —— 周期结构(自相关峰)不被破坏)
-          var pitchX = 10;
-          for (var tx2 = BAR_X0 - 10; tx2 < BAR_X1 + 24; tx2 += 20) {
-            g.drawImage(tile, 0, 0, tile.width, tile.height, tx2, TILT, 20, 58);
+          // 平铺进灯珠矩阵区:ledPitchX / ledDiameter / ledRows 接入实际绘制几何
+          // (默认 5.1 / 4.6 / 7 → 倍率全为 1,与调校原稿逐像素一致)
+          var pitchMul = clamp(cfg.ledPitchX / 5.1, 0.35, 4);
+          var diamMul = clamp(cfg.ledDiameter / 4.6, 0.35, 2.2);
+          var rowsMul = clamp(cfg.ledRows / 7, 0.35, 2.2);
+          var tileW = 20 * pitchMul * diamMul;
+          var tileH = 58 * rowsMul * diamMul;
+          var tileY = TILT + 29 - tileH / 2;
+          var customGeo = Math.abs(tileW - 20) > 0.001 || Math.abs(tileH - 58) > 0.001;
+          if (customGeo) {
+            g.save();
+            g.beginPath();
+            g.rect(BAR_X0 - 10, TILT, BAR_X1 - BAR_X0 + 34, 58);
+            g.clip();
+            for (var tx2 = BAR_X0 - 10; tx2 < BAR_X1 + 24; tx2 += tileW) {
+              g.drawImage(tile, 0, 0, tile.width, tile.height, tx2, tileY, tileW, tileH);
+            }
+            g.restore();
+          } else {
+            for (var tx2 = BAR_X0 - 10; tx2 < BAR_X1 + 24; tx2 += 20) {
+              g.drawImage(tile, 0, 0, tile.width, tile.height, tx2, TILT, 20, 58);
+            }
           }
+          var pitchX = 10;
           // v14: 拱珠子行纵向明暗调制 —— 原帖 rows24-48 有显著的逐行亮暗振荡
           // (冠部亮行/谷底暗行,gy≈17),平铺 tile 各行亮度太平滑(gy≈10.7)。
           // 按原帖实测行均值比例对每行做乘性亮/暗条,行间 0.4px 羽化,
@@ -1014,7 +1184,6 @@
             var id = g.createImageData(w, h);
             var d = id.data;
             var gc = hexRgb(cfg.glowColor), bc = hexRgb(cfg.baseColor);
-            gc = [205, 24, 190]; // 上部辉光品紫(实测原帖 rim #360738)
             var lutS = function (t) {
               if (t <= 0) return lut[0][1];
               if (t >= 1) return lut[lut.length - 1][1];
@@ -1304,6 +1473,21 @@
           g.globalCompositeOperation = 'source-over';
           // 全向羽化:轻糊软化端部羽化台阶
           boxBlur(g, bloom.width, bloom.height, 1);
+          // glowRadius 接入实际辉光扩散半径:以灯带中心等比缩放 bloom 云团,
+          // 默认 26 → 倍率 1,像素不变;调大/调小真实改变光晕外扩范围。
+          var gr = clamp(cfg.glowRadius / 26, 0.25, 2.5);
+          if (Math.abs(gr - 1) > 0.001) {
+            var btmp = document.createElement('canvas');
+            btmp.width = bloom.width; btmp.height = bloom.height;
+            btmp.getContext('2d').drawImage(bloom, 0, 0);
+            g.setTransform(1, 0, 0, 1, 0, 0);
+            g.clearRect(0, 0, bloom.width, bloom.height);
+            g.save();
+            g.translate((BAR_X0 + BAR_X1) / 2 * B, 270 * B);
+            g.scale(gr, gr);
+            g.drawImage(btmp, -(BAR_X0 + BAR_X1) / 2 * B, -270 * B);
+            g.restore();
+          }
         }
 
         // 舱体霓虹描边纹理:整条胶囊外轮廓的粉品红辉光,
@@ -1456,7 +1640,7 @@
 
         // ---- 布局 ----
         function resize() {
-          var rect = container.getBoundingClientRect();
+          var rect = root.getBoundingClientRect();
           cw = Math.max(1, rect.width);
           chh = Math.max(1, rect.height);
           dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -1467,16 +1651,17 @@
             // 画布像素内容被重置,下一次 draw 需要整帧重绘静态层
             if (draw) draw._full = true;
           }
+          // 横向铺满容器宽度(与原帖 720×540 同一比例),纵向居中裁掉空背景区域;
+          // 灯带位于设计坐标 y≈236-305,宽屏/扁平容器中仍完整可见且不溢出。
           scale = cw / DW;
-          if (DH * scale > chh) scale = chh / DH;
-          ox = (cw - DW * scale) / 2;
+          ox = 0;
           oy = (chh - DH * scale) / 2;
           // 变换参数变化时已有像素按旧变换画成,也需要整帧重绘
           if (draw && (resize._ps !== scale || resize._px !== ox || resize._py !== oy)) draw._full = true;
           resize._ps = scale; resize._px = ox; resize._py = oy;
         }
         var ro = new ResizeObserver(function () { resize(); draw(); });
-        ro.observe(container);
+        ro.observe(root);
         resize();
 
         // 值 → 灯珠前缘 x:可填充总长 508px(缺口不占值域)。
@@ -1497,6 +1682,17 @@
         // 指针 x → 值(上式的逆映射)
         function valueAtX(x) {
           return clamp((x - BAR_X0) / (BAR_X1 - BAR_X0), 0, 1);
+        }
+        // 高光前沿按原帖逐帧实测位置校准(30%→x199,45%→x315,61%→x396)。
+        function hlEdgeX(v2) {
+          var HA = [[0, BAR_X0 - 6], [0.3, 193], [0.45, 317], [0.61, 398], [1, BAR_X1 - 6]];
+          for (var hi = 1; hi < HA.length; hi++) {
+            if (v2 <= HA[hi][0] || hi === HA.length - 1) {
+              var ht = (v2 - HA[hi - 1][0]) / (HA[hi][0] - HA[hi - 1][0]);
+              return HA[hi - 1][1] + clamp(ht, 0, 1) * (HA[hi][1] - HA[hi - 1][1]);
+            }
+          }
+          return BAR_X1;
         }
 
         // ---- 数字:直接画在槽上,无突出面板,宽体几何细笔画 ----
@@ -3185,61 +3381,72 @@ drawDigits(ctx, v);
           ctx.restore();
         }
 
-        // ---- 动画循环 ----
+        // ---- 动画循环(按需 rAF,静止态停止) ----
         var lastT = 0;
-        function tick(now) {
-          if (destroyed) return;
+        var ioVisible = true;
+        function syncAria() {
+          var pct = Math.round(dispValue * 100);
+          hit.setAttribute('aria-valuenow', String(pct));
+          hit.setAttribute('aria-valuetext', pct + '%');
+        }
+        function startTick() {
+          if (destroyed || reduced.matches || !visible || raf) return;
+          if (!playing && Math.abs(targetValue - dispValue) < 0.0005 && Math.abs(hlEdgeX(clamp(dispValue, 0, 1)) - hlDisp) < 0.4) return;
+          lastT = 0;
           raf = requestAnimationFrame(tick);
+        }
+        function tick(now) {
+          if (destroyed) { raf = 0; return; }
+          raf = 0;
+          if (!visible) { lastT = 0; return; }
           var dt = lastT ? (now - lastT) / 1000 : 0.016;
+          if (dt > 0.25) dt = 0.016;
           lastT = now;
-          if (!visible) return;
-          if (playing) {
+          if (playing && !reduced.matches) {
             var sec = Math.max(0.5, cfg.autoPlaySeconds);
             var u = ((now - playT0) / 1000) % (sec * 2);
             targetValue = u < sec ? u / sec : 2 - u / sec;
           }
+          var animating = false;
           if (reduced.matches) {
             dispValue = targetValue;
+            hlDisp = hlEdgeX(clamp(dispValue, 0, 1));
+            hlInit = true;
           } else {
-            var k = 1 - Math.exp(-dt * 12);
-            dispValue += (targetValue - dispValue) * k;
-            if (Math.abs(targetValue - dispValue) < 0.0005) dispValue = targetValue;
+            if (playing) animating = true;
+            if (Math.abs(targetValue - dispValue) > 0.0005) {
+              var k = 1 - Math.exp(-dt * 12);
+              dispValue += (targetValue - dispValue) * k;
+              if (Math.abs(targetValue - dispValue) < 0.0005) dispValue = targetValue;
+              animating = true;
+            } else {
+              dispValue = targetValue;
+            }
+            var hlTarget = hlEdgeX(clamp(dispValue, 0, 1));
+            if (!hlInit) { hlDisp = hlTarget; hlInit = true; }
+            else if (Math.abs(hlTarget - hlDisp) > 0.4) {
+              var hk = 1 - Math.exp(-dt * 7);
+              hlDisp += (hlTarget - hlDisp) * hk;
+              if (Math.abs(hlTarget - hlDisp) < 0.4) hlDisp = hlTarget;
+              animating = true;
+            } else {
+              hlDisp = hlTarget;
+            }
           }
-          // 渐隐带宽恒定(实测原帖静止与快扫均为 10-18px);灯珠前缘领先
-          // 高光带前缘的 30-42px 是两层 reveal 位置差,不是渐隐带变宽
+          // 渐隐带宽恒定;灯珠前缘领先高光带前缘由双层缓动产生
           if (dt > 0) {
             advancing = dispValue > prevDisp + 1e-6;
             prevDisp = dispValue;
           }
           fallW = cfg.falloff;
-          // 高光带前缘用更慢的缓动追踪完全点亮位置,扫掠时滞后自然拉大到 ~40px
-          var exNow = edgeX(clamp(dispValue, 0, 1));
-          // 高光前沿按原帖逐帧实测位置校准(30%→x199,45%→x315,61%→x396)。
-          // 实测门槛前沿落在全幅擦除位置 hlX 右侧 ~14px,锚点提前补偿。
-          // 高光与灯珠前沿在原帖中本来就按不同步位置走(灯珠受凹槽截停),分别映射。
-          function hlEdgeX(v2) {
-            var HA = [[0, BAR_X0 - 6], [0.3, 193], [0.45, 317], [0.61, 398], [1, BAR_X1 - 6]];
-            for (var hi = 1; hi < HA.length; hi++) {
-              if (v2 <= HA[hi][0] || hi === HA.length - 1) {
-                var ht = (v2 - HA[hi - 1][0]) / (HA[hi][0] - HA[hi - 1][0]);
-                return HA[hi - 1][1] + clamp(ht, 0, 1) * (HA[hi][1] - HA[hi - 1][1]);
-              }
-            }
-            return BAR_X1;
-          }
-          var hlTarget = hlEdgeX(clamp(dispValue, 0, 1));
-          if (!hlInit) { hlDisp = hlTarget; hlInit = true; }
-          else {
-            var hk = 1 - Math.exp(-dt * 7);
-            hlDisp += (hlTarget - hlDisp) * hk;
-            if (Math.abs(hlTarget - hlDisp) < 0.4) hlDisp = hlTarget;
-          }
           draw();
-          var pct = Math.round(dispValue * 100);
-          hit.setAttribute('aria-valuenow', String(pct));
-          hit.setAttribute('aria-valuetext', pct + '%');
+          syncAria();
+          if (animating && !reduced.matches && visible && !destroyed) {
+            raf = requestAnimationFrame(tick);
+          } else {
+            lastT = 0;
+          }
         }
-        raf = requestAnimationFrame(tick);
 
         // ---- 交互 ----
         function barValueAt(clientX) {
@@ -3247,86 +3454,179 @@ drawDigits(ctx, v);
           var x = (clientX - rect.left - ox) / scale;
           return valueAtX(x);
         }
-        if (cfg.interactive) {
-          hit.addEventListener('pointerdown', function (e) {
-            pointerId = e.pointerId;
+        function applyTarget() {
+          if (reduced.matches) {
+            dispValue = targetValue;
+            hlDisp = hlEdgeX(clamp(dispValue, 0, 1));
+            hlInit = true;
+            if (raf) { cancelAnimationFrame(raf); raf = 0; }
+            draw(); syncAria();
+          } else {
+            startTick();
+          }
+        }
+        function setTarget(v) {
+          targetValue = clamp(v, 0, 1);
+          applyTarget();
+        }
+        listen(hit, 'pointerdown', function (e) {
+          if (!cfg.interactive) return;
+          if (e.button !== undefined && e.pointerType === 'mouse' && e.button !== 0) return;
+          pointerId = e.pointerId;
+          dragStartX = e.clientX; dragStartY = e.clientY;
+          dragActive = (e.pointerType !== 'touch');
+          if (dragActive) {
             try { hit.setPointerCapture(pointerId); } catch (err) {}
             playing = false;
-            targetValue = barValueAt(e.clientX);
-            e.preventDefault();
-          }, sig);
-          hit.addEventListener('pointermove', function (e) {
-            if (pointerId !== e.pointerId) return;
-            targetValue = barValueAt(e.clientX);
-          }, sig);
-          var endP = function (e) {
-            if (pointerId !== e.pointerId) return;
-            pointerId = null;
-          };
-          hit.addEventListener('pointerup', endP, sig);
-          hit.addEventListener('pointercancel', endP, sig);
-        }
-        hit.addEventListener('keydown', function (e) {
-          var steps = Math.round((BAR_X1 - BAR_X0) / cfg.ledPitchX);
+            setTarget(barValueAt(e.clientX));
+          }
+        });
+        listen(hit, 'pointermove', function (e) {
+          if (!cfg.interactive || pointerId !== e.pointerId) return;
+          if (!dragActive) {
+            var dx = e.clientX - dragStartX, dy = e.clientY - dragStartY;
+            if (Math.abs(dx) > 4 && Math.abs(dx) >= Math.abs(dy)) {
+              dragActive = true;
+              try { hit.setPointerCapture(pointerId); } catch (err) {}
+              playing = false;
+              setTarget(barValueAt(e.clientX));
+            } else if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) {
+              pointerId = null; dragActive = false;
+              return;
+            } else return;
+          }
+          setTarget(barValueAt(e.clientX));
+        });
+        var endP = function (e) {
+          if (pointerId !== e.pointerId) return;
+          pointerId = null;
+          dragActive = false;
+        };
+        listen(hit, 'pointerup', endP);
+        listen(hit, 'pointercancel', endP);
+        listen(hit, 'lostpointercapture', endP);
+        listen(hit, 'keydown', function (e) {
+          if (!cfg.interactive) return;
+          var steps = Math.max(1, Math.round((BAR_X1 - BAR_X0) / cfg.ledPitchX));
           var stepV = 1 / steps;
           var handled = true;
-          if (e.key === 'ArrowRight' || e.key === 'ArrowUp') targetValue = clamp(targetValue + stepV, 0, 1);
-          else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') targetValue = clamp(targetValue - stepV, 0, 1);
-          else if (e.key === 'Home') targetValue = 0;
-          else if (e.key === 'End') targetValue = 1;
+          if (e.key === 'ArrowRight' || e.key === 'ArrowUp') setTarget(targetValue + stepV);
+          else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') setTarget(targetValue - stepV);
+          else if (e.key === 'Home') setTarget(0);
+          else if (e.key === 'End') setTarget(1);
           else handled = false;
-          if (handled) {
-            playing = false;
-            if (reduced.matches) dispValue = targetValue;
-            e.preventDefault();
-          }
-        }, sig);
+          if (handled) { playing = false; e.preventDefault(); }
+        });
         var onReduced = function () {
-          if (reduced.matches) { playing = false; dispValue = targetValue; hlInit = false; draw(); }
+          if (destroyed) return;
+          if (reduced.matches) {
+            playing = false;
+            dispValue = targetValue;
+            hlDisp = hlEdgeX(clamp(dispValue, 0, 1));
+            hlInit = true;
+            if (raf) { cancelAnimationFrame(raf); raf = 0; }
+            lastT = 0;
+            draw(); syncAria();
+          } else {
+            if (cfg.autoPlay) { playing = true; playT0 = performance.now(); }
+            startTick();
+          }
         };
-        if (reduced.addEventListener) reduced.addEventListener('change', onReduced, sig);
+        listen(reduced, 'change', onReduced);
         var io = new IntersectionObserver(function (entries) {
-          visible = entries[0].isIntersecting;
+          ioVisible = entries[0].isIntersecting;
+          updateVisibility();
         }, { threshold: 0.01 });
         io.observe(root);
-        document.addEventListener('visibilitychange', function () {
-          visible = !document.hidden;
-        }, sig);
+        function updateVisibility() {
+          visible = ioVisible && !document.hidden;
+          if (!visible) {
+            if (raf) { cancelAnimationFrame(raf); raf = 0; }
+            lastT = 0;
+          } else {
+            startTick();
+          }
+        }
+        listen(document, 'visibilitychange', function () {
+          updateVisibility();
+        });
 
+        // 初始停帧
+        hlDisp = hlEdgeX(clamp(dispValue, 0, 1));
+        hlInit = true;
         draw();
+        syncAria();
+        if (playing || (!reduced.matches && Math.abs(targetValue - dispValue) >= 0.0005)) startTick();
 
-        return {
+        var handle = {
           destroy: function () {
             if (destroyed) return;
             destroyed = true;
-            cancelAnimationFrame(raf);
+            if (raf) cancelAnimationFrame(raf);
             raf = 0;
-            ac.abort();
+            unlistenAll();
             ro.disconnect();
             io.disconnect();
             if (root.parentNode) root.parentNode.removeChild(root);
+            if (mountedInstances.get(container) === handle) mountedInstances.delete(container);
           },
           update: function (next) {
-            var nv = Object.assign({}, cfg, next || {});
-            var needRebake = nv.ledRows !== cfg.ledRows || nv.ledPitchX !== cfg.ledPitchX ||
-              nv.ledDiameter !== cfg.ledDiameter || nv.coolColor !== cfg.coolColor ||
-              nv.warmColor !== cfg.warmColor || nv.baseColor !== cfg.baseColor ||
-              nv.glowColor !== cfg.glowColor || nv.glowRadius !== cfg.glowRadius;
-            cfg = nv;
-            if (needRebake) { bakeLeds(); bakeBloom(); }
-            if (typeof nv.value === 'number') targetValue = clamp(nv.value, 0, 1);
-            if (reduced.matches) dispValue = targetValue;
-            if (nv.autoPlay && !reduced.matches) { playing = true; playT0 = performance.now(); }
-            else if (!nv.autoPlay) playing = false;
-            draw();
-          }
+            if (destroyed) return handle;
+            var prevCfg = cfg;
+            cfg = normalizeConfig(next, cfg);
+            var needRebake = cfg.ledRows !== prevCfg.ledRows || cfg.ledPitchX !== prevCfg.ledPitchX ||
+              cfg.ledDiameter !== prevCfg.ledDiameter || cfg.coolColor !== prevCfg.coolColor ||
+              cfg.warmColor !== prevCfg.warmColor || cfg.baseColor !== prevCfg.baseColor ||
+              cfg.glowColor !== prevCfg.glowColor || cfg.glowRadius !== prevCfg.glowRadius;
+            if (needRebake) {
+              bake(); bakeHl(); bakeLeds(); bakeBloom(); bakeRim();
+              // 清掉所有由烘焙层派生的缓存(dev 变体/灯带裁剪/动态合成基座)
+              [strip, hl, led, bloom, rim].forEach(function (layer) {
+                if (!layer) return;
+                try { delete layer.__bc; delete layer.__dv; delete layer.__dvk; } catch (err) {}
+                layer.__bc = undefined; layer.__dv = undefined; layer.__dvk = undefined;
+              });
+              for (var dk in draw) {
+                if (dk.charAt(0) === '_' && dk !== '_full') {
+                  try { delete draw[dk]; } catch (err) { draw[dk] = undefined; }
+                }
+              }
+              draw._full = true;
+            }
+            if (next && typeof next === 'object' && Object.prototype.hasOwnProperty.call(next, 'value')) {
+              targetValue = clamp(cfg.value, 0, 1);
+            }
+            cfg.value = targetValue;
+            syncChrome();
+            if (cfg.interactive) { hit.style.pointerEvents = 'auto'; }
+            if (reduced.matches) {
+              playing = false;
+              dispValue = targetValue;
+              hlDisp = hlEdgeX(clamp(dispValue, 0, 1));
+              hlInit = true;
+              if (raf) { cancelAnimationFrame(raf); raf = 0; }
+              draw(); syncAria();
+            } else {
+              if (cfg.autoPlay) { playing = true; playT0 = performance.now(); }
+              else playing = false;
+              draw(); syncAria();
+              startTick();
+            }
+            return handle;
+          },
+          getConfig: function () { return normalizeConfig(cfg, CONFIG); }
         };
+        mountedInstances.set(container, handle);
+        return handle;
       }
 
       window.mountEffect = mountEffect;
 
-      var stage = document.querySelector('.effect-stage');
-      if (stage) mountEffect(stage);
+      // 仅独立演示页自动挂载;嵌入页必须显式调用 mountEffect
+      if (document.body && document.body.hasAttribute('data-lpb-standalone')) {
+        var stage = document.getElementById('lpb-stage');
+        if (stage) mountEffect(stage, null, { standalone: true });
+      }
     })();
   </script>
 </body>
