@@ -1,53 +1,92 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN" data-ess-standalone>
+<!-- GAMEWEB-CONTRACT: DADA 熊猫世界观 · 螺旋分屏叙事（滚动叙事 / 转场）
+     用法：
+       1) 独立预览：直接打开本文件，自带 data-standalone-stage="true" 的轨道会自动以 window.EFFECT_CONFIG 挂载。
+       2) 嵌入长页：引入本文件样式与脚本后，在宿主页面自行调用：
+          const api = window.mountEffect(container, {
+            title: 'DADA 熊猫世界观 · 螺旋分屏叙事',
+            brand: 'DADA · 熊猫世界观',
+            markLines: ['熊猫', '世界观', 'DADA'],
+            ribbonText: 'DADA 熊猫世界观',
+            statement: '在竹林深处，翻开第一页世界观。',
+            navItems: [{ label: '序章', to: 0 }, { label: '世界观', to: 0.42 }, { label: '版本章节', to: 0.7 }, { label: '终章', to: 1 }],
+            cueLabel: '向下滚动',
+            aria: { stage: '螺旋分屏叙事', landing: '分屏开场', follow: '章节收束', nav: '章节导航' },
+            palette: { paper: '#f1eee7', ink: '#141414', void: '#070707', ribbon: '#f4f0e6' },
+            trackHeight: '380vh',
+          });
+          返回值：{ getConfig(), update(next), setProgress(p), draw(), getState(), destroy() }
+          destroy() 会解除 scroll / resize / pointermove / matchMedia / ResizeObserver 监听并移除创建的全部 DOM。
+     布局注意：父级祖先元素不要设置 overflow: hidden，否则 sticky 舞台无法吸附。
+     交互：纯自然页面滚动驱动（passive 只读监听，不劫持滚轮/触摸/键盘，不锁页面滚动）。
+     无障碍：aria-live 阶段提示、inert/aria-hidden 同步、键盘可聚焦导航、prefers-reduced-motion: reduce 静态画面。
+     零外链自包含。 -->
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>North Margin Press</title>
-  <style>
-    :root {
-      --paper: #f1eee7;
-      --ink: #141414;
-      --void: #070707;
-      --serif: "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif;
-      --sans: "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
-    }
-    * { box-sizing: border-box; }
-    html { scrollbar-width: none; }
-    html::-webkit-scrollbar { display: none; }
-    body {
+  <title>DADA 熊猫世界观 · 螺旋分屏叙事</title>
+  <style id="editorial-spiral-split-style">
+    html[data-ess-standalone] {
       margin: 0;
-      background: var(--void);
-      color: var(--ink);
-      font-family: var(--sans);
+      padding: 0;
+      background: #070707;
+      scrollbar-width: none;
     }
-    .track { height: 380vh; }
-    .stage {
+    html[data-ess-standalone]::-webkit-scrollbar { display: none; }
+    html[data-ess-standalone] body {
+      margin: 0;
+      padding: 0;
+      background: #070707;
+      color: #141414;
+      font-family: "Segoe UI", "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    .ess-track,
+    .ess-track *,
+    .ess-track *::before,
+    .ess-track *::after { box-sizing: border-box; }
+    .ess-track {
+      --ess-paper: #f1eee7;
+      --ess-ink: #141414;
+      --ess-void: #070707;
+      --ess-ribbon: #f4f0e6;
+      --ess-track-h: 380vh;
+      --ess-serif: "Iowan Old Style", Palatino, "Palatino Linotype", "Songti SC", "Noto Serif SC", "SimSun", Georgia, serif;
+      --ess-sans: "Segoe UI", "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+      position: relative;
+      width: 100%;
+      height: var(--ess-track-h, 380vh);
+      background: var(--ess-void, #070707);
+      color: var(--ess-ink, #141414);
+      font-family: var(--ess-sans);
+    }
+    .ess-stage {
       position: sticky;
       top: 0;
+      width: 100%;
       height: 100vh;
       height: 100dvh;
       overflow: hidden;
-      background: var(--void);
+      background: var(--ess-void, #070707);
     }
-    canvas {
+    .ess-canvas {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
       display: block;
     }
-    .sheet {
+    .ess-sheet {
       position: absolute;
       inset: 0;
       display: grid;
       grid-template-columns: 1fr 1fr;
       z-index: 2;
     }
-    #follow { z-index: 3; }
-    .paper { background: var(--paper); color: var(--ink); }
-    .ink { background: var(--void); color: var(--paper); }
-    .pane {
+    .ess-follow { z-index: 3; }
+    .ess-paper { background: var(--ess-paper, #f1eee7); color: var(--ess-ink, #141414); }
+    .ess-ink { background: var(--ess-void, #070707); color: var(--ess-paper, #f1eee7); }
+    .ess-pane {
       position: relative;
       min-width: 0;
       min-height: 0;
@@ -56,42 +95,48 @@
       flex-direction: column;
       justify-content: center;
     }
-    .open { background: transparent; pointer-events: none; }
-    .kicker, .stack, .statement, .nav, .float-cue { margin: 0; }
-    .kicker {
+    .ess-open { background: transparent; pointer-events: none; }
+    .ess-kicker,
+    .ess-stack,
+    .ess-statement,
+    .ess-nav,
+    .ess-float-cue { margin: 0; }
+    .ess-kicker {
       position: absolute;
       top: clamp(18px, 3.2vh, 36px);
       left: clamp(22px, 4.4vw, 72px);
-      right: clamp(22px, 4.4vw, 72px);
+      max-width: calc(100% - clamp(22px, 4.4vw, 72px) - clamp(104px, 18vw, 260px));
       font-size: 12px;
       font-weight: 560;
+      overflow-wrap: anywhere;
       letter-spacing: 0.16em;
       text-transform: uppercase;
     }
-    .stack {
-      font-family: var(--serif);
+    .ess-stack {
+      font-family: var(--ess-serif);
       font-weight: 450;
       font-size: clamp(52px, 7.6vw, 128px);
       line-height: 0.84;
       letter-spacing: -0.04em;
     }
-    .stack span { display: block; }
-    .ink .stack {
-      font-family: var(--sans);
+    .ess-stack span { display: block; }
+    .ess-ink .ess-stack {
+      font-family: var(--ess-sans);
       font-weight: 560;
       font-size: clamp(48px, 7.1vw, 124px);
       line-height: 0.78;
       letter-spacing: -0.055em;
       text-transform: uppercase;
     }
-    .statement {
-      font-family: var(--serif);
+    .ess-statement {
+      font-family: var(--ess-serif);
       font-size: clamp(30px, 3.5vw, 58px);
       line-height: 1.08;
       letter-spacing: -0.035em;
       max-width: 9em;
+      overflow-wrap: anywhere;
     }
-    .nav {
+    .ess-nav {
       position: absolute;
       left: clamp(22px, 4.4vw, 72px);
       right: clamp(22px, 4.4vw, 72px);
@@ -101,7 +146,7 @@
       gap: 10px 16px;
       flex-wrap: wrap;
     }
-    button {
+    .ess-nav button {
       appearance: none;
       background: none;
       border: 0;
@@ -112,11 +157,11 @@
       padding: 8px 0;
       cursor: pointer;
     }
-    button:focus-visible {
+    .ess-nav button:focus-visible {
       outline: 1px solid currentColor;
       outline-offset: 4px;
     }
-    .float-cue {
+    .ess-float-cue {
       position: absolute;
       z-index: 4;
       top: clamp(18px, 3.2vh, 36px);
@@ -124,7 +169,6 @@
       display: flex;
       align-items: center;
       gap: 10px;
-      margin: 0;
       color: #fff;
       mix-blend-mode: difference;
       font-size: 12px;
@@ -133,14 +177,14 @@
       text-transform: uppercase;
       pointer-events: none;
     }
-    .chev {
+    .ess-chev {
       width: 7px;
       height: 7px;
       border-right: 1.5px solid currentColor;
       border-bottom: 1.5px solid currentColor;
       transform: rotate(45deg) translateY(-2px);
     }
-    .sr-only {
+    .ess-sr {
       position: absolute;
       width: 1px;
       height: 1px;
@@ -152,279 +196,744 @@
       border: 0;
     }
     @media (max-width: 760px) and (min-height: 481px) {
-      .sheet { grid-template-columns: 1fr; grid-template-rows: 1.05fr 0.95fr; }
-      .stack { font-size: clamp(46px, 14vw, 84px); }
-      .ink .stack { font-size: clamp(42px, 13vw, 78px); }
-      .statement { font-size: clamp(28px, 8vw, 44px); }
-      .nav { font-size: 12px; }
+      .ess-sheet { grid-template-columns: 1fr; grid-template-rows: 1.05fr 0.95fr; }
+      .ess-stack { font-size: clamp(46px, 14vw, 84px); }
+      .ess-ink .ess-stack { font-size: clamp(42px, 13vw, 78px); }
+      .ess-statement { font-size: clamp(28px, 8vw, 44px); }
+      .ess-nav { font-size: 12px; }
     }
     @media (max-height: 420px) and (orientation: landscape) {
-      .sheet { grid-template-columns: 1fr 1fr; grid-template-rows: none; }
-      .pane { padding: 28px 16px 30px; }
-      .kicker {
+      .ess-sheet { grid-template-columns: 1fr 1fr; grid-template-rows: none; }
+      .ess-pane { padding: 28px 16px 30px; }
+      .ess-kicker {
         top: 8px;
         left: 16px;
-        right: 16px;
+        max-width: calc(100% - 16px - 96px);
         font-size: 10px;
         letter-spacing: 0.12em;
       }
-      .stack { font-size: clamp(26px, 8.2vh, 40px); }
-      .ink .stack { font-size: clamp(24px, 7.4vh, 36px); }
-      .statement { font-size: clamp(16px, 5.2vh, 26px); }
-      .nav {
+      .ess-stack { font-size: clamp(26px, 8.2vh, 40px); }
+      .ess-ink .ess-stack { font-size: clamp(24px, 7.4vh, 36px); }
+      .ess-statement { font-size: clamp(16px, 5.2vh, 26px); }
+      .ess-nav {
         left: 16px;
         right: 16px;
         bottom: 6px;
         gap: 4px 10px;
       }
-      button { font-size: 11px; padding: 2px 0; }
-      .float-cue { top: 8px; right: 16px; font-size: 10px; }
+      .ess-nav button { font-size: 11px; padding: 2px 0; }
+      .ess-float-cue { top: 8px; right: 16px; font-size: 10px; }
     }
   </style>
 </head>
-<body>
-  <div class="track" id="track">
-    <div class="stage">
-      <canvas id="tunnel" aria-hidden="true"></canvas>
-      <section class="sheet" id="landing" aria-label="Opening split">
-        <div class="pane paper">
-          <p class="kicker" id="kicker">North Margin Press</p>
-          <h1 class="stack" id="mark">
-            <span>North</span>
-            <span>Margin</span>
-            <span>Press</span>
-          </h1>
-          <nav class="nav" aria-label="Sections">
-            <button type="button" data-to="0">Index</button>
-            <button type="button" data-to="0.42">Notes</button>
-            <button type="button" data-to="0.7">Atlas</button>
-            <button type="button" data-to="1">Signal</button>
-          </nav>
-        </div>
-        <div class="pane open"></div>
-      </section>
-      <section class="sheet" id="follow" aria-label="Closing split" aria-hidden="true" inert>
-        <div class="pane ink">
-          <h2 class="stack" id="mark-echo" aria-hidden="true"></h2>
-        </div>
-        <div class="pane paper">
-          <p class="statement" id="statement">Ink settles in the margin.</p>
-        </div>
-      </section>
-      <p class="float-cue" id="cue"><span id="cue-label">Scroll</span><span class="chev" aria-hidden="true"></span></p>
-    </div>
-  </div>
-  <p id="live" class="sr-only" aria-live="polite"></p>
+<body data-ess-standalone>
+  <div class="ess-track" id="ess-track" data-standalone-stage="true"></div>
   <script>
-    const SERIF = '"Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif';
-    const track = document.getElementById('track');
-    const canvas = document.getElementById('tunnel');
-    const ctx = canvas.getContext('2d');
-    const landing = document.getElementById('landing');
-    const follow = document.getElementById('follow');
-    const cue = document.getElementById('cue');
-    const live = document.getElementById('live');
-    const echo = document.getElementById('mark-echo');
-    const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
+    (function () {
+      'use strict';
 
-    const lines = [...document.querySelectorAll('#mark span')]
-      .map((node) => node.textContent.trim())
-      .filter(Boolean);
-    const phrase = lines.join(' ') || 'North Margin Press';
-    const statement = document.getElementById('statement').textContent.trim();
-    document.getElementById('kicker').textContent = phrase;
-    echo.replaceChildren(...lines.map((line) => {
-      const span = document.createElement('span');
-      span.textContent = line;
-      return span;
-    }));
+      var SERIF_FONT = '"Iowan Old Style", Palatino, "Palatino Linotype", "Songti SC", "Noto Serif SC", "SimSun", Georgia, serif';
 
-    let reduced = motionQuery.matches;
-    let width = 0;
-    let height = 0;
-    let progress = 0;
-    let spin = 0;
-    let last = 0;
-    let frame = 0;
-    let stage = -1;
-    let ribbon = null;
-    const pointer = { x: 0.5, y: 0.5 };
+      // 螺旋角速度唯一由滚动进度决定：shift = progress * SPIN_TURNS（固定常量 3.2–5 圈）
+      // 不使用时间累积自转，保证正向 0→1 与反向 1→0 同一进度画面完全一致。
+      var SPIN_TURNS = 4.2;
+      var TUNNEL_TURNS = 6.4;
+      var RIBBON_FONT_SIZE = 220;
+      var REDUCED_PROGRESS = 1;
 
-    function ramp(start, end, value) {
-      if (value <= start) return 0;
-      if (value >= end) return 1;
-      const t = (value - start) / (end - start);
-      return t * t * (3 - 2 * t);
-    }
+      var DEFAULTS = {
+        title: 'DADA 熊猫世界观 · 螺旋分屏叙事',
+        brand: 'DADA · 熊猫世界观',
+        markLines: ['熊猫', '世界观', 'DADA'],
+        ribbonText: 'DADA 熊猫世界观',
+        statement: '在竹林深处，翻开第一页世界观。',
+        navItems: [
+          { label: '序章', to: 0 },
+          { label: '世界观', to: 0.42 },
+          { label: '版本章节', to: 0.7 },
+          { label: '终章', to: 1 }
+        ],
+        cueLabel: '向下滚动',
+        aria: {
+          stage: '螺旋分屏叙事',
+          landing: '分屏开场',
+          follow: '章节收束',
+          nav: '章节导航'
+        },
+        palette: {
+          paper: '#f1eee7',
+          ink: '#141414',
+          void: '#070707',
+          ribbon: '#f4f0e6'
+        },
+        trackHeight: '380vh'
+      };
 
-    function buildRibbon() {
-      const size = 220;
-      const probe = document.createElement('canvas').getContext('2d');
-      probe.font = `${size}px ${SERIF}`;
-      const textWidth = Math.ceil(probe.measureText(phrase).width);
-      const next = document.createElement('canvas');
-      next.width = textWidth + Math.ceil(size * 0.55);
-      next.height = Math.ceil(size * 1.35);
-      const pen = next.getContext('2d');
-      pen.clearRect(0, 0, next.width, next.height);
-      pen.font = `${size}px ${SERIF}`;
-      pen.fillStyle = '#f4f0e6';
-      pen.textBaseline = 'middle';
-      pen.fillText(phrase, size * 0.2, next.height / 2);
-      ribbon = next;
-    }
+      var LIMITS = {
+        title: 80,
+        brand: 160,
+        statement: 160,
+        line: 24,
+        maxLines: 6,
+        ribbonText: 80,
+        navLabel: 16,
+        maxNav: 6,
+        cueLabel: 24,
+        aria: 60
+      };
 
-    function resize() {
-      const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      width = Math.max(1, rect.width);
-      height = Math.max(1, rect.height);
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      buildRibbon();
-      measure();
-      draw();
-    }
+      var HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+      var TRACK_LENGTH = /^(\d{3,4})(vh|px)$/;
 
-    function measure() {
-      const max = Math.max(1, track.offsetHeight - window.innerHeight);
-      progress = Math.min(1, Math.max(0, window.scrollY / max));
-    }
-
-    function conceal(el, hidden) {
-      const next = hidden ? 'true' : 'false';
-      if (el.getAttribute('aria-hidden') !== next) el.setAttribute('aria-hidden', next);
-      if (hidden) {
-        if (!el.hasAttribute('inert')) el.setAttribute('inert', '');
-      } else if (el.hasAttribute('inert')) {
-        el.removeAttribute('inert');
-      }
-    }
-
-    function layout() {
-      const open = ramp(0.14, 0.36, progress);
-      const close = ramp(0.6, 0.82, progress);
-      landing.style.transform = `translate3d(${(-open * 100).toFixed(2)}%,0,0)`;
-      follow.style.transform = `translate3d(0,${((1 - close) * 100).toFixed(2)}%,0)`;
-      conceal(landing, open > 0.85);
-      conceal(follow, close < 0.2);
-      const next = progress < 0.36 ? 0 : progress < 0.7 ? 1 : 2;
-      if (next !== stage) {
-        stage = next;
-        live.textContent = stage === 2 ? statement : `${phrase}. ${stage === 0 ? 'Split landing.' : 'Spiral tunnel.'}`;
-      }
-    }
-
-    function drawTunnel(shift) {
-      const cx = width * (0.5 + (pointer.x - 0.5) * (reduced ? 0 : 0.03));
-      const cy = height * (0.5 + (pointer.y - 0.5) * (reduced ? 0 : 0.03));
-      ctx.fillStyle = '#070707';
-      ctx.fillRect(0, 0, width, height);
-      if (!ribbon) return;
-
-      const turns = 6.4;
-      const maxR = Math.hypot(width, height) * 0.46;
-      const maxFont = Math.min(width, height) * (width < 760 ? 0.085 : 0.1);
-      let theta = shift * Math.PI * 2;
-      const start = theta;
-      let guard = 0;
-      const stamps = [];
-      while (guard++ < 90) {
-        const lap = (theta - start) / (Math.PI * 2);
-        if (lap > turns) break;
-        const t = lap / turns;
-        const radius = Math.pow(Math.max(t, 0.001), 0.82) * maxR;
-        const fontPx = 12 + Math.pow(t, 1.05) * maxFont;
-        const scale = fontPx / 220;
-        const arc = ribbon.width * scale * 0.9;
-        const step = arc / Math.max(radius, 8);
-        stamps.push({ theta, t, radius, scale });
-        theta += Math.max(0.18, Math.min(step, 1.15));
+      function isObject(v) {
+        return !!v && typeof v === 'object' && !Array.isArray(v);
       }
 
-      for (let i = 0; i < stamps.length; i++) {
-        const stamp = stamps[i];
-        const x = cx + Math.cos(stamp.theta) * stamp.radius;
-        const y = cy + Math.sin(stamp.theta) * stamp.radius;
-        const fade = ramp(0.045, 0.16, stamp.t);
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(stamp.theta + Math.PI / 2);
-        ctx.globalAlpha = fade * (0.42 + stamp.t * 0.58);
-        ctx.drawImage(ribbon, -ribbon.width * stamp.scale / 2, -ribbon.height * stamp.scale / 2, ribbon.width * stamp.scale, ribbon.height * stamp.scale);
-        ctx.restore();
+      function hasOwn(obj, key) {
+        return Object.prototype.hasOwnProperty.call(obj, key);
       }
 
-      const glowR = Math.min(width, height) * 0.2;
-      const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowR);
-      glow.addColorStop(0, 'rgba(255,250,242,0.95)');
-      glow.addColorStop(0.28, 'rgba(255,246,232,0.38)');
-      glow.addColorStop(1, 'rgba(255,246,232,0)');
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = glow;
-      ctx.fillRect(cx - glowR, cy - glowR, glowR * 2, glowR * 2);
-
-      const edge = Math.hypot(width, height) * 0.55;
-      const vignette = ctx.createRadialGradient(cx, cy, edge * 0.25, cx, cy, edge);
-      vignette.addColorStop(0, 'rgba(0,0,0,0)');
-      vignette.addColorStop(1, 'rgba(0,0,0,0.38)');
-      ctx.fillStyle = vignette;
-      ctx.fillRect(0, 0, width, height);
-    }
-
-    function draw() {
-      layout();
-      const shift = reduced ? progress * 0.45 : spin + progress * 1.35;
-      drawTunnel(shift);
-    }
-
-    function tick(now) {
-      const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
-      last = now;
-      if (!reduced) spin += dt * 0.055;
-      if (spin > 40) spin -= 40;
-      measure();
-      draw();
-      if (!reduced) frame = requestAnimationFrame(tick);
-    }
-
-    function start() {
-      cancelAnimationFrame(frame);
-      last = 0;
-      if (reduced) {
-        measure();
-        draw();
-      } else {
-        frame = requestAnimationFrame(tick);
+      function cloneDeep(v) {
+        if (Array.isArray(v)) {
+          var arr = [];
+          for (var i = 0; i < v.length; i++) arr.push(cloneDeep(v[i]));
+          return arr;
+        }
+        if (isObject(v)) {
+          var out = {};
+          for (var k in v) if (hasOwn(v, k)) out[k] = cloneDeep(v[k]);
+          return out;
+        }
+        return v;
       }
-    }
 
-    document.querySelectorAll('[data-to]').forEach((button) => {
-      button.addEventListener('click', () => {
-        const max = Math.max(1, track.offsetHeight - window.innerHeight);
-        const to = Number(button.getAttribute('data-to')) * max;
-        window.scrollTo({ top: to, behavior: reduced ? 'auto' : 'smooth' });
-      });
-    });
+      function cleanText(value, max, fallback) {
+        if (typeof value !== 'string') return fallback;
+        var s = value.trim();
+        if (!s || s.length > max) return fallback;
+        return s;
+      }
 
-    window.addEventListener('scroll', () => {
-      measure();
-      if (reduced) draw();
-    }, { passive: true });
-    window.addEventListener('resize', resize);
-    window.addEventListener('pointermove', (event) => {
-      pointer.x = event.clientX / Math.max(1, window.innerWidth);
-      pointer.y = event.clientY / Math.max(1, window.innerHeight);
-      if (reduced) draw();
-    }, { passive: true });
-    motionQuery.addEventListener('change', () => {
-      reduced = motionQuery.matches;
-      start();
-    });
+      function validHex(value) {
+        return typeof value === 'string' && HEX_COLOR.test(value.trim());
+      }
 
-    resize();
-    start();
+      function validTrackHeight(value) {
+        if (typeof value !== 'string') return false;
+        var m = TRACK_LENGTH.exec(value.trim());
+        if (!m) return false;
+        var n = Number(m[1]);
+        if (!isFinite(n)) return false;
+        if (m[2] === 'vh') return n >= 200 && n <= 600;
+        return n >= 600 && n <= 4000;
+      }
+
+      function normalizeLines(value) {
+        var result = [];
+        if (!Array.isArray(value)) return result;
+        for (var i = 0; i < value.length && result.length < LIMITS.maxLines; i++) {
+          if (typeof value[i] !== 'string') continue;
+          var s = value[i].trim();
+          if (!s || s.length > LIMITS.line) continue;
+          result.push(s);
+        }
+        return result;
+      }
+
+      function normalizeNav(value) {
+        var result = [];
+        if (!Array.isArray(value)) return result;
+        for (var i = 0; i < value.length && result.length < LIMITS.maxNav; i++) {
+          var item = value[i];
+          if (!isObject(item)) continue;
+          var label = cleanText(item.label, LIMITS.navLabel, '');
+          var to = item.to;
+          if (typeof to !== 'number' || !isFinite(to) || to < 0 || to > 1) continue;
+          if (!label) continue;
+          result.push({ label: label, to: to });
+        }
+        return result;
+      }
+
+      function normalize(raw) {
+        var out = cloneDeep(DEFAULTS);
+        if (!isObject(raw)) return out;
+
+        if (hasOwn(raw, 'title')) out.title = cleanText(raw.title, LIMITS.title, DEFAULTS.title);
+        if (hasOwn(raw, 'brand')) out.brand = cleanText(raw.brand, LIMITS.brand, DEFAULTS.brand);
+        if (hasOwn(raw, 'markLines')) {
+          var lines = normalizeLines(raw.markLines);
+          out.markLines = lines.length ? lines : DEFAULTS.markLines.slice();
+        }
+        if (hasOwn(raw, 'ribbonText')) out.ribbonText = cleanText(raw.ribbonText, LIMITS.ribbonText, DEFAULTS.ribbonText);
+        if (hasOwn(raw, 'statement')) out.statement = cleanText(raw.statement, LIMITS.statement, DEFAULTS.statement);
+        if (hasOwn(raw, 'navItems')) {
+          var nav = normalizeNav(raw.navItems);
+          out.navItems = nav.length ? nav : cloneDeep(DEFAULTS.navItems);
+        }
+        if (hasOwn(raw, 'cueLabel')) out.cueLabel = cleanText(raw.cueLabel, LIMITS.cueLabel, DEFAULTS.cueLabel);
+        if (hasOwn(raw, 'trackHeight')) {
+          out.trackHeight = validTrackHeight(raw.trackHeight) ? raw.trackHeight.trim() : DEFAULTS.trackHeight;
+        }
+        if (hasOwn(raw, 'aria')) {
+          if (isObject(raw.aria)) {
+            var ariaKeys = ['stage', 'landing', 'follow', 'nav'];
+            for (var a = 0; a < ariaKeys.length; a++) {
+              var ak = ariaKeys[a];
+              if (hasOwn(raw.aria, ak)) out.aria[ak] = cleanText(raw.aria[ak], LIMITS.aria, DEFAULTS.aria[ak]);
+            }
+          } else {
+            out.aria = cloneDeep(DEFAULTS.aria);
+          }
+        }
+        if (hasOwn(raw, 'palette')) {
+          if (isObject(raw.palette)) {
+            var palKeys = ['paper', 'ink', 'void', 'ribbon'];
+            for (var p = 0; p < palKeys.length; p++) {
+              var pk = palKeys[p];
+              if (hasOwn(raw.palette, pk)) {
+                out.palette[pk] = validHex(raw.palette[pk]) ? raw.palette[pk].trim() : DEFAULTS.palette[pk];
+              }
+            }
+          } else {
+            out.palette = cloneDeep(DEFAULTS.palette);
+          }
+        }
+        return out;
+      }
+
+      function applyUpdate(current, next) {
+        if (!isObject(next)) return cloneDeep(current);
+        var candidate = cloneDeep(current);
+        var keys = ['title', 'brand', 'markLines', 'ribbonText', 'statement', 'navItems', 'cueLabel', 'trackHeight'];
+        for (var i = 0; i < keys.length; i++) {
+          var k = keys[i];
+          if (hasOwn(next, k) && next[k] !== undefined) candidate[k] = cloneDeep(next[k]);
+        }
+        if (hasOwn(next, 'aria') && next.aria !== undefined) {
+          if (isObject(next.aria)) {
+            var mergedAria = cloneDeep(current.aria);
+            for (var ak in next.aria) {
+              if (hasOwn(next.aria, ak)) mergedAria[ak] = next.aria[ak];
+            }
+            candidate.aria = mergedAria;
+          } else {
+            candidate.aria = next.aria;
+          }
+        }
+        if (hasOwn(next, 'palette') && next.palette !== undefined) {
+          if (isObject(next.palette)) {
+            var mergedPal = cloneDeep(current.palette);
+            for (var pk in next.palette) {
+              if (hasOwn(next.palette, pk)) mergedPal[pk] = next.palette[pk];
+            }
+            candidate.palette = mergedPal;
+          } else {
+            candidate.palette = next.palette;
+          }
+        }
+        return normalize(candidate);
+      }
+
+      function clamp01(n) {
+        return n < 0 ? 0 : n > 1 ? 1 : n;
+      }
+
+      function ramp(start, end, value) {
+        if (value <= start) return 0;
+        if (value >= end) return 1;
+        var t = (value - start) / (end - start);
+        return t * t * (3 - 2 * t);
+      }
+
+      function el(tag, className) {
+        var node = document.createElement(tag);
+        if (className) node.className = className;
+        return node;
+      }
+
+      function setText(node, text) {
+        node.textContent = text;
+      }
+
+      function buildStageNodes() {
+        var stage = el('div', 'ess-stage');
+        var canvas = el('canvas', 'ess-canvas');
+        canvas.setAttribute('aria-hidden', 'true');
+
+        var landing = el('section', 'ess-sheet ess-landing');
+        var landingPane = el('div', 'ess-pane ess-paper');
+        var kicker = el('p', 'ess-kicker');
+        var mark = el('h1', 'ess-stack');
+        var nav = el('nav', 'ess-nav');
+        landingPane.appendChild(kicker);
+        landingPane.appendChild(mark);
+        landingPane.appendChild(nav);
+        var landingOpen = el('div', 'ess-pane ess-open');
+        landingOpen.setAttribute('aria-hidden', 'true');
+        landing.appendChild(landingPane);
+        landing.appendChild(landingOpen);
+
+        var follow = el('section', 'ess-sheet ess-follow');
+        follow.setAttribute('aria-hidden', 'true');
+        follow.setAttribute('inert', '');
+        var followInk = el('div', 'ess-pane ess-ink');
+        var echo = el('h2', 'ess-stack');
+        echo.setAttribute('aria-hidden', 'true');
+        followInk.appendChild(echo);
+        var followPaper = el('div', 'ess-pane ess-paper');
+        var statement = el('p', 'ess-statement');
+        followPaper.appendChild(statement);
+        follow.appendChild(followInk);
+        follow.appendChild(followPaper);
+
+        var cue = el('p', 'ess-float-cue');
+        var cueLabel = el('span', 'ess-cue-label');
+        var chev = el('span', 'ess-chev');
+        chev.setAttribute('aria-hidden', 'true');
+        cue.appendChild(cueLabel);
+        cue.appendChild(chev);
+
+        stage.appendChild(canvas);
+        stage.appendChild(landing);
+        stage.appendChild(follow);
+        stage.appendChild(cue);
+
+        var live = el('p', 'ess-sr');
+        live.setAttribute('aria-live', 'polite');
+
+        return {
+          stage: stage,
+          live: live,
+          canvas: canvas,
+          landing: landing,
+          follow: follow,
+          kicker: kicker,
+          mark: mark,
+          nav: nav,
+          echo: echo,
+          statement: statement,
+          cue: cue,
+          cueLabel: cueLabel
+        };
+      }
+
+      var instances = new WeakMap();
+
+      function mountEffect(container, opts) {
+        var host = container || document.body;
+        var previous = instances.get(host);
+        if (previous) previous.destroy();
+
+        var isExistingTrack = !!(host && host.nodeType === 1 && host.getAttribute('data-standalone-stage') === 'true');
+        var standalonePage = document.documentElement.hasAttribute('data-ess-standalone') && isExistingTrack;
+        var track;
+        var createdNodes;
+        var nodes = buildStageNodes();
+
+        if (isExistingTrack) {
+          track = host;
+          createdNodes = [nodes.stage, nodes.live];
+          track.appendChild(nodes.stage);
+          track.appendChild(nodes.live);
+        } else {
+          track = el('div', 'ess-track');
+          track.appendChild(nodes.stage);
+          track.appendChild(nodes.live);
+          host.appendChild(track);
+          createdNodes = [track];
+        }
+
+        var stage = nodes.stage;
+        var canvas = nodes.canvas;
+        var ctx = canvas.getContext('2d');
+        var landing = nodes.landing;
+        var follow = nodes.follow;
+        var kicker = nodes.kicker;
+        var mark = nodes.mark;
+        var nav = nodes.nav;
+        var echo = nodes.echo;
+        var statement = nodes.statement;
+        var cueLabel = nodes.cueLabel;
+        var live = nodes.live;
+
+        var motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+        var reduced = motion.matches;
+        var destroyed = false;
+        var scrollProgress = 0;
+        var width = 0;
+        var height = 0;
+        var ribbon = null;
+        var pointer = { x: 0.5, y: 0.5 };
+        var stageIndex = -1;
+        var announced = '';
+        var ro = null;
+        var navHandlers = [];
+
+        var baseConfig = normalize(window.EFFECT_CONFIG);
+        var config = applyUpdate(baseConfig, opts);
+
+        function buildRibbon() {
+          var size = RIBBON_FONT_SIZE;
+          var probe = document.createElement('canvas').getContext('2d');
+          if (!probe) { ribbon = null; return; }
+          probe.font = size + 'px ' + SERIF_FONT;
+          var textWidth = Math.ceil(probe.measureText(config.ribbonText).width);
+          var next = document.createElement('canvas');
+          next.width = Math.max(1, textWidth + Math.ceil(size * 0.55));
+          next.height = Math.ceil(size * 1.35);
+          var pen = next.getContext('2d');
+          if (!pen) { ribbon = null; return; }
+          pen.clearRect(0, 0, next.width, next.height);
+          pen.font = size + 'px ' + SERIF_FONT;
+          pen.fillStyle = config.palette.ribbon;
+          pen.textBaseline = 'middle';
+          pen.fillText(config.ribbonText, size * 0.2, next.height / 2);
+          ribbon = next;
+        }
+
+        function conceal(target, hidden) {
+          var next = hidden ? 'true' : 'false';
+          if (target.getAttribute('aria-hidden') !== next) target.setAttribute('aria-hidden', next);
+          if (hidden) {
+            if (!target.hasAttribute('inert')) target.setAttribute('inert', '');
+          } else if (target.hasAttribute('inert')) {
+            target.removeAttribute('inert');
+          }
+        }
+
+        function goToProgress(to) {
+          var rect = track.getBoundingClientRect();
+          var pageTop = rect.top + (window.pageYOffset || document.documentElement.scrollTop || 0);
+          var vh = window.innerHeight || document.documentElement.clientHeight;
+          var max = Math.max(0, rect.height - vh);
+          window.scrollTo({
+            top: pageTop + to * max,
+            behavior: reduced ? 'auto' : 'smooth'
+          });
+        }
+
+        function rebuildMark() {
+          var spans = [];
+          for (var i = 0; i < config.markLines.length; i++) {
+            var span = el('span');
+            setText(span, config.markLines[i]);
+            spans.push(span);
+          }
+          mark.replaceChildren.apply(mark, spans);
+
+          var echoes = [];
+          for (var j = 0; j < config.markLines.length; j++) {
+            var echoSpan = el('span');
+            setText(echoSpan, config.markLines[j]);
+            echoes.push(echoSpan);
+          }
+          echo.replaceChildren.apply(echo, echoes);
+        }
+
+        function rebuildNav() {
+          for (var n = 0; n < navHandlers.length; n++) {
+            navHandlers[n].button.removeEventListener('click', navHandlers[n].handler);
+          }
+          navHandlers = [];
+          var buttons = [];
+          for (var i = 0; i < config.navItems.length; i++) {
+            (function (item) {
+              var button = el('button');
+              button.setAttribute('type', 'button');
+              setText(button, item.label);
+              var handler = function () { goToProgress(item.to); };
+              button.addEventListener('click', handler);
+              navHandlers.push({ button: button, handler: handler });
+              buttons.push(button);
+            })(config.navItems[i]);
+          }
+          nav.replaceChildren.apply(nav, buttons);
+        }
+
+        function applyConfig() {
+          track.style.setProperty('--ess-track-h', config.trackHeight);
+          track.style.setProperty('--ess-paper', config.palette.paper);
+          track.style.setProperty('--ess-ink', config.palette.ink);
+          track.style.setProperty('--ess-void', config.palette.void);
+          track.style.setProperty('--ess-ribbon', config.palette.ribbon);
+          if (standalonePage) {
+            document.documentElement.style.background = config.palette.void;
+            document.body.style.background = config.palette.void;
+            document.title = config.title;
+          }
+          stage.setAttribute('aria-label', config.aria.stage);
+          landing.setAttribute('aria-label', config.aria.landing);
+          follow.setAttribute('aria-label', config.aria.follow);
+          nav.setAttribute('aria-label', config.aria.nav);
+          setText(kicker, config.brand);
+          setText(statement, config.statement);
+          setText(cueLabel, config.cueLabel);
+          rebuildMark();
+          rebuildNav();
+          buildRibbon();
+        }
+
+        function layout(p) {
+          var open = ramp(0.14, 0.36, p);
+          var close = ramp(0.60, 0.82, p);
+          landing.style.transform = 'translate3d(' + (-open * 100).toFixed(2) + '%,0,0)';
+          follow.style.transform = 'translate3d(0,' + ((1 - close) * 100).toFixed(2) + '%,0)';
+          conceal(landing, open > 0.85);
+          conceal(follow, close < 0.2);
+          var next = p < 0.36 ? 0 : p < 0.7 ? 1 : 2;
+          if (next !== stageIndex) {
+            stageIndex = next;
+            var text;
+            if (next === 0) text = config.brand + '，' + config.aria.landing;
+            else if (next === 1) text = config.ribbonText + '，' + config.aria.stage;
+            else text = config.aria.follow + '，' + config.statement;
+            if (text !== announced) {
+              announced = text;
+              live.textContent = text;
+            }
+          }
+        }
+
+        function drawTunnel(shift) {
+          ctx.fillStyle = config.palette.void;
+          ctx.fillRect(0, 0, width, height);
+          if (!ribbon) return;
+
+          var cx = width * (0.5 + (pointer.x - 0.5) * (reduced ? 0 : 0.03));
+          var cy = height * (0.5 + (pointer.y - 0.5) * (reduced ? 0 : 0.03));
+          var maxR = Math.hypot(width, height) * 0.46;
+          var maxFont = Math.min(width, height) * (width < 760 ? 0.085 : 0.1);
+          var theta = shift * Math.PI * 2;
+          var start = theta;
+          var guard = 0;
+          var stamps = [];
+          while (guard++ < 90) {
+            var lap = (theta - start) / (Math.PI * 2);
+            if (lap > TUNNEL_TURNS) break;
+            var t = lap / TUNNEL_TURNS;
+            var radius = Math.pow(Math.max(t, 0.001), 0.82) * maxR;
+            var fontPx = 12 + Math.pow(t, 1.05) * maxFont;
+            var scale = fontPx / RIBBON_FONT_SIZE;
+            var arc = ribbon.width * scale * 0.9;
+            var step = arc / Math.max(radius, 8);
+            stamps.push({ theta: theta, t: t, radius: radius, scale: scale });
+            theta += Math.max(0.18, Math.min(step, 1.15));
+          }
+
+          for (var i = 0; i < stamps.length; i++) {
+            var stamp = stamps[i];
+            var x = cx + Math.cos(stamp.theta) * stamp.radius;
+            var y = cy + Math.sin(stamp.theta) * stamp.radius;
+            var fade = ramp(0.045, 0.16, stamp.t);
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(stamp.theta + Math.PI / 2);
+            ctx.globalAlpha = fade * (0.42 + stamp.t * 0.58);
+            ctx.drawImage(ribbon, -ribbon.width * stamp.scale / 2, -ribbon.height * stamp.scale / 2, ribbon.width * stamp.scale, ribbon.height * stamp.scale);
+            ctx.restore();
+          }
+
+          var glowR = Math.min(width, height) * 0.2;
+          var glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowR);
+          glow.addColorStop(0, 'rgba(255,250,242,0.95)');
+          glow.addColorStop(0.28, 'rgba(255,246,232,0.38)');
+          glow.addColorStop(1, 'rgba(255,246,232,0)');
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = glow;
+          ctx.fillRect(cx - glowR, cy - glowR, glowR * 2, glowR * 2);
+
+          var edge = Math.hypot(width, height) * 0.55;
+          var vignette = ctx.createRadialGradient(cx, cy, edge * 0.25, cx, cy, edge);
+          vignette.addColorStop(0, 'rgba(0,0,0,0)');
+          vignette.addColorStop(1, 'rgba(0,0,0,0.38)');
+          ctx.fillStyle = vignette;
+          ctx.fillRect(0, 0, width, height);
+        }
+
+        function renderedProgress() {
+          return reduced ? REDUCED_PROGRESS : scrollProgress;
+        }
+
+        function draw() {
+          if (destroyed) return;
+          var p = renderedProgress();
+          layout(p);
+          drawTunnel(p * SPIN_TURNS);
+        }
+
+        function resize() {
+          if (destroyed) return;
+          var rect = canvas.getBoundingClientRect();
+          var dpr = Math.min(2, window.devicePixelRatio || 1);
+          width = Math.max(1, rect.width || stage.clientWidth || window.innerWidth || 1);
+          height = Math.max(1, rect.height || stage.clientHeight || window.innerHeight || 1);
+          canvas.width = Math.round(width * dpr);
+          canvas.height = Math.round(height * dpr);
+          if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          buildRibbon();
+          draw();
+        }
+
+        function readScroll(forceDraw) {
+          if (destroyed || reduced) return;
+          var rect = track.getBoundingClientRect();
+          var vh = window.innerHeight || document.documentElement.clientHeight;
+          var total = rect.height - vh;
+          var next;
+          if (total <= 0) {
+            next = 1;
+          } else {
+            next = clamp01(-rect.top / total);
+          }
+          var changed = next !== scrollProgress;
+          scrollProgress = next;
+          if (changed || forceDraw) draw();
+        }
+
+        function onScroll() {
+          if (destroyed || reduced) return;
+          readScroll();
+        }
+
+        function onResize() {
+          if (destroyed) return;
+          resize();
+          if (!reduced) readScroll();
+        }
+
+        function onPointerMove(event) {
+          if (destroyed || reduced) return;
+          pointer.x = event.clientX / Math.max(1, window.innerWidth);
+          pointer.y = event.clientY / Math.max(1, window.innerHeight);
+          draw();
+        }
+
+        function onMotionChange() {
+          if (destroyed) return;
+          reduced = motion.matches;
+          if (reduced) {
+            // 进入 reduce：立即同步到静态确定画面（p = 1 收束帧）。
+            draw();
+          } else {
+            // 离开 reduce：无条件按真实滚动进度重绘，即使进度数值没有变化。
+            readScroll(true);
+          }
+        }
+
+        applyConfig();
+
+        window.addEventListener('scroll', onScroll, { passive: true });
+        window.addEventListener('resize', onResize);
+        window.addEventListener('pointermove', onPointerMove, { passive: true });
+        if (motion.addEventListener) motion.addEventListener('change', onMotionChange);
+        else if (motion.addListener) motion.addListener(onMotionChange);
+        if (typeof ResizeObserver === 'function') {
+          ro = new ResizeObserver(function () {
+            if (destroyed) return;
+            resize();
+            if (!reduced) readScroll();
+          });
+          ro.observe(stage);
+        }
+
+        resize();
+
+        if (standalonePage) {
+          var params = new URLSearchParams(location.search);
+          if (params.has('at')) {
+            var at = Number(params.get('at'));
+            if (isFinite(at)) {
+              var target = clamp01(at > 1 ? at / 100 : at);
+              var rect = track.getBoundingClientRect();
+              var pageTop = rect.top + (window.pageYOffset || document.documentElement.scrollTop || 0);
+              var vh = window.innerHeight || document.documentElement.clientHeight;
+              window.scrollTo(0, pageTop + target * Math.max(0, rect.height - vh));
+            }
+          }
+        }
+        readScroll(false);
+        if (reduced) draw();
+
+        var instance = {
+          getConfig: function () {
+            return cloneDeep(config);
+          },
+          update: function (next) {
+            if (destroyed) return;
+            config = applyUpdate(config, next);
+            applyConfig();
+            resize();
+            if (!reduced) readScroll();
+            else draw();
+          },
+          setProgress: function (p) {
+            if (destroyed) return;
+            var n = Number(p);
+            if (!isFinite(n)) return;
+            scrollProgress = clamp01(n);
+            draw();
+          },
+          draw: function () {
+            draw();
+          },
+          getState: function () {
+            var rendered = renderedProgress();
+            return {
+              progress: rendered,
+              renderedProgress: rendered,
+              scrollProgress: scrollProgress,
+              reduced: reduced,
+              destroyed: destroyed,
+              stage: stageIndex,
+              standalone: standalonePage
+            };
+          },
+          destroy: function () {
+            if (destroyed) return;
+            destroyed = true;
+            if (instances.get(host) === instance) instances.delete(host);
+            if (ro) {
+              ro.disconnect();
+              ro = null;
+            }
+            window.removeEventListener('scroll', onScroll);
+            window.removeEventListener('resize', onResize);
+            window.removeEventListener('pointermove', onPointerMove);
+            if (motion.removeEventListener) motion.removeEventListener('change', onMotionChange);
+            else if (motion.removeListener) motion.removeListener(onMotionChange);
+            for (var n = 0; n < navHandlers.length; n++) {
+              navHandlers[n].button.removeEventListener('click', navHandlers[n].handler);
+            }
+            navHandlers = [];
+            for (var i = 0; i < createdNodes.length; i++) {
+              var node = createdNodes[i];
+              if (node && node.parentNode) node.parentNode.removeChild(node);
+            }
+            ribbon = null;
+            if (ctx) {
+              try { ctx.setTransform(1, 0, 0, 1, 0, 0); } catch (e) { /* ignore */ }
+            }
+            if (standalonePage) {
+              document.documentElement.style.removeProperty('background');
+              document.body.style.removeProperty('background');
+            }
+            nodes = null;
+            ctx = null;
+            canvas = null;
+          }
+        };
+        instances.set(host, instance);
+        return instance;
+      }
+
+      window.mountEffect = mountEffect;
+
+      var standaloneTrack = document.querySelector('[data-standalone-stage="true"]');
+      if (standaloneTrack && document.documentElement.hasAttribute('data-ess-standalone')) {
+        window.__editorialSpiralSplit = mountEffect(standaloneTrack);
+      }
+    })();
   </script>
 </body>
 </html>
