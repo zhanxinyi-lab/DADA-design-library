@@ -1,5 +1,12 @@
 # 更新记录
 
+## 1.2.0 — 2026-12-24
+- DADA 语境收口：默认卡面改为「No. 044 / 团团 / SSR · 绒光限定 / DADA · 熊猫家园图鉴」，中文手势提示与材质名（虹彩/银缎/星闪/菱镜）统一收进顶部深层冻结 `CONFIG`（`window.DEFAULT_CONFIG`），合并优先级 `DEFAULT < window.EFFECT_CONFIG < mountEffect 参数`，只接受白名单字段、深拷贝并校验颜色仅限 `#rgb/#rrggbb/#rrggbbaa`，防原型污染。
+- 宿主契约：`window.mountEffect` 接受 Element 或选择器、非法抛 `TypeError`，返回冻结句柄 `{ destroy, update, getConfig, getState }`；`WeakMap` 支持同容器重复挂载先销毁旧实例。`destroy()` 清理 rAF、事件监听、ResizeObserver、matchMedia、自建 DOM 与全部 WebGL program/shader/buffer/texture 并 `loseContext`。独立演示页仅在 `body` 只含 `[data-holo-standalone]` 与 script 时自动挂载，根加 `.holo-root--standalone` 自铺深色底。
+- 样式隔离：运行时向 `head` 注入唯一 `<style data-holo-style>`；所有 CSS 选择器逐条以 `.holo-root` 开头，移除全局 `*` / `html` / `body` / `.effect-stage` 规则与 CSS 硬编码颜色。
+- 安全与输入：DOM 全部由 `createElement` / `textContent` / 样式属性构建，移除 `innerHTML`；配置文案（含 XSS 字符串）只作文本显示或 Canvas 烘焙。canvas 改 `touch-action: pan-y`，不监听 wheel/touchmove/全局键盘或滚动事件；鼠标与触摸共用 pointer 映射且无 Y 轴镜像，页面纵滑不被劫持。
+- 视觉与降级：保留四种材质核心片元着色器与膜面弯曲；全状态文字对比度 ≥4.5:1；窄屏 360–430 无横向溢出与重叠。补齐 Canvas 2D 降级倾斜高光与材质切换；reduced-motion 支持双向切换，动画中切 reduce 立即吸附目标并停帧。初始迎客倾角结束与静止后 rAF 收敛停止，硬件 WebGL 稳态单帧耗时 ≤8ms。
+
 ## 1.1.6 — 2026-12-10
 - 彩虹（r7，B 方向换进库）：低频平滑相位生成宽色环（5-8px，无碎环无锯齿）；白色高光移回左上并放大（位置高光 core 在 (0.24,0.13)，亮度推白 + 位置强制白三层）；洗白改为保色相粉彩（75% 向白），暗部不洗保深色核；色带饱和度补偿与位置相位缓变（hueShift 破左下单色平涂：左下偏红橙、右下偏青品红）；dk2 冗余压暗层移除。front 五项指标全部进 ±30%（sat +7.0/white +0.3/dark -25.1/wavelength +3.1/edge +8.3，均不压线）。
 - 银缎（r7）：褶线从深墨紫提亮到淡蓝紫灰（0.5/0.52/0.75 系，striLo pow 8 软边），桃丝保留 2-3px 细脊；底色中性偏冷银白（薰衣草罩移除），上方大片近白高光池（位置权重限上半部、锐边界 0.06 窗）；流向按低频噪声旋转变化（左大斜向右细竖）。front 原五项四项进 ±30%（wavelength -33.6 差 3.6 点未进，已在视觉与噪声权衡中取最优点）；新增三项门槛：hue_mean +6.1（±20% 内）、sat -18.3（±20% 内）、white92 -0.2（±25% 内）——三项全过。
