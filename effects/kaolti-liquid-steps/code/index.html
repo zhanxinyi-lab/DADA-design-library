@@ -1,141 +1,174 @@
 <!doctype html>
-<html lang="zh">
+<html lang="zh-CN" data-ls-standalone>
 <head>
   <!-- GAMEWEB-CONTRACT:
-    液态步骤条（指针 hover 驱动的凝胶里程碑步骤条）
-    - 挂载：window.mountEffect(container, config) -> { destroy(), update(nextConfig) }
-      destroy() 彻底释放 rAF / Canvas / 事件 / ResizeObserver；同页可挂多个互不影响的实例。
-    - 独立打开本文件时自动挂载到 .effect-stage（撑满视口，仅作演示）。
-    - 嵌入：推荐容器高度 160–260px、宽度 ≥ 420px（窄屏自动压缩胶囊尺寸）；组件自适应父容器宽高与 DPR。
-      背景折面是组件内预烘焙底图，若 gameweb 已有深色场景背景可传 background:false 关掉。
-    - 配置：window.EFFECT_CONFIG（需在加载本页前声明）或 mountEffect 的 config，Object.assign 浅合并默认值：
-      steps: 2–5 步 [{label, hue}]，hue 0 = 品红系、1 = 紫罗兰系（默认第 2 步起紫罗兰，腰部自动渐变）；
+    液态步骤条（指针 hover 驱动的凝胶里程碑步骤条）· DADA 熊猫家园
+    - 嵌挂载：window.mountEffect(container, config) -> { destroy(), update(nextConfig), getConfig() }
+      destroy() 彻底释放 rAF / Canvas / 事件 / ResizeObserver；同容器重复挂载自动先销毁旧实例。
+    - 独立演示页才自动挂载（body[data-ls-standalone] + #ls-stage[data-ls-standalone]）；
+      嵌入页不会改写宿主 html/body/#app，不注入全局 CSS，所有选择器均以 .ls-root 开头。
+    - 配置：window.EFFECT_CONFIG（加载前声明）或 mountEffect 第二参数；全部文案/色彩/流体参数集中在 CONFIG。
+      steps: 2–5 步 [{label, hue}]，hue 0 = 品红系、1 = 紫罗兰系；
       homeStep 回缩停留步（默认 0）；fillSeconds/drainSeconds 灌注/撤退时长；background 是否画深色折面底。
-    - 约束：0 外链；鼠标/触屏/键盘（Tab + 方向键）等价；prefers-reduced-motion 时液体直接到位；
-      不劫持 wheel/touchmove；Canvas 循环内无 ctx.filter / ctx.shadowBlur：低分辨率场网格只用于
-      marching squares 求等值线，轮廓经边线性插值与中点二次平滑后在全分辨率画布按 Path2D 填充/描边，
-      外发光为同轮廓多层递减透明度 stroke（canvas 内自绘，不依赖 CSS 合成器）。
+    - 约束：0 外链；鼠标/触屏/键盘（Tab + 方向键）等价；prefers-reduced-motion 双向切换即时重绘且不常驻 rAF；
+      静止态自动停帧；不监听 document/window 的键盘/滚轮/触摸事件，不劫持宿主滚动。
   -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>液态步骤条</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; }
-    html, body { height: 100%; background: #070608; }
-    body {
-      min-height: 100%;
-      font-family: "Segoe UI", ui-sans-serif, system-ui, sans-serif;
-      color: #fff;
-    }
-    .effect-stage { position: fixed; inset: 0; }
-    .ls-root { position: absolute; inset: 0; overflow: hidden; }
-    .ls-bg {
-      position: absolute; inset: 0; pointer-events: none;
-      width: 100%; height: 100%;
-    }
-    .ls-vignette {
-      position: absolute; inset: 0; pointer-events: none;
-      background:
-        radial-gradient(90% 70% at 50% 48%, transparent 0%, rgba(0,0,0,0.28) 70%, #000 100%),
-        linear-gradient(180deg, rgba(255,255,255,0.04), transparent 28%);
-    }
-    .ls-dock {
-      position: absolute;
-      left: 50%; top: 50%;
-      transform: translate(-50%, -50%);
-      width: min(560px, calc(100% - 28px));
-      padding: 56px 18px;
-      touch-action: manipulation;
-    }
-    .ls-canvas {
-      position: absolute; inset: 0;
-      width: 100%; height: 100%;
-      pointer-events: none;
-    }
-    .ls-row { position: relative; display: flex; gap: 14px; align-items: center; }
-    .ls-row button {
-      position: relative;
-      flex: 1 1 0;
-      min-width: 0;
-      height: 54px;
-      padding: 0 8px;
-      border: 0;
-      border-radius: 999px;
-      background: transparent;
-      color: #fff;
-      font: 600 15px/1 "Segoe UI", ui-sans-serif, system-ui, sans-serif;
-      letter-spacing: 0.01em;
-      cursor: pointer;
-      user-select: none;
-      -webkit-tap-highlight-color: transparent;
-    }
-    .ls-row button:focus { outline: none; }
-    .ls-row button:focus-visible { outline: 2px solid rgba(255,255,255,0.9); outline-offset: 4px; }
-    .ls-glass {
-      position: absolute; inset: 0;
-      border-radius: inherit;
-      pointer-events: none;
-      background:
-        linear-gradient(180deg, rgba(255,255,255,0.2), rgba(255,255,255,0.05) 42%, rgba(0,0,0,0.35));
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,0.32),
-        inset 0 -10px 16px rgba(0,0,0,0.28);
-      border: 1px solid rgba(255,255,255,0.16);
-      transition: opacity 0.18s linear;
-    }
-    .ls-face {
-      position: relative;
-      display: grid;
-      place-items: center;
-      height: 100%;
-    }
-    .ls-label, .ls-tick { grid-area: 1 / 1; }
-    .ls-label {
-      color: #fff;
-      /* 颜色不加过渡:撤退时液头一退过文字就立即回白,不做 150ms 的深字压深底过渡态 */
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 100%;
-    }
-    .ls-tick {
-      width: 22px; height: 22px;
-      opacity: 0;
-    }
-    .ls-tick path {
-      fill: none;
-      stroke: #fff;
-      stroke-width: 2.6;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-    /* 液体覆盖的非当前步骤：文字与对勾转深色 */
-    button.ls-dark .ls-label { color: #37002a; }
-    button.ls-dark .ls-tick path { stroke: #2d0a17; }
-    .sr-only {
-      position: absolute; width: 1px; height: 1px;
-      padding: 0; margin: -1px;
-      overflow: hidden; clip: rect(0, 0, 0, 0);
-      white-space: nowrap; border: 0;
-    }
-    @media (max-width: 420px) {
-      .ls-row button { height: 46px; font-size: 12.5px; }
-      .ls-dock { padding: 44px 8px; }
-      .ls-row { gap: 8px; }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .ls-glass, .ls-label, .ls-tick, .ls-tick path { transition: none; }
-    }
-  </style>
+  <title>液态步骤条 · DADA 熊猫家园</title>
+
 </head>
-<body>
-  <div class="effect-stage"></div>
+<body data-ls-standalone>
+  <div id="ls-stage" data-ls-standalone></div>
   <script>
   (function () {
     'use strict';
 
-    /* ---------- 默认配置 ---------- */
-    const DEFAULTS = {
+    /* ---------- 组件样式：全部选择器以 .ls-root 开头，随实例注入 root 内，嵌入页无需额外 <style> ---------- */
+    const STYLE_CSS = `
+.ls-root,
+.ls-root *,
+.ls-root *::before,
+.ls-root *::after { box-sizing: border-box; }
+.ls-root * { margin: 0; }
+.ls-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 140px;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--ls-bg);
+  color: var(--ls-text);
+  font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  line-height: 1;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+.ls-root.ls-standalone {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  min-height: 100vh;
+}
+.ls-root .ls-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+}
+.ls-root .ls-dock {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(560px, calc(100% - 28px));
+  padding: 56px 18px;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ls-root .ls-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.ls-root .ls-row {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.ls-root .ls-row button {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 54px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ls-text);
+  font: 600 15px/1 "PingFang SC", "Microsoft YaHei", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: pan-y;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.ls-root .ls-row button:focus { outline: none; }
+.ls-root .ls-row button:focus-visible {
+  outline: 2px solid var(--ls-focus);
+  outline-offset: 4px;
+}
+.ls-root .ls-glass {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, var(--ls-glass-top), var(--ls-glass-mid) 42%, var(--ls-glass-bottom));
+  box-shadow:
+    inset 0 1px 0 var(--ls-inset-top),
+    inset 0 -10px 16px var(--ls-inset-bottom);
+  border: 1px solid var(--ls-glass-border);
+  transition: opacity 0.18s linear;
+}
+.ls-root .ls-face {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 100%;
+}
+.ls-root .ls-label,
+.ls-root .ls-tick { grid-area: 1 / 1; }
+.ls-root .ls-label {
+  color: var(--ls-text);
+  /* 颜色不加过渡:撤退时液头一退过文字就立即回白 */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.ls-root .ls-tick {
+  width: 22px;
+  height: 22px;
+  opacity: 0;
+}
+.ls-root .ls-tick path {
+  fill: none;
+  stroke: var(--ls-tick);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* 液体覆盖的步骤：文字与对勾转深色 */
+.ls-root .ls-row button.ls-dark .ls-label { color: var(--ls-text-dark); }
+.ls-root .ls-row button.ls-dark .ls-tick path { stroke: var(--ls-tick-dark); }
+@media (max-width: 420px) {
+  .ls-root .ls-row button { height: 46px; font-size: 12.5px; padding: 0 5px; }
+  .ls-root .ls-dock { padding: 44px 8px; }
+  .ls-root .ls-row { gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ls-root .ls-glass,
+  .ls-root .ls-label,
+  .ls-root .ls-tick,
+  .ls-root .ls-tick path { transition: none; }
+}
+    `;
+
+
+    /* ---------- 默认 CONFIG：文案 / 色彩 / 流体参数全部收口于此 ---------- */
+    const CONFIG = {
+      brand: 'DADA 熊猫家园',
+      ariaLabel: '游戏预约步骤',
       steps: [
         { label: '立即预约', hue: 0 },
         { label: '下载游戏', hue: 1 },
@@ -146,36 +179,209 @@
       drainSeconds: 0.18,   // 撤退时长（原帖 0.13–0.23s，灌慢退快）
       background: true,     // 是否绘制深色折面底图
       hueBlend: 0.5,        // 相邻步色相渐变宽度（0-1，相对 pill 宽）
+      /* 色相定义：core 内部、edge 边缘深色、rim 轮廓光、sheen 高光（按原帖取样对齐，
+         第二枚提亮到足够让深色文字/对勾保持 ≥4.5:1 对比度） */
+      hues: [
+        { core: [240, 72, 186], edge: [156, 28, 120], rim: [255, 214, 248], sheen: [246, 163, 251], glow: [255, 60, 190] },
+        { core: [196, 92, 238], edge: [112, 20, 92],  rim: [238, 190, 252], sheen: [226, 166, 252], glow: [206, 74, 236] },
+      ],
+      colors: {
+        bg: '#070608',
+        text: '#ffffff',
+        textDark: '#0e0009',
+        tick: '#ffffff',
+        tickDark: '#0a0006',
+        focus: 'rgba(255,255,255,0.9)',
+        glassTop: 'rgba(255,255,255,0.20)',
+        glassMid: 'rgba(255,255,255,0.05)',
+        glassBottom: 'rgba(0,0,0,0.35)',
+        glassBorder: 'rgba(255,255,255,0.16)',
+        insetTop: 'rgba(255,255,255,0.32)',
+        insetBottom: 'rgba(0,0,0,0.28)',
+        canvas: {
+          bg: '#070608',
+          boardTilt: -0.46,
+          boardShadow: 'rgba(0,0,0,0.42)',
+          vignetteEdge: 'rgba(2,1,1,0.55)',
+          boards: [
+            { x: -0.10, y: -0.42, wd: 0.34, ln: 1.30, lit: '#332427', mid: '#150c0b', edge: '#413034' },
+            { x: 0.16,  y: -0.38, wd: 0.30, ln: 1.25, lit: '#2b1e20', mid: '#110908', edge: '#3a2a2e' },
+            { x: 0.46,  y: -0.40, wd: 0.32, ln: 1.28, lit: '#241a1c', mid: '#0e0706', edge: '#322326' },
+            { x: 0.78,  y: -0.36, wd: 0.28, ln: 1.22, lit: '#1d1416', mid: '#0a0505', edge: '#2a1c1f' },
+          ],
+          boardEdgeGlow: 'rgba(120,88,92,0.34)',
+          dropShade: [96, 2, 54],
+          dropShadeAlpha: 0.40,
+          bodyShade: [18, 0, 12],
+          bodyShadeAlpha: 0.27,
+          flow: [255, 236, 255],
+          rimHi: [255, 235, 252],
+          sheenHi: [255, 255, 255],
+          sheenAlpha: 0.85,
+        },
+      },
+      fluid: {
+        gridScale: 0.32,
+        fusionK: 5,
+        fillExp: 0.55,
+        drainExp: 0.45,
+        drainLinear: 1.15,
+        glide: 86,
+        damping: 12,
+        holdSeconds: 0.12,
+        tickDelay: 0.5,
+        dropletScale: 0.68,
+        satelliteScale: 0.115,
+        beadDelay: 0.46,
+        wobbleX: [[3.9, 0.9], [6.7, 0.55]],
+        wobbleY: [[4.7, 0.8], [8.3, 0.45]],
+      },
     };
-
-    /* 色相定义：core 内部、edge 边缘深色、rim 轮廓光、sheen 高光（按原帖取样对齐） */
-    const HUES = [
-      { core: [232, 56, 177],  edge: [150, 24, 116], rim: [255, 214, 248], sheen: [246, 163, 251], glow: [255, 60, 190] },
-      { core: [163, 59, 198],  edge: [101, 0, 78],   rim: [230, 170, 250], sheen: [220, 150, 252], glow: [190, 60, 230] },
-    ];
 
     /* ---------- 小工具 ---------- */
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     const lerp = (a, b, t) => a + (b - a) * t;
-    const smin = (a, b, k) => {           // 平滑并集（液体外扩感）
-      const h = clamp(0.5 + 0.5 * (b - a) / k, 0, 1);
-      return lerp(b, a, h) - k * h * (1 - h);
-    };
-    const mix3 = (c1, c2, t) => [
-      lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t),
-    ];
+    const mix3 = (c1, c2, t) => [lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t)];
+    const isPlainObject = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+    const clone = (o) => JSON.parse(JSON.stringify(o));
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const CSS_COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(?:,\s*(?:0|1|0?\.\d+)\s*)?\))$/;
+    const safeCssColor = (v, fallback) => (typeof v === 'string' && CSS_COLOR_RE.test(v.trim()) ? v.trim() : fallback);
+    const isRgb = (v) => Array.isArray(v) && v.length === 3 && v.every((n) => Number.isFinite(n) && n >= 0 && n <= 255);
+    const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+
+    function normalizeSteps(steps, fallback) {
+      if (!Array.isArray(steps)) return clone(fallback);
+      const out = [];
+      for (let i = 0; i < steps.length && out.length < 5; i++) {
+        const sd = steps[i];
+        if (!isPlainObject(sd)) continue;
+        let label = typeof sd.label === 'string' ? sd.label.trim() : '';
+        if (!label) label = fallback[Math.min(i, fallback.length - 1)].label;
+        if (label.length > 64) label = label.slice(0, 64);
+        out.push({ label, hue: sd.hue ? 1 : 0 });
+      }
+      return out.length >= 2 ? out : clone(fallback);
+    }
+
+    function mergeCanvasColors(base, extra) {
+      const out = clone(base);
+      if (!isPlainObject(extra)) return out;
+      if (extra.bg !== undefined) out.bg = safeCssColor(extra.bg, out.bg);
+      if (extra.boardTilt !== undefined && isNum(extra.boardTilt)) out.boardTilt = clamp(extra.boardTilt, -1.5, 1.5);
+      if (extra.boardShadow !== undefined) out.boardShadow = safeCssColor(extra.boardShadow, out.boardShadow);
+      if (extra.vignetteEdge !== undefined) out.vignetteEdge = safeCssColor(extra.vignetteEdge, out.vignetteEdge);
+      if (extra.boardEdgeGlow !== undefined) out.boardEdgeGlow = safeCssColor(extra.boardEdgeGlow, out.boardEdgeGlow);
+      if (isRgb(extra.dropShade)) out.dropShade = extra.dropShade.slice();
+      if (isNum(extra.dropShadeAlpha)) out.dropShadeAlpha = clamp(extra.dropShadeAlpha, 0, 1);
+      if (isRgb(extra.bodyShade)) out.bodyShade = extra.bodyShade.slice();
+      if (isNum(extra.bodyShadeAlpha)) out.bodyShadeAlpha = clamp(extra.bodyShadeAlpha, 0, 1);
+      if (isRgb(extra.flow)) out.flow = extra.flow.slice();
+      if (isRgb(extra.rimHi)) out.rimHi = extra.rimHi.slice();
+      if (isRgb(extra.sheenHi)) out.sheenHi = extra.sheenHi.slice();
+      if (isNum(extra.sheenAlpha)) out.sheenAlpha = clamp(extra.sheenAlpha, 0, 1);
+      if (Array.isArray(extra.boards)) {
+        const bds = [];
+        for (const b of extra.boards.slice(0, 8)) {
+          if (!isPlainObject(b)) continue;
+          const nb = {
+            x: isNum(b.x) ? clamp(b.x, -2, 2) : 0, y: isNum(b.y) ? clamp(b.y, -2, 2) : 0,
+            wd: isNum(b.wd) ? clamp(b.wd, 0.05, 2) : 0.3, ln: isNum(b.ln) ? clamp(b.ln, 0.2, 4) : 1.2,
+            lit: safeCssColor(b.lit, '#332427'), mid: safeCssColor(b.mid, '#150c0b'), edge: safeCssColor(b.edge, '#413034'),
+          };
+          bds.push(nb);
+        }
+        if (bds.length) out.boards = bds;
+      }
+      return out;
+    }
+
+    function mergeConfig(base, extra) {
+      const out = clone(base);
+      if (!isPlainObject(extra)) return out;
+      if (typeof extra.brand === 'string') out.brand = extra.brand.trim().slice(0, 40) || out.brand;
+      if (typeof extra.ariaLabel === 'string') out.ariaLabel = extra.ariaLabel.trim().slice(0, 40) || out.ariaLabel;
+      if (extra.steps !== undefined) out.steps = normalizeSteps(extra.steps, out.steps);
+      if (isNum(extra.homeStep)) out.homeStep = Math.trunc(extra.homeStep);
+      if (isNum(extra.fillSeconds)) out.fillSeconds = clamp(extra.fillSeconds, 0.15, 2);
+      if (isNum(extra.drainSeconds)) out.drainSeconds = clamp(extra.drainSeconds, 0.08, 1);
+      if (typeof extra.background === 'boolean') out.background = extra.background;
+      if (isNum(extra.hueBlend)) out.hueBlend = clamp(extra.hueBlend, 0.05, 1);
+      if (Array.isArray(extra.hues)) {
+        const hs = [];
+        for (const h of extra.hues.slice(0, 2)) {
+          if (!isPlainObject(h)) continue;
+          const nh = {};
+          for (const k of ['core', 'edge', 'rim', 'sheen', 'glow']) if (isRgb(h[k])) nh[k] = h[k].slice();
+          if (Object.keys(nh).length === 5) hs.push(nh);
+          else hs.push(clone(out.hues[hs.length] || out.hues[1]));
+        }
+        if (hs.length === 2) out.hues = hs;
+      }
+      if (isPlainObject(extra.colors)) {
+        for (const k of Object.keys(out.colors)) {
+          if (k === 'canvas') continue;
+          if (extra.colors[k] !== undefined) out.colors[k] = safeCssColor(extra.colors[k], out.colors[k]);
+        }
+        out.colors.canvas = mergeCanvasColors(out.colors.canvas, extra.colors.canvas);
+      }
+      if (isPlainObject(extra.fluid)) {
+        for (const k of Object.keys(out.fluid)) {
+          const v = extra.fluid[k];
+          if (k === 'wobbleX' || k === 'wobbleY') {
+            if (Array.isArray(v) && v.length === 2 && v.every((p) => Array.isArray(p) && p.length === 2 && p.every(isNum))) {
+              out.fluid[k] = v.map((p) => [clamp(p[0], 0.1, 40), clamp(p[1], 0, 10)]);
+            }
+          } else if (isNum(v)) {
+            out.fluid[k] = clamp(v, k === 'gridScale' ? 0.15 : 0, k === 'gridScale' ? 0.6 : 1e4);
+          }
+        }
+      }
+      out.homeStep = clamp(out.homeStep | 0, 0, out.steps.length - 1);
+      return out;
+    }
+
+    function applyCssVars(root, colors) {
+      const map = {
+        '--ls-bg': 'bg', '--ls-text': 'text', '--ls-text-dark': 'textDark',
+        '--ls-tick': 'tick', '--ls-tick-dark': 'tickDark', '--ls-focus': 'focus',
+        '--ls-glass-top': 'glassTop', '--ls-glass-mid': 'glassMid', '--ls-glass-bottom': 'glassBottom',
+        '--ls-glass-border': 'glassBorder', '--ls-inset-top': 'insetTop', '--ls-inset-bottom': 'insetBottom',
+      };
+      for (const [name, key] of Object.entries(map)) root.style.setProperty(name, colors[key]);
+    }
+
+    function firstFinite(...vals) { for (const v of vals) if (isNum(v)) return v; return 0; }
+
+    /* ---------- 挂载实例登记：同容器重复挂载先销毁旧实例 ---------- */
+    const instances = new WeakMap();
 
     function mountEffect(container, userConfig) {
-      const cfg = Object.assign({}, DEFAULTS, window.EFFECT_CONFIG || {}, userConfig || {});
-      cfg.steps = (cfg.steps || DEFAULTS.steps).slice(0, 5);
-      if (cfg.steps.length < 2) cfg.steps = DEFAULTS.steps.slice();
+      if (typeof container === 'string') {
+        try { container = document.querySelector(container); }
+        catch (e) { throw new TypeError('mountEffect: 无效的容器选择器'); }
+      }
+      if (!container || container.nodeType !== 1) {
+        throw new TypeError('mountEffect: 需要有效的挂载容器元素或选择器');
+      }
+      const prev = instances.get(container);
+      if (prev) { try { prev.destroy(); } catch (e) { /* 旧实例已失效 */ } }
+      const cfg = mergeConfig(mergeConfig(CONFIG, window.EFFECT_CONFIG), userConfig);
+      if (cfg.steps.length < 2) cfg.steps = clone(CONFIG.steps);
       let N = cfg.steps.length;
       let HOME = clamp(cfg.homeStep | 0, 0, N - 1);
-      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const mql = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+      let reduce = !!(mql && mql.matches);
 
       /* ---------- DOM ---------- */
       const root = document.createElement('div');
       root.className = 'ls-root';
+      if (container.hasAttribute('data-ls-standalone')) root.classList.add('ls-standalone');
+      applyCssVars(root, cfg.colors);
+      const styleEl = document.createElement('style');
+      styleEl.textContent = STYLE_CSS;
+      root.appendChild(styleEl);
+      if (cfg.background === false) root.style.background = 'transparent';
 
       let bgCanvas = null;
       if (cfg.background !== false) {
@@ -184,10 +390,6 @@
         bgCanvas.setAttribute('aria-hidden', 'true');
         root.appendChild(bgCanvas);
       }
-      const vignette = document.createElement('div');
-      vignette.className = 'ls-vignette';
-      vignette.setAttribute('aria-hidden', 'true');
-      root.appendChild(vignette);
 
       const dock = document.createElement('div');
       dock.className = 'ls-dock';
@@ -197,19 +399,46 @@
       const row = document.createElement('div');
       row.className = 'ls-row';
       row.setAttribute('role', 'group');
-      row.setAttribute('aria-label', '预约步骤');
+      row.setAttribute('aria-label', cfg.ariaLabel);
 
-      const TICK = '<svg class="ls-tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 9.5 17 19 7"/></svg>';
-      const buttons = cfg.steps.map((s, i) => {
+      const buttons = [];
+      const labelEls = [];
+      const tickEls = [];
+      const glassEls = [];
+
+      function buildButton(stepDef, i) {
         const b = document.createElement('button');
         b.type = 'button';
         b.dataset.step = String(i);
         b.setAttribute('aria-pressed', 'false');
-        b.innerHTML = '<span class="ls-glass" aria-hidden="true"></span><span class="ls-face">' +
-          '<span class="ls-label"></span>' + TICK + '</span>';
-        b.querySelector('.ls-label').textContent = s.label;
-        row.appendChild(b);
-        return b;
+        const glass = document.createElement('span');
+        glass.className = 'ls-glass';
+        glass.setAttribute('aria-hidden', 'true');
+        const face = document.createElement('span');
+        face.className = 'ls-face';
+        const label = document.createElement('span');
+        label.className = 'ls-label';
+        label.textContent = stepDef.label;
+        const svg = document.createElementNS(SVG_NS, 'svg');
+        svg.setAttribute('class', 'ls-tick');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('aria-hidden', 'true');
+        const path = document.createElementNS(SVG_NS, 'path');
+        path.setAttribute('d', 'M5 12.5 9.5 17 19 7');
+        svg.appendChild(path);
+        face.appendChild(label);
+        face.appendChild(svg);
+        b.appendChild(glass);
+        b.appendChild(face);
+        return { b, label, tick: svg, glass };
+      }
+      cfg.steps.forEach((sd, i) => {
+        const parts = buildButton(sd, i);
+        row.appendChild(parts.b);
+        buttons.push(parts.b);
+        labelEls.push(parts.label);
+        tickEls.push(parts.tick);
+        glassEls.push(parts.glass);
       });
 
       dock.appendChild(canvas);
@@ -227,23 +456,17 @@
         bgCanvas.height = Math.round(h * dpr);
         const c = bgCanvas.getContext('2d');
         c.scale(dpr, dpr);
-        c.fillStyle = '#070608';
+        const cc = cfg.colors.canvas;
+        c.fillStyle = cc.bg;
         c.fillRect(0, 0, w, h);
         // 斜向厚重大板层叠（对照原帖 f000/f140）：数块带厚度与圆角顶的深色大板
         // 从左上斜向伸出、层层叠压,板面受光侧亮、背光侧近黑,圆弧顶在右侧可见。预烘焙一次。
-        const tilt = -0.46;   // 斜向角(弧度,负 = 从左上向右下斜伸)
-        const boards = [
-          { x: -0.10, y: -0.42, wd: 0.34, ln: 1.30, lit: '#332427', mid: '#150c0b', edge: '#413034' },
-          { x: 0.16,  y: -0.38, wd: 0.30, ln: 1.25, lit: '#2b1e20', mid: '#110908', edge: '#3a2a2e' },
-          { x: 0.46,  y: -0.40, wd: 0.32, ln: 1.28, lit: '#241a1c', mid: '#0e0706', edge: '#322326' },
-          { x: 0.78,  y: -0.36, wd: 0.28, ln: 1.22, lit: '#1d1416', mid: '#0a0505', edge: '#2a1c1f' },
-        ];
-        for (const bd of boards) {
+        const tilt = cc.boardTilt;
+        for (const bd of cc.boards) {
           c.save();
           c.translate(bd.x * w, bd.y * h);
           c.rotate(tilt);
           const bw = bd.wd * w, bl = bd.ln * h, rr = bw * 0.5;
-          // 大板本体:圆角长条(圆弧顶)
           const grad = c.createLinearGradient(-bw / 2, 0, bw / 2, 0);
           grad.addColorStop(0, bd.edge);
           grad.addColorStop(0.22, bd.lit);
@@ -254,27 +477,24 @@
           if (c.roundRect) c.roundRect(-bw / 2, -bl * 0.1, bw, bl, [rr, rr, bw * 0.08, bw * 0.08]);
           else c.rect(-bw / 2, -bl * 0.1, bw, bl);
           c.fill();
-          // 受光棱线:板左缘一道柔和高光
           const eg = c.createLinearGradient(-bw / 2 - 3, 0, -bw / 2 + bw * 0.2, 0);
-          eg.addColorStop(0, 'rgba(120,88,92,0.34)');
+          eg.addColorStop(0, cc.boardEdgeGlow);
           eg.addColorStop(1, 'rgba(120,88,92,0)');
           c.fillStyle = eg;
           c.beginPath();
           if (c.roundRect) c.roundRect(-bw / 2, -bl * 0.1, bw, bl, [rr, rr, bw * 0.08, bw * 0.08]);
           else c.rect(-bw / 2, -bl * 0.1, bw, bl);
           c.fill();
-          // 板间投影:右下侧压暗,增强层叠厚度
-          c.fillStyle = 'rgba(0,0,0,0.42)';
+          c.fillStyle = cc.boardShadow;
           c.beginPath();
           c.rect(bw / 2 - bw * 0.06, -bl * 0.08, bw * 0.34, bl * 0.98);
           c.filter = 'none';
           c.fill();
           c.restore();
         }
-        // 径向暗角：四角压暗
         const vg = c.createRadialGradient(w / 2, h * 0.42, Math.min(w, h) * 0.32, w / 2, h * 0.5, Math.max(w, h) * 0.85);
         vg.addColorStop(0, 'rgba(0,0,0,0)');
-        vg.addColorStop(1, 'rgba(2,1,1,0.55)');
+        vg.addColorStop(1, cc.vignetteEdge);
         c.fillStyle = vg;
         c.fillRect(0, 0, w, h);
       }
@@ -305,7 +525,7 @@
 
       /* ---------- 场网格（只用于求等值线，不做像素渲染） ---------- */
       const ctx = canvas.getContext('2d');
-      const SCALE = 0.32;              // 场网格分辨率：格宽约 3.1px，marching squares 线性插值后轮廓亚像素光滑
+      const SCALE = cfg.fluid.gridScale; // 场网格分辨率：格宽约 3.1px，marching squares 线性插值后轮廓亚像素光滑
       let sheenCanvas = null;          // sheen 柔光带离屏小条（垂直渐擦不碰主画布凝胶体）
       let glowCanvas = null;           // 外发光离屏层（挖掉胶囊腔体后贴回,贴壁辉光不越外壁）
       let field = null;                // Float32Array 场强
@@ -347,7 +567,7 @@
       /* marching squares 端点计算槽 */
       const exR = [0, 0, 0];
       /* 水滴半径:大于胶囊半高,与胶囊交集后左缘成贴壁直线段、上下圆角贴壁角,呈原帖 D 形 */
-      function dropletR(b) { return b.height * 0.68; }
+      function dropletR(b) { return b.height * cfg.fluid.dropletScale; }
 
       /* ---------- 状态 ---------- */
       let pointer = null;      // {x,y} client 坐标
@@ -368,34 +588,49 @@
       let beadCooldown = 0;
       let time = 0;
       let last = performance.now();
+      let rafId = 0;
+      let destroyed = false;
+
+      /* ---------- 帧调度：按需唤醒，静止/减弱动效时自动停 rAF ---------- */
+      function wake() {
+        if (destroyed || rafId) return;
+        last = performance.now();
+        rafId = requestAnimationFrame(frame);
+      }
 
       /* ---------- 输入 ---------- */
       function onMove(e) {
         keyIndex = -1;
         pointer = { x: e.clientX, y: e.clientY };
+        wake();
       }
       function onDown(e) {
         const btn = e.target.closest('button');
         if (btn) btn.focus({ preventScroll: true });
+        keyIndex = -1;   // 指针点击/触摸不进入键盘焦点模式，松手/离开后才正确缩回
         pointer = { x: e.clientX, y: e.clientY };
+        wake();
       }
-      function onLeave() { pointer = null; }
+      function onLeave() { pointer = null; wake(); }
       function onUp(e) {
         if (e.pointerType !== 'mouse') pointer = null;
+        wake();
       }
       function onFocusIn(e) {
         const btn = e.target.closest('button');
-        if (btn) keyIndex = buttons.indexOf(btn);
+        if (btn) { keyIndex = buttons.indexOf(btn); wake(); }
       }
       function onFocusOut(e) {
-        if (!dock.contains(e.relatedTarget)) keyIndex = -1;
+        if (!dock.contains(e.relatedTarget)) { keyIndex = -1; wake(); }
       }
       function onKey(e) {
         if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
         const cur = Math.max(0, keyIndex);
         const next = clamp(cur + (e.key === 'ArrowRight' ? 1 : -1), 0, N - 1);
         buttons[next].focus({ preventScroll: true });
+        keyIndex = next;
         e.preventDefault();
+        wake();
       }
       dock.addEventListener('pointermove', onMove);
       dock.addEventListener('pointerdown', onDown);
@@ -406,32 +641,47 @@
       dock.addEventListener('focusout', onFocusOut);
       dock.addEventListener('keydown', onKey);
 
-      const ro = new ResizeObserver(() => { measure(); bakeBackground(); });
+      function onMotionChange(ev) {
+        reduce = !!ev.matches;
+        if (reduce) {
+          for (let i = 0; i < N; i++) { drainPhase[i] = 0; wasHigh[i] = false; }
+          if (sat && pills.length) sat.r = pills[0].height * cfg.fluid.satelliteScale;
+        }
+        wake();
+      }
+      if (mql) {
+        if (mql.addEventListener) mql.addEventListener('change', onMotionChange);
+        else if (mql.addListener) mql.addListener(onMotionChange);
+      }
+
+      function onResize() { measure(); bakeBackground(); wake(); }
+      const ro = new ResizeObserver(onResize);
       ro.observe(dock);
       ro.observe(root);
+      window.addEventListener('resize', onResize);
 
       /* ---------- 帧循环 ---------- */
-      const fillRate = 1 / Math.max(0.05, cfg.fillSeconds * 0.55);   // exp 速率：≈95% 于 fillSeconds
-      const drainRate = 1 / Math.max(0.03, cfg.drainSeconds * 0.45);
+      let fillRate = 1 / Math.max(0.05, cfg.fillSeconds * cfg.fluid.fillExp);   // exp 速率：≈95% 于 fillSeconds
+      let drainRate = 1 / Math.max(0.03, cfg.drainSeconds * cfg.fluid.drainExp);
 
-      let rafId = 0;
-      let destroyed = false;
-
-      // 低频噪声（静止微颤 ±3-6% 量级）
+      // 低频噪声（静止微颤 ±3-6% 量级，参数来自 CONFIG.fluid）
       function wobbleX(t) {
-        return Math.sin(t * 3.9) * 0.9 + Math.sin(t * 6.7 + 1.3) * 0.55;
+        const w = cfg.fluid.wobbleX;
+        return Math.sin(t * w[0][0]) * w[0][1] + Math.sin(t * w[1][0] + 1.3) * w[1][1];
       }
       function wobbleY(t) {
-        return Math.sin(t * 4.7 + 0.6) * 0.8 + Math.sin(t * 8.3 + 2.1) * 0.45;
+        const w = cfg.fluid.wobbleY;
+        return Math.sin(t * w[0][0] + 0.6) * w[0][1] + Math.sin(t * w[1][0] + 2.1) * w[1][1];
       }
 
       function frame(now) {
         if (destroyed) return;
+        rafId = 0;
         const dt = clamp((now - last) / 1000, 0.001, 0.05);
         last = now;
         time += dt;
         if (!pills.length || pills[0].width === 0) measure();
-        if (!pills.length) { rafId = requestAnimationFrame(frame); return; }
+        if (!pills.length) { if (!reduce) rafId = requestAnimationFrame(frame); return; }
 
         const home = pills[HOME].cx;
 
@@ -466,19 +716,16 @@
         if (!inside && engaged) target = home;
         if (under >= 0 && under === holdIndex) holdTime += dt;
         else { holdIndex = under; holdTime = under >= 0 ? dt : 0; }
-        const settled = under >= 0 && (reduce || holdTime > 0.12);
+        const settled = under >= 0 && (reduce || holdTime > cfg.fluid.holdSeconds);
 
         if (!engaged) { headX = home; headV = 0; }
         else if (reduce) { headX = target; headV = 0; }
         else {
-          headV += ((target - headX) * 86 - headV * 12) * dt;
+          headV += ((target - headX) * cfg.fluid.glide - headV * cfg.fluid.damping) * dt;
           headX += headV * dt;
         }
 
         /* --- 填充量插值：灌慢退快 --- */
-        // 灌注始终跟随液头走过的连续进度（原帖液体是物理连续体，前沿不会超过光标走过的位置）：
-        // 指针在枚上停稳只保证「光标身后」的枚满灌；光标所在枚按液头局部进度灌，
-        // 光标只走到某枚边缘时那枚只会被前沿擦入浅口，不会整枚漫灌。
         const fillTargets = pills.map((b, i) => {
           if (!engaged) return 0;
           if (!inside) return i === HOME ? 1 : 0;
@@ -487,26 +734,23 @@
           const t = clamp((headX - start) / (end - start), 0, 1);
           const prog = t * t * (3 - 2 * t);
           if (under >= 0) {
-            if (i < under) return 1;                  // 光标身后的枚满灌
+            if (i < under) return 1;
             if (i === under) {
               if (settled) {
-                // 停稳后液体继续漫过光标位置，灌到全枚（原帖 hover 停稳后该枚满灌、文字转深色）
                 const local = clamp((headX - b.left) / b.width, 0, 1);
                 return local > 0.42 ? 1 : prog * 0.82;
               }
               return prog * 0.82;
             }
-            if (i === under + 1) return prog * 0.05;  // 前方一枚只被前沿擦入浅口(对照原帖 f140 只有一点溅入)
+            if (i === under + 1) return prog * 0.05;
             return 0;
           }
-          return prog;                                // gap：纯跟随液头
+          return prog;
         });
         for (let i = 0; i < N; i++) {
           const tg = fillTargets[i];
           if (drainPhase[i] > 0 && !reduce) {
-            // 撤退相位内线性收干(原帖 f183→f188 约 0.5-0.8s 均匀塌缩);
-            // 指数衰减会在 300ms 内把 shown 打到近 0,液团先于游丝展示窗口瞬灭
-            shown[i] = Math.max(0, shown[i] - dt * 1.15);
+            shown[i] = Math.max(0, shown[i] - dt * cfg.fluid.drainLinear);
           } else {
             const rate = reduce ? 1e9 : (tg > shown[i] ? fillRate : drainRate);
             shown[i] += (tg - shown[i]) * (1 - Math.exp(-dt * rate * 3));
@@ -517,13 +761,12 @@
         /* --- 撤退拉丝/断颈检测 + 卫星珠 --- */
         for (let i = 1; i < N; i++) {
           if (shown[i] > 0.5) wasHigh[i] = true;
-          if (wasHigh[i] && drainPhase[i] === 0 && fillTargets[i] === 0 && shown[i] < 0.62 && headX > pills[i].cx) {
+          if (wasHigh[i] && drainPhase[i] === 0 && fillTargets[i] === 0 && shown[i] < 0.62) {
             drainPhase[i] = time;   // 拉丝开始
           }
           if (drainPhase[i] > 0) {
             const el = time - drainPhase[i];
-            if (el > 0.46 && !sat && time > beadCooldown && i === 1) {
-              // 断颈：在 gap 里凝出卫星珠
+            if (el > cfg.fluid.beadDelay && !sat && time > beadCooldown && i === 1) {
               const a = pills[i - 1], b = pills[i];
               sat = { x: (a.right + b.left) / 2 + 2, y: a.cy, r: 1, t: time };
             }
@@ -533,27 +776,25 @@
             }
           }
         }
+        const targetSatR = pills[0].height * cfg.fluid.satelliteScale;
         if (sat) {
-          // 长大到目标半径后缓动停住，永久驻留（原帖终点）
-          const targetR = pills[0].height * 0.115;
-          sat.r += (targetR - sat.r) * (1 - Math.exp(-dt * 9));
+          if (reduce) sat.r = targetSatR;
+          else sat.r += (targetSatR - sat.r) * (1 - Math.exp(-dt * 9));
         }
-        if (inside && sat && under >= 1) { sat = null; beadCooldown = time + 3; }  // 液体重新连上时吞掉
+        if (inside && sat && under >= 1) { sat = null; beadCooldown = time + 3; }
 
         /* --- 文字/对勾状态 --- */
         for (let i = 0; i < N; i++) {
           const covered = shown[i] > 0.8;
-          // 原帖:灌满后文字转深色、再静止约 0.5s 才收成深色对勾;与指针是否停留无关(f030 深色文字无勾、f115 Review 灌满中深色文字、f120 起双对勾)
-          satT[i] = covered ? satT[i] + dt : 0;
-          const mkT = satT[i] > 0.5 ? 1 : 0;
+          satT[i] = covered ? (reduce ? cfg.fluid.tickDelay + 1 : satT[i] + dt) : 0;
+          // 当前仍被指针/键盘聚焦的那一枚保持文字（原帖 f030/f125）；离开后才收成对勾，reduce 也即时一致
+          const isCurrentStep = inside && under === i;
+          const mkT = !isCurrentStep && satT[i] > cfg.fluid.tickDelay ? 1 : 0;
           marks[i] += (mkT - marks[i]) * (reduce ? 1 : 1 - Math.exp(-dt * 14));
           if (Math.abs(marks[i] - mkT) < 0.004) marks[i] = mkT;
-          // 深色只在液体实际盖住文字位置(胶囊中部)时成立;撤退中前沿退回文字左侧即恢复白字
           const fb = pills[i];
           let liquidRight;
           if (drainPhase[i] > 0) {
-            // 撤退塌缩期:液团右缘在颈口塌缩带,不再随 shown 推进;
-            // 退出文字区立即恢复白字,不论 shown 残余多少(原帖 f188+ 右侧白字)
             const elc2 = time - drainPhase[i];
             const mh2 = clamp(1 - elc2 / 0.30, 0.02, 1);
             const mw2 = fb.width * 0.30 * mh2;
@@ -567,21 +808,32 @@
             darks[i] = dk;
             buttons[i].classList.toggle('ls-dark', dk);
           }
-          const gl = buttons[i].querySelector('.ls-glass');
-          gl.style.opacity = (1 - clamp(shown[i], 0, 1)).toFixed(3);
-          // 文字与对勾互斥硬切换(原帖从未同时半透明叠印):过半即翻转
+          glassEls[i].style.opacity = (1 - clamp(shown[i], 0, 1)).toFixed(3);
           const mk = marks[i] >= 0.5 ? 1 : 0;
-          const lab = buttons[i].querySelector('.ls-label');
-          lab.style.opacity = mk ? '0' : '1';
-          const tk = buttons[i].querySelector('.ls-tick');
-          tk.style.opacity = mk ? '1' : '0';
+          labelEls[i].style.opacity = mk ? '0' : '1';
+          tickEls[i].style.opacity = mk ? '1' : '0';
           buttons[i].setAttribute('aria-pressed', covered ? 'true' : 'false');
         }
 
         /* --- 场渲染 --- */
         renderField(dt);
 
-        rafId = requestAnimationFrame(frame);
+        /* --- 按需续帧：静止/减弱动效/无残留动画时停掉 rAF --- */
+        if (!reduce) {
+          let shownBusy = false;
+          for (let i = 0; i < N; i++) if (Math.abs(shown[i] - fillTargets[i]) > 0.004) { shownBusy = true; break; }
+          let marksBusy = false;
+          for (let i = 0; i < N; i++) {
+            const currentMk = !(inside && under === i) && satT[i] > cfg.fluid.tickDelay ? 1 : 0;
+            if (Math.abs(marks[i] - currentMk) > 0.004) { marksBusy = true; break; }
+          }
+          const drainBusy = drainPhase.some((v) => v > 0);
+          const satBusy = !!sat && Math.abs(sat.r - targetSatR) > 0.02;
+          const headBusy = Math.abs(headV) > 0.01;
+          if (inside || shownBusy || marksBusy || drainBusy || satBusy || headBusy) {
+            rafId = requestAnimationFrame(frame);
+          }
+        }
       }
 
       /* ---------- metaball 场 → marching squares 矢量轮廓 ---------- */
@@ -603,7 +855,7 @@
         // 距离域平滑并集:胶囊与链式联颈先各求 SDF,再用多项式 smin 全局融合成单一距离场,
         // 等值线即真实并集表面——交界处圆弧过渡(半径 KB),不再有「场叠加折角/封顶切平」。
         // 远处形状距离差超过 KB 时 smin 退化为精确 min,互不影响;细丝圆/水滴/卫星珠不在并集内,保持原叠加。
-        const KB = 5;   // 交界融合半径(px,距离域)
+        const KB = cfg.fluid.fusionK;   // 交界融合半径(px,距离域)
         const nf = fills.length, nn = necks.length;
         const fdR = evalField._fdR || (evalField._fdR = new Float64Array(16));
         const fhU = evalField._fh || (evalField._fh = new Float64Array(16));
@@ -966,6 +1218,8 @@
         const wx = reduce ? 0 : wobbleX(time);
         const wy = reduce ? 0 : wobbleY(time);
         const hueArr = cfg.steps.map((st) => (st.hue ? 1 : 0));
+        const HUES_C = cfg.hues;
+        const cc = cfg.colors.canvas;
 
         /* --- 构件收集 --- */
         const fills = pills.map((b, i) => {
@@ -1167,9 +1421,9 @@
           const t = i / nStops;
           const x = lerp(minX, maxX, t);
           const h = hueAt(x);
-          stops.push([t, mix3(HUES[0].core, HUES[1].core, h), mix3(HUES[0].edge, HUES[1].edge, h),
-            mix3(HUES[0].rim, HUES[1].rim, h), mix3(HUES[0].sheen, HUES[1].sheen, h),
-            mix3(HUES[0].glow, HUES[1].glow, h)]);
+          stops.push([t, mix3(HUES_C[0].core, HUES_C[1].core, h), mix3(HUES_C[0].edge, HUES_C[1].edge, h),
+            mix3(HUES_C[0].rim, HUES_C[1].rim, h), mix3(HUES_C[0].sheen, HUES_C[1].sheen, h),
+            mix3(HUES_C[0].glow, HUES_C[1].glow, h)]);
         }
 
         /* --- 0) 外发光：同轮廓多层递减透明度 stroke（canvas 内自绘,颈部/前沿随轮廓自然最强）。
@@ -1229,7 +1483,7 @@
         const vGrad = ctx.createLinearGradient(0, minY, 0, maxY);
         vGrad.addColorStop(0, 'rgba(0,0,0,0)');
         vGrad.addColorStop(0.55, 'rgba(0,0,0,0)');
-        vGrad.addColorStop(1, 'rgba(20,0,14,0.34)');
+        vGrad.addColorStop(1, rgba(cc.bodyShade, cc.bodyShadeAlpha));
         ctx.fillStyle = vGrad;
         ctx.fillRect(minX - 2, minY - 2, maxX - minX + 4, maxY - minY + 4);
         // 水滴半透明深品红:仅对纯水滴环再压一层深紫红罩,贴近原帖 frame_000 的 (182,52,136)
@@ -1237,7 +1491,7 @@
           if (!isDrop[li]) continue;
           ctx.save();
           ctx.clip(paths[li]);
-          ctx.fillStyle = 'rgba(96,2,54,0.40)';
+          ctx.fillStyle = rgba(cc.dropShade, cc.dropShadeAlpha);
           ctx.fillRect(minX - 2, minY - 2, maxX - minX + 4, maxY - minY + 4);
           ctx.restore();
         }
@@ -1260,11 +1514,11 @@
             sctx.clearRect(0, 0, bw, sheenH);
             const fade = Math.min(28, bw * 0.12);
             const hg = sctx.createLinearGradient(0, 0, bw, 0);
-            hg.addColorStop(0, 'rgba(255,255,255,0)');
-            hg.addColorStop(clamp(fade / bw, 0.02, 0.45), rgba(mix3(HUES[0].sheen, HUES[1].sheen, hueAt(x0 + fade)), 0.85));
-            hg.addColorStop(0.5, rgba(mix3(HUES[0].sheen, HUES[1].sheen, hueAt((x0 + x1) / 2)), 0.85));
-            hg.addColorStop(clamp(1 - fade / bw, 0.55, 0.98), rgba(mix3(HUES[0].sheen, HUES[1].sheen, hueAt(x1 - fade)), 0.85));
-            hg.addColorStop(1, 'rgba(255,255,255,0)');
+            hg.addColorStop(0, rgba(cc.sheenHi, 0));
+            hg.addColorStop(clamp(fade / bw, 0.02, 0.45), rgba(mix3(HUES_C[0].sheen, HUES_C[1].sheen, hueAt(x0 + fade)), cc.sheenAlpha));
+            hg.addColorStop(0.5, rgba(mix3(HUES_C[0].sheen, HUES_C[1].sheen, hueAt((x0 + x1) / 2)), cc.sheenAlpha));
+            hg.addColorStop(clamp(1 - fade / bw, 0.55, 0.98), rgba(mix3(HUES_C[0].sheen, HUES_C[1].sheen, hueAt(x1 - fade)), cc.sheenAlpha));
+            hg.addColorStop(1, rgba(cc.sheenHi, 0));
             sctx.fillStyle = hg;
             sctx.fillRect(0, 0, bw, sheenH);
             const vg = sctx.createLinearGradient(0, 0, 0, sheenH);
@@ -1296,7 +1550,7 @@
             if (wave < 0.6) continue;
             const len = 8 + 7 * Math.sin(time * 7 + k * 2.4 + f.i);
             const x0 = fxw - hPill * 0.22 + k * 2;
-            ctx.strokeStyle = 'rgba(255,236,255,' + (0.5 + 0.3 * Math.sin(time * 11 + k)) + ')';
+            ctx.strokeStyle = rgba(cc.flow, 0.5 + 0.3 * Math.sin(time * 11 + k));
             ctx.lineWidth = 1.6;
             ctx.beginPath();
             ctx.moveTo(x0, yy + Math.sin(time * 8 + k) * 1.5);
@@ -1327,7 +1581,7 @@
           ctx.strokeStyle = rimGrad;
           ctx.stroke(paths[li]);
           ctx.lineWidth = Math.max(0.8, hPill * 0.016) * rimScale;
-          ctx.strokeStyle = 'rgba(255,235,252,0.55)';
+          ctx.strokeStyle = rgba(cc.rimHi, 0.55);
           ctx.stroke(paths[li]);
         }
         ctx.restore();
@@ -1336,13 +1590,20 @@
       /* ---------- 启动 ---------- */
       measure();
       bakeBackground();
-      rafId = requestAnimationFrame(frame);
+      wake();
 
       /* ---------- 契约接口 ---------- */
       function destroy() {
+        if (destroyed) return;
         destroyed = true;
-        cancelAnimationFrame(rafId);
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = 0;
         ro.disconnect();
+        window.removeEventListener('resize', onResize);
+        if (mql) {
+          if (mql.removeEventListener) mql.removeEventListener('change', onMotionChange);
+          else if (mql.removeListener) mql.removeListener(onMotionChange);
+        }
         dock.removeEventListener('pointermove', onMove);
         dock.removeEventListener('pointerdown', onDown);
         dock.removeEventListener('pointerleave', onLeave);
@@ -1352,22 +1613,23 @@
         dock.removeEventListener('focusout', onFocusOut);
         dock.removeEventListener('keydown', onKey);
         root.remove();
+        if (instances.get(container) === handle) instances.delete(container);
       }
 
       function rebuildButtons(stepDefs) {
         // 步数变化时原地重建按钮行与全部状态数组（同一实例持续有效）
-        row.innerHTML = '';
+        while (row.firstChild) row.removeChild(row.firstChild);
         buttons.length = 0;
+        labelEls.length = 0;
+        tickEls.length = 0;
+        glassEls.length = 0;
         stepDefs.forEach((sd, i) => {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.dataset.step = String(i);
-          b.setAttribute('aria-pressed', 'false');
-          b.innerHTML = '<span class="ls-glass" aria-hidden="true"></span><span class="ls-face">' +
-            '<span class="ls-label"></span>' + TICK + '</span>';
-          b.querySelector('.ls-label').textContent = sd.label;
-          row.appendChild(b);
-          buttons.push(b);
+          const parts = buildButton(sd, i);
+          row.appendChild(parts.b);
+          buttons.push(parts.b);
+          labelEls.push(parts.label);
+          tickEls.push(parts.tick);
+          glassEls.push(parts.glass);
         });
         N = stepDefs.length;
         shown = new Array(N).fill(0);
@@ -1377,37 +1639,66 @@
         wasHigh = new Array(N).fill(false);
         satT = new Array(N).fill(0);
         HOME = clamp(cfg.homeStep | 0, 0, N - 1);
-        engaged = false; headX = 0; headV = 0; sat = null;
+        engaged = false; headX = 0; headV = 0; holdIndex = -1; holdTime = 0; sat = null;
         measure();
       }
 
       function update(nextConfig) {
-        const nc = Object.assign({}, cfg, nextConfig || {});
-        if (nc.steps) {
-          const defs = nc.steps.slice(0, 5);
-          if (defs.length !== N) {
-            // 步数变化是结构变化：实例内部原地重建，调用方拿到的实例持续有效
-            cfg.steps = defs;
-            Object.assign(cfg, nc);
-            rebuildButtons(defs);
-            return;
-          }
+        if (destroyed) return;
+        const nc = mergeConfig(cfg, nextConfig);
+        const defs = nc.steps;
+        const prevN = N;
+        Object.assign(cfg, nc);
+        cfg.steps = defs;
+        if (defs.length !== prevN) {
+          rebuildButtons(defs);
+        } else {
           defs.forEach((sd, i) => {
-            buttons[i].querySelector('.ls-label').textContent = sd.label;
+            labelEls[i].textContent = sd.label;
             cfg.steps[i] = sd;
           });
         }
-        Object.assign(cfg, nc);
+        N = defs.length;
+        HOME = clamp(cfg.homeStep | 0, 0, N - 1);
+        fillRate = 1 / Math.max(0.05, cfg.fillSeconds * cfg.fluid.fillExp);
+        drainRate = 1 / Math.max(0.03, cfg.drainSeconds * cfg.fluid.drainExp);
+        applyCssVars(root, cfg.colors);
+        row.setAttribute('aria-label', cfg.ariaLabel);
+        root.style.background = cfg.background === false ? 'transparent' : '';
+        if (cfg.background !== false && !bgCanvas) {
+          bgCanvas = document.createElement('canvas');
+          bgCanvas.className = 'ls-bg';
+          bgCanvas.setAttribute('aria-hidden', 'true');
+          root.insertBefore(bgCanvas, dock);
+        } else if (cfg.background === false && bgCanvas) {
+          bgCanvas.remove();
+          bgCanvas = null;
+        }
+        measure();
+        bakeBackground();
+        wake();
       }
 
-      return { destroy, update };
+      function getConfig() { return clone(cfg); }
+
+      const handle = { destroy, update, getConfig };
+      instances.set(container, handle);
+      return handle;
     }
 
+    window.DEFAULT_CONFIG = clone(CONFIG);
     window.mountEffect = mountEffect;
 
-    /* 独立打开时自动挂载演示 */
-    const stage = document.querySelector('.effect-stage');
-    if (stage) mountEffect(stage);
+    /* 独立演示页才自动挂载；嵌入页不触碰宿主 html/body/#app */
+    (function autoStandalone() {
+      if (!document.body || !document.body.hasAttribute('data-ls-standalone')) return;
+      if (!document.documentElement.hasAttribute('data-ls-standalone')) return;
+      const stage = document.getElementById('ls-stage');
+      if (!stage || !stage.hasAttribute('data-ls-standalone')) return;
+      document.documentElement.style.cssText = 'margin:0;height:100%;background:' + CONFIG.colors.bg + ';';
+      document.body.style.cssText = 'margin:0;height:100%;overflow:hidden;background:' + CONFIG.colors.bg + ';';
+      mountEffect(stage, window.EFFECT_CONFIG || {});
+    })();
   })();
   </script>
 </body>
