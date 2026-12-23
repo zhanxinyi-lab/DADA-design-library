@@ -7,4 +7,6 @@
 - 文案与视觉语境替换为 DADA 熊猫家园官网概念「云海晨曦」，移除 `Halftone Horizon / CLEAN-ROOM` 占位文案；全部文案/配色/参数收口进深度冻结的 `DEFAULT_CONFIG`，经 `window.EFFECT_CONFIG` / `mountEffect(container, config)` 逐字段校验覆盖。
 - 新增 `window.mountEffect` 冻结句柄（destroy / update / replay / getConfig / getMetrics / resetMetrics）、同容器重复挂载自动销毁旧实例、宿主隔离与完整 WebGL 资源释放；WebGL 不可用时展示 fallback 文案不白屏。
 - 新增 `prefers-reduced-motion` 初始静态终态与运行期双向切换（reduce 下按需 rAF、空闲停帧）；触摸采用 pointer events + `touch-action: pan-y`，不阻断纵向滚动，`pointercancel` 不误触发点击。
+- 视觉对帧修正：重排 ramp 与点隙背景亮度（暗部 0.06、橙带 0.84–0.92），中心列 y=.35–.85 亮度/色彩贴近原帖 f60；edge 系数降至 0.135、正弦抖动降至 0.004 消除地平线折痕；透镜/拖尾在橙白区按 `(1 - smoothstep(0.30, 0.72, t))` 收敛并限制网点胀大上限，暗区网点约 2 倍且保留点阵；点击涟漪 wake≤0.05、亮度增益上限约 0.10，彻底去除白亮斑。
+- 文案层细化：标题上限 53px、上移至约 12%，副标 12–14.5px，揭示后段淡入（reduced-motion 立即显示）；hint/footer 改为底部居中纵向堆叠（gap 5px，高度≤460 隐藏 footer），360/390/430 与 360×500 嵌入均无重叠。
 - 补全 GAMEWEB-CONTRACT / CONFIG 字段 / 多端与性能说明，重新生成 1280×720 `snapshot.webp`。
