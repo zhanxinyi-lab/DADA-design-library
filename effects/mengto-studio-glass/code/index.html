@@ -1,734 +1,1031 @@
 <!doctype html>
-<html lang="zh-Hans">
+<html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>书桌光源</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      --ink: #f4f0e8;
-      --muted: #b7b1a6;
-      --panel: #14181c;
-      --line: rgba(255, 248, 236, 0.16);
-    }
-
-    * { box-sizing: border-box; }
-    html, body { margin: 0; min-height: 100%; }
-    body {
-      overflow-x: hidden;
-      background: var(--panel);
-      color: var(--ink);
-      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-    }
-
-    .page {
-      width: 100%;
-      max-width: 1120px;
-      min-height: 100vh;
-      min-height: 100svh;
-      margin: 0 auto;
-      display: flex;
-      flex-direction: column;
-      padding: 12px;
-      gap: 10px;
-    }
-
-    .stage {
-      position: relative;
-      flex: none;
-      width: min(100%, calc((100svh - 188px) * 1.6));
-      aspect-ratio: 16 / 10;
-      margin: 0 auto;
-      border-radius: 18px;
-      overflow: hidden;
-      background: #1a2328;
-    }
-
-    canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-    }
-
-    .lights {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-    }
-
-    .hit {
-      position: absolute;
-      pointer-events: auto;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      max-width: 42%;
-      min-height: 40px;
-      margin: 0;
-      padding: 6px 10px;
-      border-radius: 999px;
-      border: 1px solid rgba(255, 248, 236, 0.38);
-      background: rgba(12, 16, 20, 0.62);
-      color: #f6f2ea;
-      font: 600 13px/1.2 "Segoe UI", "PingFang SC", system-ui, sans-serif;
-      letter-spacing: 0.02em;
-      cursor: pointer;
-    }
-
-    .hit .state {
-      font-weight: 650;
-      opacity: 0.8;
-    }
-
-    .hit[aria-pressed="true"] {
-      background: rgba(255, 244, 220, 0.92);
-      color: #1c160f;
-      border-color: transparent;
-    }
-
-    .hit[aria-pressed="true"] .state { opacity: 1; }
-
-    .hit:focus { outline: none; }
-    .hit:focus-visible {
-      outline: 3px solid #fff8e8;
-      outline-offset: 2px;
-      box-shadow: 0 0 0 6px rgba(10, 12, 16, 0.9);
-    }
-
-    .hit.window { left: 14px; top: 14px; }
-    .hit.sunset { left: 14px; top: 62px; }
-    .hit.lamp { right: 14px; top: 30%; }
-    .hit.screen { left: 50%; top: 63%; transform: translateX(-50%); }
-
-    .panel {
-      display: grid;
-      gap: 8px;
-      width: 100%;
-      min-width: 0;
-    }
-
-    .meter {
-      margin: 0;
-      font-size: 14px;
-      line-height: 1.45;
-      overflow-wrap: anywhere;
-    }
-
-    .bars {
-      display: grid;
-      gap: 6px;
-      margin: 0;
-      padding: 0;
-      list-style: none;
-      width: 100%;
-      min-width: 0;
-    }
-
-    .bars li {
-      display: grid;
-      grid-template-columns: 3.2em minmax(0, 1fr) 3em;
-      gap: 8px;
-      align-items: center;
-      min-width: 0;
-    }
-
-    .bars span, .bars em {
-      font-size: 12px;
-      font-style: normal;
-      color: var(--muted);
-    }
-
-    .bars em { text-align: right; }
-
-    .track {
-      display: block;
-      height: 8px;
-      border-radius: 99px;
-      background: rgba(255, 255, 255, 0.08);
-      overflow: hidden;
-    }
-
-    .track b {
-      display: block;
-      height: 100%;
-      width: 0;
-      border-radius: inherit;
-    }
-
-    .track.window b { background: #9fd7e4; }
-    .track.sunset b { background: #ff8a4a; }
-    .track.lamp b { background: #ffc27a; }
-    .track.screen b { background: #d5e4ff; }
-
-    .hint {
-      margin: 0;
-      color: var(--muted);
-      font-size: 12px;
-      line-height: 1.45;
-      overflow-wrap: anywhere;
-    }
-
-    .live {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0, 0, 0, 0);
-      white-space: nowrap;
-      border: 0;
-    }
-
-    @media (max-width: 390px) {
-      .page { padding: 8px; gap: 8px; }
-      .stage { border-radius: 14px; min-height: 250px; }
-      .hit { font-size: 12px; padding: 6px 8px; gap: 4px; }
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DADA 熊猫工作室 · 灯光</title>
 </head>
 <body>
-  <main class="page">
-    <div class="stage" id="stage">
-      <canvas id="room" aria-hidden="true"></canvas>
-      <div class="lights" role="toolbar" aria-label="光源">
-        <button type="button" class="hit window" data-light="window" aria-pressed="true">窗光 <span class="state">开</span></button>
-        <button type="button" class="hit sunset" data-light="sunset" aria-pressed="false">夕照 <span class="state">关</span></button>
-        <button type="button" class="hit lamp" data-light="lamp" aria-pressed="true">台灯 <span class="state">开</span></button>
-        <button type="button" class="hit screen" data-light="screen" aria-pressed="true">屏幕 <span class="state">开</span></button>
-      </div>
-    </div>
-    <section class="panel">
-      <p class="meter" id="meter">混合色温</p>
-      <ul class="bars" id="bars" aria-hidden="true">
-        <li><span>窗光</span><i class="track window"><b data-bar="window"></b></i><em data-pct="window">0%</em></li>
-        <li><span>夕照</span><i class="track sunset"><b data-bar="sunset"></b></i><em data-pct="sunset">0%</em></li>
-        <li><span>台灯</span><i class="track lamp"><b data-bar="lamp"></b></i><em data-pct="lamp">0%</em></li>
-        <li><span>屏幕</span><i class="track screen"><b data-bar="screen"></b></i><em data-pct="screen">0%</em></li>
-      </ul>
-      <p class="hint">点一盏灯，或用 Tab / 方向键聚焦后按回车。几盏可以同时亮，照度相加。减少动态效果时，光照直接跳到目标。</p>
-    </section>
-    <p class="live" id="live" aria-live="polite"></p>
-  </main>
-  <script>
-    const FADE_MS = 880;
-    const IDS = ["window", "sunset", "lamp", "screen"];
-    const NAMES = { window: "窗光", sunset: "夕照", lamp: "台灯", screen: "屏幕" };
-    const SPEC = {
-      window: { kelvin: 6500, gain: 1.22, tint: [0.72, 0.95, 0.92] },
-      sunset: { kelvin: 2400, gain: 1.08, tint: [1, 0.58, 0.24] },
-      lamp: { kelvin: 2700, gain: 1.12, tint: [1, 0.74, 0.4] },
-      screen: { kelvin: 5600, gain: 0.72, tint: [0.78, 0.88, 1] }
+<div data-dada-standalone></div>
+<script>
+var CSS_TEXT = ".msg-root{--msg-ink:#f6f3ea;--msg-muted:rgba(255,252,246,.95);position:relative;display:block;width:100%;font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;color:var(--msg-ink);box-sizing:border-box;overflow:hidden;isolation:isolate;background:#141c20;line-height:1.35;text-align:left;-webkit-font-smoothing:antialiased}.msg-root *{box-sizing:border-box}.msg-root--standalone{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;overflow-y:auto;background:#0e1418}.msg-root .msg-frame{position:relative;width:100%;height:100%;min-height:0;display:flex;flex-direction:column}.msg-root .msg-stage{position:relative;width:100%;height:100%;min-height:0;overflow:hidden;background:#162228;flex:1 1 auto}.msg-root:not(.msg-compact) .msg-stage{position:absolute;inset:0}.msg-root .msg-canvas{display:block;width:100%;height:100%;touch-action:pan-y}.msg-root .msg-hud{position:absolute;z-index:4;left:clamp(12px,28.2%,360px);top:6px;width:min(42%,540px);display:flex;flex-direction:column;gap:5px;pointer-events:none}.msg-root .msg-card,.msg-root .msg-bright{pointer-events:auto}.msg-root .msg-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:3px 9px;border:1px solid rgba(255,255,255,.16);border-radius:12px;background:rgba(10,16,20,.68);box-shadow:inset 0 1px 0 rgba(255,255,255,.12);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}.msg-root .msg-title{margin:0;font-size:clamp(15px,1.45vw,18px);line-height:1.15;font-weight:500;letter-spacing:.015em;color:#fffaf0;text-shadow:0 1px 10px rgba(0,0,0,.55)}.msg-root .msg-brand{display:block;margin-top:1px;font-size:8.5px;line-height:1.2;letter-spacing:.12em;color:var(--msg-muted);text-shadow:0 1px 6px rgba(0,0,0,.5)}.msg-root .msg-grid{display:grid;grid-template-columns:1.48fr 1fr 1fr .52fr;grid-template-rows:86px 86px;gap:8px;min-width:0}.msg-root .msg-card{position:relative;appearance:none;-webkit-appearance:none;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:2px;min-width:0;min-height:0;padding:7px 9px;border-radius:17px;border:1px solid rgba(255,255,255,.26);background:linear-gradient(145deg,rgba(255,255,255,.16),rgba(13,21,25,.86) 38%,rgba(10,17,20,.92));box-shadow:inset 0 1px 0 rgba(255,255,255,.34),inset 0 -1px 0 rgba(0,0,0,.22),0 10px 26px rgba(0,0,0,.26);color:var(--msg-ink);font-family:inherit;text-align:left;cursor:pointer;backdrop-filter:blur(16px) saturate(140%);-webkit-backdrop-filter:blur(16px) saturate(140%);touch-action:manipulation;transition:border-color .25s ease,box-shadow .25s ease,background .25s ease,transform .18s ease}.msg-root .msg-card:hover{border-color:rgba(255,255,255,.5)}.msg-root .msg-card:active{transform:scale(.985)}.msg-root .msg-card:focus{outline:none}.msg-root .msg-card:focus-visible{outline:2px solid #fff7e6;outline-offset:3px}.msg-root .msg-card[aria-pressed=\"true\"]{border-color:rgba(255,250,236,.86);background:linear-gradient(145deg,rgba(255,255,255,.3),rgba(32,42,44,.86) 40%,rgba(12,20,24,.93));box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 0 0 1px rgba(255,255,255,.18),0 14px 34px rgba(0,0,0,.3)}.msg-root .msg-card--hero{grid-row:1/span 2}.msg-root .msg-card--thunder{grid-column:2;grid-row:1}.msg-root .msg-card--afternoon{grid-column:3;grid-row:1}.msg-root .msg-card--sunset{grid-column:2;grid-row:2}.msg-root .msg-card--night{grid-column:3;grid-row:2}.msg-root .msg-c-top{display:flex;align-items:flex-start;justify-content:space-between;gap:4px;min-width:0}.msg-root .msg-c-icon{display:inline-flex;color:rgba(255,250,238,.9);filter:drop-shadow(0 1px 4px rgba(0,0,0,.35))}.msg-root .msg-c-val{font-size:11px;font-weight:600;color:rgba(255,250,238,.9);font-variant-numeric:tabular-nums}.msg-root .msg-c-name{font-size:clamp(12px,1.1vw,14px);font-weight:560;line-height:1.15;color:#fffaf0;overflow-wrap:anywhere}.msg-root .msg-card--hero .msg-c-name{font-size:clamp(16px,1.75vw,20px);font-weight:500}.msg-root .msg-c-desc{font-size:clamp(9px,.85vw,10px);line-height:1.25;color:rgba(255,252,246,.95);overflow-wrap:anywhere}.msg-root .msg-bright{grid-column:4;grid-row:1/span 2;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:8px;padding:10px 6px 8px;border-radius:24px;border:1px solid rgba(255,255,255,.42);background:linear-gradient(180deg,rgba(255,255,255,.24),rgba(24,32,35,.86) 45%,rgba(12,20,24,.93));box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 12px 30px rgba(0,0,0,.25);backdrop-filter:blur(16px) saturate(140%);-webkit-backdrop-filter:blur(16px) saturate(140%);min-width:0}.msg-root .msg-bright-icon{display:inline-flex;color:#fff8e8}.msg-root .msg-bright-label{font-size:10px;color:#fffaf0;white-space:nowrap}.msg-root .msg-range-wrap{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;width:100%}.msg-root .msg-range{appearance:none;-webkit-appearance:none;writing-mode:vertical-lr;direction:rtl;width:26px;height:106px;background:transparent;cursor:pointer;margin:0;touch-action:manipulation}.msg-root .msg-range:focus{outline:none}.msg-root .msg-range:focus-visible{outline:2px solid #fff7e6;outline-offset:3px;border-radius:99px}.msg-root .msg-range::-webkit-slider-runnable-track{width:6px;border-radius:99px;background:linear-gradient(180deg,rgba(255,255,255,.86),rgba(255,255,255,.24))}.msg-root .msg-range::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-left:-5px;border-radius:50%;background:#fffaf0;border:1px solid rgba(30,38,40,.35);box-shadow:0 2px 8px rgba(0,0,0,.35)}.msg-root .msg-range::-moz-range-track{width:6px;border-radius:99px;background:linear-gradient(180deg,rgba(255,255,255,.86),rgba(255,255,255,.24))}.msg-root .msg-range::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#fffaf0;border:1px solid rgba(30,38,40,.35)}.msg-root .msg-hint{margin:0;align-self:flex-start;font-size:10.5px;line-height:1.4;color:rgba(255,250,240,.94);text-shadow:0 1px 6px rgba(0,0,0,.65);padding:4px 9px;border-radius:10px;background:rgba(10,16,20,.88);overflow-wrap:anywhere}.msg-root .msg-hotspot{position:absolute;appearance:none;-webkit-appearance:none;padding:0;margin:0;border:1px solid transparent;background:transparent;border-radius:14px;cursor:pointer;z-index:2;color:transparent;font-size:0;touch-action:pan-y}.msg-root .msg-hotspot:hover{border-color:rgba(255,250,238,.36);background:rgba(255,250,238,.05)}.msg-root .msg-hotspot:focus{outline:none}.msg-root .msg-hotspot:focus-visible{outline:2px solid #fff7e6;outline-offset:2px;background:rgba(255,250,238,.08)}.msg-root .msg-status{display:none}.msg-root.msg-compact .msg-status{display:block;order:3;margin:10px 12px 16px;padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,.18);background:rgba(16,24,28,.55);color:rgba(255,250,240,.9);font-size:11px;line-height:1.5;overflow-wrap:anywhere}.msg-root .msg-live{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.msg-root.msg-compact{overflow:visible;height:auto}\n.msg-root.msg-compact.msg-fixed{overflow-y:auto;overflow-x:hidden;height:100%;-webkit-overflow-scrolling:touch}.msg-root.msg-compact .msg-frame{height:auto}.msg-root.msg-compact .msg-hud{position:static;width:auto;max-width:none;padding:12px 12px 0;gap:8px;order:1}.msg-root.msg-compact .msg-title{font-size:16px;color:#fffaf0}.msg-root.msg-compact .msg-grid{grid-template-columns:1.35fr 1fr 1fr;grid-template-rows:auto auto;gap:7px}.msg-root.msg-compact .msg-card{min-height:58px;padding:8px 9px;border-radius:16px}.msg-root.msg-compact .msg-card--hero{grid-row:1;grid-column:1}.msg-root.msg-compact .msg-card--thunder{grid-column:2;grid-row:1}.msg-root.msg-compact .msg-card--afternoon{grid-column:3;grid-row:1}.msg-root.msg-compact .msg-card--sunset{grid-column:1;grid-row:2}.msg-root.msg-compact .msg-card--night{grid-column:2;grid-row:2}.msg-root.msg-compact .msg-bright{grid-column:3;grid-row:2;flex-direction:row;border-radius:16px;padding:8px 10px;gap:8px;min-height:58px}.msg-root.msg-compact .msg-range-wrap{min-height:0;flex:1}.msg-root.msg-compact .msg-range{writing-mode:horizontal-tb;direction:ltr;width:100%;height:26px;min-height:0}.msg-root.msg-compact .msg-range::-webkit-slider-runnable-track{width:100%;height:6px;background:linear-gradient(90deg,rgba(255,255,255,.86),rgba(255,255,255,.24))}.msg-root.msg-compact .msg-range::-webkit-slider-thumb{margin-left:0;margin-top:-5px}.msg-root.msg-compact .msg-card--hero .msg-c-name{font-size:18px}.msg-root.msg-compact .msg-c-name{font-size:13px}.msg-root.msg-compact .msg-c-desc{font-size:10px}.msg-root.msg-compact .msg-hint{padding:0 12px 8px;font-size:10.5px}.msg-root.msg-compact .msg-stage{position:relative;inset:auto;width:100%;height:auto;aspect-ratio:16/9;min-height:0;flex:none;order:2;margin-top:8px}.msg-root.msg-compact .msg-hotspot{border-radius:10px}@media (max-width:420px){.msg-root.msg-compact .msg-hud{padding:10px 10px 0}.msg-root.msg-compact .msg-grid{gap:6px}.msg-root.msg-compact .msg-card{padding:7px 8px;min-height:54px}}@media (prefers-reduced-motion:reduce){.msg-root *{transition:none!important}}\n\n.msg-root.msg-tight .msg-hud{left:clamp(8px,26%,220px);top:6px;gap:5px;width:min(20%,176px)}\n.msg-root.msg-tight .msg-head{padding:3px 7px;border-radius:10px}\n.msg-root.msg-tight .msg-title{font-size:14px}\n.msg-root.msg-tight .msg-brand{font-size:8px;letter-spacing:.06em}\n.msg-root.msg-tight .msg-grid{grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto;gap:4px}\n.msg-root.msg-tight .msg-card{grid-column:auto!important;grid-row:auto!important;padding:5px 6px;border-radius:12px;min-height:46px;gap:1px}\n.msg-root.msg-tight .msg-c-icon svg{width:20px;height:20px}\n.msg-root.msg-tight .msg-c-name{font-size:11px}\n.msg-root.msg-tight .msg-card--hero .msg-c-name{font-size:13px}\n.msg-root.msg-tight .msg-c-desc{display:none}\n.msg-root.msg-tight .msg-c-val{font-size:10px}\n.msg-root.msg-tight .msg-bright{grid-column:1/span 2;grid-row:auto;flex-direction:row;border-radius:12px;padding:5px 7px;gap:6px;min-height:44px}\n.msg-root.msg-tight .msg-range-wrap{min-height:0;flex:1}\n.msg-root.msg-tight .msg-range{writing-mode:horizontal-tb;direction:ltr;width:100%;height:22px;min-height:0}\n.msg-root.msg-tight .msg-range::-webkit-slider-runnable-track{width:100%;height:5px;background:linear-gradient(90deg,rgba(255,255,255,.86),rgba(255,255,255,.24))}\n.msg-root.msg-tight .msg-range::-webkit-slider-thumb{margin-left:0;margin-top:-5px}\n.msg-root.msg-tight .msg-bright-label{font-size:9px}\n.msg-root.msg-tight .msg-hint{font-size:9px;line-height:1.35;padding:4px 6px}\n";
+'use strict';
+(function () {
+  var ICONS = ['pen', 'rain', 'sun', 'moon', 'bulb'];
+
+  var DEFAULTS = {
+    documentTitle: 'DADA 熊猫工作室 · 灯光',
+    brand: 'DADA · 熊猫工作室',
+    title: '工作室灯光',
+    canvasAria: 'DADA 熊猫工作室书桌：左侧是窗景，中间是显示器，右侧是蘑菇台灯，点击可切换日夜灯光',
+    windowLabel: '窗景：点击切换日夜模式',
+    monitorLabel: '显示器：点击切换屏幕画面',
+    lampLabel: '蘑菇台灯：点击开关暖灯',
+    brightnessLabel: '亮度',
+    brightnessAria: '整体亮度',
+    hint: '点击玻璃卡片切换场景，也可以直接点书桌上的窗景、显示器和台灯。',
+    liveLabel: '当前灯光',
+    screenDay: '晴日山谷',
+    screenNight: '月色山谷',
+    screenOnText: '屏幕亮着',
+    screenOffText: '屏幕调暗',
+    lampOnText: '暖灯打开',
+    lampOffText: '暖灯关闭',
+    modes: [
+      {
+        id: 'morning', name: '晨光', desc: '窗边柔光', value: 78, icon: 'pen',
+        status: '晨光模式：窗边柔光照进工作室，台灯留着暖意。',
+        wall: '#587a72', wallRight: '#9c8468', wood: '#ad6639', woodDark: '#4f2d1d',
+        skyTop: '#8fc2b8', skyBottom: '#f0c896', forest: '#3d5f4b',
+        screenTop: '#86bde0', screenBottom: '#f5dfbf', screenWater: '#79b1c7',
+        sunX: 0.68, sunY: 0.3, sunSize: 0.13, warm: 0.35, rain: 0,
+        windowLight: 1.02, ambient: 0.88, lamp: 0.86, screenLight: 0.88, brightness: 78
+      },
+      {
+        id: 'thunder', name: '雨夜', desc: '雨滴轻敲玻璃', value: 36, icon: 'rain',
+        status: '雨夜模式：雨滴落在窗玻璃上，屏幕和台灯保持微亮。',
+        wall: '#22343f', wallRight: '#51463d', wood: '#6b402c', woodDark: '#2e1d16',
+        skyTop: '#1c2c3a', skyBottom: '#4a5f6e', forest: '#22343a',
+        screenTop: '#2e4a63', screenBottom: '#5c7184', screenWater: '#3a5368',
+        sunX: 0.45, sunY: 0.22, sunSize: 0.08, warm: 0.56, rain: 1,
+        windowLight: 0.46, ambient: 0.44, lamp: 0.74, screenLight: 0.62, brightness: 36
+      },
+      {
+        id: 'afternoon', name: '午后', desc: '晴空照进房间', value: 100, icon: 'sun',
+        status: '午后模式：晴空照进房间，桌面和窗边都亮起来。',
+        wall: '#6b8f87', wallRight: '#b89a79', wood: '#bd7143', woodDark: '#5f3824',
+        skyTop: '#82c0e2', skyBottom: '#f0f3df', forest: '#446f51',
+        screenTop: '#7abde8', screenBottom: '#edf4ec', screenWater: '#6fb0cb',
+        sunX: 0.58, sunY: 0.42, sunSize: 0.17, warm: 0.22, rain: 0,
+        windowLight: 1.15, ambient: 1.05, lamp: 0.42, screenLight: 1.05, brightness: 100
+      },
+      {
+        id: 'sunset', name: '日落', desc: '暖橙余晖', value: 64, icon: 'bulb',
+        status: '日落模式：暖橙余晖铺满窗边，台灯接住房间的暖光。',
+        wall: '#6d5148', wallRight: '#a4724f', wood: '#9a5732', woodDark: '#47271a',
+        skyTop: '#b56d69', skyBottom: '#ffb56d', forest: '#4f3630',
+        screenTop: '#b47d87', screenBottom: '#ffc487', screenWater: '#d18f6c',
+        sunX: 0.72, sunY: 0.62, sunSize: 0.21, warm: 0.78, rain: 0,
+        windowLight: 0.72, ambient: 0.62, lamp: 0.88, screenLight: 0.68, brightness: 64
+      },
+      {
+        id: 'night', name: '入夜', desc: '月色与暖灯', value: 22, icon: 'moon',
+        status: '入夜模式：窗外只剩月色，蘑菇台灯留着最后一圈暖光。',
+        wall: '#1d2e3d', wallRight: '#473d36', wood: '#5c3828', woodDark: '#281812',
+        skyTop: '#0e1c32', skyBottom: '#2d4b6d', forest: '#162b38',
+        screenTop: '#193757', screenBottom: '#41648c', screenWater: '#27496c',
+        sunX: 0.42, sunY: 0.24, sunSize: 0.12, warm: 0.5, rain: 0,
+        windowLight: 0.3, ambient: 0.36, lamp: 1, screenLight: 0.55, brightness: 22
+      }
+    ],
+    transitionMs: 980,
+    maxDpr: 2,
+    maxBrightness: 100,
+    minBrightness: 0,
+    iconSize: 34
+  };
+
+  var STRING_LIMITS = {
+    documentTitle: 80, brand: 40, title: 32, canvasAria: 160, windowLabel: 48,
+    monitorLabel: 48, lampLabel: 48, brightnessLabel: 20, brightnessAria: 40,
+    hint: 120, liveLabel: 24, screenDay: 24, screenNight: 24,
+    screenOnText: 24, screenOffText: 24, lampOnText: 24, lampOffText: 24
+  };
+  var NUM_LIMITS = {
+    transitionMs: [120, 3000, 0], maxDpr: [1, 3, 0], maxBrightness: [40, 100, 0],
+    minBrightness: [0, 60, 0], iconSize: [20, 48, 0]
+  };
+  var MODE_STRINGS = ['id', 'name', 'desc', 'status'];
+  var MODE_COLORS = ['wall', 'wallRight', 'wood', 'woodDark', 'skyTop', 'skyBottom', 'forest', 'screenTop', 'screenBottom', 'screenWater'];
+  var MODE_NUMS = {
+    value: [0, 100, 0], warm: [0, 1, 0], rain: [0, 1, 0],
+    windowLight: [0, 1.4, 0], ambient: [0, 1.4, 0], lamp: [0, 1.4, 0], screenLight: [0, 1.4, 0],
+    brightness: [0, 100, 0], sunX: [0, 1, 0], sunY: [0, 1, 0], sunSize: [0.02, 0.4, 0]
+  };
+
+  function isPlain(v) { return !!v && typeof v === 'object' && Object.prototype.toString.call(v) === '[object Object]'; }
+  function safeString(v, max) {
+    if (typeof v !== 'string') return null;
+    if (/[\u0000-\u001f\u007f]/.test(v)) return null;
+    var s = v.trim();
+    if (!s || s.length > max) return null;
+    return s;
+  }
+  function pickColor(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : null; }
+  function normalizeModes(src, base) {
+    if (!Array.isArray(src) || !src.length) return null;
+    var out = [];
+    for (var i = 0; i < src.length && out.length < 8; i++) {
+      var it = src[i];
+      if (!isPlain(it)) continue;
+      var ok = true, m = {};
+      for (var s = 0; s < MODE_STRINGS.length; s++) {
+        var key = MODE_STRINGS[s];
+        var str = safeString(it[key], key === 'status' ? 120 : 24);
+        if (!str) { ok = false; break; }
+        if (key === 'id' && !/^[a-z0-9_-]+$/i.test(str)) { ok = false; break; }
+        m[key] = str;
+      }
+      if (!ok) continue;
+      m.icon = typeof it.icon === 'string' && ICONS.indexOf(it.icon) >= 0 ? it.icon : 'pen';
+      for (var c = 0; c < MODE_COLORS.length; c++) {
+        var ck = MODE_COLORS[c], col = pickColor(it[ck]);
+        if (!col) { ok = false; break; }
+        m[ck] = col;
+      }
+      if (!ok) continue;
+      for (var n in MODE_NUMS) {
+        if (!Object.prototype.hasOwnProperty.call(MODE_NUMS, n)) continue;
+        var v = it[n], lim = MODE_NUMS[n];
+        if (typeof v !== 'number' || !isFinite(v)) v = lim[0];
+        v = Math.min(lim[1], Math.max(lim[0], v));
+        if (n === 'value' || n === 'brightness') v = Math.round(v);
+        m[n] = v;
+      }
+      out.push(m);
+    }
+    return out.length ? out : null;
+  }
+  function buildConfig(source, base) {
+    var out = {};
+    for (var k in STRING_LIMITS) {
+      if (!Object.prototype.hasOwnProperty.call(STRING_LIMITS, k)) continue;
+      var raw = isPlain(source) && Object.prototype.hasOwnProperty.call(source, k) ? source[k] : base[k];
+      var s = safeString(raw, STRING_LIMITS[k]);
+      out[k] = s === null ? base[k] : s;
+    }
+    for (var n in NUM_LIMITS) {
+      if (!Object.prototype.hasOwnProperty.call(NUM_LIMITS, n)) continue;
+      var rv = isPlain(source) && Object.prototype.hasOwnProperty.call(source, n) ? source[n] : base[n];
+      var lim = NUM_LIMITS[n];
+      if (typeof rv !== 'number' || !isFinite(rv)) rv = base[n];
+      rv = Math.min(lim[1], Math.max(lim[0], rv));
+      if (lim[2]) rv = Math.round(rv);
+      out[n] = rv;
+    }
+    var modes = isPlain(source) && Object.prototype.hasOwnProperty.call(source, 'modes')
+      ? normalizeModes(source.modes) : normalizeModes(base.modes);
+    out.modes = modes || normalizeModes(DEFAULTS.modes);
+    out.minBrightness = Math.min(out.minBrightness, out.maxBrightness - 10);
+    return out;
+  }
+  function cloneModes(list) {
+    return list.map(function (m) { var o = {}; for (var k in m) if (Object.prototype.hasOwnProperty.call(m, k)) o[k] = m[k]; return o; });
+  }
+  function cloneConfig(cfg) {
+    var out = {};
+    for (var k in cfg) if (Object.prototype.hasOwnProperty.call(cfg, k)) out[k] = k === 'modes' ? cloneModes(cfg.modes) : cfg[k];
+    return out;
+  }
+
+  function hexRgb(hex) { var n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+  function css(c, a) {
+    var r = Math.max(0, Math.min(255, c[0] | 0)), g = Math.max(0, Math.min(255, c[1] | 0)), b = Math.max(0, Math.min(255, c[2] | 0));
+    return a === undefined ? 'rgb(' + r + ',' + g + ',' + b + ')' : 'rgba(' + r + ',' + g + ',' + b + ',' + Math.max(0, Math.min(1, a)) + ')';
+  }
+  function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  function scale(c, f) { return [c[0] * f, c[1] * f, c[2] * f]; }
+  function smooth(t) { return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t); }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+  function visualFrom(mode, state) {
+    var b = clamp(state.brightness / 100, 0, 1.4);
+    return {
+      wall: hexRgb(mode.wall), wallRight: hexRgb(mode.wallRight),
+      wood: hexRgb(mode.wood), woodDark: hexRgb(mode.woodDark),
+      skyTop: hexRgb(mode.skyTop), skyBottom: hexRgb(mode.skyBottom), forest: hexRgb(mode.forest),
+      screenTop: hexRgb(mode.screenTop), screenBottom: hexRgb(mode.screenBottom), screenWater: hexRgb(mode.screenWater),
+      sunX: mode.sunX, sunY: mode.sunY, sunSize: mode.sunSize, warm: mode.warm, rain: mode.rain,
+      window: mode.windowLight * (0.45 + 0.55 * b),
+      ambient: mode.ambient * (0.38 + 0.62 * b),
+      lamp: mode.lamp * (state.lampOn ? 1 : 0) * (0.55 + 0.45 * b),
+      screen: mode.screenLight * (state.screenOn ? 1 : 0) * (0.45 + 0.55 * b),
+      screenNight: state.screenNight ? 1 : 0,
+      brightness: b
     };
-    const ON = { window: 0.82, sunset: 1, lamp: 0.9, screen: 0.72 };
-    const lights = {
-      window: { level: ON.window, target: ON.window, from: ON.window, started: 0 },
-      sunset: { level: 0, target: 0, from: 0, started: 0 },
-      lamp: { level: ON.lamp, target: ON.lamp, from: ON.lamp, started: 0 },
-      screen: { level: ON.screen, target: ON.screen, from: ON.screen, started: 0 }
-    };
-
-    const stage = document.getElementById("stage");
-    const canvas = document.getElementById("room");
-    const ctx = canvas.getContext("2d");
-    const meter = document.getElementById("meter");
-    const live = document.getElementById("live");
-    const buttons = {};
-    const bars = {};
-    const pcts = {};
-    for (const id of IDS) {
-      buttons[id] = stage.querySelector('[data-light="' + id + '"]');
-      bars[id] = document.querySelector('[data-bar="' + id + '"]');
-      pcts[id] = document.querySelector('[data-pct="' + id + '"]');
+  }
+  function cloneVisual(v) { var o = {}; for (var k in v) o[k] = Array.isArray(v[k]) ? v[k].slice() : v[k]; return o; }
+  function lerpVisual(a, b, t) {
+    var o = {};
+    for (var k in b) {
+      if (Array.isArray(b[k])) o[k] = mix(a[k] || b[k], b[k], t);
+      else { var av = a[k] === undefined ? b[k] : a[k]; o[k] = av + (b[k] - av) * t; }
     }
+    return o;
+  }
 
-    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let W = 1;
-    let H = 1;
-    let raf = 0;
-    let pendingNote = "";
-
-    function reduced() { return motionQuery.matches; }
-
-    function kelvinToRgb(kelvin) {
-      const k = Math.max(1000, Math.min(40000, kelvin)) / 100;
-      let r;
-      let g;
-      let b;
-      if (k <= 66) {
-        r = 255;
-        g = 99.4708025861 * Math.log(k) - 161.1195681661;
-      } else {
-        r = 329.698727446 * Math.pow(k - 60, -0.1332047592);
-        g = 288.1221695283 * Math.pow(k - 60, -0.0755148492);
+  function svgEl(name, attrs) {
+    var node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    if (attrs) for (var k in attrs) if (Object.prototype.hasOwnProperty.call(attrs, k)) node.setAttribute(k, attrs[k]);
+    return node;
+  }
+  function makeIcon(kind, size) {
+    var svg = svgEl('svg', { viewBox: '0 0 48 48', width: size, height: size, 'aria-hidden': 'true', focusable: 'false', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.1', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    function add(tag, attrs) { svg.appendChild(svgEl(tag, attrs)); }
+    if (kind === 'pen') {
+      add('path', { d: 'M14 35 L19 24 L34 10 L39 15 L25 30 Z' });
+      add('path', { d: 'M19 24 L24 29 M14 35 L18 32' });
+    } else if (kind === 'rain') {
+      add('path', { d: 'M13 25 C13 19 18 15 24 15 C29 15 34 18 35 23 C39 24 41 27 40 31 C39 34 36 36 32 36 H15 C10 36 8 33 8 30 C8 27 10 25 13 25 Z' });
+      add('path', { d: 'M17 40 L15 44 M25 40 L23 44 M33 40 L31 44' });
+    } else if (kind === 'sun') {
+      add('circle', { cx: '24', cy: '24', r: '7' });
+      for (var i = 0; i < 8; i++) {
+        var a = i * Math.PI / 4;
+        add('path', { d: 'M' + (24 + Math.cos(a) * 12).toFixed(1) + ' ' + (24 + Math.sin(a) * 12).toFixed(1) + ' L' + (24 + Math.cos(a) * 17).toFixed(1) + ' ' + (24 + Math.sin(a) * 17).toFixed(1) });
       }
-      if (k >= 66) b = 255;
-      else if (k <= 19) b = 0;
-      else b = 138.5177312231 * Math.log(k - 10) - 305.0447927307;
-      const clamp = (v) => Math.max(0, Math.min(255, v)) / 255;
-      return [clamp(r), clamp(g), clamp(b)];
+    } else if (kind === 'moon') {
+      add('path', { d: 'M31 31 C24 33 17 28 17 21 C17 16 20 12 25 10 C20 11 15 15 14 21 C13 29 20 36 28 35 C30 35 32 34 34 32 Z' });
+      add('circle', { cx: '36', cy: '13', r: '1.4', fill: 'currentColor', stroke: 'none' });
+      add('circle', { cx: '39', cy: '22', r: '1', fill: 'currentColor', stroke: 'none' });
+    } else {
+      add('path', { d: 'M24 8 C17 8 12 13 12 19 C12 23 14 26 17 28 L18 33 H30 L31 28 C34 26 36 23 36 19 C36 13 31 8 24 8 Z' });
+      add('path', { d: 'M19 37 H29 M20 41 H28' });
     }
+    return svg;
+  }
 
-    const kelvinRgb = {};
-    for (const id of IDS) kelvinRgb[id] = kelvinToRgb(SPEC[id].kelvin);
+  var instances = new WeakMap();
 
-    function lighting(weight) {
-      // Cool night floor so the room stays readable with every lamp off. Not a fifth light.
-      const lin = [0.3, 0.32, 0.4];
-      for (const id of IDS) {
-        const amount = lights[id].level * SPEC[id].gain * (weight[id] || 0);
-        const base = kelvinRgb[id];
-        const tint = SPEC[id].tint;
-        lin[0] += base[0] * tint[0] * amount;
-        lin[1] += base[1] * tint[1] * amount;
-        lin[2] += base[2] * tint[2] * amount;
-      }
-      return lin;
-    }
+  function createInstance(container, opts, standalone) {
+    var cfg = buildConfig(isPlain(opts) ? opts : null, buildConfig(window.EFFECT_CONFIG && isPlain(window.EFFECT_CONFIG) ? window.EFFECT_CONFIG : null, DEFAULTS));
+    var saved = [];
+    while (container.firstChild) saved.push(container.removeChild(container.firstChild));
+    var hasHostHeight = !standalone && container.clientHeight >= 80;
 
-    function expose(albedo, lin) {
-      return albedo.map((channel, i) => {
-        const x = Math.max(0, channel * lin[i]);
-        const mapped = x / (1 + 0.72 * x);
-        return Math.max(0, Math.min(255, Math.pow(mapped, 0.9) * 280));
-      });
-    }
+    var root = document.createElement('div');
+    root.className = 'msg-root' + (standalone ? ' msg-root--standalone' : '');
+    var style = document.createElement('style');
+    style.textContent = CSS_TEXT;
+    root.appendChild(style);
+    var frame = document.createElement('div');
+    frame.className = 'msg-frame';
+    root.appendChild(frame);
+    var hud = document.createElement('div');
+    hud.className = 'msg-hud';
+    frame.appendChild(hud);
+    var head = document.createElement('div');
+    head.className = 'msg-head';
+    var titleWrap = document.createElement('div');
+    var titleEl = document.createElement('h2');
+    titleEl.className = 'msg-title';
+    var brandEl = document.createElement('span');
+    brandEl.className = 'msg-brand';
+    titleWrap.appendChild(titleEl); titleWrap.appendChild(brandEl);
+    head.appendChild(titleWrap);
+    hud.appendChild(head);
+    var grid = document.createElement('div');
+    grid.className = 'msg-grid';
+    hud.appendChild(grid);
+    var stage = document.createElement('div');
+    stage.className = 'msg-stage';
+    frame.appendChild(stage);
+    var canvas = document.createElement('canvas');
+    canvas.className = 'msg-canvas';
+    canvas.setAttribute('role', 'img');
+    stage.appendChild(canvas);
+    var ctx = canvas.getContext('2d');
+    var live = document.createElement('div');
+    live.className = 'msg-live';
+    live.setAttribute('role', 'status');
+    live.setAttribute('aria-live', 'polite');
+    stage.appendChild(live);
+    var statusEl = document.createElement('p');
+    statusEl.className = 'msg-status';
+    frame.appendChild(statusEl);
+    var hintEl = document.createElement('p');
+    hintEl.className = 'msg-hint';
+    hud.appendChild(hintEl);
 
-    function css(rgb) {
-      return "rgb(" + (rgb[0] | 0) + "," + (rgb[1] | 0) + "," + (rgb[2] | 0) + ")";
-    }
-
-    function mixKelvin() {
-      let num = 0;
-      let den = 0;
-      for (const id of IDS) {
-        const weight = lights[id].level * SPEC[id].gain;
-        num += weight * SPEC[id].kelvin;
-        den += weight;
-      }
-      if (den < 0.04) return null;
-      return Math.round(num / den);
-    }
-
-    function smooth(t) {
-      const x = Math.max(0, Math.min(1, t));
-      return x * x * (3 - 2 * x);
-    }
-
-    function step(now) {
-      let moving = false;
-      for (const id of IDS) {
-        const light = lights[id];
-        if (reduced()) {
-          light.level = light.target;
-          continue;
-        }
-        const t = (now - light.started) / FADE_MS;
-        if (t >= 1) light.level = light.target;
+    var cardEls = {};
+    function buildCards() {
+      for (var id in cardEls) if (Object.prototype.hasOwnProperty.call(cardEls, id) && cardEls[id].parentNode) cardEls[id].parentNode.removeChild(cardEls[id]);
+      cardEls = {};
+      var modeList = cfg.modes;
+      for (var i = 0; i < modeList.length; i++) {
+        var m = modeList[i];
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'msg-card msg-card--' + m.id;
+        btn.setAttribute('data-mode', m.id);
+        btn.setAttribute('aria-pressed', 'false');
+        var top = document.createElement('span');
+        top.className = 'msg-c-top';
+        var iconWrap = document.createElement('span');
+        iconWrap.className = 'msg-c-icon';
+        iconWrap.appendChild(makeIcon(m.icon, cfg.iconSize));
+        var val = document.createElement('span');
+        val.className = 'msg-c-val';
+        val.textContent = String(m.value);
+        top.appendChild(iconWrap); top.appendChild(val);
+        var nameEl = document.createElement('span');
+        nameEl.className = 'msg-c-name';
+        nameEl.textContent = m.name;
+        var descEl = document.createElement('span');
+        descEl.className = 'msg-c-desc';
+        descEl.textContent = m.desc;
+        btn.appendChild(top); btn.appendChild(nameEl); btn.appendChild(descEl);
+        if (i === 0) btn.classList.add('msg-card--hero');
+        else if (m.id === 'sunset' || m.id === 'thunder' || m.id === 'afternoon' || m.id === 'night') btn.classList.add('msg-card--' + m.id);
         else {
-          light.level = light.from + (light.target - light.from) * smooth(t);
-          moving = true;
+          var classes = ['thunder', 'afternoon', 'sunset', 'night'];
+          var used = {};
+          for (var k = 0; k < modeList.length; k++) for (var c = 0; c < classes.length; c++) if (modeList[k].id === classes[c]) used[classes[c]] = true;
+          for (var c2 = 0; c2 < classes.length; c2++) if (!used[classes[c2]]) { btn.classList.add('msg-card--' + classes[c2]); break; }
         }
-      }
-      return moving;
-    }
-
-    function paint() {
-      const g = ctx.createLinearGradient(0, 0, W, 0);
-      g.addColorStop(0, css(expose([0.62, 0.7, 0.72], lighting({ window: 1, sunset: 0.72, lamp: 0.12, screen: 0.08 }))));
-      g.addColorStop(0.55, css(expose([0.58, 0.62, 0.6], lighting({ window: 0.42, sunset: 0.4, lamp: 0.38, screen: 0.22 }))));
-      g.addColorStop(1, css(expose([0.66, 0.58, 0.48], lighting({ window: 0.16, sunset: 0.2, lamp: 1, screen: 0.18 }))));
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
-
-      const floor = ctx.createLinearGradient(0, H * 0.74, 0, H);
-      floor.addColorStop(0, css(expose([0.34, 0.36, 0.34], lighting({ window: 0.35, sunset: 0.3, lamp: 0.35, screen: 0.16 }))));
-      floor.addColorStop(1, css(expose([0.16, 0.17, 0.16], lighting({ window: 0.2, sunset: 0.18, lamp: 0.22, screen: 0.08 }))));
-      ctx.fillStyle = floor;
-      ctx.fillRect(0, H * 0.74, W, H * 0.26);
-
-      drawWindow();
-      drawRays();
-      drawLampGlow();
-      drawShelf();
-      drawDesk();
-      drawChair();
-      drawMonitor();
-      drawProps();
-      drawLamp();
-    }
-
-    function roundRect(x, y, w, h, r) {
-      const radius = Math.max(0, Math.min(r, w / 2, h / 2));
-      ctx.beginPath();
-      ctx.moveTo(x + radius, y);
-      ctx.arcTo(x + w, y, x + w, y + h, radius);
-      ctx.arcTo(x + w, y + h, x, y + h, radius);
-      ctx.arcTo(x, y + h, x, y, radius);
-      ctx.arcTo(x, y, x + w, y, radius);
-      ctx.closePath();
-    }
-
-    function fillRound(x, y, w, h, r, albedo, weight) {
-      roundRect(x, y, w, h, r);
-      ctx.fillStyle = css(expose(albedo, lighting(weight)));
-      ctx.fill();
-    }
-
-    function drawWindow() {
-      const x = W * 0.045;
-      const y = H * 0.07;
-      const w = W * 0.25;
-      const h = H * 0.5;
-      fillRound(x, y, w, h, 8, [0.28, 0.2, 0.14], { window: 0.55, sunset: 0.45, lamp: 0.12, screen: 0.05 });
-      const inset = Math.max(6, w * 0.07);
-      const gx = x + inset;
-      const gy = y + inset;
-      const gw = w - inset * 2;
-      const gh = h - inset * 2;
-      const day = lights.window.level;
-      const warm = lights.sunset.level;
-      const sky = expose(
-        [0.55, 0.72, 0.7],
-        lighting({ window: 1.35 + day * 0.4, sunset: 0.15 + warm * 1.1, lamp: 0.02, screen: 0 })
-      );
-      const low = expose(
-        [0.85, 0.45, 0.22],
-        [0.18 + warm * 0.9, 0.12 + warm * 0.35, 0.1]
-      );
-      const night = [36 + day * 8, 52 + day * 12, 78 + day * 14];
-      const blend = night.map((channel, i) => channel * (1 - Math.max(day, warm)) + sky[i] * day * 0.65 + low[i] * warm * 0.7);
-      const glass = ctx.createLinearGradient(gx, gy, gx, gy + gh);
-      glass.addColorStop(0, css(blend));
-      glass.addColorStop(1, css(blend.map((channel) => channel * 0.72)));
-      ctx.fillStyle = glass;
-      ctx.fillRect(gx, gy, gw, gh);
-
-      ctx.fillStyle = "rgba(18, 42, 36, 0.55)";
-      ctx.beginPath();
-      ctx.ellipse(gx + gw * 0.28, gy + gh * 0.62, gw * 0.16, gh * 0.22, 0, 0, Math.PI * 2);
-      ctx.ellipse(gx + gw * 0.55, gy + gh * 0.56, gw * 0.2, gh * 0.26, 0, 0, Math.PI * 2);
-      ctx.ellipse(gx + gw * 0.78, gy + gh * 0.66, gw * 0.14, gh * 0.18, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      const disc = Math.max(day, warm);
-      if (disc > 0.03) {
-        const yNorm = warm + day < 0.001 ? 0.3 : warm / (warm + day);
-        const cx = gx + gw * 0.62;
-        const cy = gy + gh * (0.22 + yNorm * 0.42);
-        const rad = Math.min(gw, gh) * (0.1 + disc * 0.06);
-        const color = expose([1, 0.9, 0.7], [0.35 + day * 0.9, 0.25 + day * 0.7 + warm * 0.2, 0.15 + day * 0.45]);
-        const warmColor = expose([1, 0.55, 0.2], [0.4 + warm, 0.2 + warm * 0.4, 0.08]);
-        const mixed = color.map((channel, i) => channel * day + warmColor[i] * warm + 12);
-        ctx.fillStyle = css(mixed.map((channel) => Math.min(255, channel)));
-        ctx.beginPath();
-        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      ctx.fillStyle = css(expose([0.2, 0.14, 0.1], lighting({ window: 0.4, sunset: 0.35, lamp: 0.1, screen: 0.04 })));
-      const mullion = Math.max(3, w * 0.035);
-      ctx.fillRect(gx + gw / 2 - mullion / 2, gy, mullion, gh);
-      ctx.fillRect(gx, gy + gh / 2 - mullion / 2, gw, mullion);
-      for (let i = 0; i < 5; i += 1) {
-        ctx.fillRect(gx, gy + i * (gh * 0.08), gw, Math.max(2, gh * 0.025));
+        (function (mid) { btn.addEventListener('click', function () { selectMode(mid, true); }); })(m.id);
+        cardEls[m.id] = btn;
+        grid.insertBefore(btn, bright);
       }
     }
 
-    function drawRays() {
-      const day = lights.window.level;
-      const warm = lights.sunset.level;
-      const alpha = day * 0.22 + warm * 0.1;
-      if (alpha < 0.02) return;
-      ctx.save();
-      ctx.globalAlpha = Math.min(0.38, alpha);
-      const red = 210 + warm * 45;
-      const green = 220 - warm * 70;
-      const blue = 190 - warm * 110 - (1 - day) * 30;
-      ctx.fillStyle = "rgb(" + (red | 0) + "," + Math.max(40, green | 0) + "," + Math.max(20, blue | 0) + ")";
-      ctx.beginPath();
-      ctx.moveTo(W * 0.2, H * 0.16);
-      ctx.lineTo(W * 0.58, H * 0.74);
-      ctx.lineTo(W * 0.4, H * 0.74);
-      ctx.closePath();
-      ctx.fill();
-      ctx.globalAlpha = Math.min(0.22, alpha * 0.7);
-      ctx.beginPath();
-      ctx.moveTo(W * 0.16, H * 0.28);
-      ctx.lineTo(W * 0.36, H * 0.74);
-      ctx.lineTo(W * 0.24, H * 0.74);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
+    var bright = document.createElement('div');
+    bright.className = 'msg-bright';
+    var brightIcon = document.createElement('span');
+    brightIcon.className = 'msg-bright-icon';
+    brightIcon.appendChild(makeIcon('sun', 24));
+    var brightLabel = document.createElement('span');
+    brightLabel.className = 'msg-bright-label';
+    var rangeWrap = document.createElement('div');
+    rangeWrap.className = 'msg-range-wrap';
+    var range = document.createElement('input');
+    range.type = 'range';
+    range.className = 'msg-range';
+    range.min = String(cfg.minBrightness);
+    range.max = String(cfg.maxBrightness);
+    range.step = '1';
+    rangeWrap.appendChild(range);
+    bright.appendChild(brightIcon); bright.appendChild(brightLabel); bright.appendChild(rangeWrap);
+    grid.appendChild(bright);
+    buildCards();
+
+    var HOTSPOTS = [
+      { key: 'window', rect: [0.004, 0.055, 0.262, 0.645], labelKey: 'windowLabel' },
+      { key: 'monitor', rect: [0.475, 0.36, 0.265, 0.4], labelKey: 'monitorLabel' },
+      { key: 'lamp', rect: [0.825, 0.45, 0.155, 0.28], labelKey: 'lampLabel' }
+    ];
+    var hotspots = {};
+    for (var hi = 0; hi < HOTSPOTS.length; hi++) {
+      (function (spec) {
+        var hb = document.createElement('button');
+        hb.type = 'button';
+        hb.className = 'msg-hotspot msg-hs-' + spec.key;
+        hb.setAttribute('data-hotspot', spec.key);
+        hb.addEventListener('click', function () { onHotspot(spec.key); });
+        hotspots[spec.key] = hb;
+        stage.appendChild(hb);
+      })(HOTSPOTS[hi]);
     }
 
-    function drawLampGlow() {
-      const glow = lights.lamp.level;
-      if (glow < 0.02) return;
-      const cx = W * 0.915;
-      const cy = H * 0.4;
-      const g = ctx.createRadialGradient(cx, cy, 8, cx, cy, W * 0.24);
-      g.addColorStop(0, "rgba(255, 186, 96, " + (0.5 * glow) + ")");
-      g.addColorStop(1, "rgba(255, 150, 60, 0)");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(cx, cy, W * 0.24, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    var state = { modeId: cfg.modes[0].id, brightness: cfg.modes[0].brightness, lampOn: true, screenOn: true, screenNight: false };
+    var target = visualFrom(modeById(state.modeId), state);
+    var current = cloneVisual(target);
+    var fromVis = cloneVisual(target);
+    var transStart = 0, transDur = cfg.transitionMs, raf = 0, destroyed = false;
+    var paintCount = 0, paintTotal = 0, paintMax = 0, paintLast = 0, paintTimes = [];
+    var cssW = 1, cssH = 1, dpr = 1;
+    var view = { scale: 1, ox: 0, oy: 0 };
+    var motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
-    function drawShelf() {
-      fillRound(W * 0.74, H * 0.5, W * 0.22, H * 0.028, 3, [0.4, 0.26, 0.16], { window: 0.16, sunset: 0.2, lamp: 0.95, screen: 0.08 });
-      const books = [
-        [0.735, 0.038, [0.55, 0.22, 0.18]],
-        [0.778, 0.044, [0.25, 0.32, 0.38]],
-        [0.826, 0.034, [0.62, 0.48, 0.22]]
-      ];
-      for (const book of books) {
-        fillRound(W * book[0], H * 0.5 - H * 0.11, W * book[1], H * 0.11, 2, book[2], { window: 0.12, sunset: 0.16, lamp: 1, screen: 0.05 });
+    function modeById(id) {
+      for (var j = 0; j < cfg.modes.length; j++) if (cfg.modes[j].id === id) return cfg.modes[j];
+      return cfg.modes[0];
+    }
+    function cycleMode() {
+      var ids = cfg.modes.map(function (mm) { return mm.id; });
+      var idx = ids.indexOf(state.modeId);
+      if (idx < 0) idx = 0;
+      return ids[(idx + 1) % ids.length];
+    }
+    function applyText() {
+      titleEl.textContent = cfg.title;
+      brandEl.textContent = cfg.brand;
+      hintEl.textContent = cfg.hint;
+      brightLabel.textContent = cfg.brightnessLabel;
+      range.setAttribute('aria-label', cfg.brightnessAria);
+      canvas.setAttribute('aria-label', cfg.canvasAria);
+      for (var h = 0; h < HOTSPOTS.length; h++) {
+        var sp = HOTSPOTS[h];
+        hotspots[sp.key].setAttribute('aria-label', cfg[sp.labelKey]);
+        hotspots[sp.key].title = cfg[sp.labelKey];
+      }
+      for (var id in cardEls) if (Object.prototype.hasOwnProperty.call(cardEls, id)) {
+        var mm = modeById(id), ce = cardEls[id];
+        if (!mm) continue;
+        ce.querySelector('.msg-c-name').textContent = mm.name;
+        ce.querySelector('.msg-c-desc').textContent = mm.desc;
+        ce.querySelector('.msg-c-val').textContent = String(mm.value);
+        ce.setAttribute('aria-label', mm.name + '：' + mm.desc);
+        ce.title = mm.name + ' - ' + mm.desc;
       }
     }
-
-    function drawDesk() {
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(W * 0.07, H * 0.69);
-      ctx.lineTo(W * 0.93, H * 0.65);
-      ctx.lineTo(W * 0.97, H * 0.78);
-      ctx.lineTo(W * 0.03, H * 0.83);
-      ctx.closePath();
-      ctx.clip();
-      const strips = 12;
-      for (let i = 0; i < strips; i += 1) {
-        const t = strips === 1 ? 0 : i / (strips - 1);
-        const weight = {
-          window: 0.95 + (0.16 - 0.95) * t,
-          sunset: 0.78 + (0.26 - 0.78) * t,
-          lamp: 0.18 + (1 - 0.18) * t,
-          screen: 0.22 + Math.max(0, 0.55 - Math.abs(t - 0.52) * 0.9)
-        };
-        ctx.fillStyle = css(expose([0.48, 0.29, 0.16], lighting(weight)));
-        ctx.fillRect((W * i) / strips, H * 0.6, W / strips + 1, H * 0.26);
-      }
-      ctx.restore();
-
-      ctx.beginPath();
-      ctx.moveTo(W * 0.03, H * 0.83);
-      ctx.lineTo(W * 0.97, H * 0.78);
-      ctx.lineTo(W * 0.97, H * 0.9);
-      ctx.lineTo(W * 0.03, H * 0.95);
-      ctx.closePath();
-      ctx.fillStyle = css(expose([0.28, 0.16, 0.1], lighting({ window: 0.4, sunset: 0.34, lamp: 0.55, screen: 0.2 })));
-      ctx.fill();
-      fillRound(W * 0.1, H * 0.9, W * 0.035, H * 0.08, 2, [0.22, 0.13, 0.08], { window: 0.3, sunset: 0.25, lamp: 0.2, screen: 0.08 });
-      fillRound(W * 0.86, H * 0.86, W * 0.035, H * 0.1, 2, [0.22, 0.13, 0.08], { window: 0.12, sunset: 0.14, lamp: 0.45, screen: 0.08 });
-    }
-
-    function drawChair() {
-      const weight = { window: 0.45, sunset: 0.3, lamp: 0.22, screen: 0.12 };
-      fillRound(W * 0.145, H * 0.56, W * 0.1, H * 0.16, H * 0.03, [0.11, 0.13, 0.15], weight);
-      fillRound(W * 0.13, H * 0.69, W * 0.145, H * 0.045, 8, [0.09, 0.1, 0.12], weight);
-    }
-
-    function drawMonitor() {
-      const x = W * 0.46;
-      const y = H * 0.36;
-      const w = W * 0.26;
-      const h = H * 0.26;
-      fillRound(x, y, w, h, 10, [0.22, 0.23, 0.25], { window: 0.28, sunset: 0.24, lamp: 0.4, screen: 0.35 });
-      const pad = Math.max(6, w * 0.045);
-      const sx = x + pad;
-      const sy = y + pad;
-      const sw = w - pad * 2;
-      const sh = h - pad * 2.4;
-      const screenOn = lights.screen.level;
-      if (screenOn < 0.04) {
-        ctx.fillStyle = css(expose([0.05, 0.06, 0.08], lighting({ window: 0.2, sunset: 0.15, lamp: 0.2, screen: 0.05 })));
-        ctx.fillRect(sx, sy, sw, sh);
-      } else {
-        const sky = expose([0.45, 0.68, 0.82], [0.25 + screenOn, 0.3 + screenOn * 0.8, 0.35 + screenOn]);
-        const warmShift = lights.sunset.level * 0.35;
-        sky[0] = Math.min(255, sky[0] + warmShift * 80);
-        sky[2] = Math.max(0, sky[2] - warmShift * 70);
-        const ground = expose([0.2, 0.38, 0.32], [0.2 + screenOn * 0.5, 0.25 + screenOn * 0.45, 0.2 + screenOn * 0.3]);
-        const g = ctx.createLinearGradient(sx, sy, sx, sy + sh);
-        g.addColorStop(0, css(sky));
-        g.addColorStop(0.62, css(sky.map((channel) => channel * 0.8)));
-        g.addColorStop(1, css(ground));
-        ctx.fillStyle = g;
-        ctx.fillRect(sx, sy, sw, sh);
-        ctx.fillStyle = css([Math.max(0, 40 - screenOn * 20), 50 + screenOn * 30, 70]);
-        ctx.beginPath();
-        ctx.moveTo(sx + sw * 0.18, sy + sh * 0.68);
-        ctx.lineTo(sx + sw * 0.42, sy + sh * 0.38);
-        ctx.lineTo(sx + sw * 0.62, sy + sh * 0.68);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = "rgba(220, 235, 240, " + (0.25 + screenOn * 0.35) + ")";
-        ctx.fillRect(sx, sy + sh * 0.72, sw, sh * 0.08);
-      }
-      fillRound(x + w * 0.42, y + h - pad * 0.2, w * 0.16, H * 0.045, 2, [0.7, 0.71, 0.72], { window: 0.3, sunset: 0.25, lamp: 0.45, screen: 0.4 });
-      fillRound(x + w * 0.3, y + h + H * 0.03, w * 0.4, H * 0.012, 2, [0.55, 0.56, 0.58], { window: 0.25, sunset: 0.2, lamp: 0.4, screen: 0.3 });
-
-      if (screenOn > 0.02) {
-        const g = ctx.createRadialGradient(x + w / 2, y + h, 8, x + w / 2, y + h + H * 0.08, W * 0.16);
-        g.addColorStop(0, "rgba(186, 214, 255, " + (0.28 * screenOn) + ")");
-        g.addColorStop(1, "rgba(186, 214, 255, 0)");
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.ellipse(x + w / 2, y + h + H * 0.06, W * 0.12, H * 0.04, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    function drawProps() {
-      fillRound(W * 0.3, H * 0.66, W * 0.035, H * 0.055, 4, [0.42, 0.3, 0.18], { window: 0.7, sunset: 0.5, lamp: 0.25, screen: 0.2 });
-      ctx.fillStyle = css(expose([0.15, 0.16, 0.18], lighting({ window: 0.5, sunset: 0.35, lamp: 0.3, screen: 0.25 })));
-      for (let i = 0; i < 3; i += 1) ctx.fillRect(W * (0.308 + i * 0.008), H * 0.635, W * 0.004, H * 0.03);
-
-      fillRound(W * 0.4, H * 0.7, W * 0.2, H * 0.035, 6, [0.32, 0.24, 0.16], { window: 0.4, sunset: 0.32, lamp: 0.55, screen: 0.45 });
-      ctx.fillStyle = css(expose([0.55, 0.5, 0.42], lighting({ window: 0.35, sunset: 0.28, lamp: 0.5, screen: 0.4 })));
-      for (let i = 0; i < 8; i += 1) ctx.fillRect(W * (0.415 + i * 0.022), H * 0.708, W * 0.012, H * 0.018);
-
-      ctx.fillStyle = css(expose([0.2, 0.2, 0.22], lighting({ window: 0.28, sunset: 0.22, lamp: 0.6, screen: 0.35 })));
-      ctx.beginPath();
-      ctx.ellipse(W * 0.66, H * 0.715, W * 0.02, H * 0.016, -0.4, 0, Math.PI * 2);
-      ctx.fill();
-
-      fillRound(W * 0.055, H * 0.5, W * 0.05, H * 0.035, 3, [0.35, 0.24, 0.16], { window: 0.8, sunset: 0.55, lamp: 0.1, screen: 0.05 });
-      ctx.fillStyle = css(expose([0.18, 0.38, 0.28], lighting({ window: 0.9, sunset: 0.4, lamp: 0.08, screen: 0.04 })));
-      ctx.beginPath();
-      ctx.arc(W * 0.07, H * 0.47, W * 0.02, 0, Math.PI * 2);
-      ctx.arc(W * 0.09, H * 0.45, W * 0.018, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    function drawLamp() {
-      const cx = W * 0.915;
-      const shelfY = H * 0.5;
-      const weight = { window: 0.1, sunset: 0.12, lamp: 1.05, screen: 0.05 };
-      fillRound(cx - W * 0.006, shelfY - H * 0.09, W * 0.012, H * 0.09, 2, [0.42, 0.32, 0.2], weight);
-      const glow = 0.22 + lights.lamp.level * 0.95;
-      ctx.fillStyle = css(expose([0.98, 0.8, 0.5], [glow, glow * 0.82, glow * 0.4]));
-      ctx.beginPath();
-      ctx.ellipse(cx, shelfY - H * 0.1, H * 0.075, H * 0.05, 0, Math.PI, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = css(expose([0.28, 0.18, 0.1], lighting(weight)));
-      ctx.beginPath();
-      ctx.ellipse(cx, shelfY, H * 0.04, H * 0.012, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
     function syncControls() {
-      for (const id of IDS) {
-        const on = lights[id].target > 0.02;
-        const button = buttons[id];
-        button.setAttribute("aria-pressed", on ? "true" : "false");
-        button.querySelector(".state").textContent = on ? "开" : "关";
+      for (var id in cardEls) if (Object.prototype.hasOwnProperty.call(cardEls, id)) {
+        cardEls[id].setAttribute('aria-pressed', id === state.modeId ? 'true' : 'false');
       }
+      range.min = String(cfg.minBrightness);
+      range.max = String(cfg.maxBrightness);
+      range.value = String(Math.round(clamp(state.brightness, cfg.minBrightness, cfg.maxBrightness)));
+      range.setAttribute('aria-valuetext', cfg.brightnessLabel + ' ' + Math.round(state.brightness));
     }
-
-    function updateMeter() {
-      const kelvin = mixKelvin();
-      const parts = IDS.map((id) => NAMES[id] + " " + Math.round(lights[id].level * 100) + "%");
-      meter.textContent = (kelvin == null ? "几乎没有光源" : "混合 " + kelvin + " K") + " · " + parts.join(" · ");
-      for (const id of IDS) {
-        const pct = Math.round(lights[id].level * 100);
-        bars[id].style.width = pct + "%";
-        pcts[id].textContent = pct + "%";
-      }
+    function announce(prefix) {
+      var mm = modeById(state.modeId);
+      var screenMsg = state.screenOn ? (cfg.screenOnText + ' · ' + (state.screenNight ? cfg.screenNight : cfg.screenDay)) : cfg.screenOffText;
+      var msg = (prefix ? prefix + ' ' : '') + (mm.status || (mm.name + '：' + mm.desc)) +
+        ' ' + cfg.brightnessLabel + ' ' + Math.round(state.brightness) + '。' +
+        screenMsg + '，' +
+        (state.lampOn ? cfg.lampOnText : cfg.lampOffText) + '。';
+      live.textContent = msg;
+      statusEl.textContent = msg;
     }
-
-    function describe() {
-      const kelvin = mixKelvin();
-      const on = IDS.filter((id) => lights[id].target > 0.02).map((id) => NAMES[id]);
-      const temp = kelvin == null ? "房间几乎没被照亮。" : "混合色温 " + kelvin + " K。";
-      const who = on.length ? on.join("、") + "亮着。" : "四盏都关着。";
-      return temp + who;
-    }
-
-    function render(now) {
-      step(now);
-      paint();
-      updateMeter();
-    }
-
+    function nowMs() { return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); }
+    function motionReduced() { return !!(motionQuery && motionQuery.matches); }
     function kick() {
-      if (reduced()) {
-        if (raf) cancelAnimationFrame(raf);
-        raf = 0;
-        for (const id of IDS) lights[id].level = lights[id].target;
-        render(performance.now());
-        live.textContent = pendingNote + describe();
+      if (destroyed) return;
+      if (motionReduced()) {
+        if (raf) { cancelAnimationFrame(raf); raf = 0; }
+        current = cloneVisual(target);
+        fromVis = cloneVisual(current);
+        transStart = nowMs();
+        paint();
         return;
       }
       if (raf) return;
-      const loop = (now) => {
-        const moving = step(now);
+      var loop = function (now) {
+        raf = 0;
+        if (destroyed) return;
+        if (motionReduced()) { current = cloneVisual(target); paint(); return; }
+        var t = transDur <= 0 ? 1 : clamp((now - transStart) / transDur, 0, 1);
+        var e = smooth(t);
+        current = lerpVisual(fromVis, target, e);
         paint();
-        updateMeter();
-        if (moving) raf = requestAnimationFrame(loop);
-        else {
-          raf = 0;
-          live.textContent = pendingNote + describe();
-        }
+        if (t < 1) raf = requestAnimationFrame(loop);
       };
       raf = requestAnimationFrame(loop);
     }
-
-    function toggle(id) {
-      const light = lights[id];
-      light.from = light.level;
-      light.target = light.target > 0.02 ? 0 : ON[id];
-      light.started = performance.now();
+    function retarget(prefix) {
+      fromVis = cloneVisual(current);
+      target = visualFrom(modeById(state.modeId), state);
+      transStart = nowMs();
+      transDur = cfg.transitionMs;
       syncControls();
-      pendingNote = NAMES[id] + (light.target > 0.02 ? "打开。" : "关上。");
-      if (reduced()) pendingNote += "已直接切到目标。";
+      announce(prefix);
       kick();
     }
-
-    stage.querySelector(".lights").addEventListener("click", (event) => {
-      const button = event.target.closest("button[data-light]");
-      if (!button) return;
-      toggle(button.dataset.light);
-    });
-
-    stage.querySelector(".lights").addEventListener("keydown", (event) => {
-      const key = event.key;
-      if (key !== "ArrowRight" && key !== "ArrowDown" && key !== "ArrowLeft" && key !== "ArrowUp") return;
-      const current = document.activeElement && document.activeElement.dataset
-        ? IDS.indexOf(document.activeElement.dataset.light)
-        : -1;
-      if (current < 0) return;
-      event.preventDefault();
-      const dir = key === "ArrowRight" || key === "ArrowDown" ? 1 : -1;
-      buttons[IDS[(current + dir + IDS.length) % IDS.length]].focus();
-    });
-
-    motionQuery.addEventListener("change", () => {
-      if (reduced()) {
-        for (const id of IDS) lights[id].level = lights[id].target;
-        if (raf) cancelAnimationFrame(raf);
-        raf = 0;
+    function selectMode(id, user) {
+      var mm = modeById(id);
+      if (!mm) return;
+      state.modeId = mm.id;
+      state.brightness = mm.brightness;
+      state.screenNight = mm.id === 'night' || mm.id === 'thunder';
+      retarget(user ? cfg.liveLabel + '：' + mm.name + '。' : '');
+    }
+    function onHotspot(key) {
+      if (key === 'window') selectMode(cycleMode(), true);
+      else if (key === 'monitor') {
+        state.screenOn = !state.screenOn;
+        retarget(cfg.monitorLabel + '：' + (state.screenOn ? cfg.screenOnText : cfg.screenOffText) + '。');
+      } else if (key === 'lamp') {
+        state.lampOn = !state.lampOn;
+        retarget(cfg.lampLabel + '：' + (state.lampOn ? cfg.lampOnText : cfg.lampOffText) + '。');
       }
-      render(performance.now());
-    });
-
-    function resize() {
-      const rect = stage.getBoundingClientRect();
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      W = Math.max(1, rect.width);
-      H = Math.max(1, rect.height);
-      canvas.width = Math.max(1, Math.round(W * dpr));
-      canvas.height = Math.max(1, Math.round(H * dpr));
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      render(performance.now());
+    }
+    function onMotionChange() {
+      if (motionReduced()) {
+        if (raf) { cancelAnimationFrame(raf); raf = 0; }
+        current = cloneVisual(target);
+        fromVis = cloneVisual(current);
+        transStart = nowMs();
+        paint();
+      } else {
+        fromVis = cloneVisual(current);
+        transStart = nowMs() - transDur;
+        kick();
+      }
+    }
+    if (motionQuery) {
+      if (motionQuery.addEventListener) motionQuery.addEventListener('change', onMotionChange);
+      else if (motionQuery.addListener) motionQuery.addListener(onMotionChange);
     }
 
-    new ResizeObserver(resize).observe(stage);
+    function resize() {
+      if (destroyed) return;
+      var sr = stage.getBoundingClientRect();
+      var w = Math.max(1, sr.width), h = Math.max(1, sr.height);
+      cssW = w; cssH = h;
+      dpr = Math.min(cfg.maxDpr, window.devicePixelRatio || 1);
+      canvas.width = Math.max(1, Math.round(w * dpr));
+      canvas.height = Math.max(1, Math.round(h * dpr));
+      var s = Math.max(w / 1280, h / 720);
+      view.scale = s;
+      view.ox = (1280 - w / s) / 2;
+      view.oy = (720 - h / s) / 2;
+      updateHotspots();
+      paint();
+    }
+    function updateHotspots() {
+      var wr = stage.getBoundingClientRect();
+      var w = Math.max(1, wr.width), h = Math.max(1, wr.height);
+      for (var j = 0; j < HOTSPOTS.length; j++) {
+        var sp = HOTSPOTS[j], r = sp.rect;
+        var x = (r[0] * 1280 - view.ox) * view.scale;
+        var y = (r[1] * 720 - view.oy) * view.scale;
+        var ww = r[2] * 1280 * view.scale;
+        var hh = r[3] * 720 * view.scale;
+        var el = hotspots[sp.key];
+        el.style.left = clamp(x / w * 100, 0, 100) + '%';
+        el.style.top = clamp(y / h * 100, 0, 100) + '%';
+        el.style.width = clamp(ww / w * 100, 0, 100) + '%';
+        el.style.height = clamp(hh / h * 100, 0, 100) + '%';
+      }
+    }
+
+    function roundPath(c, x, y, w, h, r) {
+      var rr = Math.max(0, Math.min(r, w / 2, h / 2));
+      c.beginPath();
+      c.moveTo(x + rr, y);
+      c.arcTo(x + w, y, x + w, y + h, rr);
+      c.arcTo(x + w, y + h, x, y + h, rr);
+      c.arcTo(x, y + h, x, y, rr);
+      c.arcTo(x, y, x + w, y, rr);
+      c.closePath();
+    }
+    function fillRound(c, x, y, w, h, r, fill) { roundPath(c, x, y, w, h, r); c.fillStyle = fill; c.fill(); }
+    function linGrad(c, x0, y0, x1, y1, stops) {
+      var g = c.createLinearGradient(x0, y0, x1, y1);
+      for (var j = 0; j < stops.length; j++) g.addColorStop(stops[j][0], stops[j][1]);
+      return g;
+    }
+
+    function draw(vis) {
+      var W = 1280, H = 720;
+      var lit = clamp(0.4 + vis.ambient * 0.62, 0.35, 1.25);
+      var win = vis.window, lamp = vis.lamp, scr = vis.screen, warm = vis.warm;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, cssW, cssH);
+      ctx.save();
+      ctx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, -view.ox * dpr * view.scale, -view.oy * dpr * view.scale);
+      ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+
+      // walls
+      var wallBase = mix(vis.wall, vis.wallRight, 0.72);
+      var wallA = scale(vis.wall, 0.78 + lit * 0.24);
+      var wallB = scale(wallBase, 0.66 + lit * 0.26);
+      var wallC = scale(vis.wallRight, 0.62 + lit * 0.28 + lamp * 0.16);
+      ctx.fillStyle = linGrad(ctx, 0, 0, W, 0, [[0, css(wallA)], [0.42, css(scale(wallB, 0.86))], [0.68, css(wallB)], [1, css(wallC)]]);
+      ctx.fillRect(0, 0, W, H);
+      for (var si = 0; si < 16; si++) {
+        ctx.fillStyle = 'rgba(255,255,255,' + (0.015 + (si % 3) * 0.008) + ')';
+        ctx.fillRect(330 + si * 45 + ((si * 37) % 19), 0, 1 + (si % 2), H * 0.76);
+      }
+      var panelG = ctx.createLinearGradient(980, 0, 1280, 0);
+      panelG.addColorStop(0, css(scale(vis.wallRight, 0.42 + lit * 0.25)));
+      panelG.addColorStop(0.5, css(scale(vis.wallRight, 0.58 + lit * 0.32 + lamp * 0.22)));
+      panelG.addColorStop(1, css(scale(vis.wallRight, 0.46 + lit * 0.24 + lamp * 0.26)));
+      ctx.fillStyle = panelG; ctx.fillRect(980, 0, 300, H);
+      ctx.fillStyle = css(scale(vis.wall, 0.38)); ctx.fillRect(976, 0, 5, H);
+      var wg = ctx.createRadialGradient(175, 250, 20, 175, 250, 520);
+      var skyGlow = mix(vis.skyTop, vis.skyBottom, 0.35);
+      wg.addColorStop(0, css(skyGlow, 0.22 * win)); wg.addColorStop(0.5, css(skyGlow, 0.09 * win)); wg.addColorStop(1, css(skyGlow, 0));
+      ctx.fillStyle = wg; ctx.fillRect(0, 0, 760, 560);
+      if (lamp > 0.01) {
+        var lg = ctx.createRadialGradient(1160, 400, 10, 1160, 400, 330);
+        var lampCol = mix(vis.skyBottom, [255, 186, 102], 0.65);
+        lg.addColorStop(0, css(lampCol, 0.46 * lamp)); lg.addColorStop(0.45, css(lampCol, 0.2 * lamp)); lg.addColorStop(1, css(lampCol, 0));
+        ctx.fillStyle = lg; ctx.fillRect(820, 120, 460, 520);
+      }
+
+      // window
+      var wx = 14, wy = 60, ww = 316, wh = 430;
+      fillRound(ctx, wx - 10, wy - 10, ww + 20, wh + 20, 8, css(scale(vis.woodDark, 0.72 + lit * 0.16)));
+      ctx.save();
+      roundPath(ctx, wx, wy, ww, wh, 4); ctx.clip();
+      var sky = linGrad(ctx, wx, wy, wx, wy + wh, [[0, css(vis.skyTop)], [0.55, css(mix(vis.skyTop, vis.skyBottom, 0.62))], [1, css(vis.skyBottom)]]);
+      ctx.fillStyle = sky; ctx.fillRect(wx, wy, ww, wh);
+      var sunCX = wx + ww * vis.sunX, sunCY = wy + wh * vis.sunY, sunR = Math.min(ww, wh) * vis.sunSize;
+      var sunCol = mix(mix(vis.skyBottom, [255, 236, 190], 0.55), [255, 142, 74], warm * 0.7);
+      var sg = ctx.createRadialGradient(sunCX, sunCY, sunR * 0.2, sunCX, sunCY, sunR * 4.2);
+      sg.addColorStop(0, css(sunCol, 0.85 * (0.35 + win * 0.65))); sg.addColorStop(0.25, css(sunCol, 0.28 * (0.3 + win))); sg.addColorStop(1, css(sunCol, 0));
+      ctx.fillStyle = sg; ctx.fillRect(wx, wy, ww, wh);
+      ctx.fillStyle = css(sunCol, 0.95);
+      ctx.beginPath(); ctx.arc(sunCX, sunCY, sunR, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = css(mix(vis.forest, vis.skyBottom, 0.48), 0.8);
+      ctx.beginPath(); ctx.moveTo(wx, wy + wh * 0.74);
+      for (var tx = 0; tx <= 10; tx++) ctx.lineTo(wx + (ww * tx) / 10, wy + wh * (0.66 - 0.05 * Math.sin(tx * 1.7 + 0.4) - (tx % 3) * 0.015));
+      ctx.lineTo(wx + ww, wy + wh); ctx.lineTo(wx, wy + wh); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = css(mix(vis.forest, [12, 24, 22], 0.28), 0.94);
+      var treeBase = wy + wh * 0.94;
+      for (var ti = 0; ti < 7; ti++) {
+        var tcx = wx + ww * (0.04 + ti * 0.16);
+        var th = wh * (0.34 + (ti % 3) * 0.1), tw = ww * (0.13 + (ti % 2) * 0.05);
+        ctx.beginPath();
+        ctx.ellipse(tcx, treeBase - th * 0.68, tw, th * 0.62, 0, 0, Math.PI * 2);
+        ctx.ellipse(tcx + tw * 0.5, treeBase - th * 0.42, tw * 0.72, th * 0.46, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = css(mix(vis.forest, [10, 20, 18], 0.42), 0.9);
+      ctx.fillRect(wx, wy + wh * 0.86, ww, wh * 0.14);
+      ctx.fillStyle = css(scale(vis.woodDark, 0.72 + lit * 0.12));
+      ctx.fillRect(wx + ww / 2 - 6, wy, 12, wh);
+      ctx.fillRect(wx, wy + wh * 0.5 - 5, ww, 10);
+      ctx.fillStyle = linGrad(ctx, wx, wy, wx + ww, wy + wh, [[0, 'rgba(255,255,255,' + (0.12 + win * 0.06) + ')'], [0.35, 'rgba(255,255,255,0.02)'], [1, 'rgba(255,255,255,0)']]);
+      ctx.fillRect(wx, wy, ww, wh);
+      if (vis.rain > 0.02) {
+        for (var ri = 0; ri < 44; ri++) {
+          var rx = wx + ((ri * 71.3) % 1) * ww, ry = wy + ((ri * 53.7) % 1) * wh, rl = 10 + (ri % 5) * 7;
+          ctx.strokeStyle = 'rgba(214,235,244,' + ((0.12 + (ri % 4) * 0.05) * vis.rain) + ')';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 3, ry + rl); ctx.stroke();
+        }
+        for (var di = 0; di < 26; di++) {
+          var dx = wx + ((di * 97.1) % 1) * ww, dy = wy + ((di * 43.9) % 1) * wh;
+          ctx.fillStyle = 'rgba(224,242,250,' + (0.16 * vis.rain) + ')';
+          ctx.beginPath(); ctx.arc(dx, dy, 2 + (di % 3), 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.restore();
+      ctx.strokeStyle = css(scale(vis.woodDark, 0.78 + lit * 0.14)); ctx.lineWidth = 12;
+      roundPath(ctx, wx, wy, ww, wh, 4); ctx.stroke();
+      fillRound(ctx, wx - 22, wy + wh + 4, ww + 44, 20, 4, css(scale(vis.wood, 0.52 + lit * 0.3)));
+      ctx.fillStyle = css(scale(vis.wood, 0.72 + lit * 0.25), 0.55);
+      ctx.fillRect(wx - 18, wy + wh + 5, ww + 36, 4);
+      var blindH = 105;
+      ctx.fillStyle = css(scale(vis.woodDark, 0.62 + lit * 0.14)); ctx.fillRect(wx - 6, 0, ww + 12, blindH);
+      for (var bi = 0; bi < 9; bi++) {
+        var by = 4 + bi * 11.4;
+        ctx.fillStyle = css(mix(scale(vis.wood, 0.46 + lit * 0.22), scale(vis.wallRight, 0.5), 0.35));
+        ctx.fillRect(wx - 4, by, ww + 8, 7.4);
+        ctx.fillStyle = 'rgba(255,244,220,' + (0.09 + win * 0.09) + ')';
+        ctx.fillRect(wx - 4, by + 7.4, ww + 8, 1.6);
+      }
+      ctx.fillStyle = 'rgba(240,230,210,.45)'; ctx.fillRect(wx + ww - 20, 0, 1.4, blindH + 20);
+      if (win > 0.02) {
+        var shaftCol = mix(vis.skyBottom, [255, 236, 196], 0.25 + warm * 0.35);
+        ctx.save();
+        var sh = ctx.createLinearGradient(wx + ww, wy, wx + ww + 520, wy + 460);
+        sh.addColorStop(0, css(shaftCol, 0.2 * win)); sh.addColorStop(0.55, css(shaftCol, 0.075 * win)); sh.addColorStop(1, css(shaftCol, 0));
+        ctx.fillStyle = sh;
+        ctx.beginPath(); ctx.moveTo(wx + ww * 0.45, wy + 40); ctx.lineTo(wx + ww, wy + 120); ctx.lineTo(620, 640); ctx.lineTo(330, 560); ctx.closePath(); ctx.fill();
+        var sh2 = ctx.createLinearGradient(wx + ww, wy + 80, 520, 520);
+        sh2.addColorStop(0, css(shaftCol, (0.13 + warm * 0.07) * win)); sh2.addColorStop(1, css(shaftCol, 0));
+        ctx.fillStyle = sh2;
+        ctx.beginPath(); ctx.moveTo(wx + ww * 0.5, wy + 110); ctx.lineTo(wx + ww, wy + 190); ctx.lineTo(500, 610); ctx.lineTo(360, 560); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+
+      // shelf, books, vase
+      fillRound(ctx, 1000, 505, 300, 16, 3, css(scale(vis.woodDark, 0.7 + lit * 0.2)));
+      ctx.fillStyle = css(scale(vis.wood, 0.62 + lit * 0.3 + lamp * 0.24)); ctx.fillRect(1002, 505, 296, 5);
+      ctx.fillStyle = css(scale(vis.woodDark, 0.38 + lit * 0.12)); ctx.fillRect(1000, 521, 300, 42);
+      var books = [[1008, 44, 13, '#7d4a3d'], [1024, 30, 11, '#3f5560'], [1038, 36, 14, '#9a7a43'], [1064, 20, 10, '#64413f']];
+      for (var bk = 0; bk < books.length; bk++) {
+        var bs = books[bk];
+        fillRound(ctx, bs[0], 505 - bs[1], bs[2], bs[1], 2, css(scale(hexRgb(bs[3]), 0.58 + lit * 0.42 + lamp * 0.34)));
+        ctx.fillStyle = 'rgba(255,240,210,' + (0.08 + lamp * 0.1) + ')';
+        ctx.fillRect(bs[0] + 2, 505 - bs[1] + 5, bs[2] - 4, 2);
+      }
+      fillRound(ctx, 1090, 462, 32, 43, 8, css(scale(mix(vis.wallRight, [220, 196, 164], 0.35), 0.55 + lit * 0.38 + lamp * 0.16)));
+      ctx.strokeStyle = css(scale(vis.woodDark, 0.55 + lit * 0.22)); ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(1106, 462); ctx.lineTo(1098, 414); ctx.moveTo(1106, 462); ctx.lineTo(1116, 402);
+      ctx.moveTo(1098, 414); ctx.lineTo(1088, 398); ctx.moveTo(1116, 402); ctx.lineTo(1130, 392); ctx.stroke();
+      for (var lf = 0; lf < 6; lf++) {
+        ctx.fillStyle = css(scale(vis.forest, 0.5 + lit * 0.36 + lamp * 0.16));
+        ctx.beginPath(); ctx.ellipse(1090 + lf * 7, 396 + (lf % 2) * 10, 9, 4, -0.5 + lf * 0.2, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // desk top
+      var deskTop = [[238, 548], [615, 520], [1280, 566], [1280, 648], [220, 606]];
+      ctx.save();
+      ctx.beginPath(); ctx.moveTo(deskTop[0][0], deskTop[0][1]);
+      for (var dpi = 1; dpi < deskTop.length; dpi++) ctx.lineTo(deskTop[dpi][0], deskTop[dpi][1]);
+      ctx.closePath(); ctx.clip();
+      ctx.fillStyle = linGrad(ctx, 240, 520, 1180, 660, [
+        [0, css(scale(vis.wood, 0.78 + lit * 0.34))], [0.38, css(scale(vis.wood, 0.7 + lit * 0.28))],
+        [0.72, css(scale(vis.wood, 0.58 + lit * 0.22 + lamp * 0.28))], [1, css(scale(vis.wood, 0.5 + lit * 0.2 + lamp * 0.34))]
+      ]);
+      ctx.fillRect(200, 510, 1100, 160);
+      for (var gi = 0; gi < 34; gi++) {
+        var gy = 526 + gi * 3.8;
+        ctx.strokeStyle = 'rgba(28,12,6,' + (0.05 + (gi % 4) * 0.018) + ')';
+        ctx.lineWidth = 0.8 + (gi % 3) * 0.4;
+        ctx.beginPath(); ctx.moveTo(238, gy + (gi % 3) * 1.2);
+        ctx.bezierCurveTo(520, gy - 6 + (gi % 5), 820, gy + 10 - (gi % 4), 1280, gy + 22); ctx.stroke();
+      }
+      var wPool = ctx.createRadialGradient(360, 560, 10, 360, 575, 310);
+      wPool.addColorStop(0, css(mix(vis.skyBottom, vis.skyTop, 0.3), 0.34 * win)); wPool.addColorStop(1, css(vis.skyBottom, 0));
+      ctx.fillStyle = wPool; ctx.fillRect(220, 510, 520, 150);
+      var lPool = ctx.createRadialGradient(1130, 570, 8, 1130, 580, 260);
+      lPool.addColorStop(0, css(mix(vis.skyBottom, [255, 170, 84], 0.7), 0.42 * lamp)); lPool.addColorStop(1, css([255, 170, 84], 0));
+      ctx.fillStyle = lPool; ctx.fillRect(850, 500, 430, 160);
+      var sPool = ctx.createRadialGradient(780, 590, 10, 780, 595, 220);
+      sPool.addColorStop(0, css(mix(vis.screenTop, vis.screenBottom, 0.5), 0.24 * scr)); sPool.addColorStop(1, css(vis.screenTop, 0));
+      ctx.fillStyle = sPool; ctx.fillRect(540, 520, 460, 130);
+      ctx.restore();
+      ctx.beginPath(); ctx.moveTo(220, 606); ctx.lineTo(1280, 648); ctx.lineTo(1280, 676); ctx.lineTo(220, 626); ctx.closePath();
+      ctx.fillStyle = linGrad(ctx, 220, 610, 1180, 680, [[0, css(scale(vis.woodDark, 0.62 + lit * 0.26))], [1, css(scale(vis.woodDark, 0.5 + lit * 0.24 + lamp * 0.16))]]);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,238,206,' + (0.08 + win * 0.08) + ')';
+      ctx.beginPath(); ctx.moveTo(220, 606); ctx.lineTo(1280, 648); ctx.lineTo(1280, 653); ctx.lineTo(220, 611); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = css(scale(vis.woodDark, 0.46 + lit * 0.18)); ctx.fillRect(257, 628, 26, 92); ctx.fillRect(996, 666, 26, 54);
+      ctx.fillStyle = css(scale(vis.woodDark, 0.68 + lit * 0.2 + lamp * 0.12)); ctx.fillRect(257, 628, 8, 92);
+
+      // monitor
+      var mx = 622, my = 268, mw = 304, mh = 238;
+      ctx.fillStyle = css(scale([190, 180, 166], 0.5 + lit * 0.42 + lamp * 0.2));
+      roundPath(ctx, mx + mw / 2 - 19, my + mh - 4, 38, 64, 6); ctx.fill();
+      ctx.fillStyle = css(scale([210, 200, 188], 0.56 + lit * 0.4 + lamp * 0.18));
+      roundPath(ctx, mx + mw / 2 - 74, my + mh + 54, 148, 16, 6); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,.24)'; roundPath(ctx, mx + mw / 2 - 74, my + mh + 65, 148, 5, 3); ctx.fill();
+      fillRound(ctx, mx - 8, my - 8, mw + 16, mh + 16, 12, css(scale([26, 28, 30], 0.65 + lit * 0.32 + lamp * 0.18)));
+      ctx.strokeStyle = 'rgba(255,255,255,' + (0.08 + scr * 0.08) + ')'; ctx.lineWidth = 1.4;
+      roundPath(ctx, mx - 7, my - 7, mw + 14, mh + 14, 12); ctx.stroke();
+      ctx.save();
+      roundPath(ctx, mx, my, mw, mh, 5); ctx.clip();
+      var sn = clamp(vis.screenNight || 0, 0, 1);
+      var scrAmt = clamp(scr, 0, 1);
+      var sTop = mix(vis.screenTop, [10, 14, 22], (1 - scrAmt) * 0.78);
+      var sBot = mix(vis.screenBottom, [10, 14, 22], (1 - scrAmt) * 0.78);
+      ctx.fillStyle = linGrad(ctx, mx, my, mx, my + mh, [[0, css(sTop)], [0.55, css(mix(sTop, sBot, 0.6))], [1, css(sBot)]]);
+      ctx.fillRect(mx, my, mw, mh);
+      if (scrAmt > 0.015) {
+        var sSunX = mx + mw * (0.56 + 0.08 * sn), sSunY = my + mh * (0.28 - 0.05 * sn), sR = mw * 0.055;
+        var daySun = [255, 246, 214], nightSun = [226, 236, 255];
+        var sunCol = mix(daySun, nightSun, sn);
+        var sGlow = ctx.createRadialGradient(sSunX, sSunY, sR * 0.3, sSunX, sSunY, sR * 4);
+        sGlow.addColorStop(0, css(sunCol, 0.8 * scrAmt)); sGlow.addColorStop(1, css(sunCol, 0));
+        ctx.fillStyle = sGlow; ctx.fillRect(mx, my, mw, mh * 0.6);
+        ctx.fillStyle = css(mix(mix([255, 244, 216], [232, 240, 255], sn), sBot, 0.1), 0.95);
+        ctx.beginPath(); ctx.arc(sSunX, sSunY, sR, 0, Math.PI * 2); ctx.fill();
+        var mCol1 = mix([92, 118, 148], [30, 52, 88], sn), mCol2 = mix([52, 86, 88], [18, 32, 58], sn);
+        ctx.fillStyle = css(mix(mCol1, sTop, 0.28));
+        ctx.beginPath(); ctx.moveTo(mx - 4, my + mh * 0.64); ctx.lineTo(mx + mw * 0.16, my + mh * 0.48); ctx.lineTo(mx + mw * 0.32, my + mh * 0.56); ctx.lineTo(mx + mw * 0.55, my + mh * 0.28); ctx.lineTo(mx + mw * 0.68, my + mh * 0.45); ctx.lineTo(mx + mw * 0.82, my + mh * 0.38); ctx.lineTo(mx + mw + 4, my + mh * 0.6); ctx.lineTo(mx + mw + 4, my + mh + 4); ctx.lineTo(mx - 4, my + mh + 4); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = css(mix([232, 240, 248], sTop, 0.16 + 0.39 * sn), 0.82);
+        ctx.beginPath(); ctx.moveTo(mx + mw * 0.55, my + mh * 0.28); ctx.lineTo(mx + mw * 0.48, my + mh * 0.405); ctx.lineTo(mx + mw * 0.55, my + mh * 0.38); ctx.lineTo(mx + mw * 0.62, my + mh * 0.42); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = css(mix(mCol2, sBot, 0.16));
+        ctx.beginPath(); ctx.moveTo(mx - 4, my + mh * 0.6); ctx.lineTo(mx + mw * 0.18, my + mh * 0.52); ctx.lineTo(mx + mw * 0.34, my + mh * 0.6); ctx.lineTo(mx + mw * 0.5, my + mh * 0.52); ctx.lineTo(mx + mw * 0.7, my + mh * 0.62); ctx.lineTo(mx + mw * 0.88, my + mh * 0.55); ctx.lineTo(mx + mw + 4, my + mh * 0.62); ctx.lineTo(mx + mw + 4, my + mh + 4); ctx.lineTo(mx - 4, my + mh + 4); ctx.closePath(); ctx.fill();
+        var lakeY = my + mh * 0.68;
+        ctx.fillStyle = linGrad(ctx, mx, lakeY, mx, my + mh, [[0, css(vis.screenWater)], [1, css(mix(vis.screenWater, mCol2, 0.42))]]);
+        ctx.fillRect(mx, lakeY, mw, mh * 0.32);
+        ctx.fillStyle = css(mix(sTop, [255, 255, 255], 0.2), 0.22 * scrAmt);
+        for (var lr = 0; lr < 5; lr++) ctx.fillRect(mx + mw * 0.28, lakeY + 8 + lr * 9, mw * (0.24 - lr * 0.025), 2.4);
+        ctx.fillStyle = css(mix([30, 64, 46], [10, 22, 38], sn), 0.86);
+        for (var pn = 0; pn < 16; pn++) {
+          var ppx = mx + 8 + pn * 19, pph = 20 + (pn % 4) * 7;
+          ctx.beginPath(); ctx.moveTo(ppx, lakeY); ctx.lineTo(ppx + 7, lakeY - pph); ctx.lineTo(ppx + 14, lakeY); ctx.closePath(); ctx.fill();
+        }
+      } else {
+        ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fillRect(mx + 20, my + 24, mw - 70, 3);
+      }
+      if (scrAmt < 0.985) {
+        ctx.fillStyle = 'rgba(10,14,22,' + ((1 - scrAmt) * 0.86) + ')';
+        ctx.fillRect(mx, my, mw, mh);
+      }
+      ctx.fillStyle = linGrad(ctx, mx, my, mx + mw, my + mh, [[0, 'rgba(255,255,255,.1)'], [0.4, 'rgba(255,255,255,0)']]);
+      ctx.fillRect(mx, my, mw, mh);
+      ctx.restore();
+
+      // notebook
+      ctx.save(); ctx.translate(300, 572); ctx.rotate(-0.08);
+      fillRound(ctx, 0, 0, 138, 34, 4, css(scale(mix(vis.woodDark, [220, 200, 170], 0.3), 0.58 + lit * 0.34)));
+      ctx.fillStyle = 'rgba(255,246,222,.16)'; ctx.fillRect(6, 4, 126, 3);
+      ctx.restore();
+      // pen cup
+      var cupX = 520, cupY = 452;
+      fillRound(ctx, cupX, cupY + 18, 48, 56, 9, css(scale(mix(vis.wood, vis.wallRight, 0.45), 0.55 + lit * 0.35)));
+      ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.fillRect(cupX + 4, cupY + 24, 40, 3);
+      var penCols = ['#c9a76a', '#3a4852', '#8a5f42', '#d9d3c4'];
+      for (var pi = 0; pi < 4; pi++) {
+        ctx.save(); ctx.translate(cupX + 10 + pi * 9, cupY + 26); ctx.rotate(-0.2 + pi * 0.13);
+        ctx.fillStyle = css(scale(hexRgb(penCols[pi]), 0.62 + lit * 0.38));
+        ctx.fillRect(-2, -54, 4, 56); ctx.restore();
+      }
+      // keyboard
+      ctx.save(); ctx.translate(560, 524); ctx.rotate(0.03);
+      fillRound(ctx, 0, 0, 248, 62, 9, css(scale([42, 44, 45], 0.7 + lit * 0.34 + lamp * 0.1)));
+      ctx.fillStyle = 'rgba(255,238,206,' + (0.08 + lit * 0.1) + ')'; roundPath(ctx, 3, 3, 242, 8, 4); ctx.fill();
+      for (var row = 0; row < 4; row++) {
+        for (var col = 0; col < 12; col++) {
+          var kx = 8 + col * 19.6 + (row === 0 ? 4 : 0), ky = 12 + row * 11.4, kw = row === 0 ? 15 : 16.4;
+          var kc = mix([150, 140, 122], [82, 78, 70], (row + col) % 2 ? 0.42 : 0.1);
+          fillRound(ctx, kx, ky, kw, 8.2, 2.4, css(scale(kc, 0.42 + lit * 0.5 + lamp * 0.18)));
+          ctx.fillStyle = 'rgba(255,246,224,' + (0.1 + lit * 0.08) + ')'; ctx.fillRect(kx + 2, ky + 1, kw - 4, 1.5);
+        }
+      }
+      fillRound(ctx, 30, 56, 188, 4, 2, css(scale([104, 98, 88], 0.54 + lit * 0.42 + lamp * 0.16)));
+      ctx.restore();
+      // mouse
+      ctx.save(); ctx.translate(806, 548); ctx.rotate(-0.18);
+      ctx.fillStyle = 'rgba(8,10,12,.34)'; ctx.beginPath(); ctx.ellipse(4, 14, 34, 15, 0.1, 0, Math.PI * 2); ctx.fill();
+      var mg = linGrad(ctx, 0, -18, 0, 18, [[0, css(scale([116, 110, 100], 0.66 + lit * 0.38 + lamp * 0.2))], [1, css(scale([58, 54, 50], 0.66 + lit * 0.32))]]);
+      ctx.fillStyle = mg; ctx.beginPath(); ctx.ellipse(0, 0, 32, 18, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,245,225,.18)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(0, -16); ctx.lineTo(0, 0); ctx.stroke();
+      ctx.restore();
+
+      // chair
+      ctx.fillStyle = css(scale([13, 16, 19], 0.72 + lit * 0.32));
+      ctx.beginPath(); ctx.moveTo(365, 438);
+      ctx.quadraticCurveTo(470, 430, 520, 520); ctx.quadraticCurveTo(548, 590, 570, 720);
+      ctx.lineTo(360, 720); ctx.quadraticCurveTo(342, 570, 365, 438); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(150,170,180,' + (0.12 + win * 0.1) + ')'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(388, 452); ctx.quadraticCurveTo(470, 462, 512, 548); ctx.stroke();
+      ctx.strokeStyle = css(scale([22, 24, 26], 0.7 + lit * 0.3)); ctx.lineWidth = 12; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(410, 582); ctx.lineTo(590, 594); ctx.stroke();
+      ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(590, 594); ctx.lineTo(640, 682); ctx.stroke();
+
+      // mushroom lamp
+      var lampCX = 1164, shelfY = 505;
+      if (lamp > 0.01) {
+        var lGlow = ctx.createRadialGradient(lampCX, shelfY - 92, 8, lampCX, shelfY - 92, 210);
+        lGlow.addColorStop(0, 'rgba(255,198,124,' + Math.min(0.72, 0.52 * lamp) + ')');
+        lGlow.addColorStop(0.35, 'rgba(255,170,84,' + Math.min(0.32, 0.22 * lamp) + ')');
+        lGlow.addColorStop(1, 'rgba(255,150,60,0)');
+        ctx.fillStyle = lGlow; ctx.fillRect(920, 260, 360, 360);
+      }
+      fillRound(ctx, lampCX - 28, shelfY - 12, 56, 14, 5, css(scale([62, 48, 36], 0.62 + lit * 0.36 + lamp * 0.2)));
+      var stemG = linGrad(ctx, lampCX - 10, 0, lampCX + 10, 0, [
+        [0, css(scale([116, 88, 62], 0.56 + lit * 0.34 + lamp * 0.2))],
+        [0.5, css(scale([224, 196, 154], 0.5 + lit * 0.3 + lamp * 0.42))],
+        [1, css(scale([86, 64, 46], 0.56 + lit * 0.34 + lamp * 0.16))]
+      ]);
+      ctx.fillStyle = stemG;
+      ctx.beginPath(); ctx.moveTo(lampCX - 13, shelfY - 14); ctx.quadraticCurveTo(lampCX - 10, shelfY - 62, lampCX - 20, shelfY - 84);
+      ctx.lineTo(lampCX + 20, shelfY - 84); ctx.quadraticCurveTo(lampCX + 10, shelfY - 60, lampCX + 13, shelfY - 14); ctx.closePath(); ctx.fill();
+      var capBase = mix([236, 208, 170], [255, 216, 158], 0.5);
+      var capG = ctx.createRadialGradient(lampCX - 22, shelfY - 110, 6, lampCX, shelfY - 96, 96);
+      if (lamp > 0.01) {
+        capG.addColorStop(0, css(mix(capBase, [255, 238, 198], 0.6), 0.95));
+        capG.addColorStop(0.55, css(capBase, 0.95));
+        capG.addColorStop(1, css(scale(capBase, 0.62 + lamp * 0.14), 0.98));
+      } else {
+        capG.addColorStop(0, css(scale(capBase, 0.46 + lit * 0.2)));
+        capG.addColorStop(1, css(scale(capBase, 0.32 + lit * 0.16)));
+      }
+      ctx.fillStyle = capG;
+      ctx.beginPath(); ctx.moveTo(lampCX - 52, shelfY - 82);
+      ctx.bezierCurveTo(lampCX - 50, shelfY - 134, lampCX - 22, shelfY - 146, lampCX, shelfY - 146);
+      ctx.bezierCurveTo(lampCX + 24, shelfY - 146, lampCX + 52, shelfY - 132, lampCX + 54, shelfY - 82);
+      ctx.quadraticCurveTo(lampCX, shelfY - 70, lampCX - 52, shelfY - 82); ctx.closePath(); ctx.fill();
+      if (lamp > 0.01) {
+        ctx.fillStyle = 'rgba(255,240,206,' + (0.38 * lamp) + ')';
+        ctx.beginPath(); ctx.ellipse(lampCX, shelfY - 82, 46, 8, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(255,250,236,.24)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(lampCX - 40, shelfY - 120); ctx.quadraticCurveTo(lampCX - 12, shelfY - 138, lampCX + 16, shelfY - 134); ctx.stroke();
+
+      var vg = ctx.createRadialGradient(640, 350, 200, 640, 360, 780);
+      vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(0.72, 'rgba(0,0,0,0.08)'); vg.addColorStop(1, 'rgba(0,0,0,0.42)');
+      ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+    function paint() {
+      if (!ctx) return;
+      var t0 = nowMs();
+      draw(current);
+      var dt = nowMs() - t0;
+      paintLast = dt; paintCount++; paintTotal += dt; if (dt > paintMax) paintMax = dt;
+      paintTimes.push(dt); if (paintTimes.length > 240) paintTimes.shift();
+    }
+
+    applyText();
     syncControls();
+    announce('');
+    range.addEventListener('input', function () {
+      var v = Number(range.value);
+      if (!isFinite(v)) return;
+      state.brightness = clamp(v, cfg.minBrightness, cfg.maxBrightness);
+      retarget('');
+    });
+
+    var ro = null, roLayout = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(function () { resize(); });
+      ro.observe(stage);
+      ro.observe(root);
+    }
+    var onWinResize = function () { resize(); };
+    window.addEventListener('resize', onWinResize);
+    container.appendChild(root);
+
+    function layoutRoot() {
+      var cw = container.clientWidth || root.clientWidth || 320;
+      if (standalone) {
+        root.classList.toggle('msg-compact', cw < 660);
+        root.classList.remove('msg-tight');
+        root.classList.remove('msg-fixed');
+        root.style.aspectRatio = '';
+        root.style.height = '';
+        return;
+      }
+      var compact = cw < 660;
+      var rootH = hasHostHeight ? container.clientHeight : cw * 9 / 16;
+      root.classList.toggle('msg-compact', compact);
+      root.classList.toggle('msg-tight', !compact && rootH < 560);
+      root.classList.toggle('msg-fixed', hasHostHeight);
+      if (!compact) {
+        if (hasHostHeight) {
+          root.style.aspectRatio = '';
+          root.style.height = '100%';
+        } else {
+          root.style.height = 'auto';
+          root.style.aspectRatio = '16 / 9';
+        }
+      } else {
+        root.style.aspectRatio = '';
+        root.style.height = hasHostHeight ? '100%' : 'auto';
+      }
+    }
+    layoutRoot();
+    if (typeof ResizeObserver !== 'undefined') {
+      roLayout = new ResizeObserver(function () { layoutRoot(); resize(); });
+      roLayout.observe(container);
+    }
     resize();
-  </script>
+
+    function destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      if (ro) ro.disconnect();
+      if (roLayout) roLayout.disconnect();
+      ro = null; roLayout = null;
+      window.removeEventListener('resize', onWinResize);
+      if (motionQuery) {
+        if (motionQuery.removeEventListener) motionQuery.removeEventListener('change', onMotionChange);
+        else if (motionQuery.removeListener) motionQuery.removeListener(onMotionChange);
+      }
+      if (root.parentNode) root.parentNode.removeChild(root);
+      while (container.firstChild) container.removeChild(container.firstChild);
+      for (var s = 0; s < saved.length; s++) container.appendChild(saved[s]);
+      saved = [];
+      if (instances.get(container) === handle) instances.delete(container);
+    }
+    function update(next) {
+      cfg = buildConfig(isPlain(next) ? next : null, cfg);
+      buildCards();
+      applyText();
+      state.modeId = modeById(state.modeId).id;
+      state.brightness = clamp(state.brightness, cfg.minBrightness, cfg.maxBrightness);
+      retarget('');
+      if (standalone) document.title = cfg.documentTitle;
+      layoutRoot();
+      resize();
+    }
+    var handle = {
+      destroy: destroy,
+      update: update,
+      getConfig: function () { return cloneConfig(cfg); },
+      getState: function () { return { modeId: state.modeId, brightness: state.brightness, lampOn: state.lampOn, screenOn: state.screenOn }; },
+      selectMode: function (id) { selectMode(id, true); },
+      resetMetrics: function () { paintCount = 0; paintTotal = 0; paintMax = 0; paintLast = 0; paintTimes = []; },
+      getMetrics: function () { var sorted = paintTimes.slice().sort(function (a, b) { return a - b; }); var p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0; return { width: cssW, height: cssH, dpr: dpr, rafActive: !!raf, paintCount: paintCount, lastPaintMs: paintLast, avgPaintMs: paintCount ? paintTotal / paintCount : 0, maxPaintMs: paintMax, p95PaintMs: p95 }; }
+    };
+    return handle;
+  }
+
+  function mountEffect(el, opts) {
+    if (typeof el === 'string') el = document.querySelector(el);
+    if (!el || el.nodeType !== 1) throw new TypeError('mountEffect: container must be an Element or valid selector');
+    if (instances.has(el)) {
+      try { instances.get(el).destroy(); } catch (e) { /* ignore */ }
+    }
+    var standalone = el.hasAttribute('data-dada-standalone') && standaloneEligible(el);
+    var inst = createInstance(el, opts, standalone);
+    instances.set(el, inst);
+    return {
+      destroy: function () { inst.destroy(); },
+      update: function (next) { inst.update(next); },
+      getConfig: function () { return inst.getConfig(); },
+      getState: function () { return inst.getState(); },
+      selectMode: function (id) { inst.selectMode(id); },
+      resetMetrics: function () { inst.resetMetrics(); },
+      getMetrics: function () { return inst.getMetrics(); }
+    };
+  }
+
+  function standaloneEligible(marker) {
+    if (!marker || !document.body) return false;
+    var allowed = 0;
+    for (var i = 0; i < document.body.children.length; i++) {
+      var ch = document.body.children[i];
+      if (ch === marker) { allowed++; continue; }
+      if (ch.tagName === 'SCRIPT' || ch.tagName === 'STYLE') continue;
+      return false;
+    }
+    return allowed === 1;
+  }
+
+  window.mountEffect = mountEffect;
+  if (window.EFFECT_CONFIG && isPlain(window.EFFECT_CONFIG)) {
+    window.EFFECT_CONFIG = cloneConfig(buildConfig(window.EFFECT_CONFIG, DEFAULTS));
+  }
+  var marker = document.querySelector('[data-dada-standalone]');
+  if (standaloneEligible(marker)) {
+    var handle = mountEffect(marker);
+    document.title = handle.getConfig().documentTitle;
+    window.__dadaEffectHandle = handle;
+  }
+})();
+</script>
 </body>
 </html>
