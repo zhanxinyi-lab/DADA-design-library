@@ -1196,6 +1196,7 @@
           state = "closed";
           applyCopy();
           resetClosed();
+          if (reduced) paintFinal();
         }
 
         function replay() {
@@ -1281,6 +1282,13 @@
           if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
           var target = event.target;
           if (target && target.closest && target.closest("input, textarea, select, [contenteditable='true']")) return;
+          var active = document.activeElement;
+          var inRoot = !!((target && root.contains(target)) || (active && root.contains(active)));
+          /* 嵌入宿主：目标与焦点都不在效果根节点内时完全不响应，不劫持宿主键盘 */
+          if (!standaloneHost && !inRoot) return;
+          /* 宿主交互控件（按钮/链接/summary 等）交给其原生 Enter/空格激活 */
+          if (target && target.closest && !root.contains(target) &&
+              target.closest("button, a, summary, [role='button'], [role='link']")) return;
           var key = event.key;
           if (key !== "Enter" && key !== " " && key !== "r" && key !== "R") return;
           if ((key === "Enter" || key === " ") && target && target.closest &&

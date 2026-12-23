@@ -59,13 +59,13 @@
   - `destroy()` 幂等：取消 rAF、`clearTimeout`、移除 `window resize/keydown`、`matchMedia change`、stage/button/pointer 全部事件监听，移除自建 DOM，不残留计时器或帧循环。
   - 同一容器重复挂载先销毁旧实例；不同容器互不影响；旧 handle 的 `destroy()` 不会误删新实例。
   - 只操作传入的 `el`：不写 `html/body` 样式、不占用全局 `id`、不查询或修改宿主 `#app`。所有 CSS 作用域在 `.oes-root` 下（独立页样式限定 `html.oes-standalone`）。
-- 输入：`pointerdown/pointerup` 点击/触摸（位移 < 12px 才触发）、键盘 Enter / 空格 / R；`touch-action: pan-y`，不 `preventDefault` touchmove，不劫持纵向滚动。
+- 输入：`pointerdown/pointerup` 点击/触摸（位移 < 12px 才触发）、键盘 Enter / 空格 / R；`touch-action: pan-y`，不 `preventDefault` touchmove，不劫持纵向滚动。嵌入态下快捷键仅在事件目标或焦点位于效果根节点内时响应，宿主按钮/链接/summary 等控件保留原生 Enter/空格激活，宿主控件上的 R 不触发效果。
 - 窄屏：360×640、390×844、430×932 实测无横向溢出、无文字与按钮重叠，信封完整可点；嵌入宿主自定义宽度（360px）正常。
-- 减少动态效果：`prefers-reduced-motion: reduce` 初始直接显示贴好终态且不排 rAF；运行期切 reduce 立即停帧并显示终态；destroy 后移除 `matchMedia` 监听。
+- 减少动态效果：`prefers-reduced-motion: reduce` 初始直接显示贴好终态且不排 rAF；运行期切 reduce 立即停帧并显示终态；reduce 下 `update()` 应用新配置后仍保持贴好终态；destroy 后移除 `matchMedia` 监听。
 
 ## 性能实测
 
-测试环境：Playwright 无头 Chromium，1280×800，`performance.now()` 采样连续 rAF 帧渲染耗时（帧内仅更新 12 个贴纸 transform/opacity 与封口 transform，无 Canvas filter / shadowBlur / SVG filter）。自动播放 + 4 次 replay 实测：frames 1491、avgMs 0.071、maxMs 0.4、p95Ms 0.2，平均帧间隔 16.666ms（目标单帧 ≤ 8ms）。动画结束自动停 rAF（idle rAF = 0）。完整证据见 QA 目录 `verification.md` 与 `automation_results.json`。
+测试环境：Playwright 无头 Chromium，1280×800，`performance.now()` 采样连续 rAF 帧渲染耗时（帧内仅更新 12 个贴纸 transform/opacity 与封口 transform，无 Canvas filter / shadowBlur / SVG filter）。自动播放 + 4 次 replay 实测：frames 1492、avgMs 0.081、maxMs 2.4、p95Ms 0.2，平均帧间隔 16.666ms（目标单帧 ≤ 8ms）。动画结束自动停 rAF（idle rAF = 0）。完整证据见 QA 目录 `verification.md` 与 `automation_results.json`。
 
 ## 操作
 
