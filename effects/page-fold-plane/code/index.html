@@ -110,8 +110,8 @@
       "use strict";
 
       var BLUE = "#0f2cf6";
-      var COLS = 4;
-      var ROWS = 6;
+      var COLS = 8;
+      var ROWS = 12;
       var STRING_LIMITS = {
         pageTitle: 60,
         brand: 24,
@@ -149,7 +149,12 @@
         statusDone: "纸飞机已飞抵分享终点，活动彩蛋达成。",
         durationMs: 4600
       });
-      window.DEFAULT_CONFIG = DEFAULT_CONFIG;
+      Object.defineProperty(window, "DEFAULT_CONFIG", {
+        value: DEFAULT_CONFIG,
+        writable: false,
+        configurable: false,
+        enumerable: true
+      });
 
       function isPlainObject(v) {
         if (v === null || typeof v !== "object") return false;
@@ -282,13 +287,16 @@
 
       var instances = new WeakMap();
 
-      function mountEffect(el, opts) {
+      function mountEffect(el, opts, internalAuto) {
         if (!el || el.nodeType !== 1) throw new TypeError("mountEffect requires an element");
         var old = instances.get(el);
         if (old) old.destroy();
 
         var config = buildConfig(opts);
-        var standalone = !!document.querySelector("[data-dada-standalone]");
+        var standalone = document.documentElement.hasAttribute("data-dada-standalone");
+        var canUseAt = standalone && internalAuto === true;
+        var previousTitle = document.title;
+        var appliedTitle = null;
         var destroyed = false;
         var progress = 0;
         var raf = 0;
@@ -299,6 +307,8 @@
         var ptr = null;
         var lastPointerAt = -10000;
         var metrics = { samples: [], frames: 0, paints: 0 };
+        var lastVw = -1;
+        var lastVh = -1;
 
         var root = document.createElement("div");
         root.className = "pfp-root";
@@ -339,8 +349,12 @@
         var sheet = document.createElement("canvas");
         var sheetCtx = sheet.getContext("2d");
         var motion = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+        var resizeObserver = null;
 
-        if (standalone) document.title = config.pageTitle;
+        if (standalone) {
+          appliedTitle = config.pageTitle;
+          document.title = appliedTitle;
+        }
 
         function reduced() {
           return !!(motion && motion.matches);
@@ -410,30 +424,53 @@
           return { x: x, y: y, w: w, h: h, s: s, gap: gap };
         }
 
-        function localPoint(u, v, bend, morph, page) {
+        function planLocal(u, v, pose, page) {
           var W = page.w;
           var H = page.h;
           var x = (u - 0.5) * W;
           var y = (0.5 - v) * H;
           var z = 0;
-          if (u > 0.5) {
-            var ang = bend * 1.05;
-            var dx = x;
-            x = Math.cos(ang) * dx;
-            z = Math.sin(ang) * dx;
+          var theta = pose.foldAngle;
+          if (theta > 0.0001) {
+            var diagL = Math.hypot(W, H);
+            var axv = W / diagL;
+            var ayv = H / diagL;
+            var nxv = ayv;
+            var nyv = -axv;
+            var t = x * nxv + y * nyv;
+            var along = x * axv + y * ayv;
+            if (t > 0) {
+              var curlSpan = W * 0.45;
+              var a = theta * smooth(clamp(t / curlSpan, 0, 1));
+              var rc = t * Math.cos(a);
+              var rz = t * Math.sin(a) * 0.85;
+              x = along * axv + rc * nxv;
+              y = along * ayv + rc * nyv;
+              z = rz;
+            }
           }
+          return [x, y, z];
+        }
+
+        function localPoint(u, v, pose, page) {
+          var W = page.w;
+          var H = page.h;
+          var fp = planLocal(u, v, pose, page);
+          var x = fp[0];
+          var y = fp[1];
+          var z = fp[2];
           var side = (u - 0.5) * 2;
           var s = Math.abs(side);
           var back = v;
           var unit = Math.min(W, H);
           var length = unit * 0.56;
-          var wing = unit * 0.36;
-          var tip = 0.72;
-          var width = back < tip ? back / tip : 1 - (back - tip) * 0.35;
+          var wing = unit * 0.34;
+          var tip = 0.78;
+          var width = back < tip ? back / tip : 1 - (back - tip) * 0.30;
           var dxn = (0.46 - back) * length - s * length * 0.16 * Math.max(0, back - 0.2);
           var dyn = (side < 0 ? -1 : 1) * s * wing * 0.5 * width;
           var dzn = (1 - s) * unit * 0.025 - s * wing * 0.06 * width;
-          return [lerp(x, dxn, morph), lerp(y, dyn, morph), lerp(z, dzn, morph)];
+          return [lerp(x, dxn, pose.morph), lerp(y, dyn, pose.morph), lerp(z, dzn, pose.morph)];
         }
 
         function rotate(p, rx, ry, rz) {
@@ -454,28 +491,55 @@
         }
 
         function poseOf(p, box, vw, vh) {
-          var fold = clamp(p / 0.24, 0, 1);
-          var bend = smooth(clamp(fold / 0.45, 0, 1));
-          var morph = smooth(clamp((fold - 0.4) / 0.6, 0, 1));
-          var aim = smooth(clamp((fold - 0.35) / 0.65, 0, 1));
-          var fly = smooth(clamp((p - 0.64) / 0.29, 0, 1));
-          var endX = box.x + box.w * 0.48 - vw / 2;
-          var endY = box.y + box.h * 0.58 - vh / 2;
+          var fold = clamp(p / 0.20, 0, 1);
+          var foldAmt = smooth(fold);
+          var foldAngle = smooth(clamp(p / 0.18, 0, 1)) * 2.75;
+          var morph = smooth(clamp((p - 0.155) / 0.115, 0, 1));
+          var aim = smooth(clamp((p - 0.02) / 0.25, 0, 1));
+          var flyT = clamp((p - 0.64) / 0.20, 0, 1);
+          var fly = smooth(flyT);
+          var drop = smooth(clamp((p - 0.93) / 0.05, 0, 1));
+          var endX = box.x + box.w * 0.42 - vw / 2;
+          var endY = box.y + box.h * 0.48 - vh / 2;
           var unit = Math.min(vw, vh);
+          var margin = Math.max(8, Math.min(20, vw * 0.045));
+          var sx = box.x - box.gap - box.s;
+          var avail = Math.max(40, sx - margin * 2 - 8);
+          var holdScale = clamp(avail / (0.70 * unit), 0.42, 1);
           var land = clamp(Math.min(box.w, box.h) * 0.9 / (unit * 0.7), 0.05, 0.16);
-          var holdX = -vw * 0.35 * morph;
-          var holdY = vh * 0.10 * morph;
+          var hoverScale = clamp(land * 1.75, 0.12, 0.34);
+          var holdX = (margin + 6) - (-0.40 * unit * holdScale) - vw / 2;
+          var holdY = vh * 0.18;
+          var foldOx = -vw * 0.08 * foldAmt;
+          var foldOy = vh * 0.16 * foldAmt;
+          var baseOx = lerp(foldOx, holdX, morph);
+          var baseOy = lerp(foldOy, holdY, morph);
+          var baseS = lerp(lerp(1, 0.58, foldAmt), holdScale, morph);
+          var hoverX = sx + box.s * 0.55 - vw / 2;
+          var hoverY = Math.max(14, box.y - 8) - vh / 2;
+          var midX = baseOx + (hoverX - baseOx) * 0.16;
+          var midY = Math.min(baseOy, hoverY) - vh * 0.12;
+          var hoverOx = quad(baseOx, midX, hoverX, fly);
+          var hoverOy = quad(baseOy, midY, hoverY, fly);
+          var ox = lerp(hoverOx, endX, drop);
+          var oy = lerp(hoverOy, endY, drop);
+          var s = lerp(lerp(baseS, hoverScale, fly), land, drop);
+          var rotBase = 0.48 * aim * (1 - fly * 0.55);
+          var foldRot = smooth(clamp(p / 0.16, 0, 1)) * 0.55;
           return {
             fold: fold,
-            bend: bend,
+            foldAmt: foldAmt,
+            foldAngle: foldAngle,
+            bend: foldAmt,
             morph: morph,
             fly: fly,
-            rx: 0.18 * aim,
-            ry: -0.12 * aim,
-            rz: 0.48 * aim * (1 - fly * 0.45),
-            s: lerp(1, land, fly),
-            ox: quad(holdX, holdX + (endX - holdX) * 0.2, endX, fly),
-            oy: quad(holdY, holdY + (endY - holdY) * 0.2, endY, fly)
+            drop: drop,
+            rx: 0.18 * aim + 0.20 * foldAmt * (1 - morph),
+            ry: -0.12 * aim + 0.24 * foldAmt * (1 - morph),
+            rz: Math.max(rotBase, foldRot * (1 - morph)),
+            s: s,
+            ox: ox,
+            oy: oy
           };
         }
 
@@ -499,6 +563,10 @@
           if (!front && !texturedBack) {
             ctx.fillStyle = "#e4e0d8";
             ctx.fill();
+            if (shade > 0.03) {
+              ctx.fillStyle = "rgba(40, 40, 48, " + shade + ")";
+              ctx.fill();
+            }
             return;
           }
           ctx.fillStyle = "#f6f6f4";
@@ -567,7 +635,7 @@
           ctx.lineTo(x, y + h * 0.74);
           ctx.closePath();
           ctx.stroke();
-          var arrive = smooth(clamp((p - 0.9) / 0.1, 0, 1));
+          var arrive = smooth(clamp((p - 0.94) / 0.06, 0, 1));
           var tx = x + w * 0.04;
           var ty = y + h + Math.max(3, h * 0.08);
           var labelPx = Math.max(13, Math.round(w * 0.15));
@@ -608,6 +676,8 @@
           var rect = canvas.getBoundingClientRect();
           var vw = Math.max(1, rect.width);
           var vh = Math.max(1, rect.height);
+          lastVw = vw;
+          lastVh = vh;
           var dpr = Math.min(2, window.devicePixelRatio || 1);
           var bw = Math.max(1, Math.round(vw * dpr));
           var bh = Math.max(1, Math.round(vh * dpr));
@@ -627,7 +697,7 @@
           ensureSheet(Math.round(page.w * dpr), Math.round(page.h * dpr));
           var camZ = Math.max(vw, vh) * 2.6;
           function place(u, v) {
-            var local = localPoint(u, v, pose.bend, pose.morph, page);
+            var local = localPoint(u, v, pose, page);
             var pr = project(local, pose, camZ);
             return {
               x: vw / 2 + pr.x + pose.ox,
@@ -661,7 +731,7 @@
             ctx.restore();
           }
 
-          var cover = ax > box.x - box.w * 0.2 && ax < box.x + box.w && ay > box.y - box.h && ay < box.y + box.h * 1.15 && pose.fly > 0.72;
+          var cover = ax > box.x - box.w * 0.2 && ax < box.x + box.w && ay > box.y - box.h && ay < box.y + box.h * 1.15 && pose.drop > 0.55;
           if (!cover) drawTarget(box, p);
 
           var tris = [];
@@ -696,21 +766,48 @@
             var light = (nx / nl) * -0.15 + (ny / nl) * 0.35 + (nz / nl) * -0.9;
             var front = nz < 0;
             var planePhase = pose.morph > 0.55;
-            var shade = front ? clamp(0.16 - light * 0.35, 0, 0.18) : (planePhase ? clamp(0.13 - light * 0.12, 0.02, 0.16) : 0);
+            var shade = front ? clamp(0.16 - light * 0.35, 0, 0.18) : (planePhase ? clamp(0.13 - light * 0.12, 0.02, 0.16) : (pose.foldAngle > 0.05 ? clamp(0.06 + pose.foldAngle * 0.05, 0.04, 0.18) : 0));
+            if (planePhase) {
+              var cu = (p0.tu + p1.tu + p2.tu) / (3 * sheet.width);
+              shade = clamp(shade + (cu < 0.5 ? 0.055 : -0.015), 0.01, 0.30);
+            }
             if (front && p0.lx > 2 && pose.morph < 0.2) shade = Math.max(shade, pose.bend * 0.14);
             var grown = growTri(p0, p1, p2, 1.1);
             drawTri(sheet, grown[0], grown[1], grown[2], { x: p0.tu, y: p0.tv }, { x: p1.tu, y: p1.tv }, { x: p2.tu, y: p2.tv }, front, shade, planePhase && !front);
           }
-          if (pose.bend > 0.08) {
+          if (pose.foldAngle > 0.12 && pose.morph < 0.95) {
+            var fW = page.w, fH = page.h;
+            var fL = Math.hypot(fW, fH);
+            var fax = fW / fL, fay = fH / fL;
+            var fnx = fay, fny = -fax;
+            var ends = [-fL * 0.5, fL * 0.5];
+            var cp = [];
+            for (i = 0; i < 2; i++) {
+              var lx = ends[i] * fax;
+              var ly = ends[i] * fay;
+              var prc = project([lx, ly, 0], pose, camZ);
+              cp.push({ x: vw / 2 + prc.x + pose.ox, y: vh / 2 - prc.y + pose.oy });
+            }
+            var cA = (1 - pose.morph) * Math.min(1, pose.foldAngle / 1.1) * 0.55;
+            if (cA > 0.02) {
+              ctx.beginPath();
+              ctx.moveTo(cp[0].x, cp[0].y);
+              ctx.lineTo(cp[1].x, cp[1].y);
+              ctx.strokeStyle = "rgba(60, 64, 78, " + cA + ")";
+              ctx.lineWidth = 1.6;
+              ctx.stroke();
+            }
+          }
+          if (pose.morph > 0.15) {
             var ct = place(0.5, 0);
             var cb = place(0.5, 1);
-            var creaseA = Math.max((1 - pose.morph) * (0.2 + pose.bend * 0.55), pose.morph * 0.38 * (1 - pose.fly));
+            var creaseA = pose.morph * 0.34 * (1 - 0.45 * pose.fly);
             if (creaseA > 0.02) {
               ctx.beginPath();
               ctx.moveTo(ct.x, ct.y);
               ctx.lineTo(cb.x, cb.y);
               ctx.strokeStyle = "rgba(60, 64, 78, " + creaseA + ")";
-              ctx.lineWidth = 1.5;
+              ctx.lineWidth = 1.4;
               ctx.stroke();
             }
           }
@@ -832,6 +929,15 @@
         btn.addEventListener("click", onClick);
         root.addEventListener("keydown", onRootKeyDown);
         window.addEventListener("resize", onResize);
+        if (typeof ResizeObserver === "function") {
+          resizeObserver = new ResizeObserver(function () {
+            if (destroyed) return;
+            var rr = canvas.getBoundingClientRect();
+            if (Math.abs(rr.width - lastVw) > 0.5 || Math.abs(rr.height - lastVh) > 0.5) paint();
+          });
+          resizeObserver.observe(el);
+          resizeObserver.observe(canvas);
+        }
         if (motion) {
           if (motion.addEventListener) motion.addEventListener("change", onMotion);
           else if (motion.addListener) motion.addListener(onMotion);
@@ -875,7 +981,10 @@
           if (isPlainObject(next)) {
             applyLayer(config, next);
             sheetDirty = true;
-            if (standalone) document.title = config.pageTitle;
+            if (standalone) {
+              appliedTitle = config.pageTitle;
+              document.title = appliedTitle;
+            }
             paint();
           }
           return getConfig();
@@ -892,9 +1001,16 @@
           btn.removeEventListener("click", onClick);
           root.removeEventListener("keydown", onRootKeyDown);
           window.removeEventListener("resize", onResize);
+          if (resizeObserver) {
+            resizeObserver.disconnect();
+            resizeObserver = null;
+          }
           if (motion) {
             if (motion.removeEventListener) motion.removeEventListener("change", onMotion);
             else if (motion.removeListener) motion.removeListener(onMotion);
+          }
+          if (standalone && appliedTitle !== null && document.title === appliedTitle) {
+            document.title = previousTitle;
           }
           if (instances.get(el) === handle) instances.delete(el);
           if (root.parentNode) root.parentNode.removeChild(root);
@@ -911,7 +1027,7 @@
         instances.set(el, handle);
 
         if (reduced()) progress = 1;
-        else {
+        else if (canUseAt) {
           var q = "";
           try { q = new URLSearchParams(location.search).get("at"); } catch (err) { q = null; }
           var at = Number(q);
@@ -925,7 +1041,7 @@
 
       function autoMount() {
         if (window.EFFECT_DISABLE_AUTOMOUNT === true) return;
-        if (!document.querySelector("[data-dada-standalone]")) return;
+        if (!document.documentElement.hasAttribute("data-dada-standalone")) return;
         var host = document.querySelector("[data-pfp-mount]");
         if (!host) {
           host = document.createElement("div");
@@ -933,7 +1049,7 @@
           host.setAttribute("data-pfp-mount", "");
           document.body.appendChild(host);
         }
-        mountEffect(host);
+        mountEffect(host, undefined, true);
       }
       autoMount();
     })();

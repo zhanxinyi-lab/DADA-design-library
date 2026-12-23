@@ -6,7 +6,9 @@
 - 移除旧版邮件/收件箱/简历语境与地址复制逻辑（含复制提示、剪贴板调用）；默认文案与快照彻底切换为 DADA 活动页语境。
 - 全字段 CONFIG 参数化（文案/时长）+ 严格逐字段校验 + 冻结只读默认值 + 防 XSS 文本渲染；新增 `mountEffect(el, opts)` 契约、`window.DEFAULT_CONFIG`、`update/replay/getConfig/getMetrics/resetMetrics`、幂等 `destroy`、重复挂载替换与宿主隔离。
 - 新增 pointer/touch 点击阈值（<12px）、`touch-action: pan-y` 不劫持宿主滚动、CSS 根前缀隔离、键盘隔离、运行期 `prefers-reduced-motion` 双向同步与 rAF 空闲停止。
-- 按原作 172 帧重新核对阶段并调整折页/飞行节奏，补充窄屏 360–430 验证、性能实测证据，重截 1280×720 snapshot.webp。
+- 按原作 172 帧重新核对阶段并重做折页/飞行几何：斜向折痕轴整页卷折（灰色背面/对角折痕/宽大折叠形，替代细长尖片）、持机与飞行全程完整留在画面内、落入后移到约 p0.93–0.98、完成文案约 p0.94–1.0 渐显、最终窄三角折纸飞机带折痕与明暗。
+- `DEFAULT_CONFIG` 改为不可重写/不可重新配置；自动挂载与 title 同步仅认文档根 `[data-dada-standalone]` 且 destroy 恢复原标题；`?at` 仅作用于自动挂载独立实例；新增 ResizeObserver 尺寸监听并在 destroy 时 disconnect。
+- 补充窄屏 360–430 独立/嵌入验证、性能实测证据、11 张动态裁切同阶段 3× 对比图，重截 1280×720 snapshot.webp。
 - 素材 2125978426372952133。写代码：Cindy。
 
 ## 1.1.0 — 2026-11-28
