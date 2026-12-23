@@ -11,15 +11,15 @@
 - 状态：has_code
 - 原文：https://github.com/bilalgursen/liquid-glass
 - 素材 ID：liquid-glass-collection
-- 版本：1.0.0
+- 版本：1.1.0
 
 ## 许可
 
-上游仓库 `bilalgursen/liquid-glass` 以 MIT License 发布，版权 (c) 2026 Bilal Abdullah Gürşen。
+上游 `liquid-glass (MIT) by Bilal Abdullah Gürşen (bilalgursen)` 以 MIT License 发布，版权 (c) 2026 Bilal Abdullah Gürşen。
 本目录按 #305 要求照源码移植（React + WebGL2 → 无构建 vanilla JS 单文件），保留许可证全文与署名；
 移植基准 commit：`b46fc979769eee55bac92deb2c3c738d40aa14c9`。
 controls 渲染器中 wave 部分的噪声场来自 Distortion Waves 0.1.0（MIT）by Jakub Antalik。
-页面页脚与 `code/index.html` 顶部注释均保留上游署名与 commit。
+`code/index.html` 顶部注释、README 与 CHANGELOG 均保留上游署名与 commit，页面页脚使用无外链文本署名。
 
 MIT License 全文：
 
@@ -47,32 +47,56 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## 移植说明
+## 移植说明（1.1.0）
 
-单个 `code/index.html`（无构建、无外链）收录上游组件库全部 22 个组件，以 DADA 游戏官网语境
-（虚构游戏「星轨纪元」）一页展示，全部可交互：
+单个 `code/index.html`（无构建、零外链、零 HTML 注入）收录上游全部 22 类液态玻璃组件能力，
+以 DADA 熊猫世界观游戏官网「DADA · 熊猫家园」语境一页展示，所有文案/选项/列表/公告/FAQ/Toast/Carousel/页脚
+均收口进顶部单一 `CONFIG` 的 `copy` 树：
 
-- 表单类：Button / Action Button / Button Group / Switch / Checkbox / Range Slider / Input / Search / Select / Dropdown Menu / Menu / Slide to Confirm / Date Reel（年月日滚轮，zh-CN）
+- 表单类：Button / Action Button / Button Group / Switch / Checkbox / Range Slider / Input / Search / Select / Dropdown Menu / Slide to Confirm / Date Reel（年月日滚轮，zh-CN）
 - 展示类：Tabs / Badge / Card / Accordion / Dialog / Toast / Popover / Carousel
-- 引擎演示：页面导航区常驻 sweep（扫光）与 gather（收拢）两个引擎级演示，与所有组件共用同一 WebGL2 上下文
+- 引擎演示：页面常驻 sweep（扫光）与 gather（收拢）引擎级演示，与所有组件共用同一 WebGL2 上下文
 
-引擎按上游架构移植：一个隐藏共享 WebGL2 上下文 + DOM 快照采样，组件 lens 由各组件自己的
-2D canvas 以 drawImage 拷贝主上下文帧合成。controls 小渲染器（switch/checkbox/slider/tabs 等）
-与 sweep/gather 全部合并进同一个上下文（独立 VAO/UBO，绘制前后保存恢复 CURRENT_PROGRAM），
-因此**整页 getContext('webgl2') 创建次数恒为 1**——mount/destroy 循环也只复用这一份上下文，
-GPU 对象（texture/buffer/program/framebuffer/vao）随 destroy 全量对账释放。
+### CONFIG 与公开契约
 
-验收口径（取证在 PR 的 `_audit-305/`）：
+顶部 `CONFIG` 收口 `theme`、`colors`（仅 `#rgb/#rrggbb/#rrggbbaa`）、`optics`/`glass`（`refraction` / `dispersion` /
+`fresnel` / `rim` / `tint` / `blur`，映射为 `.lg-root` 上的 `--lg-*` CSS 变量并在 `update` 生效）与全部 `copy`。
 
-- 交互压测 5s（鼠标滑动 + slider 拖拽）帧耗时 p95 1.8ms / p99 2.3ms（单帧上限 8ms；SwiftShader CPU 光栅化环境，真 GPU 更快）
-- destroy×3：每轮 texture/buffer/program/framebuffer/vao 净变化全为 0，DOM 无残留
-- 双实例：两个 mountEffect 实例各自点亮 24 个组件互不干扰，共享上下文总数仍为 1
-- 静止 1s 内 rAF 注册次数 = 0（完全停帧）
-- 断网（file:// 直接打开）外链请求 0
-- 无 WebGL2 时所有组件退为 CSS 玻璃样式（backdrop-filter 磨砂 + 边框），可读可用；
-  `prefers-reduced-motion` 时动画与指针灯效直接到位
-- 鼠标 / 触屏 / 键盘（Tab 聚焦 + 方向键 + Space/Enter + ESC）等价操作；不劫持 wheel/touchmove
+- `deepFreeze(CONFIG)` 深度冻结，并暴露 `window.DEFAULT_CONFIG = CONFIG`。
+- 合并优先级：`DEFAULT_CONFIG < window.EFFECT_CONFIG < mountEffect(container, config)`；仅白名单字段、深拷贝、
+  过滤 `__proto__` / `constructor` / `prototype` 污染，颜色字段仅接受十六进制；非法值回退默认值。
+- 所有配置字符串只经 `textContent` / DOM API / Canvas 文本显示，不进入任何 HTML 解析路径。
+- `window.mountEffect(containerOrSelector, config?)` 返回冻结句柄 `{ destroy, update, getConfig, getState }`；
+  `update(next)` 可更新主题 / 文案 / 颜色 / optics 并重新渲染；`getConfig()` 返回深拷贝。
+- `window.mountEffect` 用 `WeakMap` 记录容器实例：同一容器重复挂载会先完整销毁旧实例，最终仅保留 1 个 `.lg-root`。
+- `destroy()` 取消 rAF、清定时器、移除全部事件监听、断开 ResizeObserver / IntersectionObserver / MutationObserver，
+  移除自建 DOM 与全部 `<style data-lg-style>`（引用计数：最后一个实例销毁时样式清零），
+  删除全部 WebGL program / shader / buffer / texture / VAO / framebuffer 并调用 `WEBGL_lose_context.loseContext()`。
+  可反复 mount/destroy 无泄漏，多实例共存。
 
-页面对外暴露 `window.mountEffect(container, config) -> { destroy, update }`；
-`window.EFFECT_CONFIG` 可在加载前声明。配置项：`theme: 'dark'`（默认）/ `'light'`，
-`update({theme})` 实时切换整页明暗。
+### 宿主隔离（Host isolation）
+
+- 独立演示页 `body` 只放 `[data-lg-standalone]` 标记与 `<script>`；仅当 `body` 仅含该标记 + 脚本时自动挂载。
+  根 `.lg-root.lg-root--standalone` 自铺背景，`position:fixed; inset:0; overflow-y:auto`，页面可自然滚动。
+- 仅引入 `<script>` 的嵌入宿主页不会自动挂载，不改宿主 `html` / `body` / `#app` 的结构、class、style、
+  `document.title`，不向 `body` 追加弹层 / canvas / 样式；所有弹层与门户挂进组件根 `.lg-root`。
+- 主题只写 `.lg-root[data-theme]`（兼容根 `.dark` 类用于旧 CSS），不设置 `document.documentElement` 的 theme/class。
+- 所有 JS 注入 CSS 统一经 `scopeCss(cssText)` 改写，处理 `@media` / `@supports` / `@container` 递归、
+  `@keyframes` 内部不前缀、逗号选择器逐个前缀与 `:is/:where` 展开，再经中央样式注册表写入
+  `<style data-lg-style>`；CSSOM 每个选择器都以 `.lg-root` 开头。
+- 事件根域化：不在 `window` / `document` 上监听 wheel / touch / key / scroll；键盘事件仅挂组件根，
+  `Escape` 仅在弹层打开时由组件根处理；canvas 与交互区 `touch-action: pan-y`，纵向触摸滑动不劫持。
+
+### 视觉、降级与性能
+
+- 保留上游 WebGL2 液态玻璃着色器与 22 类控件外观；桌面 1280×720 / 移动 360、390、430px 无横向溢出、不重叠不裁切；
+  深浅主题正文 / 提示 / 控件标签 / 选项对比度 ≥ 4.5:1。
+- 硬件 WebGL2（NVIDIA RTX 3070 实测）稳态单帧平均/最大 ≤ 8ms；静止态 rAF 完全停止。
+- 无 WebGL2 时所有组件退为 CSS 玻璃样式（`backdrop-filter` + 边框），无报错可读可用。
+- `prefers-reduced-motion`：初次加载无自动动画、切换瞬吸目标、动画中切 reduce 立即吸附并停帧、切回恢复。
+- 断网打开零外链请求、零 console error、零 pageerror。
+
+### 验收取证
+
+版本 1.1.0 的静态检查、隔离 / 契约 / XSS / 降级 / reduced-motion / 性能 / 触摸 / 对比度实测与
+side-by-side、3× 局部放大图，见 PR 的 `qa-45-pr/`（不随仓库提交）。
