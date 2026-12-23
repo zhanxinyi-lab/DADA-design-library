@@ -1,33 +1,126 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="cef-standalone">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>四种卡片离场</title>
+  <title>DADA · 熊猫家园 — 抽卡结果卡四种离场</title>
+  <!--
+  GAMEWEB-CONTRACT: card-exit-four (DADA 抽卡 / 销毁反馈卡)
+    · 独立打开：页面自带 [data-cef-standalone] 标记，脚本自动挂载。
+    · 宿主嵌入：调用 window.mountEffect(el, config?)，返回
+        { destroy(), update(nextConfig), replay(), getConfig(), getMetrics() }
+      只操作传入的 el，不改写 body/#app 样式，不占用全局 id。
+    · 配置：先设置 window.EFFECT_CONFIG，或作为第二个参数传入 mountEffect。
+        brand: string            页面眉标（默认 "DADA · 熊猫家园"）
+        title: string            标题
+        description: string      说明
+        hint: string             操作提示
+        stageLabel: string       ul 的 aria-label
+        resetLabel: string       重摆按钮文字
+        cards: Array<{ kind, name, kicker, line }>
+          kind 白名单: burn / plume / blocks / peel
+          数组为空 / 非数组 / 非法项 → 安全回退默认卡片
+          非字符串或超长文案 → 回退默认或截断；所有文案只走 textContent / canvas fillText
+        durations: { burn, plume, blocks, peel, hit, reflow } 毫秒，做范围钳制
+    · prefers-reduced-motion: reduce 时卡片直接移除，不播粒子/火焰/热浪；
+      运行期切换立即停掉当前动画并移除离场中的卡片；destroy() 移除监听。
+    · 零外链、自包含单文件；渲染循环不使用 Canvas filter / shadowBlur / SVG filter。
+    · destroy() 清理 rAF、全部事件监听、canvas/离屏 canvas、debris/motes/jobs 与自建 DOM。
+  -->
   <style>
-    * { box-sizing: border-box; }
-    html, body { margin: 0; min-height: 100%; background: #14110f; color: #f6efe6; }
-    body {
+    html.cef-standalone, body.cef-standalone {
+      margin: 0;
+      min-height: 100%;
+      background: #0b1210;
+      color: #f6efe6;
+    }
+    body.cef-standalone {
       font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
       line-height: 1.45;
     }
-    .wrap { max-width: 480px; margin: 0 auto; padding: 36px 16px 48px; }
-    h1 { margin: 0; font-size: 28px; letter-spacing: -0.04em; font-weight: 650; }
-    .lede { margin: 8px 0 0; color: #d9cbbd; max-width: 38em; }
-    .hint { margin: 6px 0 0; color: #a89888; font-size: 14px; }
-    .stage {
-      margin-top: 22px;
-      padding: 18px 14px 14px;
-      border-radius: 28px;
-      background:
-        radial-gradient(120% 80% at 50% 0%, rgba(255, 214, 170, 0.08), transparent 55%),
-        #241c17;
-      box-shadow: inset 0 0 0 1px rgba(255, 236, 214, 0.06);
+    .cef-standalone-shell {
+      max-width: 480px;
+      margin: 0 auto;
+      padding: clamp(20px, 4.5vw, 34px) 14px 48px;
     }
-    ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-    button.card {
+    .cef-scope,
+    .cef-scope *,
+    .cef-scope *::before,
+    .cef-scope *::after { box-sizing: border-box; }
+    .cef-scope {
+      --cef-bg: #0f1713;
+      --cef-panel: #17231c;
+      --cef-cream: #f6efe6;
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      padding: 20px 14px 16px;
+      border-radius: 26px;
+      color: var(--cef-cream);
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      line-height: 1.45;
+      background:
+        radial-gradient(120% 75% at 50% 0%, rgba(129, 196, 142, 0.14), transparent 55%),
+        var(--cef-bg);
+      box-shadow:
+        inset 0 0 0 1px rgba(233, 246, 232, 0.07),
+        0 18px 44px rgba(0, 0, 0, 0.35);
+      touch-action: pan-y;
+    }
+    .cef-scope .cef-header { min-width: 0; }
+    .cef-scope .cef-brand {
+      margin: 0;
+      font-size: 11px;
+      font-weight: 650;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: #9bc9a2;
+      overflow-wrap: anywhere;
+    }
+    .cef-scope .cef-title {
+      margin: 6px 0 0;
+      font-size: clamp(24px, 7vw, 30px);
+      line-height: 1.16;
+      letter-spacing: -0.035em;
+      font-weight: 650;
+      overflow-wrap: anywhere;
+    }
+    .cef-scope .cef-desc {
+      margin: 8px 0 0;
+      color: #d3ddd2;
+      font-size: 15px;
+      overflow-wrap: anywhere;
+    }
+    .cef-scope .cef-hint {
+      margin: 6px 0 0;
+      color: #9fae9f;
+      font-size: 13px;
+      overflow-wrap: anywhere;
+    }
+    .cef-scope .cef-stage {
+      margin-top: 18px;
+      padding: 14px 12px 12px;
+      border-radius: 22px;
+      background:
+        radial-gradient(120% 80% at 50% 0%, rgba(255, 224, 180, 0.07), transparent 55%),
+        var(--cef-panel);
+      box-shadow: inset 0 0 0 1px rgba(233, 246, 232, 0.06);
+      min-width: 0;
+    }
+    .cef-scope .cef-stack {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 12px;
+      min-width: 0;
+    }
+    .cef-scope .cef-item { min-width: 0; }
+    .cef-scope .cef-card {
       display: block;
       width: 100%;
+      max-width: 100%;
+      min-width: 0;
       padding: 0;
       border: 0;
       border-radius: 18px;
@@ -38,783 +131,1402 @@
       overflow: hidden;
       color: inherit;
       text-align: left;
+      font: inherit;
+      touch-action: pan-y;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-user-select: none;
+      user-select: none;
     }
-    button.card canvas { display: block; width: 100%; height: auto; }
-    button.card:focus { outline: none; }
-    button.card:focus-visible { outline: 2px solid #f3d7b0; outline-offset: 4px; }
-    button.card.heat { filter: url(#heat); }
-    button.reset {
-      margin-top: 14px;
+    .cef-scope .cef-card-canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .cef-scope .cef-card:focus { outline: none; }
+    .cef-scope .cef-card:focus-visible {
+      outline: 2px solid #f3d7b0;
+      outline-offset: 4px;
+    }
+    .cef-scope .cef-reset {
+      margin-top: 12px;
       min-height: 44px;
-      padding: 0 16px;
+      padding: 0 18px;
       border-radius: 999px;
       border: 1px solid rgba(243, 215, 176, 0.4);
       background: transparent;
-      color: #f6efe6;
+      color: var(--cef-cream);
       font: inherit;
+      font-size: 14px;
       cursor: pointer;
+      max-width: 100%;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
     }
-    button.reset:focus { outline: none; }
-    button.reset:focus-visible { outline: 2px solid #f3d7b0; outline-offset: 3px; }
-    #air { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
-    .sr {
-      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    .cef-scope .cef-reset:focus { outline: none; }
+    .cef-scope .cef-reset:focus-visible {
+      outline: 2px solid #f3d7b0;
+      outline-offset: 3px;
+    }
+    .cef-scope .cef-air {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 30;
+      display: block;
+    }
+    .cef-scope .cef-sr {
+      position: absolute !important;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    /* 旁卡热浪：只用轻量 CSS transform / box-shadow，不用 filter 或 SVG filter */
+    @keyframes cef-heat-wave {
+      0%, 100% { transform: translate3d(0, 0, 0) skewX(0deg); }
+      25% { transform: translate3d(0.6px, -0.7px, 0) skewX(0.4deg); }
+      50% { transform: translate3d(-0.5px, 0.5px, 0) skewX(-0.35deg); }
+      75% { transform: translate3d(0.4px, 0.3px, 0) skewX(0.25deg); }
+    }
+    @keyframes cef-heat-glow {
+      0%, 100% { box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28), 0 0 0 0 rgba(255, 150, 66, 0); }
+      50% { box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28), 0 0 22px 1px rgba(255, 150, 66, 0.22); }
+    }
+    .cef-scope .cef-card.cef-heat .cef-card-canvas {
+      animation: cef-heat-wave 0.34s linear infinite;
+    }
+    .cef-scope .cef-card.cef-heat {
+      animation: cef-heat-glow 0.68s ease-in-out infinite;
     }
     @media (prefers-reduced-motion: no-preference) {
-      button.card:active:not(.leaving) { transform: scale(0.985); }
+      .cef-scope .cef-card:active:not(.cef-leaving) { transform: scale(0.985); }
     }
     @media (prefers-reduced-motion: reduce) {
-      button.card.heat { filter: none; }
+      .cef-scope .cef-card.cef-heat,
+      .cef-scope .cef-card.cef-heat .cef-card-canvas { animation: none !important; }
     }
   </style>
 </head>
-<body>
-  <svg width="0" height="0" aria-hidden="true" focusable="false">
-    <filter id="heat" x="-15%" y="-20%" width="130%" height="140%">
-      <feTurbulence type="fractalNoise" baseFrequency="0.012 0.055" numOctaves="2" seed="4" result="noise">
-        <animate attributeName="baseFrequency" dur="0.38s" values="0.01 0.04;0.022 0.08;0.01 0.04" repeatCount="indefinite"/>
-      </feTurbulence>
-      <feDisplacementMap in="SourceGraphic" in2="noise" scale="2" xChannelSelector="R" yChannelSelector="G"/>
-    </filter>
-  </svg>
-  <main class="wrap">
-    <h1>四种卡片离场</h1>
-    <p class="lede">点一张卡片，它会离开。下面的卡片随后补上这个空位。</p>
-    <p class="hint">也可以用 Tab 选中，再按 Enter 或空格。开启减少动态效果时，卡片会直接消失。</p>
-    <div class="stage">
-      <ul id="stack" aria-label="四张可以删除的卡片"></ul>
-      <button class="reset" id="reset" type="button">再摆一组</button>
-    </div>
-  </main>
-  <canvas id="air" aria-hidden="true"></canvas>
-  <p id="status" class="sr" role="status"></p>
+<body class="cef-standalone">
+  <div class="cef-standalone-shell" data-cef-standalone></div>
   <script>
-    const CARDS = [
-      { kind: "burn", name: "燃烧", kicker: "从落点铺开", line: "焦边向前走，中间是一条白热的线，过去以后只剩炭。" },
-      { kind: "plume", name: "火焰", kicker: "从底边升起", line: "一簇软火贴着底边往上走，把整张卡片托走。" },
-      { kind: "blocks", name: "碎块", kicker: "撞一下再裂开", line: "先短促地撞一下，再裂成大小不一的块，翻滚着落下。" },
-      { kind: "peel", name: "撕贴纸", kicker: "从一角揭起", line: "像贴纸那样从一角揭开，撕到头就离开。" }
-    ];
-    const INK = {
+  (function () {
+    "use strict";
+
+    var KINDS = ["burn", "plume", "blocks", "peel"];
+    var CARD_H = 156;
+
+    var INK = {
       burn: "#e4572e",
       plume: "#e39b12",
       blocks: "#d8573f",
       peel: "#3c7f72"
     };
-    const DUR = { burn: 1480, plume: 1360, blocks: 1180, peel: 1280, hit: 70, reflow: 460 };
 
-    const stack = document.getElementById("stack");
-    const air = document.getElementById("air");
-    const airCtx = air.getContext("2d");
-    const status = document.getElementById("status");
-    const reduceQuery = matchMedia("(prefers-reduced-motion: reduce)");
-    let reduced = reduceQuery.matches;
-    reduceQuery.addEventListener("change", () => {
-      reduced = reduceQuery.matches;
-      if (reduced) haltForReducedMotion();
-    });
-
-    let jobs = [];
-    let motes = [];
-    let debris = [];
-    let raf = 0;
-    let busy = false;
-    let generation = 0;
-    let last = 0;
-    let airW = 0;
-    let airH = 0;
-
-    function announce(text) { status.textContent = text; }
-
-    function dprOf() { return Math.min(2, window.devicePixelRatio || 1); }
-
-    function clipRound(ctx, w, h, r) {
-      ctx.beginPath();
-      ctx.moveTo(r, 0);
-      ctx.arcTo(w, 0, w, h, r);
-      ctx.arcTo(w, h, 0, h, r);
-      ctx.arcTo(0, h, 0, 0, r);
-      ctx.arcTo(0, 0, w, 0, r);
-      ctx.closePath();
-    }
-
-    function wrap(ctx, text, max) {
-      const lines = [];
-      let line = "";
-      for (const ch of text) {
-        const next = line + ch;
-        if (line && ctx.measureText(next).width > max) {
-          lines.push(line);
-          line = ch;
-        } else line = next;
+    var DEFAULT_CARDS = [
+      {
+        kind: "burn",
+        name: "重复卡销毁",
+        kicker: "SSR 重复 · 熔毁回收",
+        line: "重复的 SSR 卡牌熔成星屑，返还 1200 熊猫币。"
+      },
+      {
+        kind: "plume",
+        name: "保底提示",
+        kicker: "第 89 抽 · 橙焰升腾",
+        line: "暖焰从卡底升起托走卡片，下一次十连必出限定。"
+      },
+      {
+        kind: "blocks",
+        name: "抽卡结果卡",
+        kicker: "十连结果 · 碎裂重抽",
+        line: "未中选的卡面轻撞后裂成碎块，翻滚落定再重抽。"
+      },
+      {
+        kind: "peel",
+        name: "重复贴纸",
+        kicker: "限定贴纸 · 撕角回收",
+        line: "重复贴纸从一角沿参差边撕下，收进图鉴仓库。"
       }
-      if (line) lines.push(line);
-      return lines.slice(0, 3);
+    ];
+
+    var LIMITS = {
+      brand: 36,
+      title: 44,
+      description: 140,
+      hint: 110,
+      stageLabel: 80,
+      resetLabel: 24,
+      name: 20,
+      kicker: 28,
+      line: 72
+    };
+
+    var DEFAULT_CONFIG = {
+      brand: "DADA · 熊猫家园",
+      title: "抽卡结果卡 · 四种离场",
+      description: "DADA 熊猫家园游戏官网的抽卡与销毁反馈：点一张结果卡，看它按对应机制离场，下一张会自动补位。",
+      hint: "点按卡片，或用 Tab 选中后按 Enter / 空格。开启减少动态效果时卡片直接消失。",
+      stageLabel: "四张抽卡反馈卡，可逐张触发离场",
+      resetLabel: "再摆一组结果卡",
+      cards: DEFAULT_CARDS,
+      durations: { burn: 1480, plume: 1360, blocks: 1180, peel: 1280, hit: 70, reflow: 460 }
+    };
+
+    window.DEFAULT_CONFIG = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+
+    var instanceMap = typeof WeakMap === "function" ? new WeakMap() : null;
+
+    function isPlainObject(value) {
+      return !!value && typeof value === "object" && !Array.isArray(value);
     }
 
-    function paintCard(ctx, w, h, card) {
-      ctx.clearRect(0, 0, w, h);
-      ctx.save();
-      clipRound(ctx, w, h, 18);
-      ctx.clip();
-      ctx.fillStyle = "#f4efe6";
-      ctx.fillRect(0, 0, w, h);
-      const shine = ctx.createLinearGradient(0, 0, 0, h);
-      shine.addColorStop(0, "rgba(255,255,255,.55)");
-      shine.addColorStop(0.42, "rgba(255,255,255,0)");
-      ctx.fillStyle = shine;
-      ctx.fillRect(0, 0, w, h);
-      for (let i = 0; i < 70; i++) {
-        ctx.fillStyle = "rgba(90, 60, 30, 0.035)";
-        ctx.fillRect(Math.random() * w, Math.random() * h, 1.4, 1.4);
+    function hasOwn(obj, key) {
+      return Object.prototype.hasOwnProperty.call(obj, key);
+    }
+
+    function cloneCard(card) {
+      return { kind: card.kind, name: card.name, kicker: card.kicker, line: card.line };
+    }
+
+    function truncateText(text, max) {
+      var chars = Array.from(text);
+      return chars.length > max ? chars.slice(0, max).join("") : text;
+    }
+
+    function sanitizeText(value, fallback, max) {
+      if (typeof value !== "string") return fallback;
+      var clean = value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").replace(/\s+/g, " ").trim();
+      if (!clean) return fallback;
+      return truncateText(clean, max);
+    }
+
+    function normalizeCards(input) {
+      if (!Array.isArray(input) || input.length === 0) {
+        return DEFAULT_CARDS.map(cloneCard);
       }
-      ctx.fillStyle = INK[card.kind];
-      ctx.beginPath();
-      ctx.arc(22, 28, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#2c241c";
-      ctx.font = "600 18px Segoe UI, PingFang SC, Microsoft YaHei, sans-serif";
-      ctx.fillText(card.name, 36, 34);
-      ctx.fillStyle = "#8a7b6c";
-      ctx.font = "13px Segoe UI, PingFang SC, Microsoft YaHei, sans-serif";
-      ctx.fillText(card.kicker, 36, 54);
-      ctx.strokeStyle = "rgba(44, 36, 28, 0.14)";
-      ctx.lineWidth = 1.5;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(w - 28, 22);
-      ctx.lineTo(w - 16, 34);
-      ctx.moveTo(w - 16, 22);
-      ctx.lineTo(w - 28, 34);
-      ctx.stroke();
-      ctx.fillStyle = "#3a3128";
-      ctx.font = "15px Segoe UI, PingFang SC, Microsoft YaHei, sans-serif";
-      const lines = wrap(ctx, card.line, w - 44);
-      lines.forEach((line, i) => ctx.fillText(line, 22, 86 + i * 22));
-      ctx.restore();
-    }
-
-    function makeSprite(card, w, h) {
-      const dpr = dprOf();
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(w * dpr));
-      canvas.height = Math.max(1, Math.round(h * dpr));
-      const ctx = canvas.getContext("2d");
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      paintCard(ctx, w, h, card);
-      return canvas;
-    }
-
-    function drawIdle(button) {
-      const ctx = button._ctx;
-      ctx.clearRect(0, 0, button._w, button._h);
-      ctx.drawImage(button._sprite, 0, 0, button._w, button._h);
-    }
-
-    function fitCard(button) {
-      const canvas = button.querySelector("canvas");
-      const w = Math.max(1, button.clientWidth);
-      const h = 156;
-      const dpr = dprOf();
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
-      canvas.style.height = h + "px";
-      const ctx = canvas.getContext("2d");
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      button._ctx = ctx;
-      button._w = w;
-      button._h = h;
-      button._dpr = dpr;
-      button._sprite = makeSprite(button._card, w, h);
-      if (!button.classList.contains("leaving")) drawIdle(button);
-    }
-
-    function build() {
-      generation += 1;
-      jobs = [];
-      motes = [];
-      debris = [];
-      busy = false;
-      clearAir();
-      stack.replaceChildren();
-      for (const card of CARDS) {
-        const li = document.createElement("li");
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "card";
-        button.dataset.kind = card.kind;
-        button._card = card;
-        button.setAttribute("aria-label", card.name + "。" + card.line + " 按 Enter 或空格让这张卡片离场。");
-        const canvas = document.createElement("canvas");
-        canvas.setAttribute("aria-hidden", "true");
-        button.append(canvas);
-        button.addEventListener("click", onClick);
-        li.append(button);
-        stack.append(li);
-        fitCard(button);
+      var out = [];
+      var count = Math.min(input.length, 4);
+      for (var i = 0; i < count; i++) {
+        var def = DEFAULT_CARDS[i] || DEFAULT_CARDS[0];
+        var raw = input[i];
+        if (!isPlainObject(raw)) {
+          out.push(cloneCard(def));
+          continue;
+        }
+        if (hasOwn(raw, "kind") && (typeof raw.kind !== "string" || KINDS.indexOf(raw.kind) === -1)) {
+          out.push(cloneCard(def));
+          continue;
+        }
+        var kind = (typeof raw.kind === "string" && KINDS.indexOf(raw.kind) !== -1) ? raw.kind : def.kind;
+        out.push({
+          kind: kind,
+          name: sanitizeText(raw.name, def.name, LIMITS.name),
+          kicker: sanitizeText(raw.kicker, def.kicker, LIMITS.kicker),
+          line: sanitizeText(raw.line, def.line, LIMITS.line)
+        });
       }
+      return out;
     }
 
-    function onClick(event) {
-      const button = event.currentTarget;
-      const rect = button.getBoundingClientRect();
-      const x = event.clientX - rect.left;
-      const y = event.clientY - rect.top;
-      const inside = x >= 0 && y >= 0 && x <= rect.width && y <= rect.height && event.detail !== 0;
-      leave(button, inside ? { x, y } : null);
+    function clampNum(value, fallback, min, max) {
+      if (typeof value !== "number" || !isFinite(value)) return fallback;
+      return Math.min(max, Math.max(min, Math.round(value)));
     }
 
-    function originFor(kind, pointer, w, h) {
-      if (pointer) return pointer;
-      if (kind === "peel") return { x: w - 10, y: 12 };
-      if (kind === "plume") return { x: w / 2, y: h - 6 };
-      return { x: w / 2, y: h / 2 };
-    }
-
-    function leave(button, pointer) {
-      if (busy || !button.isConnected || button.classList.contains("leaving")) return;
-      const card = button._card;
-      button.classList.add("leaving");
-      button.setAttribute("aria-disabled", "true");
-      button.tabIndex = -1;
-      if (reduced) {
-        const li = button.closest("li");
-        const wasFocused = document.activeElement === button;
-        const next = li.nextElementSibling?.querySelector("button.card")
-          || li.previousElementSibling?.querySelector("button.card")
-          || document.getElementById("reset");
-        const hasBelow = !!li.nextElementSibling;
-        li.remove();
-        if (wasFocused && next) next.focus();
-        announce(card.name + (hasBelow ? "直接消失了，下面的卡片已经补上。" : "直接消失了。"));
-        return;
-      }
-      busy = true;
-      const job = {
-        kind: card.kind,
-        name: card.name,
-        button,
-        started: performance.now(),
-        origin: originFor(card.kind, pointer, button._w, button._h),
-        fromLeft: pointer ? pointer.x < button._w / 2 : false,
-        rect: button.getBoundingClientRect(),
-        pieces: null,
-        finished: false
+    function normalizeDurations(input) {
+      var def = DEFAULT_CONFIG.durations;
+      var src = isPlainObject(input) ? input : {};
+      return {
+        burn: clampNum(src.burn, def.burn, 600, 4000),
+        plume: clampNum(src.plume, def.plume, 600, 4000),
+        blocks: clampNum(src.blocks, def.blocks, 600, 4000),
+        peel: clampNum(src.peel, def.peel, 600, 4000),
+        hit: clampNum(src.hit, def.hit, 30, 300),
+        reflow: clampNum(src.reflow, def.reflow, 120, 1200)
       };
-      if (card.kind === "burn" || card.kind === "plume") setHeat(true, button);
-      jobs.push(job);
-      kick();
     }
 
-    function setHeat(on, source) {
-      for (const button of stack.querySelectorAll("button.card")) {
-        button.classList.toggle("heat", on && button !== source && !button.classList.contains("leaving"));
+    function pickConfigValue(globalCfg, mountCfg, key) {
+      if (isPlainObject(mountCfg) && hasOwn(mountCfg, key) && mountCfg[key] !== undefined) return mountCfg[key];
+      if (isPlainObject(globalCfg) && hasOwn(globalCfg, key) && globalCfg[key] !== undefined) return globalCfg[key];
+      return undefined;
+    }
+
+    function resolveConfig(globalCfg, mountCfg) {
+      var g = isPlainObject(globalCfg) ? globalCfg : {};
+      var m = isPlainObject(mountCfg) ? mountCfg : {};
+      return {
+        brand: sanitizeText(pickConfigValue(g, m, "brand"), DEFAULT_CONFIG.brand, LIMITS.brand),
+        title: sanitizeText(pickConfigValue(g, m, "title"), DEFAULT_CONFIG.title, LIMITS.title),
+        description: sanitizeText(pickConfigValue(g, m, "description"), DEFAULT_CONFIG.description, LIMITS.description),
+        hint: sanitizeText(pickConfigValue(g, m, "hint"), DEFAULT_CONFIG.hint, LIMITS.hint),
+        stageLabel: sanitizeText(pickConfigValue(g, m, "stageLabel"), DEFAULT_CONFIG.stageLabel, LIMITS.stageLabel),
+        resetLabel: sanitizeText(pickConfigValue(g, m, "resetLabel"), DEFAULT_CONFIG.resetLabel, LIMITS.resetLabel),
+        cards: normalizeCards(pickConfigValue(g, m, "cards")),
+        durations: normalizeDurations(pickConfigValue(g, m, "durations"))
+      };
+    }
+
+    function cloneConfig(cfg) {
+      return {
+        brand: cfg.brand,
+        title: cfg.title,
+        description: cfg.description,
+        hint: cfg.hint,
+        stageLabel: cfg.stageLabel,
+        resetLabel: cfg.resetLabel,
+        cards: cfg.cards.map(cloneCard),
+        durations: {
+          burn: cfg.durations.burn,
+          plume: cfg.durations.plume,
+          blocks: cfg.durations.blocks,
+          peel: cfg.durations.peel,
+          hit: cfg.durations.hit,
+          reflow: cfg.durations.reflow
+        }
+      };
+    }
+
+    function mountEffect(host, userCfg) {
+      if (!host || typeof host.appendChild !== "function" || typeof document === "undefined") {
+        return {
+          destroy: function () {},
+          update: function () {},
+          replay: function () {},
+          getConfig: function () { return cloneConfig(resolveConfig(window.EFFECT_CONFIG, userCfg)); },
+          getMetrics: function () { return { frames: 0, avgMs: 0, maxMs: 0, p95Ms: 0, avgIntervalMs: 0, maxIntervalMs: 0 }; },
+          resetMetrics: function () {}
+        };
       }
-    }
-
-    function easeOut(t) { return 1 - (1 - t) ** 3; }
-
-    function noisyPath(ctx, x, y, r, seed) {
-      ctx.beginPath();
-      const radius = Math.max(0.5, r);
-      const steps = 48;
-      for (let i = 0; i <= steps; i++) {
-        const a = (i / steps) * Math.PI * 2;
-        const n = Math.sin(a * 3 + seed) * 0.46 + Math.sin(a * 7 - seed * 1.5) * 0.28 + Math.sin(a * 12 + 1.2) * 0.14;
-        const rr = radius * (1 + n * 0.18);
-        const px = x + Math.cos(a) * rr;
-        const py = y + Math.sin(a) * rr * 0.94;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
+      if (instanceMap) {
+        var previous = instanceMap.get(host);
+        if (previous && typeof previous.destroy === "function") {
+          try { previous.destroy(); } catch (err) {}
+        }
       }
-      ctx.closePath();
-    }
 
-    function drawBurn(job, now) {
-      const button = job.button;
-      const ctx = button._ctx;
-      const w = button._w;
-      const h = button._h;
-      const t = Math.min(1, (now - job.started) / DUR.burn);
-      const far = Math.hypot(Math.max(job.origin.x, w - job.origin.x), Math.max(job.origin.y, h - job.origin.y));
-      const front = easeOut(t) * (far + 28);
-      job.front = front;
-      const seed = now * 0.008;
-      ctx.clearRect(0, 0, w, h);
-      ctx.save();
-      clipRound(ctx, w, h, 18);
-      ctx.clip();
-      ctx.drawImage(button._sprite, 0, 0, w, h);
-      ctx.save();
-      noisyPath(ctx, job.origin.x, job.origin.y, Math.max(1, front), seed);
-      ctx.clip();
-      const stain = ctx.createRadialGradient(job.origin.x, job.origin.y, Math.max(0, front - 42), job.origin.x, job.origin.y, front + 2);
-      stain.addColorStop(0, "rgba(22, 12, 8, 0.94)");
-      stain.addColorStop(0.62, "rgba(110, 48, 18, 0.72)");
-      stain.addColorStop(1, "rgba(190, 84, 24, 0)");
-      ctx.fillStyle = stain;
-      ctx.fillRect(0, 0, w, h);
-      ctx.restore();
-      ctx.globalCompositeOperation = "destination-out";
-      ctx.fillStyle = "rgba(0,0,0,.97)";
-      noisyPath(ctx, job.origin.x, job.origin.y, Math.max(0, front - 15), seed);
-      ctx.fill();
-      ctx.globalCompositeOperation = "source-over";
-      ctx.lineJoin = "round";
-      ctx.lineWidth = 10;
-      ctx.strokeStyle = "rgba(255, 112, 28, 0.45)";
-      noisyPath(ctx, job.origin.x, job.origin.y, front + 2, seed);
-      ctx.stroke();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = "rgba(255, 246, 226, 0.95)";
-      noisyPath(ctx, job.origin.x, job.origin.y, front - 1, seed);
-      ctx.stroke();
-      ctx.restore();
-      if (Math.random() < 0.5) spawnEmbers(job, now, 2);
-      if (t >= 1) finish(job, now);
-    }
+      var destroyed = false;
+      var config = resolveConfig(window.EFFECT_CONFIG, userCfg);
+      var userConfig = userCfg;
+      var reduced = false;
+      var jobs = [];
+      var motes = [];
+      var debris = [];
+      var raf = 0;
+      var busy = false;
+      var generation = 0;
+      var last = 0;
+      var airW = 0;
+      var airH = 0;
+      var cleanupFns = [];
+      var metrics = { samples: [], intervals: [] };
 
-    function spawnEmbers(job, now, count) {
-      const rect = job.button.getBoundingClientRect();
-      for (let i = 0; i < count; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const n = 0.85 + Math.random() * 0.3;
-        motes.push({
-          x: rect.left + job.origin.x + Math.cos(a) * job.front * n,
-          y: rect.top + job.origin.y + Math.sin(a) * job.front * n,
-          vx: (Math.random() - 0.5) * 36,
-          vy: -30 - Math.random() * 80,
-          life: 520 + Math.random() * 420,
-          born: now,
-          size: 1.4 + Math.random() * 2.4,
-          hot: Math.random()
-        });
+      var root = document.createElement("div");
+      root.className = "cef-scope";
+
+      var header = document.createElement("header");
+      header.className = "cef-header";
+      var brandEl = document.createElement("p");
+      brandEl.className = "cef-brand";
+      var titleEl = document.createElement("h1");
+      titleEl.className = "cef-title";
+      var descEl = document.createElement("p");
+      descEl.className = "cef-desc";
+      var hintEl = document.createElement("p");
+      hintEl.className = "cef-hint";
+      header.append(brandEl, titleEl, descEl, hintEl);
+
+      var stage = document.createElement("div");
+      stage.className = "cef-stage";
+      var stack = document.createElement("ul");
+      stack.className = "cef-stack";
+      var reset = document.createElement("button");
+      reset.type = "button";
+      reset.className = "cef-reset";
+      stage.append(stack, reset);
+
+      var air = document.createElement("canvas");
+      air.className = "cef-air";
+      air.setAttribute("aria-hidden", "true");
+      var airCtx = air.getContext("2d");
+
+      var status = document.createElement("p");
+      status.className = "cef-sr";
+      status.setAttribute("role", "status");
+      status.setAttribute("aria-live", "polite");
+
+      root.append(header, stage, air, status);
+      host.appendChild(root);
+
+      var reduceQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+      reduced = !!(reduceQuery && reduceQuery.matches);
+
+      function applyCopy() {
+        brandEl.textContent = config.brand;
+        titleEl.textContent = config.title;
+        descEl.textContent = config.description;
+        hintEl.textContent = config.hint;
+        reset.textContent = config.resetLabel;
+        stack.setAttribute("aria-label", config.stageLabel);
       }
-      if (motes.length > 90) motes.splice(0, motes.length - 90);
-    }
 
-    function drawPlume(job, now) {
-      const button = job.button;
-      const t = Math.min(1, (now - job.started) / DUR.plume);
-      const w = button._w;
-      const h = button._h;
-      const ctx = button._ctx;
-      const eaten = Math.min(0.98, t);
-      const remain = h * (1 - eaten);
-      const lift = eaten * 24;
-      ctx.clearRect(0, 0, w, h);
-      ctx.save();
-      clipRound(ctx, w, h, 18);
-      ctx.clip();
-      if (remain > 1) {
-        ctx.drawImage(
-          button._sprite,
-          0, 0, button._sprite.width, Math.max(1, button._sprite.height * (1 - eaten)),
-          0, -lift, w, remain
-        );
+      function announce(text) {
+        status.textContent = text;
       }
-      const base = Math.max(10, remain - lift);
-      const sway = Math.sin(now * 0.006) * 6;
-      softFlame(ctx, w / 2 + sway, h - 1, w * 0.58, Math.max(52, h - base + 18), now);
-      ctx.restore();
-      const rect = job.rect;
-      if (Math.random() < 0.6) {
-        motes.push({
-          x: rect.left + w * (0.3 + Math.random() * 0.4),
-          y: rect.top + base,
-          vx: (Math.random() - 0.5) * 14,
-          vy: -28 - Math.random() * 40,
-          life: 420,
-          born: now,
-          size: 1.4 + Math.random() * 1.6,
-          hot: 0.85
-        });
+
+      function listen(target, type, fn, opts) {
+        target.addEventListener(type, fn, opts);
+        cleanupFns.push(function () { target.removeEventListener(type, fn, opts); });
       }
-      if (t >= 1) finish(job, now);
-    }
 
-    function softFlame(ctx, x, y, width, height, now) {
-      ctx.save();
-      const sway = Math.sin(now * 0.009) * 7;
-      const glow = ctx.createRadialGradient(x, y - height * 0.25, 6, x, y - height * 0.35, height * 0.75);
-      glow.addColorStop(0, "rgba(255, 186, 70, 0.95)");
-      glow.addColorStop(0.5, "rgba(255, 96, 24, 0.55)");
-      glow.addColorStop(1, "rgba(255, 70, 16, 0)");
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.ellipse(x, y - height * 0.32, width * 0.46, height * 0.48, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(x - width * 0.36, y);
-      ctx.bezierCurveTo(x - width * 0.3, y - height * 0.5, x - width * 0.18, y - height * 0.78, x - width * 0.1 + sway, y - height);
-      ctx.quadraticCurveTo(x + sway, y - height - 10, x + width * 0.1 + sway, y - height);
-      ctx.bezierCurveTo(x + width * 0.18, y - height * 0.76, x + width * 0.3, y - height * 0.46, x + width * 0.36, y);
-      ctx.closePath();
-      const tongue = ctx.createLinearGradient(x, y, x, y - height);
-      tongue.addColorStop(0, "rgba(180, 42, 12, 0.2)");
-      tongue.addColorStop(0.28, "rgba(255, 92, 18, 0.9)");
-      tongue.addColorStop(0.68, "rgba(255, 176, 64, 0.95)");
-      tongue.addColorStop(1, "rgba(255, 236, 190, 0.15)");
-      ctx.fillStyle = tongue;
-      ctx.fill();
-      ctx.restore();
-    }
+      function dprOf() {
+        return Math.min(2, window.devicePixelRatio || 1);
+      }
 
-    function cutBlocks(w, h) {
-      const pieces = [];
-      const cols = [0.36, 0.28, 0.36];
-      const rows = [0.4, 0.22, 0.38];
-      let y = 0;
-      rows.forEach((rh, row) => {
-        const sh = row === rows.length - 1 ? h - y : h * rh;
-        let x = 0;
-        cols.forEach((cw, col) => {
-          const sw = col === cols.length - 1 ? w - x : w * cw;
-          if (row === 1 && col === 1) {
-            pieces.push({ x, y, sw: 18, sh: Math.min(18, sh) });
-            pieces.push({ x: x + 18, y, sw: 9, sh: 9 });
-            pieces.push({ x: x + 27, y, sw: Math.max(8, sw - 27), sh });
-            if (sh > 18) pieces.push({ x, y: y + 18, sw: 18, sh: sh - 18 });
+      function clipRound(ctx, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(r, 0);
+        ctx.arcTo(w, 0, w, h, r);
+        ctx.arcTo(w, h, 0, h, r);
+        ctx.arcTo(0, h, 0, 0, r);
+        ctx.arcTo(0, 0, w, 0, r);
+        ctx.closePath();
+      }
+
+      function fitText(ctx, text, maxWidth) {
+        if (ctx.measureText(text).width <= maxWidth) return text;
+        var chars = Array.from(text);
+        while (chars.length > 1 && ctx.measureText(chars.join("") + "…").width > maxWidth) chars.pop();
+        return chars.join("") + "…";
+      }
+
+      function wrapText(ctx, text, maxWidth, maxLines) {
+        var chars = Array.from(text);
+        var lines = [];
+        var line = "";
+        for (var i = 0; i < chars.length; i++) {
+          var next = line + chars[i];
+          if (line && ctx.measureText(next).width > maxWidth) {
+            lines.push(line);
+            line = chars[i];
           } else {
-            pieces.push({ x, y, sw, sh });
+            line = next;
           }
-          x += sw;
-        });
-        y += sh;
-      });
-      return pieces;
-    }
+        }
+        if (line) lines.push(line);
+        if (lines.length > maxLines) {
+          lines = lines.slice(0, maxLines);
+          var lastLine = lines[maxLines - 1];
+          var lastChars = Array.from(lastLine);
+          while (lastChars.length > 0 && ctx.measureText(lastChars.join("") + "…").width > maxWidth) lastChars.pop();
+          lines[maxLines - 1] = lastChars.join("") + "…";
+        }
+        return lines;
+      }
 
-    function drawBlocks(job, now) {
-      const button = job.button;
-      const elapsed = now - job.started;
-      const ctx = button._ctx;
-      if (elapsed < DUR.hit) {
-        const k = elapsed / DUR.hit;
-        const squash = Math.sin(k * Math.PI);
-        ctx.clearRect(0, 0, button._w, button._h);
+      function paintCard(ctx, w, h, card) {
+        ctx.clearRect(0, 0, w, h);
         ctx.save();
-        ctx.translate(button._w / 2, button._h / 2);
-        ctx.scale(1 + squash * 0.035, 1 - squash * 0.07);
-        ctx.translate(-button._w / 2, -button._h / 2);
-        ctx.drawImage(button._sprite, 0, 0, button._w, button._h);
-        ctx.fillStyle = "rgba(255, 244, 230, " + ((1 - k) * 0.38) + ")";
-        clipRound(ctx, button._w, button._h, 18);
+        clipRound(ctx, w, h, 18);
+        ctx.clip();
+        ctx.fillStyle = "#f4efe4";
+        ctx.fillRect(0, 0, w, h);
+        var shine = ctx.createLinearGradient(0, 0, 0, h);
+        shine.addColorStop(0, "rgba(255,255,255,.55)");
+        shine.addColorStop(0.42, "rgba(255,255,255,0)");
+        ctx.fillStyle = shine;
+        ctx.fillRect(0, 0, w, h);
+        var seed = 20261208;
+        for (var i = 0; i < 46; i++) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          var rx = (seed / 4294967296) * w;
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          var ry = (seed / 4294967296) * h;
+          ctx.fillStyle = "rgba(90, 60, 30, 0.035)";
+          ctx.fillRect(rx, ry, 1.4, 1.4);
+        }
+        ctx.fillStyle = INK[card.kind] || "#3c7f72";
+        ctx.beginPath();
+        ctx.arc(22, 28, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#2c241c";
+        ctx.font = "600 18px Segoe UI, PingFang SC, Microsoft YaHei, sans-serif";
+        ctx.fillText(fitText(ctx, card.name, w - 82), 36, 34);
+        ctx.fillStyle = "#8a7b6c";
+        ctx.font = "13px Segoe UI, PingFang SC, Microsoft YaHei, sans-serif";
+        ctx.fillText(fitText(ctx, card.kicker, w - 44), 36, 54);
+        ctx.strokeStyle = "rgba(44, 36, 28, 0.14)";
+        ctx.lineWidth = 1.5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(w - 28, 22);
+        ctx.lineTo(w - 16, 34);
+        ctx.moveTo(w - 16, 22);
+        ctx.lineTo(w - 28, 34);
+        ctx.stroke();
+        ctx.fillStyle = "#3a3128";
+        ctx.font = "15px Segoe UI, PingFang SC, Microsoft YaHei, sans-serif";
+        var lines = wrapText(ctx, card.line, w - 44, 3);
+        for (var j = 0; j < lines.length; j++) ctx.fillText(lines[j], 22, 86 + j * 22);
+        ctx.restore();
+      }
+
+      function makeSprite(card, w, h) {
+        var dpr = dprOf();
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(w * dpr));
+        canvas.height = Math.max(1, Math.round(h * dpr));
+        var ctx = canvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        paintCard(ctx, w, h, card);
+        return canvas;
+      }
+
+      function drawIdle(button) {
+        if (!button._ctx || !button._sprite) return;
+        button._ctx.clearRect(0, 0, button._w, button._h);
+        button._ctx.drawImage(button._sprite, 0, 0, button._w, button._h);
+      }
+
+      function fitCard(button) {
+        if (!button || !button.isConnected) return;
+        var canvas = button._canvas;
+        if (!canvas) return;
+        var w = Math.max(1, Math.round(button.clientWidth || 280));
+        var h = CARD_H;
+        var dpr = dprOf();
+        canvas.width = Math.max(1, Math.round(w * dpr));
+        canvas.height = Math.max(1, Math.round(h * dpr));
+        canvas.style.height = h + "px";
+        var ctx = canvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        button._ctx = ctx;
+        button._w = w;
+        button._h = h;
+        button._dpr = dpr;
+        if (button._sprite) {
+          button._sprite.width = 0;
+          button._sprite.height = 0;
+        }
+        button._sprite = makeSprite(button._card, w, h);
+        if (!button.classList.contains("cef-leaving")) drawIdle(button);
+      }
+
+      function releaseCards() {
+        var cards = stack.querySelectorAll(".cef-card");
+        for (var i = 0; i < cards.length; i++) {
+          var button = cards[i];
+          if (button._sprite) {
+            button._sprite.width = 0;
+            button._sprite.height = 0;
+          }
+          if (button._canvas) {
+            button._canvas.width = 0;
+            button._canvas.height = 0;
+          }
+          button._sprite = null;
+          button._ctx = null;
+          button._canvas = null;
+          button._card = null;
+        }
+      }
+
+      function stopAnimations() {
+        var nodes = stack.querySelectorAll(".cef-item");
+        for (var i = 0; i < nodes.length; i++) {
+          if (!nodes[i].getAnimations) continue;
+          var anims = nodes[i].getAnimations();
+          for (var j = 0; j < anims.length; j++) {
+            try { anims[j].cancel(); } catch (err) {}
+          }
+        }
+      }
+
+      function clearParticles() {
+        for (var i = 0; i < jobs.length; i++) {
+          var job = jobs[i];
+          if (job.flap) {
+            job.flap.width = 0;
+            job.flap.height = 0;
+            job.flap = null;
+          }
+          job.finished = true;
+        }
+        jobs.length = 0;
+        motes.length = 0;
+        debris.length = 0;
+      }
+
+      function cancelLoop() {
+        if (raf) cancelAnimationFrame(raf);
+        raf = 0;
+      }
+
+      function clearAir() {
+        if (destroyed || !air || !airCtx) return;
+        var w = Math.max(1, document.documentElement.clientWidth || window.innerWidth || 1);
+        var h = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 1);
+        var dpr = dprOf();
+        if (w !== airW || h !== airH || air.width !== Math.round(w * dpr)) {
+          air.width = Math.max(1, Math.round(w * dpr));
+          air.height = Math.max(1, Math.round(h * dpr));
+          airW = w;
+          airH = h;
+        }
+        airCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        airCtx.clearRect(0, 0, w, h);
+      }
+
+      function setHeat(on, source) {
+        var cards = stack.querySelectorAll(".cef-card");
+        for (var i = 0; i < cards.length; i++) {
+          var button = cards[i];
+          var hot = on && button !== source && !button.classList.contains("cef-leaving");
+          button.classList.toggle("cef-heat", hot);
+        }
+      }
+
+      function nextFocusTarget(li) {
+        var next = li && li.nextElementSibling ? li.nextElementSibling.querySelector(".cef-card") : null;
+        if (!next && li && li.previousElementSibling) next = li.previousElementSibling.querySelector(".cef-card");
+        if (!next) next = reset;
+        return next;
+      }
+
+      function build() {
+        generation += 1;
+        cancelLoop();
+        stopAnimations();
+        clearParticles();
+        setHeat(false);
+        releaseCards();
+        stack.replaceChildren();
+        busy = false;
+        for (var i = 0; i < config.cards.length; i++) {
+          var card = config.cards[i];
+          var li = document.createElement("li");
+          li.className = "cef-item";
+          var button = document.createElement("button");
+          button.type = "button";
+          button.className = "cef-card";
+          button.dataset.kind = card.kind;
+          button._card = card;
+          button.setAttribute("aria-label", card.name + "，" + card.kicker + "。" + card.line + " 按 Enter 或空格让这张卡片离场。");
+          var canvas = document.createElement("canvas");
+          canvas.className = "cef-card-canvas";
+          canvas.setAttribute("aria-hidden", "true");
+          button._canvas = canvas;
+          button.append(canvas);
+          li.append(button);
+          stack.append(li);
+        }
+        var cards = stack.querySelectorAll(".cef-card");
+        for (var j = 0; j < cards.length; j++) fitCard(cards[j]);
+      }
+
+      function onClick(event) {
+        if (destroyed) return;
+        var target = event.target;
+        if (!target || typeof target.closest !== "function") return;
+        var button = target.closest(".cef-card");
+        if (!button || !stack.contains(button)) return;
+        var rect = button.getBoundingClientRect();
+        var x = event.clientX - rect.left;
+        var y = event.clientY - rect.top;
+        var inside = x >= 0 && y >= 0 && x <= rect.width && y <= rect.height && event.detail !== 0;
+        leave(button, inside ? { x: x, y: y } : null);
+      }
+
+      function originFor(kind, pointer, w, h) {
+        if (kind === "peel") {
+          var fromLeft = pointer ? pointer.x < w / 2 : false;
+          return fromLeft ? { x: 16, y: 14 } : { x: w - 16, y: 14 };
+        }
+        if (pointer) return pointer;
+        if (kind === "plume") return { x: w / 2, y: h - 6 };
+        return { x: w / 2, y: h / 2 };
+      }
+
+      function leave(button, pointer) {
+        if (destroyed || busy || !button.isConnected || button.classList.contains("cef-leaving")) return;
+        var card = button._card;
+        if (!card) return;
+        button.classList.add("cef-leaving");
+        button.setAttribute("aria-disabled", "true");
+        button.tabIndex = -1;
+        if (reduced) {
+          var li = button.closest(".cef-item");
+          var wasFocused = document.activeElement === button;
+          var next = nextFocusTarget(li);
+          var hasBelow = !!(li && li.nextElementSibling);
+          if (li) li.remove();
+          if (wasFocused && next && next.focus) next.focus();
+          announce(card.name + (hasBelow ? "直接消失了，下面的卡片已经补上。" : "直接消失了。"));
+          return;
+        }
+        busy = true;
+        var job = {
+          kind: card.kind,
+          name: card.name,
+          button: button,
+          started: performance.now(),
+          origin: originFor(card.kind, pointer, button._w, button._h),
+          fromLeft: pointer ? pointer.x < button._w / 2 : false,
+          rect: button.getBoundingClientRect(),
+          pieces: null,
+          finished: false,
+          flap: null,
+          front: 0
+        };
+        if (card.kind === "burn" || card.kind === "plume") setHeat(true, button);
+        jobs.push(job);
+        kick();
+      }
+
+      function easeOut(t) {
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      function noisyPoints(x, y, r, seed) {
+        var pts = [];
+        var radius = Math.max(0.5, r);
+        var steps = 36;
+        for (var i = 0; i < steps; i++) {
+          var a = (i / steps) * Math.PI * 2;
+          var n = Math.sin(a * 3 + seed) * 0.46 + Math.sin(a * 7 - seed * 1.5) * 0.28 + Math.sin(a * 12 + 1.2) * 0.14;
+          var rr = radius * (1 + n * 0.18);
+          pts.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.94]);
+        }
+        return pts;
+      }
+
+      function tracePoints(ctx, pts) {
+        ctx.beginPath();
+        for (var i = 0; i < pts.length; i++) {
+          if (i === 0) ctx.moveTo(pts[i][0], pts[i][1]);
+          else ctx.lineTo(pts[i][0], pts[i][1]);
+        }
+        ctx.closePath();
+      }
+
+      function drawBurn(job, now) {
+        var button = job.button;
+        var ctx = button._ctx;
+        var w = button._w;
+        var h = button._h;
+        var dur = config.durations.burn;
+        var t = Math.max(0, Math.min(1, (now - job.started) / dur));
+        var far = Math.hypot(Math.max(job.origin.x, w - job.origin.x), Math.max(job.origin.y, h - job.origin.y));
+        var front = t * (far + 28);
+        job.front = front;
+        var seed = now * 0.006;
+        var outer = noisyPoints(job.origin.x, job.origin.y, Math.max(1, front), seed);
+        var hole = front > 16 ? noisyPoints(job.origin.x, job.origin.y, front - 14, seed) : null;
+        var rim = noisyPoints(job.origin.x, job.origin.y, Math.max(1, front + 1), seed);
+        var white = front > 3 ? noisyPoints(job.origin.x, job.origin.y, front - 2, seed) : null;
+        ctx.clearRect(0, 0, w, h);
+        ctx.save();
+        clipRound(ctx, w, h, 18);
+        ctx.clip();
+        ctx.drawImage(button._sprite, 0, 0, w, h);
+        ctx.save();
+        tracePoints(ctx, outer);
+        ctx.clip();
+        var rOuter = Math.max(2, front + 2);
+        var inner = Math.min(Math.max(0, front - 42), rOuter - 1);
+        var stain = ctx.createRadialGradient(job.origin.x, job.origin.y, inner, job.origin.x, job.origin.y, rOuter);
+        stain.addColorStop(0, "rgba(22, 12, 8, 0.94)");
+        stain.addColorStop(0.62, "rgba(110, 48, 18, 0.72)");
+        stain.addColorStop(1, "rgba(190, 84, 24, 0)");
+        ctx.fillStyle = stain;
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+        if (hole) {
+          ctx.globalCompositeOperation = "destination-out";
+          ctx.fillStyle = "rgba(0,0,0,.97)";
+          tracePoints(ctx, hole);
+          ctx.fill();
+          ctx.globalCompositeOperation = "source-over";
+        }
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 10;
+        ctx.strokeStyle = "rgba(255, 112, 28, 0.45)";
+        tracePoints(ctx, rim);
+        ctx.stroke();
+        if (white) {
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = "rgba(255, 246, 226, 0.95)";
+          tracePoints(ctx, white);
+          ctx.stroke();
+        }
+        ctx.restore();
+        if (Math.random() < 0.5) spawnEmbers(job, now, 2);
+        if (t >= 1) finish(job);
+      }
+
+      function spawnEmbers(job, now, count) {
+        var rect = job.button.getBoundingClientRect();
+        for (var i = 0; i < count; i++) {
+          var a = Math.random() * Math.PI * 2;
+          var n = 0.85 + Math.random() * 0.3;
+          motes.push({
+            x: rect.left + job.origin.x + Math.cos(a) * job.front * n,
+            y: rect.top + job.origin.y + Math.sin(a) * job.front * n,
+            vx: (Math.random() - 0.5) * 36,
+            vy: -30 - Math.random() * 80,
+            life: 520 + Math.random() * 420,
+            born: now,
+            size: 1.4 + Math.random() * 2.4,
+            hot: Math.random()
+          });
+        }
+        if (motes.length > 90) motes.splice(0, motes.length - 90);
+      }
+
+      function softFlame(ctx, x, y, width, height, now) {
+        ctx.save();
+        var sway = Math.sin(now * 0.006) * 0.08;
+        var sway2 = Math.sin(now * 0.011 + 1.4) * 0.06;
+        // 外层柔光
+        var glow = ctx.createRadialGradient(x, y - height * 0.28, 2, x, y - height * 0.32, height * 0.72);
+        glow.addColorStop(0, "rgba(255, 196, 104, 0.55)");
+        glow.addColorStop(0.45, "rgba(255, 108, 40, 0.26)");
+        glow.addColorStop(1, "rgba(255, 70, 16, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.ellipse(x, y - height * 0.32, width * 0.52, height * 0.48, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // 多片花瓣状软火，用径向渐变做出透光边缘
+        var petals = [
+          { dx: 0.0 + sway, dy: -0.52, rx: 0.19, ry: 0.47, rot: 0.02, rgb: "255, 170, 84", a: 0.88 },
+          { dx: -0.2 + sway2, dy: -0.38, rx: 0.17, ry: 0.37, rot: -0.28, rgb: "255, 112, 108", a: 0.8 },
+          { dx: 0.21 + sway, dy: -0.36, rx: 0.17, ry: 0.36, rot: 0.3, rgb: "255, 118, 104", a: 0.8 },
+          { dx: -0.09 + sway2, dy: -0.24, rx: 0.23, ry: 0.29, rot: -0.08, rgb: "255, 154, 64", a: 0.82 },
+          { dx: 0.1 + sway, dy: -0.22, rx: 0.22, ry: 0.27, rot: 0.12, rgb: "255, 146, 70", a: 0.8 },
+          { dx: 0.0 + sway2, dy: -0.68, rx: 0.11, ry: 0.29, rot: 0.06, rgb: "255, 198, 108", a: 0.72 }
+        ];
+        for (var i = 0; i < petals.length; i++) {
+          var p = petals[i];
+          var cx = x + p.dx * width;
+          var cy = y + p.dy * height;
+          var rx = Math.max(2, p.rx * width);
+          var ry = Math.max(2, p.ry * height);
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(p.rot);
+          ctx.scale(rx, ry);
+          var g = ctx.createRadialGradient(0, 0.18, 0.02, 0, 0, 1);
+          g.addColorStop(0, "rgba(255, 244, 214, " + (p.a * 0.95) + ")");
+          g.addColorStop(0.34, "rgba(" + p.rgb + ", " + (p.a * 0.8) + ")");
+          g.addColorStop(0.72, "rgba(" + p.rgb + ", " + (p.a * 0.32) + ")");
+          g.addColorStop(1, "rgba(" + p.rgb + ", 0)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(0, 0, 1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        // 底部亮核
+        ctx.save();
+        ctx.translate(x, y - height * 0.08);
+        ctx.scale(Math.max(2, width * 0.24), Math.max(2, height * 0.12));
+        var core = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+        core.addColorStop(0, "rgba(255, 250, 232, 0.9)");
+        core.addColorStop(0.55, "rgba(255, 220, 150, 0.5)");
+        core.addColorStop(1, "rgba(255, 180, 90, 0)");
+        ctx.fillStyle = core;
+        ctx.beginPath();
+        ctx.arc(0, 0, 1, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
-        return;
+        ctx.restore();
       }
-      if (!job.pieces) {
-        ctx.clearRect(0, 0, button._w, button._h);
-        const rect = job.rect;
-        const floor = Math.min(window.innerHeight - 28, rect.bottom + 52);
-        job.pieces = cutBlocks(button._w, button._h).map((piece) => {
-          const cx = piece.x + piece.sw / 2;
-          const cy = piece.y + piece.sh / 2;
-          const dx = cx - job.origin.x;
-          const dy = cy - job.origin.y;
-          const mag = Math.hypot(dx, dy) || 1;
-          const speed = 50 + Math.random() * 90;
-          return {
-            ...piece,
-            px: rect.left + piece.x,
-            py: rect.top + piece.y,
-            vx: (dx / mag) * speed,
-            vy: (dy / mag) * speed * 0.25 - (30 + Math.random() * 70),
-            rot: (Math.random() - 0.5) * 0.3,
-            spin: (Math.random() - 0.5) * 6,
-            bounced: false,
-            alpha: 1,
-            floor
-          };
-        });
-        debris.push({ kind: "blocks", sprite: button._sprite, dpr: button._dpr, pieces: job.pieces, w: button._w, h: button._h });
-      }
-      if (elapsed >= DUR.hit + 520) finish(job, now);
-    }
 
-    function stepDebris(dt) {
-      for (const group of debris) {
-        for (const piece of group.pieces) {
-          piece.vy += 2500 * dt;
-          piece.px += piece.vx * dt;
-          piece.py += piece.vy * dt;
-          piece.rot += piece.spin * dt;
-          if (!piece.bounced && piece.py + piece.sh >= piece.floor) {
-            piece.py = piece.floor - piece.sh;
-            piece.vy = -Math.abs(piece.vy) * 0.42;
-            piece.vx *= 0.86;
-            piece.bounced = true;
-          } else if (piece.bounced) {
-            piece.alpha = Math.max(0, piece.alpha - dt * 1.35);
+      function drawPlume(job, now) {
+        var button = job.button;
+        var dur = config.durations.plume;
+        var t = Math.max(0, Math.min(1, (now - job.started) / dur));
+        var w = button._w;
+        var h = button._h;
+        var ctx = button._ctx;
+        var e = easeOut(t);
+        var eaten = Math.min(1, t * t * (3 - 2 * t));
+        var remain = h * (1 - eaten);
+        var lift = e * 30;
+        ctx.clearRect(0, 0, w, h);
+        ctx.save();
+        clipRound(ctx, w, h, 18);
+        ctx.clip();
+        if (remain > 1) {
+          ctx.drawImage(
+            button._sprite,
+            0, 0, button._sprite.width, Math.max(1, button._sprite.height * (1 - eaten)),
+            0, -lift, w, remain
+          );
+        }
+        ctx.restore();
+        var rect = job.rect;
+        var flameY = rect.top + h - 2 - e * 10;
+        var flameH = Math.min(h * 1.42, 40 + e * h * 0.92);
+        var flameW = w * (0.48 + e * 0.18);
+        if (airCtx) softFlame(airCtx, rect.left + w / 2 + Math.sin(now * 0.006) * 5, flameY, flameW, flameH, now);
+        if (Math.random() < 0.6) {
+          motes.push({
+            x: rect.left + w * (0.3 + Math.random() * 0.4),
+            y: rect.top + h - 8 - e * 20,
+            vx: (Math.random() - 0.5) * 14,
+            vy: -28 - Math.random() * 40,
+            life: 420,
+            born: now,
+            size: 1.4 + Math.random() * 1.6,
+            hot: 0.85
+          });
+        }
+        if (t >= 1) finish(job);
+      }
+
+      function cutBlocks(w, h) {
+        var pieces = [];
+        var cols = Math.max(4, Math.round(w / 40));
+        var rows = Math.max(3, Math.round(h / 40));
+        var cw = w / cols;
+        var rh = h / rows;
+        var idx = 0;
+        for (var r = 0; r < rows; r++) {
+          for (var c = 0; c < cols; c++) {
+            var x = c === 0 ? 0 : c * cw;
+            var y = r === 0 ? 0 : r * rh;
+            var sw = c === cols - 1 ? w - x : cw;
+            var sh = r === rows - 1 ? h - y : rh;
+            var mode = (r * cols + c + idx + 1) % 5;
+            if (mode === 0 && sw > 38 && sh > 28) {
+              pieces.push({ x: x, y: y, sw: 18, sh: 18 });
+              pieces.push({ x: x + 18, y: y, sw: 9, sh: 9 });
+              pieces.push({ x: x + 27, y: y, sw: sw - 27, sh: sh });
+              if (sh > 18) {
+                pieces.push({ x: x + 18, y: y + 9, sw: 9, sh: sh - 9 });
+                pieces.push({ x: x, y: y + 18, sw: 18, sh: sh - 18 });
+              }
+            } else if (mode === 1 && sw > 36 && sh > 32) {
+              pieces.push({ x: x, y: y, sw: sw, sh: sh / 2 });
+              pieces.push({ x: x, y: y + sh / 2, sw: sw, sh: sh / 2 });
+            } else {
+              pieces.push({ x: x, y: y, sw: sw, sh: sh });
+            }
+            idx += 1;
+          }
+        }
+        return pieces;
+      }
+
+      function drawBlocks(job, now) {
+        var button = job.button;
+        var durations = config.durations;
+        var elapsed = Math.max(0, now - job.started);
+        var ctx = button._ctx;
+        if (elapsed < durations.hit) {
+          var k = elapsed / durations.hit;
+          var squash = Math.sin(k * Math.PI);
+          ctx.clearRect(0, 0, button._w, button._h);
+          ctx.save();
+          ctx.translate(button._w / 2, button._h / 2);
+          ctx.scale(1 + squash * 0.035, 1 - squash * 0.07);
+          ctx.translate(-button._w / 2, -button._h / 2);
+          ctx.drawImage(button._sprite, 0, 0, button._w, button._h);
+          clipRound(ctx, button._w, button._h, 18);
+          ctx.fillStyle = "rgba(255, 244, 230, " + ((1 - k) * 0.38) + ")";
+          ctx.fill();
+          ctx.restore();
+          return;
+        }
+        if (!job.pieces) {
+          ctx.clearRect(0, 0, button._w, button._h);
+          var rect = job.rect;
+          var floor = Math.min(window.innerHeight - 24, rect.bottom + 96);
+          job.pieces = cutBlocks(button._w, button._h).map(function (piece) {
+            var cx = piece.x + piece.sw / 2;
+            var cy = piece.y + piece.sh / 2;
+            var dx = cx - job.origin.x;
+            var dy = cy - job.origin.y;
+            var mag = Math.hypot(dx, dy) || 1;
+            var speed = 70 + Math.random() * 140;
+            return {
+              x: piece.x,
+              y: piece.y,
+              sw: piece.sw,
+              sh: piece.sh,
+              px: rect.left + piece.x,
+              py: rect.top + piece.y,
+              vx: (dx / mag) * speed + (Math.random() - 0.5) * 80,
+              vy: (dy / mag) * speed * 0.25 - (30 + Math.random() * 90),
+              rot: (Math.random() - 0.5) * 0.3,
+              spin: (Math.random() - 0.5) * 6,
+              bounced: false,
+              alpha: 1,
+              floor: floor
+            };
+          });
+          debris.push({ kind: "blocks", sprite: button._sprite, dpr: button._dpr, pieces: job.pieces, w: button._w, h: button._h });
+        }
+        if (elapsed >= durations.hit + 720) finish(job);
+      }
+
+      function stepDebris(dt) {
+        for (var g = 0; g < debris.length; g++) {
+          var group = debris[g];
+          for (var i = 0; i < group.pieces.length; i++) {
+            var piece = group.pieces[i];
+            piece.vy += 2500 * dt;
+            piece.px += piece.vx * dt;
+            piece.py += piece.vy * dt;
+            piece.rot += piece.spin * dt;
+            if (!piece.bounced && piece.py + piece.sh >= piece.floor) {
+              piece.py = piece.floor - piece.sh;
+              piece.vy = -Math.abs(piece.vy) * 0.42;
+              piece.vx *= 0.86;
+              piece.bounced = true;
+            } else if (piece.bounced) {
+              piece.alpha = Math.max(0, piece.alpha - dt * 1.15);
+            }
+          }
+        }
+        var keep = [];
+        for (var k = 0; k < debris.length; k++) {
+          var grp = debris[k];
+          var alive = false;
+          for (var m = 0; m < grp.pieces.length; m++) {
+            if (grp.pieces[m].alpha > 0.04 && grp.pieces[m].py < window.innerHeight + 40) {
+              alive = true;
+              break;
+            }
+          }
+          if (alive) keep.push(grp);
+        }
+        debris = keep;
+      }
+
+      function paintDebris() {
+        if (!airCtx) return;
+        for (var g = 0; g < debris.length; g++) {
+          var group = debris[g];
+          var sx = group.sprite.width / group.w;
+          var sy = group.sprite.height / group.h;
+          for (var i = 0; i < group.pieces.length; i++) {
+            var piece = group.pieces[i];
+            if (piece.alpha <= 0.04) continue;
+            airCtx.save();
+            airCtx.globalAlpha = piece.alpha;
+            airCtx.translate(piece.px + piece.sw / 2, piece.py + piece.sh / 2);
+            airCtx.rotate(piece.rot);
+            airCtx.drawImage(
+              group.sprite,
+              piece.x * sx, piece.y * sy, Math.max(1, piece.sw * sx), Math.max(1, piece.sh * sy),
+              -piece.sw / 2, -piece.sh / 2, piece.sw, piece.sh
+            );
+            airCtx.strokeStyle = "rgba(70, 52, 36, 0.28)";
+            airCtx.lineWidth = 1;
+            airCtx.strokeRect(-piece.sw / 2 + 0.5, -piece.sh / 2 + 0.5, piece.sw - 1, piece.sh - 1);
+            airCtx.restore();
           }
         }
       }
-      debris = debris.filter((group) => group.pieces.some((piece) => piece.alpha > 0.04 && piece.py < window.innerHeight + 40));
-    }
 
-    function paintDebris() {
-      for (const group of debris) {
-        const dpr = group.dpr;
-        for (const piece of group.pieces) {
-          if (piece.alpha <= 0.04) continue;
+      function jagAt(y, h, seed) {
+        var n = y / Math.max(1, h);
+        return Math.sin(n * 28 + seed) * 6.5 + Math.sin(n * 53 + 2) * 2.2 + Math.sin(n * 9 + 2) * 3.5;
+      }
+
+      function ensureFlap(job) {
+        if (job.flap) return job.flap;
+        var sprite = job.button._sprite;
+        var canvas = document.createElement("canvas");
+        canvas.width = sprite.width;
+        canvas.height = sprite.height;
+        job.flap = canvas;
+        return canvas;
+      }
+
+      function tearXAt(y, h, w, t, fromLeft, seed) {
+        var base = fromLeft ? t * (w + 28) : w - t * (w + 28);
+        var slant = (1 - y / h) * (fromLeft ? 1 : -1) * 30 * Math.min(1, t * 1.5);
+        return base + slant + jagAt(y, h, seed) * 0.75;
+      }
+
+      function traceRemaining(ctx, w, h, t, fromLeft, seed) {
+        var steps = 18;
+        var y0 = 0;
+        var x0 = tearXAt(y0, h, w, t, fromLeft, seed);
+        if (fromLeft) {
+          ctx.moveTo(w, 0);
+          ctx.lineTo(x0, 0);
+          for (var i = 1; i <= steps; i++) {
+            var y = (h * i) / steps;
+            ctx.lineTo(tearXAt(y, h, w, t, fromLeft, seed), y);
+          }
+          ctx.lineTo(w, h);
+        } else {
+          ctx.moveTo(0, 0);
+          ctx.lineTo(x0, 0);
+          for (var j = 1; j <= steps; j++) {
+            var yy = (h * j) / steps;
+            ctx.lineTo(tearXAt(yy, h, w, t, fromLeft, seed), yy);
+          }
+          ctx.lineTo(0, h);
+        }
+        ctx.closePath();
+      }
+
+      function traceRemoved(ctx, w, h, t, fromLeft, seed) {
+        var steps = 18;
+        var x0 = tearXAt(0, h, w, t, fromLeft, seed);
+        if (fromLeft) {
+          ctx.moveTo(0, 0);
+          ctx.lineTo(x0, 0);
+          for (var i = 1; i <= steps; i++) {
+            var y = (h * i) / steps;
+            ctx.lineTo(tearXAt(y, h, w, t, fromLeft, seed), y);
+          }
+          ctx.lineTo(0, h);
+        } else {
+          ctx.moveTo(w, 0);
+          ctx.lineTo(x0, 0);
+          for (var j = 1; j <= steps; j++) {
+            var yy = (h * j) / steps;
+            ctx.lineTo(tearXAt(yy, h, w, t, fromLeft, seed), yy);
+          }
+          ctx.lineTo(w, h);
+        }
+        ctx.closePath();
+      }
+
+      function drawPeel(job, now) {
+        var button = job.button;
+        var dur = config.durations.peel;
+        var t = Math.max(0, Math.min(1, (now - job.started) / dur));
+        var w = button._w;
+        var h = button._h;
+        var ctx = button._ctx;
+        var seed = 2.2;
+        ctx.clearRect(0, 0, w, h);
+        ctx.save();
+        clipRound(ctx, w, h, 18);
+        ctx.clip();
+        ctx.save();
+        ctx.beginPath();
+        traceRemaining(ctx, w, h, t, job.fromLeft, seed);
+        ctx.clip();
+        ctx.drawImage(button._sprite, 0, 0, w, h);
+        ctx.restore();
+        var tear = tearXAt(h * 0.5, h, w, t, job.fromLeft, seed);
+        var shade = ctx.createLinearGradient(tear - 18, 0, tear + 16, 0);
+        shade.addColorStop(0, "rgba(48, 28, 14, 0)");
+        shade.addColorStop(1, "rgba(48, 28, 14, 0.26)");
+        ctx.fillStyle = shade;
+        ctx.fillRect(Math.max(0, tear - 20), 0, 36, h);
+        ctx.restore();
+
+        var flap = ensureFlap(job);
+        var fg = flap.getContext("2d");
+        var dpr = button._dpr;
+        fg.setTransform(dpr, 0, 0, dpr, 0, 0);
+        fg.clearRect(0, 0, w, h);
+        fg.save();
+        fg.beginPath();
+        traceRemoved(fg, w, h, t, job.fromLeft, seed);
+        fg.clip();
+        fg.drawImage(button._sprite, 0, 0, w, h);
+        fg.restore();
+
+        if (!airCtx) {
+          if (t >= 1) finish(job);
+          return;
+        }
+        var rect = job.rect;
+        var lift = t * t;
+        airCtx.save();
+        var anchorX = rect.left + (job.fromLeft ? 8 : w - 8);
+        var anchorY = rect.top + 10;
+        airCtx.translate(anchorX, anchorY);
+        airCtx.rotate((job.fromLeft ? 1 : -1) * lift * 0.82);
+        airCtx.translate((job.fromLeft ? -1 : 1) * lift * 34, -lift * 62);
+        airCtx.transform(1, 0, (job.fromLeft ? 1 : -1) * lift * 0.18, 1 - lift * 0.04, 0, 0);
+        airCtx.translate(-anchorX, -anchorY);
+        airCtx.fillStyle = "#e6d2b2";
+        airCtx.fillRect(rect.left + (job.fromLeft ? 0 : Math.max(0, tear)) - 1, rect.top + 3, Math.max(8, job.fromLeft ? Math.min(w, tear) : w - tear), h - 8);
+        airCtx.drawImage(flap, rect.left, rect.top, w, h);
+        airCtx.restore();
+        if (t >= 1) finish(job);
+      }
+
+      function finish(job) {
+        if (job.finished) return;
+        job.finished = true;
+        setHeat(false);
+        var li = job.button.closest(".cef-item");
+        if (!li) return;
+        var name = job.name;
+        var wasFocused = document.activeElement === job.button;
+        var next = nextFocusTarget(li);
+        var others = [];
+        var nodes = stack.querySelectorAll(".cef-item");
+        for (var i = 0; i < nodes.length; i++) {
+          if (nodes[i] !== li) others.push(nodes[i]);
+        }
+        var before = new Map();
+        for (var j = 0; j < others.length; j++) before.set(others[j], others[j].getBoundingClientRect().top);
+        var gen = generation;
+        li.remove();
+        if (wasFocused && next && next.focus) next.focus();
+        var animations = [];
+        for (var k = 0; k < others.length; k++) {
+          var el = others[k];
+          var dy = before.get(el) - el.getBoundingClientRect().top;
+          if (Math.abs(dy) < 0.5) continue;
+          animations.push(el.animate(
+            [{ transform: "translateY(" + dy + "px)" }, { transform: "translateY(0)" }],
+            { duration: config.durations.reflow, easing: "cubic-bezier(.2,.8,.2,1)", fill: "both" }
+          ).finished);
+        }
+        announce(name + (animations.length ? "离开了，下面的卡片正在补上。" : "离开了。"));
+        var release = function () {
+          if (gen === generation && !destroyed) busy = false;
+        };
+        if (!animations.length) release();
+        else Promise.all(animations).catch(function () {}).then(release);
+      }
+
+      function stepMotes(dt, now) {
+        if (!airCtx) { motes.length = 0; return; }
+        var keep = [];
+        for (var i = 0; i < motes.length; i++) {
+          var mote = motes[i];
+          var age = now - mote.born;
+          if (age > mote.life) continue;
+          mote.x += mote.vx * dt;
+          mote.y += mote.vy * dt;
+          mote.vy -= 40 * dt;
+          var k = 1 - age / mote.life;
           airCtx.save();
-          airCtx.globalAlpha = piece.alpha;
-          airCtx.translate(piece.px + piece.sw / 2, piece.py + piece.sh / 2);
-          airCtx.rotate(piece.rot);
-          airCtx.shadowColor = "rgba(0,0,0,.28)";
-          airCtx.shadowBlur = 8;
-          airCtx.drawImage(
-            group.sprite,
-            piece.x * dpr, piece.y * dpr, Math.max(1, piece.sw * dpr), Math.max(1, piece.sh * dpr),
-            -piece.sw / 2, -piece.sh / 2, piece.sw, piece.sh
-          );
-          airCtx.shadowBlur = 0;
-          airCtx.strokeStyle = "rgba(70, 52, 36, 0.28)";
-          airCtx.strokeRect(-piece.sw / 2 + 0.5, -piece.sh / 2 + 0.5, piece.sw - 1, piece.sh - 1);
+          airCtx.globalCompositeOperation = "lighter";
+          airCtx.globalAlpha = Math.max(0, k);
+          airCtx.fillStyle = mote.hot > 0.55 ? "#ffe6b0" : "#ff8a32";
+          airCtx.beginPath();
+          airCtx.arc(mote.x, mote.y, mote.size * (0.6 + k), 0, Math.PI * 2);
+          airCtx.fill();
           airCtx.restore();
+          keep.push(mote);
+        }
+        motes = keep;
+      }
+
+      function haltForReducedMotion() {
+        generation += 1;
+        cancelLoop();
+        clearParticles();
+        stopAnimations();
+        setHeat(false);
+        var leaving = Array.prototype.slice.call(stack.querySelectorAll(".cef-card.cef-leaving"));
+        for (var i = 0; i < leaving.length; i++) {
+          var button = leaving[i];
+          var li = button.closest(".cef-item");
+          if (!li) continue;
+          var wasFocused = document.activeElement === button;
+          var next = nextFocusTarget(li);
+          var hasBelow = !!li.nextElementSibling;
+          var name = button._card ? button._card.name : "";
+          li.remove();
+          if (wasFocused && next && next.focus) next.focus();
+          announce(name + (hasBelow ? "直接消失了，下面的卡片已经补上。" : "直接消失了。"));
+        }
+        clearAir();
+        busy = false;
+      }
+
+      function recordMetric(cost, interval) {
+        var samples = metrics.samples;
+        samples.push(cost);
+        if (samples.length > 1200) samples.shift();
+        if (interval > 0) {
+          var intervals = metrics.intervals;
+          intervals.push(interval);
+          if (intervals.length > 1200) intervals.shift();
         }
       }
-    }
 
-    function jagAt(y, h, seed) {
-      const n = y / Math.max(1, h);
-      return Math.sin(n * 28 + seed) * 7 + Math.sin(n * 9 + 2) * 4;
-    }
-
-    function traceJag(ctx, x, h, seed, fromTop) {
-      const steps = 18;
-      for (let i = 0; i <= steps; i++) {
-        const y = fromTop ? (h * i) / steps : h - (h * i) / steps;
-        ctx.lineTo(x + jagAt(y, h, seed), y);
+      function frame(now) {
+        if (destroyed || reduced) {
+          raf = 0;
+          return;
+        }
+        var t0 = performance.now();
+        var interval = last ? now - last : 0;
+        var dt = Math.min(0.034, last ? (now - last) / 1000 : 0.016);
+        last = now;
+        clearAir();
+        for (var i = 0; i < jobs.length; i++) {
+          var job = jobs[i];
+          if (job.finished || reduced) continue;
+          if (job.kind === "burn") drawBurn(job, now);
+          else if (job.kind === "plume") drawPlume(job, now);
+          else if (job.kind === "blocks") drawBlocks(job, now);
+          else drawPeel(job, now);
+        }
+        if (reduced) {
+          raf = 0;
+          return;
+        }
+        stepDebris(dt);
+        paintDebris();
+        stepMotes(dt, now);
+        var remaining = [];
+        for (var j = 0; j < jobs.length; j++) {
+          if (!jobs[j].finished) remaining.push(jobs[j]);
+        }
+        jobs = remaining;
+        recordMetric(performance.now() - t0, interval);
+        if (!destroyed && !reduced && (jobs.length || debris.length || motes.length)) {
+          raf = requestAnimationFrame(frame);
+        } else {
+          raf = 0;
+          clearAir();
+        }
       }
-    }
 
-    function ensureFlap(job) {
-      if (job.flap) return job.flap;
-      const button = job.button;
-      const canvas = document.createElement("canvas");
-      canvas.width = button._sprite.width;
-      canvas.height = button._sprite.height;
-      job.flap = canvas;
-      return canvas;
-    }
-
-    function drawPeel(job, now) {
-      const button = job.button;
-      const t = Math.min(1, (now - job.started) / DUR.peel);
-      const w = button._w;
-      const h = button._h;
-      const ctx = button._ctx;
-      const tear = job.fromLeft ? w * t : w * (1 - t);
-      const seed = 2.2;
-      ctx.clearRect(0, 0, w, h);
-      ctx.save();
-      clipRound(ctx, w, h, 18);
-      ctx.clip();
-      ctx.save();
-      ctx.beginPath();
-      if (job.fromLeft) {
-        ctx.moveTo(tear, 0);
-        traceJag(ctx, tear, h, seed, true);
-        ctx.lineTo(w, h);
-        ctx.lineTo(w, 0);
-      } else {
-        ctx.moveTo(0, 0);
-        ctx.lineTo(0, h);
-        traceJag(ctx, tear, h, seed, false);
+      function kick() {
+        if (destroyed || reduced || raf) return;
+        last = 0;
+        raf = requestAnimationFrame(frame);
       }
-      ctx.closePath();
-      ctx.clip();
-      ctx.drawImage(button._sprite, 0, 0, w, h);
-      ctx.restore();
-      const shade = ctx.createLinearGradient(tear - 16, 0, tear + 14, 0);
-      shade.addColorStop(0, "rgba(48, 28, 14, 0)");
-      shade.addColorStop(1, "rgba(48, 28, 14, 0.28)");
-      ctx.fillStyle = shade;
-      ctx.fillRect(Math.min(tear, w) - 20, 0, 34, h);
-      ctx.restore();
 
-      const flap = ensureFlap(job);
-      const fg = flap.getContext("2d");
-      const dpr = button._dpr;
-      fg.setTransform(dpr, 0, 0, dpr, 0, 0);
-      fg.clearRect(0, 0, w, h);
-      fg.save();
-      fg.beginPath();
-      if (job.fromLeft) {
-        fg.moveTo(0, 0);
-        fg.lineTo(0, h);
-        traceJag(fg, tear, h, seed, false);
-      } else {
-        fg.moveTo(tear, 0);
-        traceJag(fg, tear, h, seed, true);
-        fg.lineTo(w, h);
-        fg.lineTo(w, 0);
+      function resetScene(message) {
+        if (destroyed) return;
+        generation += 1;
+        cancelLoop();
+        stopAnimations();
+        clearParticles();
+        setHeat(false);
+        clearAir();
+        busy = false;
+        build();
+        announce(message || "四张抽卡结果卡又摆好了。");
+        var first = stack.querySelector(".cef-card");
+        if (first) first.focus();
       }
-      fg.closePath();
-      fg.clip();
-      fg.drawImage(button._sprite, 0, 0, w, h);
-      fg.restore();
 
-      const rect = job.rect;
-      const lift = t * t;
-      airCtx.save();
-      const anchorX = rect.left + tear;
-      const anchorY = rect.top + 18;
-      airCtx.translate(anchorX, anchorY);
-      airCtx.rotate((job.fromLeft ? 1 : -1) * lift * 0.75);
-      airCtx.translate((job.fromLeft ? -1 : 1) * lift * 36, -lift * 78);
-      airCtx.transform(1, 0, (job.fromLeft ? 1 : -1) * lift * 0.18, 1 - lift * 0.04, 0, 0);
-      airCtx.translate(-anchorX, -anchorY);
-      airCtx.fillStyle = "#e6d2b2";
-      airCtx.fillRect(rect.left + (job.fromLeft ? 0 : tear) - 2, rect.top + 3, Math.max(8, job.fromLeft ? tear : w - tear), h - 8);
-      airCtx.drawImage(flap, rect.left, rect.top, w, h);
-      airCtx.restore();
-      if (t >= 1) finish(job, now);
-    }
-
-    function finish(job, now) {
-      if (job.finished) return;
-      job.finished = true;
-      setHeat(false);
-      const li = job.button.closest("li");
-      const name = job.name;
-      const wasFocused = document.activeElement === job.button;
-      const next = li.nextElementSibling?.querySelector("button.card")
-        || li.previousElementSibling?.querySelector("button.card")
-        || document.getElementById("reset");
-      const others = [...stack.querySelectorAll("li")].filter((el) => el !== li);
-      const before = new Map(others.map((el) => [el, el.getBoundingClientRect().top]));
-      const gen = generation;
-      li.remove();
-      if (wasFocused && next) next.focus();
-      const animations = [];
-      for (const el of others) {
-        const dy = before.get(el) - el.getBoundingClientRect().top;
-        if (Math.abs(dy) < 0.5) continue;
-        animations.push(el.animate(
-          [{ transform: "translateY(" + dy + "px)" }, { transform: "translateY(0)" }],
-          { duration: DUR.reflow, easing: "cubic-bezier(.2,.8,.2,1)", fill: "both" }
-        ).finished);
+      function update(nextConfig) {
+        if (destroyed) return;
+        userConfig = nextConfig;
+        config = resolveConfig(window.EFFECT_CONFIG, userConfig);
+        applyCopy();
+        resetScene("配置已更新，四张结果卡重新摆好。");
       }
-      announce(name + (animations.length ? "离开了，下面的卡片正在补上。" : "离开了。"));
-      const release = () => { if (gen === generation) busy = false; };
-      if (!animations.length) release();
-      else Promise.all(animations).catch(() => {}).then(release);
-    }
 
-    function stepMotes(dt, now) {
-      motes = motes.filter((mote) => {
-        const age = now - mote.born;
-        if (age > mote.life) return false;
-        mote.x += mote.vx * dt;
-        mote.y += mote.vy * dt;
-        mote.vy -= 40 * dt;
-        const k = 1 - age / mote.life;
-        airCtx.save();
-        airCtx.globalCompositeOperation = "lighter";
-        airCtx.globalAlpha = Math.max(0, k);
-        airCtx.fillStyle = mote.hot > 0.55 ? "#ffe6b0" : "#ff8a32";
-        airCtx.beginPath();
-        airCtx.arc(mote.x, mote.y, mote.size * (0.6 + k), 0, Math.PI * 2);
-        airCtx.fill();
-        airCtx.restore();
-        return true;
+      function getMetrics() {
+        var samples = metrics.samples;
+        var count = samples.length;
+        var total = 0;
+        var max = 0;
+        var sorted = samples.slice().sort(function (a, b) { return a - b; });
+        for (var i = 0; i < count; i++) {
+          total += samples[i];
+          if (samples[i] > max) max = samples[i];
+        }
+        var intervals = metrics.intervals;
+        var iCount = intervals.length;
+        var iTotal = 0;
+        var iMax = 0;
+        for (var j = 0; j < iCount; j++) {
+          iTotal += intervals[j];
+          if (intervals[j] > iMax) iMax = intervals[j];
+        }
+        return {
+          frames: count,
+          avgMs: count ? +(total / count).toFixed(3) : 0,
+          maxMs: count ? +max.toFixed(3) : 0,
+          p95Ms: count ? +sorted[Math.min(count - 1, Math.floor(count * 0.95))].toFixed(3) : 0,
+          avgIntervalMs: iCount ? +(iTotal / iCount).toFixed(3) : 0,
+          maxIntervalMs: iCount ? +iMax.toFixed(3) : 0
+        };
+      }
+
+      function resetMetrics() {
+        metrics.samples.length = 0;
+        metrics.intervals.length = 0;
+      }
+
+      function destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        generation += 1;
+        cancelLoop();
+        for (var i = 0; i < cleanupFns.length; i++) {
+          try { cleanupFns[i](); } catch (err) {}
+        }
+        cleanupFns.length = 0;
+        stopAnimations();
+        clearParticles();
+        setHeat(false);
+        releaseCards();
+        if (air) {
+          if (airCtx) {
+            airCtx.setTransform(1, 0, 0, 1, 0, 0);
+            airCtx.clearRect(0, 0, air.width, air.height);
+          }
+          air.width = 0;
+          air.height = 0;
+        }
+        airCtx = null;
+        if (root.parentNode) root.parentNode.removeChild(root);
+        if (instanceMap && instanceMap.get(host) === api) instanceMap.delete(host);
+      }
+
+      // 事件监听统一登记，destroy() 时全部移除
+      listen(stack, "click", onClick);
+      listen(reset, "click", function () {
+        resetScene();
       });
-    }
+      listen(window, "resize", function () {
+        if (destroyed || busy) return;
+        var cards = stack.querySelectorAll(".cef-card");
+        for (var i = 0; i < cards.length; i++) fitCard(cards[i]);
+      });
+      if (reduceQuery) {
+        var onReduceChange = function () {
+          reduced = !!reduceQuery.matches;
+          if (reduced) haltForReducedMotion();
+        };
+        listen(reduceQuery, "change", onReduceChange);
+      }
 
-    function clearAir() {
-      const w = document.documentElement.clientWidth;
-      const h = document.documentElement.clientHeight;
-      const dpr = dprOf();
-      if (w !== airW || h !== airH || air.width !== Math.round(w * dpr)) {
-        air.width = Math.max(1, Math.round(w * dpr));
-        air.height = Math.max(1, Math.round(h * dpr));
-        airW = w;
-        airH = h;
-      }
-      airCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      airCtx.clearRect(0, 0, w, h);
-    }
-
-    function haltForReducedMotion() {
-      generation += 1;
-      if (raf) cancelAnimationFrame(raf);
-      raf = 0;
-      jobs = [];
-      motes = [];
-      debris = [];
-      setHeat(false);
-      for (const el of stack.querySelectorAll("li")) {
-        for (const anim of el.getAnimations()) anim.cancel();
-      }
-      const leaving = [...stack.querySelectorAll("button.card.leaving")];
-      for (const button of leaving) {
-        const li = button.closest("li");
-        if (!li) continue;
-        const wasFocused = document.activeElement === button;
-        const next = li.nextElementSibling?.querySelector("button.card")
-          || li.previousElementSibling?.querySelector("button.card")
-          || document.getElementById("reset");
-        const hasBelow = !!li.nextElementSibling;
-        const name = button._card.name;
-        li.remove();
-        if (wasFocused && next && next.isConnected) next.focus();
-        announce(name + (hasBelow ? "直接消失了，下面的卡片已经补上。" : "直接消失了。"));
-      }
-      clearAir();
-      busy = false;
-    }
-
-    function frame(now) {
-      if (reduced) {
-        raf = 0;
-        return;
-      }
-      const dt = Math.min(0.034, last ? (now - last) / 1000 : 0.016);
-      last = now;
-      clearAir();
-      for (const job of jobs) {
-        if (reduced) break;
-        if (!job.button.isConnected && job.finished) continue;
-        if (job.kind === "burn") drawBurn(job, now);
-        else if (job.kind === "plume") drawPlume(job, now);
-        else if (job.kind === "blocks") drawBlocks(job, now);
-        else drawPeel(job, now);
-      }
-      if (reduced) {
-        raf = 0;
-        return;
-      }
-      stepDebris(dt);
-      paintDebris();
-      stepMotes(dt, now);
-      jobs = jobs.filter((job) => !job.finished);
-      if (!reduced && (jobs.length || debris.length || motes.length)) raf = requestAnimationFrame(frame);
-      else { raf = 0; clearAir(); }
-    }
-
-    function kick() {
-      if (reduced || raf) return;
-      last = 0;
-      raf = requestAnimationFrame(frame);
-    }
-
-    document.getElementById("reset").addEventListener("click", () => {
+      applyCopy();
       build();
-      announce("四张卡片又摆好了。");
-      const first = stack.querySelector("button.card");
-      if (first) first.focus();
-    });
 
-    window.addEventListener("resize", () => {
-      if (busy) return;
-      for (const button of stack.querySelectorAll("button.card")) fitCard(button);
-    });
+      var api = {
+        destroy: destroy,
+        update: update,
+        replay: function () { resetScene(); },
+        getConfig: function () { return cloneConfig(config); },
+        getMetrics: getMetrics,
+        resetMetrics: resetMetrics
+      };
+      if (instanceMap) instanceMap.set(host, api);
+      return api;
+    }
 
-    build();
+    window.mountEffect = mountEffect;
+
+    var autoHost = document.querySelector("[data-cef-standalone]");
+    if (autoHost && !window.EFFECT_DISABLE_AUTOMOUNT) {
+      window.mountEffect(autoHost, window.EFFECT_CONFIG || {});
+    }
+  })();
   </script>
 </body>
 </html>
