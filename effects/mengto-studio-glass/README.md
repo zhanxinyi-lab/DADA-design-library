@@ -55,9 +55,9 @@
 - 字段（均有默认值、类型/长度/色值校验，非法值整字段回退默认或钳制）：
   - 文案：`documentTitle`、`brand`、`title`、`canvasAria`、`windowLabel`、`monitorLabel`、`lampLabel`、`brightnessLabel`、`brightnessAria`、`hint`、`liveLabel`、`screenDay`、`screenNight`、`screenOnText`、`screenOffText`、`lampOnText`、`lampOffText`。
   - 模式：`modes` 最多 8 项，每项 `id`（仅字母数字横线下划线，≤24）、`name`/`desc`（≤24）、`status`（≤120）、`icon`（白名单）、10 个 `#rrggbb` 颜色（`wall`、`wallRight`、`wood`、`woodDark`、`skyTop`、`skyBottom`、`forest`、`screenTop`、`screenBottom`、`screenWater`）以及数值参数（`value`、`brightness` 0–100，`sunX`/`sunY` 0–1，`sunSize` 0.02–0.4，`warm`/`rain` 0–1，`windowLight`/`ambient`/`lamp`/`screenLight` 0–1.4）；无合法项时回退默认 5 模式。
-  - 参数：`transitionMs`（120–3000，默认 980）、`maxDpr`（1–3，默认 2）、`minBrightness`、`maxBrightness`、`iconSize`（24–72）。
+  - 参数：`transitionMs`（120–3000，默认 980）、`maxDpr`（1–3，默认 2）、`minBrightness`、`maxBrightness`、`iconSize`（20–48，默认 34）。
 - 安全：所有配置字符串只经 `textContent`、文本属性或 ARIA 属性写入，脚本内无 `innerHTML`，不拼接 HTML、不注入 CSS；颜色必须通过严格 `#rrggbb` 校验，图标走白名单，杜绝 XSS 与样式注入。
-- 宿主隔离：全部 DOM、Canvas、HUD、`<style>` 都创建在传入容器内，选择器全部限定在 `.msg-root` 作用域；不查询或改动宿主 `#app`，不覆盖 `body` / `html` 样式（独立页仅给根节点加 `.msg-root--standalone` 固定铺满）；挂载时暂存容器原有子节点，`destroy()` 原样恢复。嵌入容器宽度 <660px 自动切紧凑布局；挂载前测到宿主明确高度（≥80px）时铺满容器，否则稳定保持 16:9 自适应（不会因自身撑开容器而反复切换）；低高度非全屏容器自动进入紧凑卡片尺寸，物件点击区仍按真实场景坐标映射，不撑开宿主也不破坏自然滚动。
+- 宿主隔离：全部 DOM、Canvas、HUD、`<style>` 都创建在传入容器内，选择器全部限定在 `.msg-root` 作用域；不查询或改动宿主 `#app`，不覆盖 `body` / `html` 样式（独立页仅给根节点加 `.msg-root--standalone` 固定铺满）；挂载时暂存容器原有子节点，`destroy()` 原样恢复。嵌入容器宽度 <660px 自动切紧凑布局；挂载前测到宿主明确高度（≥80px）时铺满容器，否则稳定保持 16:9 自适应（不会因自身撑开容器而反复切换）；低高度非全屏容器自动进入紧凑 2 列卡片布局，物件点击区仍按真实场景坐标映射，不撑开宿主也不破坏自然滚动；固定高度窄容器内部纵向滚动，不向宿主页面溢出。自动高度容器即使原有占位子节点高于 80px，也会在移除占位后判定为自适应 16:9，不塌陷。
 - 独立演示页：仅当 body 里只有 `<div data-dada-standalone>` 与 `script`/`style` 时自动挂载；此时根节点铺满视口（`100vh` / `100dvh`），窄屏改为 HUD 在上、场景在下并显示状态条，不改 `html` / `body` 样式。
 - 清理：`destroy()` 幂等，取消 `requestAnimationFrame`、断开 `ResizeObserver`、移除 `window` resize 与 `matchMedia` 监听、移除实例 DOM 与样式、恢复容器原有内容；不注册 `document` 级监听。
 - 减少动态：响应 `prefers-reduced-motion: reduce` 初始状态及运行期切换；开启时停止 rAF、直接跳到目标灯光并重绘，关闭后恢复平滑过渡与动画循环。
