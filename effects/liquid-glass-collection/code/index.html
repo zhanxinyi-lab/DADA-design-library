@@ -10365,7 +10365,7 @@ html[data-sweep]::view-transition-old(sweep-keep):only-child { display: block; }
   /** How long the new page may take to be there inside the transition (ms): the browser paints nothing while it waits. */
   const FREEZE = 200;
   /** What ends the transition at once: the page under it is wanted. */
-  const INPUT = ['pointerdown', 'wheel', 'keydown'];
+  const INPUT = ['pointerdown'];
   const VERTEX = `
 attribute vec2 a;
 void main() { gl_Position = vec4(a, 0.0, 1.0); }`;
@@ -11824,7 +11824,7 @@ void main() {
     let resetTimer = 0;
 
     const label = () =>
-      state === 'pending' ? (props.pendingLabel ?? props.label) : state === 'success' ? (props.successLabel ?? props.label) : failed ? (props.errorLabel ?? props.label) : props.label;
+      state === 'pending' ? (props.pendingLabel ?? props.label) : state === 'success' ? (props.successLabel ?? props.doneLabel ?? props.label) : failed ? (props.errorLabel ?? props.label) : props.label;
 
     el.dataset.glassHost = '';
     el.dataset.glassTempo = 'quick';
@@ -11928,7 +11928,7 @@ void main() {
       const spelled = typeof label() === 'string';
       const entrance = !touched ? 0 : spelled ? LETTER.duration + LETTER.gap * Math.max(0, Array.from(text).length - 1) : RISE;
       layer.setPulseHold(Math.max(entrance, touched ? CHECK$1 : 0) + SUCCESS_WAIT);
-      status.textContent = state === 'pending' ? (props.pendingLabel ?? '') : state === 'success' ? (props.successLabel ?? '') : failed ? (props.errorLabel ?? '') : '';
+      status.textContent = state === 'pending' ? (props.pendingLabel ?? '') : state === 'success' ? (props.successLabel ?? props.doneLabel ?? '') : failed ? (props.errorLabel ?? '') : '';
     };
     renderFace();
 
@@ -15628,6 +15628,7 @@ void main() {
       onConfirmError,
       pendingLabel = '',
       successLabel = '',
+      doneLabel = '',
       errorLabel = '',
       threshold = 0.9,
       resetAfter = 0,
@@ -15642,6 +15643,7 @@ void main() {
       disabled = false,
     } = props;
     const s = SIZES[size] || SIZES.md;
+    const successText = successLabel || doneLabel;
 
     let state = 'idle'; // 'idle' | 'pending' | 'success'
     let failed = false;
@@ -16095,7 +16097,7 @@ void main() {
       }
     };
     function updateStatus() {
-      const text = state === 'pending' ? pendingLabel : state === 'success' ? successLabel : '';
+      const text = state === 'pending' ? pendingLabel : state === 'success' ? successText : '';
       if (text) lastStatus = text;
       statusText.textContent = lastStatus;
       srStatus.textContent = text || (failed ? errorLabel : '');
@@ -16999,6 +17001,7 @@ void main() {
     }
 
     // ---- height spring ----
+    let done = false;
     const tall = { x: HEIGHT, v: 0 };
     let releaseDrive = null;
     let rafId = 0;
@@ -17185,6 +17188,7 @@ void main() {
       },
       destroy() {
         destroyed = true;
+        done = true;
         searchGen++;
         kills0Search?.abort();
         clearTimeout(restTimer);
@@ -18819,36 +18823,47 @@ void main() {
 
     function renderContent() {
       inner.textContent = '';
-      if (state.contentNode instanceof Node) {
-        inner.appendChild(state.contentNode);
-      } else {
-        if (state.title != null) {
-          const h = document.createElement('h2');
-          h.className = 'glass-popover-title';
-          h.id = `${id}-title`;
-          h.textContent = state.title;
-          inner.appendChild(h);
-          content.setAttribute('aria-labelledby', h.id);
-        }
-        if (state.description != null) {
-          const p = document.createElement('p');
-          p.className = 'glass-popover-description';
-          p.textContent = state.description;
-          inner.appendChild(p);
-        }
-        for (const a of state.actions) {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.dataset.glassPick = '';
-          btn.dataset.variant = a.variant ?? 'quiet';
-          btn.className = 'glass-popover-close-btn';
-          btn.textContent = a.label;
-          btn.addEventListener('click', () => {
-            a.onClick?.();
-            closeAndRefocus();
-          });
-          inner.appendChild(btn);
-        }
+      const c = state.contentNode;
+      if (c instanceof Node) {
+        inner.appendChild(c);
+        return;
+      }
+      const isObj = c && typeof c === 'object';
+      if (typeof c === 'string' && c.trim()) {
+        const p = document.createElement('p');
+        p.className = 'glass-popover-description';
+        p.textContent = c;
+        inner.appendChild(p);
+      }
+      const title = (isObj && c.title != null) ? c.title : state.title;
+      const description = (isObj && c.description != null) ? c.description : state.description;
+      const actions = (isObj && Array.isArray(c.actions)) ? c.actions : state.actions;
+      if (title != null) {
+        const h = document.createElement('h2');
+        h.className = 'glass-popover-title';
+        h.id = `${id}-title`;
+        h.textContent = typeof title === 'string' ? title : String(title);
+        inner.appendChild(h);
+        content.setAttribute('aria-labelledby', h.id);
+      }
+      if (description != null) {
+        const p = document.createElement('p');
+        p.className = 'glass-popover-description';
+        p.textContent = typeof description === 'string' ? description : String(description);
+        inner.appendChild(p);
+      }
+      for (const a of (Array.isArray(actions) ? actions : [])) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.glassPick = '';
+        btn.dataset.variant = a.variant ?? 'quiet';
+        btn.className = 'glass-popover-close-btn';
+        btn.textContent = a.label;
+        btn.addEventListener('click', () => {
+          a.onClick?.();
+          closeAndRefocus();
+        });
+        inner.appendChild(btn);
       }
     }
 
@@ -23772,12 +23787,15 @@ o=c;}`;
 .lg-root[data-theme=dark]{--glass-ctl-sub:#b8c4bf;--glass-ctl-text:#ffffff}
 .lg-root .glass-switch-root,.lg-root .glass-checkbox-root,.lg-root .glass-slider-root,.lg-root .glass-date-reel,.lg-root [data-glass-host][role=slider][aria-valuemax]{--glass-ctl-sub:#4f5b56;--glass-ctl-text:#16211d}
 .lg-root[data-theme=dark] .glass-switch-root,.lg-root[data-theme=dark] .glass-checkbox-root,.lg-root[data-theme=dark] .glass-slider-root,.lg-root[data-theme=dark] .glass-date-reel,.lg-root[data-theme=dark] [data-glass-host][role=slider][aria-valuemax]{--glass-ctl-sub:#b8c4bf;--glass-ctl-text:#ffffff}
-.lg-root .glass-tab{color:#4f5b56}
+.lg-root .glass-tab{color:#3a4641}
 .lg-root .glass-tab:hover{color:#16211d}
-.lg-root[data-theme=dark] .glass-tab{color:#c2cfc9}
+.lg-root[data-theme=dark] .glass-tab{color:#f4f7f3}
 .lg-root[data-theme=dark] .glass-tab:hover{color:#ffffff}
-.lg-root[data-glass-traveling] .glass-tab[aria-checked=true]{color:#4f5b56}
-.lg-root[data-theme=dark] [data-glass-traveling] .glass-tab[aria-checked=true]{color:#c2cfc9}
+.lg-root[data-glass-traveling] .glass-tab[aria-checked=true]{color:#3a4641}
+.lg-root[data-theme=dark] [data-glass-traveling] .glass-tab[aria-checked=true]{color:#f4f7f3}
+.lg-root[data-theme=dark] .glass-dialog-action[data-variant=quiet],.lg-root.dark .glass-dialog-action[data-variant=quiet],.lg-root .glass-dialog-pane[data-glass-tone=dark] .glass-dialog-action[data-variant=quiet]{background:rgba(4,16,13,.68)}
+.lg-root[data-theme=dark] .glass-dialog-action[data-variant=quiet]:hover,.lg-root.dark .glass-dialog-action[data-variant=quiet]:hover,.lg-root .glass-dialog-pane[data-glass-tone=dark] .glass-dialog-action[data-variant=quiet]:hover{background:rgba(4,16,13,.82)}
+.lg-root .glass-badge{background:#0b3f70!important;color:#ffffff!important}
 .lg-root .glass-select-value[data-placeholder]{opacity:1;color:var(--glass-ctl-sub)}
 .lg-root [data-glass-input] input::placeholder{color:#4f5b56;opacity:1}
 .lg-root[data-theme=dark] [data-glass-input] input::placeholder{color:#b8c4bf;opacity:1}
@@ -24021,7 +24039,7 @@ o=c;}`;
       if (!LG.createGlassSlideToConfirm) return;
       return push(LG.createGlassSlideToConfirm(host, {
         label: copy.hero.slideLabel,
-        doneLabel: copy.hero.slideDone,
+        successLabel: copy.hero.slideDone,
         hint: false,
         onConfirm: function () { return new Promise(function (r) { setTimeout(r, 900); }); }
       }));
@@ -24045,7 +24063,7 @@ o=c;}`;
       host.appendChild(b);
       return push(LG.createGlassActionButton(b, {
         onAction: function () { return new Promise(function (r) { setTimeout(r, 1400); }); },
-        doneLabel: sec.download.actionDone
+        successLabel: sec.download.actionDone
       }));
     });
     mount('gift-badge', function (host) {

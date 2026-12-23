@@ -110,6 +110,10 @@ SOFTWARE.
   深浅主题真实像素对比度 ≥ 4.5:1，保留玻璃高光与细节。
 - 并发打开 Popover + Toast + Dialog 时，Gather field 在每次 `take()` / `beginPass()` 显式绑定自身纹理与 unit 0，
   避免共享上下文被其他玻璃改写绑定后 `texSubImage2D` 写入错误尺寸纹理，消除 `GL_INVALID_VALUE: glCopySubTextureCHROMIUM` 噪声。
+- Search 高度 spring 保留 `done` 生命周期标志，修复慢速输入「雾」「岛」时 `done is not defined` 导致面板高度卡 48px 裁切；
+  Popover 支持字符串/结构化 `content`（DOM API + `textContent`）渲染；ActionButton / SlideToConfirm 统一支持 `successLabel` 并兼容 `doneLabel`。
+- 对比度补充：深色未选中 Tab、深色 Dialog quiet 按钮、Gift Badge 在硬件 WebGL2 与无 WebGL2 fallback 的深/浅主题全部实测 ≥4.5:1；
+  Sweep 过渡期间 window 级仅监听 `pointerdown`，无 wheel/keydown/scroll/touch 监听。
 - `prefers-reduced-motion`：初次加载无自动动画、切换瞬吸目标、动画中切 reduce 立即吸附并停帧、切回恢复；
   演示页与控件过渡均遵循 reduce。
 - 断网打开零外链请求、零 console error、零 pageerror。
