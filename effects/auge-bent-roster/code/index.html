@@ -281,6 +281,12 @@
     var dragId = null;
     var dragType = "";
     var pointerSelecting = false;
+    var touchActive = false;
+    var touchBlocked = false;
+    var cancelPending = false;
+    var cancelScrollY = 0;
+    var cancelY = 0;
+    var touchStartScrollY = 0;
     var looping = false;
     var rafId = 0;
     var lastTick = 0;
@@ -751,7 +757,20 @@
       ].join("\n");
       var sheet = link(vs, sheetFs);
       var plane = link(vs, planeFs);
-      if (!sheet || !plane) { gl = null; return false; }
+      if (!sheet || !plane) {
+        // 编译/链接失败：释放已创建的 GL 对象并丢弃该 WebGL 上下文，稍后换成新 canvas 走 2D
+        try {
+          for (var di = 0; di < glPrograms.length; di++) gl.deleteProgram(glPrograms[di]);
+          for (var si = 0; si < glShaders.length; si++) gl.deleteShader(glShaders[si]);
+          var loseExt = gl.getExtension("WEBGL_lose_context");
+          if (loseExt) loseExt.loseContext();
+        } catch (err) { /* ignore */ }
+        glPrograms = [];
+        glShaders = [];
+        glBuffers = [];
+        gl = null;
+        return false;
+      }
       programs = {
         sheet: {
           prog: sheet,
@@ -1101,6 +1120,8 @@
       dragId = e.pointerId != null ? e.pointerId : null;
       dragging = true;
       pointerSelecting = true;
+      cancelPending = false;
+      if (touchActive) touchBlocked = true;
       hoverGate.on = false;
       var i = buttonIndexFromTarget(e.target);
       if (i < 0) i = buttonAtPoint(e.clientX, e.clientY);
@@ -1136,7 +1157,23 @@
     }
 
     function onPointerUp(e) { endDrag(e); }
-    function onPointerCancel(e) { endDrag(e); }
+    function onPointerCancel(e) {
+      if (destroyed) return;
+      if (e && dragId != null && e.pointerId != null && e.pointerId !== dragId) return;
+      dragging = false;
+      pointerSelecting = false;
+      dragId = null;
+      dragType = "";
+      hoverGate.on = false;
+      // 浏览器接管滚动/手势取消：清空选中并屏蔽后续 touch；记录 scrollY 用于区分滚动与无滚动拖选
+      if (touchActive) {
+        touchBlocked = true;
+        cancelPending = true;
+        cancelScrollY = window.scrollY || 0;
+        cancelY = lastPY || (pointer.y + rootRect().top);
+      }
+      clearActive();
+    }
 
     function onCardPointerLeave() {
       if (destroyed) return;
@@ -1157,10 +1194,17 @@
       clearActive();
     }
 
-    // Pointer Events 已接管当前手势时，touch 事件只作降级兜底，避免重复选择
+    // Touch 兜底路径：Pointer Events 接管的手势整段屏蔽 touch（含 pointercancel 之后直到 touchend/touchcancel）
     function onTouchStart(e) {
-      if (destroyed || dragging || pointerSelecting) return;
-      if (!e.touches || !e.touches.length) return;
+      if (destroyed || !e.touches || !e.touches.length) return;
+      touchActive = true;
+      cancelPending = false;
+      touchStartScrollY = window.scrollY || 0;
+      if (dragging || pointerSelecting) {
+        touchBlocked = true;
+        return;
+      }
+      touchBlocked = false;
       var t = e.touches[0];
       selectAtPoint(t.clientX, t.clientY);
     }
@@ -1169,12 +1213,37 @@
       if (destroyed || reduce || dragging || pointerSelecting) return;
       if (!e.touches || !e.touches.length) return;
       var t = e.touches[0];
+      if (touchBlocked) {
+        // pointercancel 后默认屏蔽 touch 兜底；仅当整段手势没有产生纵向滚动、
+        // 且手指继续向下拖动名单时，才允许延续拖动选择（滚动/上滑一律锁定屏蔽）
+        if (!cancelPending) return;
+        if (t.clientY <= cancelY + 1 || Math.abs((window.scrollY || 0) - cancelScrollY) > 0.5) {
+          cancelPending = false;
+          return;
+        }
+      } else if (Math.abs((window.scrollY || 0) - touchStartScrollY) > 0.5) {
+        // 纯 Touch 路径下页面发生纵向滚动：立即锁定屏蔽并清空选中
+        touchBlocked = true;
+        cancelPending = false;
+        clearActive();
+        return;
+      }
       selectAtPoint(t.clientX, t.clientY);
     }
 
     function onTouchEnd(e) {
-      if (destroyed || dragging || pointerSelecting) return;
+      if (destroyed) return;
       if (e.touches && e.touches.length) return;
+      var blocked = touchBlocked || dragging || pointerSelecting;
+      var allowCancelDragRelease = false;
+      if (blocked) {
+        allowCancelDragRelease = cancelPending && !dragging && !pointerSelecting &&
+          Math.abs((window.scrollY || 0) - cancelScrollY) <= 0.5;
+      }
+      touchActive = false;
+      touchBlocked = false;
+      cancelPending = false;
+      if (blocked && !allowCancelDragRelease) return;
       if (e.changedTouches && e.changedTouches.length) {
         var t = e.changedTouches[0];
         // 松手落在名单项上保持该项；真正落在名单/卡片空白或外部才收回
@@ -1185,6 +1254,10 @@
     function onTouchCancel(e) {
       if (destroyed) return;
       if (e.touches && e.touches.length) return;
+      touchActive = false;
+      // touchcancel 后屏蔽当前手势残留的 touchmove/touchend，直到下一次 touchstart
+      touchBlocked = true;
+      cancelPending = false;
       dragging = false;
       pointerSelecting = false;
       dragId = null;
@@ -1207,7 +1280,7 @@
         looping = false;
         lastTick = 0;
         snapState();
-        if (active >= 0) { theme = works[active].dark ? 1 : 0; scroll = active; }
+        if (active >= 0) theme = works[active].dark ? 1 : 0;
         step(0);
         draw();
       } else {
@@ -1248,6 +1321,17 @@
       makePaints();
       buildRoster();
       if (!setupGL()) {
+        // 同一 canvas 若已绑定 WebGL 上下文，getContext("2d") 会返回 null；
+        // 因此回退时替换为新 canvas，保留 class / id / aria-hidden / 尺寸与 DOM 位置。
+        var oldCanvas = canvas;
+        var nextCanvas = document.createElement("canvas");
+        nextCanvas.className = oldCanvas.className;
+        if (oldCanvas.id) nextCanvas.id = oldCanvas.id;
+        nextCanvas.setAttribute("aria-hidden", "true");
+        nextCanvas.width = oldCanvas.width;
+        nextCanvas.height = oldCanvas.height;
+        if (oldCanvas.parentNode) oldCanvas.parentNode.replaceChild(nextCanvas, oldCanvas);
+        canvas = nextCanvas;
         ctx2d = canvas.getContext("2d", { alpha: false });
       }
       resize();
@@ -1297,7 +1381,7 @@
       listen(window, "pointerup", onPointerUp);
       listen(window, "pointercancel", onPointerCancel);
       listen(window, "resize", onResize);
-      listen(window, "blur", function () { dragging = false; pointerSelecting = false; hoverGate.on = false; });
+      listen(window, "blur", function () { dragging = false; pointerSelecting = false; touchActive = false; touchBlocked = false; cancelPending = false; hoverGate.on = false; });
       if (motion.addEventListener) listen(motion, "change", onMotionHandler);
       else if (motion.addListener) {
         motion.addListener(onMotionHandler);
@@ -1381,6 +1465,9 @@
       hoverGate.on = false;
       dragging = false;
       pointerSelecting = false;
+      touchActive = false;
+      touchBlocked = false;
+      cancelPending = false;
       syncButtons();
       select(0);
       if (reduce) { snapState(); step(0); draw(); }

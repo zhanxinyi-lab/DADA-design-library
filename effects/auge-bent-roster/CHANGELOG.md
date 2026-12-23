@@ -1,5 +1,11 @@
 # 更新记录
 
+## 1.1.3 — 2026-12-23
+
+- 修复 B1 触摸纵滚误触发/遗留选中：Pointer Events 路径在 `pointercancel`（滚动接管）时清空选中并持续屏蔽 touch 兜底；无滚动位移的拖动选择仍可连续切换并在按钮上松手保持；纯 Touch 兜底路径独立支持 tap / 拖动 / 拖出清空 / touchcancel 清空 / 滚动清空，`touchcancel` 后屏蔽本次手势残余事件。
+- 修复 shader 编译/链接失败时的 Canvas2D 回退：丢弃失败 WebGL 上下文并替换为新 canvas（保留 class/id/aria-hidden/尺寸与位置）后再取 2D 上下文，回退可正常绘制。
+- 其他回归保持：H1 空闲 rAF=0、H3 离开卡片无扭曲残留、reduce hover 稳定、窄屏 44px 零重叠、mountEffect destroy/重挂、性能 warm 帧 ≤8ms。
+
 ## 1.1.2 — 2026-12-23
 
 - 修复复审 H2 触摸拖动松手被清空：touchend 改为按 changedTouches 落点调用 releaseAtPoint，落在名单项上保持该项，只有真正落在名单/卡片空白或外部才收回；touchcancel 才按取消规则收回；touch 监听在 Pointer Events 接管时不再重复选择。
