@@ -515,6 +515,7 @@
         img: null,
         imgReady: false,
         sprite: null,
+        fullCache: null,
         match: true,
         el: btn,
         rest: { x: 0.5, y: 0.5, w: 0.001, h: 0.001, a: 0 },
@@ -569,6 +570,7 @@
     var width = 1;
     var height = 1;
     var dpr = 1;
+    var morphCacheBudget = 0;
     var lattice = [];
     var prevOx = new Float32Array(COLS * ROWS);
     var prevOy = new Float32Array(COLS * ROWS);
@@ -950,23 +952,44 @@
       var dw = Math.max(1, Math.round(cssW * dpr));
       var dh = Math.max(1, Math.round(cssH * dpr));
       var sp = item.sprite;
-      var morphing = morphT < morphDur;
-      if (sp && sp.img === item.img) {
-        if (!morphing && sp.dw === dw && sp.dh === dh) return sp;
-        if (morphing && dw <= sp.dw * 1.5 && dh <= sp.dh * 1.5 && dw >= sp.dw * 0.67 && dh >= sp.dh * 0.67) return sp;
-      }
+      if (sp && sp.img === item.img && sp.dw === dw && sp.dh === dh) return sp;
       var img = item.img;
       var src = coverSourceRect(img, cssW, cssH);
       var c = document.createElement('canvas');
       c.width = dw;
       c.height = dh;
-      var g = c.getContext('2d', { alpha: false });
+      var g = c.getContext('2d', { alpha: !isJpegUrl(item.imageUrl) });
       g.imageSmoothingEnabled = true;
       g.imageSmoothingQuality = 'low';
       g.drawImage(img, src.x, src.y, src.w, src.h, 0, 0, dw, dh);
       sp = { canvas: c, ctx: g, dw: dw, dh: dh, img: img };
       item.sprite = sp;
       return sp;
+    }
+
+    function isJpegUrl(url) {
+      if (typeof url !== 'string') return false;
+      return /^data:image\/jpe?g[;,]/i.test(url) || /\.jpe?g(?:[?#]|$)/i.test(url);
+    }
+
+    function buildFullCache(item) {
+      var img = item.img;
+      var iw = img.naturalWidth, ih = img.naturalHeight;
+      if (!iw || !ih) return null;
+      var longSide = Math.max(iw, ih);
+      var target = Math.min(longSide, Math.max(768, Math.round(Math.max(width, height) * dpr * 0.5)));
+      var k = target / longSide;
+      var cw = Math.max(1, Math.round(iw * k));
+      var ch = Math.max(1, Math.round(ih * k));
+      var c = document.createElement('canvas');
+      c.width = cw;
+      c.height = ch;
+      var g = c.getContext('2d', { alpha: !isJpegUrl(item.imageUrl) });
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = 'low';
+      g.drawImage(img, 0, 0, cw, ch);
+      item.fullCache = c;
+      return c;
     }
 
     function drawTexturedTri(img, p0, p1, p2, u0, v0, u1, v1, u2, v2, light) {
@@ -1038,8 +1061,31 @@
       if (rect.w < 1 || rect.h < 1) return;
       var hasImg = item.imgReady && item.img && item.img.naturalWidth > 0;
       if (hasImg) {
-        var sprite = getItemSprite(item, rect.w, rect.h);
-        var src = { x: 0, y: 0, w: sprite.dw, h: sprite.dh };
+        var morphing = morphT < morphDur;
+        var sprite = null;
+        var srcImg, src;
+        if (morphing) {
+          var fc = item.fullCache;
+          if (!fc && morphCacheBudget > 0 && item.img.naturalWidth > 0 && item.img.naturalHeight > 0) {
+            morphCacheBudget--;
+            fc = buildFullCache(item);
+          }
+          if (fc) {
+            var crop = coverSourceRect(item.img, rect.w, rect.h);
+            var kx = fc.width / item.img.naturalWidth;
+            var ky = fc.height / item.img.naturalHeight;
+            srcImg = fc;
+            src = { x: crop.x * kx, y: crop.y * ky, w: crop.w * kx, h: crop.h * ky };
+          } else {
+            srcImg = item.img;
+            src = coverSourceRect(item.img, rect.w, rect.h);
+          }
+        } else {
+          if (item.fullCache) item.fullCache = null;
+          sprite = getItemSprite(item, rect.w, rect.h);
+          srcImg = sprite.canvas;
+          src = { x: 0, y: 0, w: sprite.dw, h: sprite.dh };
+        }
         var q00 = sample(rect.x, rect.y, now);
         var q10 = sample(rect.x + rect.w, rect.y, now);
         var q11 = sample(rect.x + rect.w, rect.y + rect.h, now);
@@ -1054,14 +1100,14 @@
         );
         ctx.globalAlpha = alpha;
         if (maxDistort < 3.0) {
-          if (dpr > 1 && sprite.dw === Math.round(rect.w * dpr) && sprite.dh === Math.round(rect.h * dpr)) {
+          if (sprite && dpr > 1 && sprite.dw === Math.round(rect.w * dpr) && sprite.dh === Math.round(rect.h * dpr)) {
             ctx.save();
             ctx.setTransform(1, 0, 0, 1, 0, 0);
             ctx.drawImage(sprite.canvas, 0, 0, sprite.dw, sprite.dh,
               Math.round((rect.x + tx) * dpr), Math.round((rect.y + ty) * dpr), sprite.dw, sprite.dh);
             ctx.restore();
           } else {
-            ctx.drawImage(sprite.canvas, 0, 0, src.w, src.h, rect.x + tx, rect.y + ty, rect.w, rect.h);
+            ctx.drawImage(srcImg, src.x, src.y, src.w, src.h, rect.x + tx, rect.y + ty, rect.w, rect.h);
           }
           ctx.globalAlpha = 1;
           return;
@@ -1069,7 +1115,7 @@
         var iArea = (q10.x - q00.x) * (q01.y - q00.y) - (q10.y - q00.y) * (q01.x - q00.x);
         var iRest = rect.w * rect.h;
         var iLight = clamp(1 + ((iRest ? iArea / iRest : 1) - 1) * 0.18, 0.92, 1.04);
-        drawTexturedQuad(sprite.canvas, q00, q10, q11, q01, src.x, src.y, src.w, src.h, iLight);
+        drawTexturedQuad(srcImg, q00, q10, q11, q01, src.x, src.y, src.w, src.h, iLight);
         ctx.globalAlpha = 1;
         return;
       }
@@ -1186,6 +1232,10 @@
       ctx.fillStyle = '#fbfbfb';
       ctx.fillRect(0, 0, width, height);
       ctx.imageSmoothingEnabled = !(pointer.down && dpr > 1);
+      morphCacheBudget = 1;
+      if (morphT >= morphDur) {
+        items.forEach(function (item) { if (item.fullCache) item.fullCache = null; });
+      }
       if (debugMix < 0.08) {
         items.forEach(function (item) {
           var alpha = item.match ? item.rest.a : 0;
@@ -1282,7 +1332,7 @@
         img.onload = null;
         img.onerror = null;
       });
-      items.forEach(function (item) { item.sprite = null; });
+      items.forEach(function (item) { item.sprite = null; item.fullCache = null; });
       createdButtons.forEach(function (b) {
         if (b.parentNode) b.parentNode.removeChild(b);
       });
