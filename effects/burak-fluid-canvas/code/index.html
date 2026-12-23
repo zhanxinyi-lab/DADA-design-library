@@ -514,6 +514,7 @@
         imageUrl: typeof imageUrl === 'string' ? imageUrl.trim() : '',
         img: null,
         imgReady: false,
+        sprite: null,
         match: true,
         el: btn,
         rest: { x: 0.5, y: 0.5, w: 0.001, h: 0.001, a: 0 },
@@ -567,6 +568,7 @@
     var query = '';
     var width = 1;
     var height = 1;
+    var dpr = 1;
     var lattice = [];
     var prevOx = new Float32Array(COLS * ROWS);
     var prevOy = new Float32Array(COLS * ROWS);
@@ -793,7 +795,7 @@
     function resize() {
       if (destroyed) return;
       var r = stage.getBoundingClientRect();
-      var dpr = Math.min(2, window.devicePixelRatio || 1);
+      dpr = Math.min(2, window.devicePixelRatio || 1);
       width = Math.max(1, r.width);
       height = Math.max(1, r.height);
       canvas.width = Math.max(1, Math.round(width * dpr));
@@ -944,6 +946,29 @@
       return { x: 0, y: (ih - sh) * 0.5, w: iw, h: sh };
     }
 
+    function getItemSprite(item, cssW, cssH) {
+      var dw = Math.max(1, Math.round(cssW * dpr));
+      var dh = Math.max(1, Math.round(cssH * dpr));
+      var sp = item.sprite;
+      var morphing = morphT < morphDur;
+      if (sp && sp.img === item.img) {
+        if (!morphing && sp.dw === dw && sp.dh === dh) return sp;
+        if (morphing && dw <= sp.dw * 1.5 && dh <= sp.dh * 1.5 && dw >= sp.dw * 0.67 && dh >= sp.dh * 0.67) return sp;
+      }
+      var img = item.img;
+      var src = coverSourceRect(img, cssW, cssH);
+      var c = document.createElement('canvas');
+      c.width = dw;
+      c.height = dh;
+      var g = c.getContext('2d', { alpha: false });
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = 'low';
+      g.drawImage(img, src.x, src.y, src.w, src.h, 0, 0, dw, dh);
+      sp = { canvas: c, ctx: g, dw: dw, dh: dh, img: img };
+      item.sprite = sp;
+      return sp;
+    }
+
     function drawTexturedTri(img, p0, p1, p2, u0, v0, u1, v1, u2, v2, light) {
       var denom = u0 * (v1 - v2) - u1 * (v0 - v2) + u2 * (v0 - v1);
       if (Math.abs(denom) < 1e-4) return;
@@ -1013,7 +1038,8 @@
       if (rect.w < 1 || rect.h < 1) return;
       var hasImg = item.imgReady && item.img && item.img.naturalWidth > 0;
       if (hasImg) {
-        var src = coverSourceRect(item.img, rect.w, rect.h);
+        var sprite = getItemSprite(item, rect.w, rect.h);
+        var src = { x: 0, y: 0, w: sprite.dw, h: sprite.dh };
         var q00 = sample(rect.x, rect.y, now);
         var q10 = sample(rect.x + rect.w, rect.y, now);
         var q11 = sample(rect.x + rect.w, rect.y + rect.h, now);
@@ -1028,14 +1054,22 @@
         );
         ctx.globalAlpha = alpha;
         if (maxDistort < 3.0) {
-          ctx.drawImage(item.img, src.x, src.y, src.w, src.h, rect.x + tx, rect.y + ty, rect.w, rect.h);
+          if (dpr > 1 && sprite.dw === Math.round(rect.w * dpr) && sprite.dh === Math.round(rect.h * dpr)) {
+            ctx.save();
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.drawImage(sprite.canvas, 0, 0, sprite.dw, sprite.dh,
+              Math.round((rect.x + tx) * dpr), Math.round((rect.y + ty) * dpr), sprite.dw, sprite.dh);
+            ctx.restore();
+          } else {
+            ctx.drawImage(sprite.canvas, 0, 0, src.w, src.h, rect.x + tx, rect.y + ty, rect.w, rect.h);
+          }
           ctx.globalAlpha = 1;
           return;
         }
         var iArea = (q10.x - q00.x) * (q01.y - q00.y) - (q10.y - q00.y) * (q01.x - q00.x);
         var iRest = rect.w * rect.h;
         var iLight = clamp(1 + ((iRest ? iArea / iRest : 1) - 1) * 0.18, 0.92, 1.04);
-        drawTexturedQuad(item.img, q00, q10, q11, q01, src.x, src.y, src.w, src.h, iLight);
+        drawTexturedQuad(sprite.canvas, q00, q10, q11, q01, src.x, src.y, src.w, src.h, iLight);
         ctx.globalAlpha = 1;
         return;
       }
@@ -1108,15 +1142,20 @@
     function updateHits(now) {
       items.forEach(function (item) {
         var show = item.rest.a > 0.62 && item.match && debugMix < 0.25 && item.rest.w > 0.04 && item.rest.h > 0.04;
-        item.el.hidden = !show;
+        if (item._hitShow !== show) {
+          item._hitShow = show;
+          item.el.hidden = !show;
+        }
         if (!show) return;
         var rect = contentRect(item);
         var c = sample(rect.x + rect.w * 0.5, rect.y + rect.h * 0.5, now);
-        item.el.style.left = rect.x + 'px';
-        item.el.style.top = rect.y + 'px';
-        item.el.style.width = rect.w + 'px';
-        item.el.style.height = rect.h + 'px';
-        item.el.style.transform = 'translate(' + (c.x - rect.x - rect.w * 0.5) + 'px,' + (c.y - rect.y - rect.h * 0.5) + 'px)';
+        var l = rect.x + 'px', t = rect.y + 'px', w = rect.w + 'px', h = rect.h + 'px';
+        var tf = 'translate(' + (c.x - rect.x - rect.w * 0.5) + 'px,' + (c.y - rect.y - rect.h * 0.5) + 'px)';
+        if (item._hitL !== l) { item._hitL = l; item.el.style.left = l; }
+        if (item._hitT !== t) { item._hitT = t; item.el.style.top = t; }
+        if (item._hitW !== w) { item._hitW = w; item.el.style.width = w; }
+        if (item._hitH !== h) { item._hitH = h; item.el.style.height = h; }
+        if (item._hitTf !== tf) { item._hitTf = tf; item.el.style.transform = tf; }
       });
     }
 
@@ -1146,6 +1185,7 @@
     function draw(now) {
       ctx.fillStyle = '#fbfbfb';
       ctx.fillRect(0, 0, width, height);
+      ctx.imageSmoothingEnabled = !(pointer.down && dpr > 1);
       if (debugMix < 0.08) {
         items.forEach(function (item) {
           var alpha = item.match ? item.rest.a : 0;
@@ -1242,6 +1282,7 @@
         img.onload = null;
         img.onerror = null;
       });
+      items.forEach(function (item) { item.sprite = null; });
       createdButtons.forEach(function (b) {
         if (b.parentNode) b.parentNode.removeChild(b);
       });
