@@ -300,11 +300,9 @@
     var pointerX = 0;
     var pointerY = 0;
     var pointerStamp = 0;
-    var seenPointer = false;
     var canvasW = 1;
     var canvasH = 1;
     var lastSwatch = '';
-    var textCache = {};
 
     function on(target, type, fn, opts) {
       target.addEventListener(type, fn, opts);
@@ -455,7 +453,6 @@
       footerEl.textContent = cfg.footer;
       cursorEl.lastChild.textContent = cfg.cursorHint;
       dropEl.textContent = cfg.dropHint;
-      textCache = {};
     }
     function documentTitleIfStandalone() {
       if (standalone && typeof document !== 'undefined' && cfg.documentTitle) document.title = cfg.documentTitle;
@@ -537,7 +534,11 @@
       }
       var vs = compile(gl.VERTEX_SHADER, VS);
       var fs = compile(gl.FRAGMENT_SHADER, FS);
-      if (!vs || !fs) { fallbackEl.classList.add('show'); return false; }
+      if (!vs || !fs) {
+        try { if (vs) gl.deleteShader(vs); if (fs) gl.deleteShader(fs); } catch (e) {}
+        fallbackEl.classList.add('show');
+        return false;
+      }
       var prog = gl.createProgram();
       gl.attachShader(prog, vs);
       gl.attachShader(prog, fs);
@@ -814,7 +815,6 @@
           speedInst = Math.min(2500, dist / dt);
           injectPointer(dx / dt, dy / dt);
         }
-        seenPointer = true;
         cursorEl.classList.add('on');
         cursorEl.style.transform = 'translate(' + pointerX + 'px,' + pointerY + 'px)';
         if (reduce) paint();
@@ -824,7 +824,6 @@
         var pt = localPoint(e);
         pointerX = pt.x;
         pointerY = pt.y;
-        seenPointer = true;
         cursorEl.classList.add('on');
         cursorEl.style.transform = 'translate(' + pointerX + 'px,' + pointerY + 'px)';
         pulseAt(pt.x, pt.y);
@@ -998,17 +997,46 @@
       if (INSTANCES.get(el) === handle) INSTANCES.delete(el);
     }
 
+    function sameStates(a, b) {
+      if (!a || !b || a.length !== b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (a[i].name !== b[i].name || a[i].colors.length !== b[i].colors.length) return false;
+        for (var c = 0; c < a[i].colors.length; c++) {
+          if (a[i].colors[c] !== b[i].colors[c]) return false;
+        }
+      }
+      return true;
+    }
     function update(nextOpts) {
       if (destroyed) return handle;
       if (!isPlainObj(nextOpts)) return handle;
       var prevGrid = cfg.gridSize;
+      var prevMaxDpr = cfg.maxDpr;
+      var prevStates = cfg.states;
+      var prevInitial = cfg.initialState;
       cfg = buildConfig(nextOpts, cfg);
       applyConfig();
-      rebuildPalettes();
-      rebuildDots();
+      var statesChanged = !sameStates(prevStates, cfg.states);
+      var initialChanged = cfg.initialState !== prevInitial;
+      if (statesChanged) {
+        palettes = cfg.states.map(function (s) {
+          return { name: s.name, colors: s.colors.map(hex) };
+        });
+        if (index >= palettes.length) index = 0;
+        rebuildDots();
+        startLerp(palettes[index].colors);
+        sampled = false;
+      }
+      if (initialChanged) {
+        index = clamp(cfg.initialState, 0, palettes.length - 1);
+        startLerp(palettes[index].colors);
+        sampled = false;
+        stateT = 0;
+      }
       if (cfg.gridSize !== prevGrid) resetFluidBuffer();
       if (glReady) {
         layoutClass();
+        resize();
         paint();
         hud();
         if (!reduce) startLoop();
