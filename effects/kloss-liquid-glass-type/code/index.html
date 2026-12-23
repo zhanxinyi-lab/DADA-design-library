@@ -1,179 +1,1014 @@
 <!DOCTYPE html>
-<html lang="en">
-<!-- AI 复刻：@kloss_xyz Y3K 液态玻璃字 — 液面冒出透明泡泡 → 悬浮 → 分裂成水珠 → 融成玻璃字 → 定版；改顶部 BRAND 即可换字和配色 -->
+<html lang="zh-CN">
+<!-- GAMEWEB-CONTRACT: DADA 液态玻璃字 v1.3.0 (WebGL 着色器 + Canvas 2D 降级)
+  挂载方式:
+    const handle = window.mountEffect(container, config)
+    返回 { destroy(), update(nextConfig), replay(), getState() }
+    重复挂载同一容器时会先 destroy() 旧实例，避免泄漏 rAF / 事件 / WebGL 资源。
+    destroy() 完整取消 rAF、断开 ResizeObserver / matchMedia、移除事件监听、
+    删除 WebGL 纹理/缓冲/着色器/程序并还原宿主容器状态。
+  独立预览:
+    直接打开本文件时自动挂载到 .effect-stage（撑满视口）。
+    URL 参数 ?freeze=秒数 可定格指定时间帧（例如 ?freeze=8.65 查看玻璃字定版帧）。
+  配置字段 (window.EFFECT_CONFIG 或 mountEffect 第二参，浅合并默认值):
+    - word: string      最终成形字标，默认 'DADA'
+    - font: string      Canvas 字形字体，默认 '900 300px "Arial Black", Inter, Helvetica, sans-serif'
+    - rim: [r,g,b]      边缘虹彩倾向色 (0~1)，默认 [0.70, 1.00, 0.90]
+    - glowA: [r,g,b]    背景柔光色 A (0~1)，默认 [0.10, 0.55, 0.45]
+    - glowB: [r,g,b]    背景柔光色 B (0~1)，默认 [0.20, 0.35, 0.75]
+    - loop: boolean     播完是否自动重播，默认 true
+    - autoplay: boolean 是否自动播放，默认 true
+    - freeze: number|null 定格秒数，默认 null（null 时按时间播放）
+    - quality: 'high'|'low' 画质档位（high DPR 上限 2，low DPR 上限 1），默认 'high'
+    - showReplay: boolean 是否显示右下角重播按钮，默认 true
+    - tapToReplay: boolean 点击/触摸画布是否重播，默认 true
+  交互与无障碍:
+    - prefers-reduced-motion: reduce 时停在玻璃字定版帧（t=8.65s），不启动 rAF 自动播放。
+    - 触摸设备/窄屏容器：.effect-stage 自适应父容器宽高，完整缩放不裁边；支持点击/触摸重播。
+    - 降级：WebGL 不可用、着色器编译失败或 webglcontextlost 时自动切换 Canvas 2D 兜底渲染。
+-->
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Liquid Glass Type</title>
+<title>DADA 液态玻璃字</title>
 <style>
-  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-  html,body{height:100%;background:#020304;overflow:hidden;color:#fff;font-family:Inter,Helvetica,Arial,system-ui,sans-serif}
-  #gl{position:fixed;inset:0;width:100%;height:100%;display:block}
-  #replay{position:fixed;right:16px;bottom:14px;z-index:2;background:rgba(255,255,255,.08);color:#fff;
-    border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:7px 14px;font:12px/1 inherit;letter-spacing:.12em;cursor:pointer;opacity:.0;transition:opacity .3s}
-  body:hover #replay{opacity:.85}
-  #replay:focus-visible{opacity:.95;outline:2px solid #fff;outline-offset:3px}
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #020304;
+    overflow: hidden;
+    color: #fff;
+    font-family: Inter, Helvetica, Arial, system-ui, sans-serif;
+  }
+  .effect-stage {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 180px;
+    overflow: hidden;
+    background: #020304;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .lgt-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .lgt-replay {
+    position: absolute;
+    right: 16px;
+    bottom: 14px;
+    z-index: 2;
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    border-radius: 999px;
+    padding: 7px 14px;
+    font: 12px/1 Inter, Helvetica, Arial, system-ui, sans-serif;
+    letter-spacing: 0.12em;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.28s ease, background 0.2s ease;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+  .lgt-root {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .effect-stage:hover .lgt-replay,
+  .effect-stage:focus-within .lgt-replay,
+  .lgt-root:hover .lgt-replay,
+  .lgt-root:focus-within .lgt-replay,
+  .lgt-replay:focus-visible {
+    opacity: 0.88;
+  }
+  .lgt-replay:hover {
+    background: rgba(255, 255, 255, 0.16);
+    opacity: 1;
+  }
+  .lgt-replay:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 3px;
+  }
+  @media (hover: none), (pointer: coarse) {
+    .lgt-replay {
+      opacity: 0.72;
+      padding: 8px 15px;
+    }
+  }
+  @media (max-width: 480px) {
+    .lgt-replay {
+      right: 10px;
+      bottom: 10px;
+      font-size: 11px;
+      padding: 6px 12px;
+    }
+  }
 </style>
 </head>
 <body>
-<canvas id="gl"></canvas>
-<button id="replay">REPLAY</button>
+<div class="effect-stage" id="stage" aria-label="DADA 液态玻璃字动效"></div>
 <script>
-// ===== 改这里 =====
-const BRAND = {
-  word: 'DADA',                 // 最后成形的字
-  font: '900 300px "Arial Black", Inter, Helvetica, sans-serif',
-  rim:  [0.70, 1.00, 0.90],       // 边缘虹彩往这个颜色收（0~1）
-  glowA:[0.10, 0.55, 0.45],       // 背景两团柔光的颜色
-  glowB:[0.20, 0.35, 0.75],
-  loop: true                      // 播完自动重播
-};
-// ==================
-(function(){
-'use strict';
-const W = 1920, H = 1080, CX = 960, CY = 520, LINEY = 640, BR = 120;
-const T = { line:[0.2,0.9], emerge:[1.4,3.0], float:[3.0,6.9], split:[7.0,7.9], morph:[7.6,8.6], end:9.0 };
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const ss=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
-const seg=(r,x)=>clamp((x-r[0])/(r[1]-r[0]),0,1);
-const eOut=t=>1-Math.pow(1-t,3), eIO=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+(function () {
+  'use strict';
 
-const cv = document.getElementById('gl');
-const gl = cv.getContext('webgl', {alpha:false, antialias:true});
-function fit(){ const d=Math.min(devicePixelRatio||1,2); const w=Math.round(innerWidth*d), h=Math.round(innerHeight*d);
-  if (cv.width!==w||cv.height!==h){ cv.width=w; cv.height=h; } }
-addEventListener('resize', fit); fit();
+  const DEFAULT_CONFIG = {
+    word: 'DADA',
+    font: '900 300px "Arial Black", Inter, Helvetica, sans-serif',
+    rim: [0.70, 1.00, 0.90],
+    glowA: [0.10, 0.55, 0.45],
+    glowB: [0.20, 0.35, 0.75],
+    loop: true,
+    autoplay: true,
+    freeze: null,
+    quality: 'high',
+    showReplay: true,
+    tapToReplay: true
+  };
 
-// 字形场：画布上写字 → 模糊，R 通道 = 清晰字形场，G 通道 = 膨胀后的“胖字”
-function wordField(){
-  const c=document.createElement('canvas'); c.width=1024; c.height=576; const x=c.getContext('2d');
-  const k=1024/W; x.fillStyle='#000'; x.fillRect(0,0,1024,576);
-  x.save(); x.scale(k,k); x.font=BRAND.font; x.textAlign='center'; x.textBaseline='middle';
-  let size=parseFloat(BRAND.font.match(/(\d+)px/)[1]); let wd=x.measureText(BRAND.word).width;
-  let fontStr=BRAND.font; if (wd>W*.78){ size*= W*.78/wd; fontStr=BRAND.font.replace(/\d+px/, Math.round(size)+'px'); }
-  // 自己做盒式模糊（3 次 ≈ 高斯），不依赖 ctx.filter
-  const blurA=(src,r)=>{ const w=1024,h=576; let a=Float32Array.from(src), t=new Float32Array(w*h);
-    for (let pass=0;pass<3;pass++){
-      for (let y=0;y<h;y++){ let acc=0; for (let x=-r;x<=r;x++) acc+=a[y*w+Math.min(w-1,Math.max(0,x))];
-        for (let x=0;x<w;x++){ t[y*w+x]=acc/(2*r+1); acc+=a[y*w+Math.min(w-1,x+r+1)]-a[y*w+Math.max(0,x-r)]; } }
-      for (let x=0;x<w;x++){ let acc=0; for (let y=-r;y<=r;y++) acc+=t[Math.min(h-1,Math.max(0,y))*w+x];
-        for (let y=0;y<h;y++){ a[y*w+x]=acc/(2*r+1); acc+=t[Math.min(h-1,y+r+1)*w+x]-t[Math.max(0,y-r)*w+x]; } } }
-    return a; };
-  const draw=(blur,grow)=>{ const o=document.createElement('canvas'); o.width=1024; o.height=576; const y=o.getContext('2d');
-    y.fillStyle='#000'; y.fillRect(0,0,1024,576); y.scale(k,k); y.font=fontStr; y.textAlign='center'; y.textBaseline='middle';
-    y.fillStyle='#fff'; y.strokeStyle='#fff'; y.lineWidth=grow; y.lineJoin='round';
-    if (grow>0) y.strokeText(BRAND.word,CX,CY); y.fillText(BRAND.word,CX,CY);
-    const d=y.getImageData(0,0,1024,576).data, g=new Float32Array(1024*576);
-    for (let i=0;i<g.length;i++) g[i]=d[i*4];
-    return blurA(g, blur); };
-  x.restore();
-  const a=draw(2,0), b=draw(5,8), out=x.getImageData(0,0,1024,576);
-  for (let i=0,j=0;i<out.data.length;i+=4,j++){ out.data[i]=a[j]; out.data[i+1]=b[j]; out.data[i+2]=0; out.data[i+3]=255; }
-  x.putImageData(out,0,0); return c;
-}
-// 字形内部取 12 个落点给水珠
-function beadTargets(fc){
-  const d=fc.getContext('2d').getImageData(0,0,1024,576).data, pts=[];
-  for (let i=0;i<12;i++){ let best=null;
-    const gx=Math.round((W*.14 + (W*.72)*(i+.5)/12)*1024/W);
-    for (let dx=0;dx<60&&!best;dx+=3) for (const sg of [1,-1]){ const xx=gx+sg*dx; let ys=[];
-      for (let y=0;y<576;y++) if (d[(y*1024+xx)*4]>200) ys.push(y);
-      if (ys.length){ best=[xx*W/1024, ys[[ys.length>>1, (ys.length*.25)|0, (ys.length*.75)|0][i%3]]*H/576]; break; } }
-    pts.push(best||[W*.14+(W*.72)*(i+.5)/12, CY]); }
-  return pts;
-}
+  window.EFFECT_CONFIG = Object.assign({}, DEFAULT_CONFIG, window.EFFECT_CONFIG || {});
 
-const VS='attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
-const FS=`precision highp float;
+  const W = 1920, H = 1080, CX = 960, CY = 520, LINEY = 640, BR = 120;
+  const FIELD_W = 1024, FIELD_H = 576;
+  const REDUCED_T = 8.65;
+  const T = { line: [0.2, 0.9], emerge: [1.4, 3.0], float: [3.0, 6.9], split: [7.0, 7.9], morph: [7.45, 8.35], end: 9.0 };
+  const SATS = [
+    { x: -420, y: -140, r: 22, at: 0.38 },
+    { x: 450, y: 100, r: 17, at: 0.50 }
+  ];
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const ss = (a, b, x) => {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  const seg = (r, x) => clamp((x - r[0]) / (r[1] - r[0]), 0, 1);
+  const eOut = (t) => 1 - Math.pow(1 - t, 3);
+  const eIO = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+  function normalizeColor(val, fallback) {
+    if (!Array.isArray(val) || val.length < 3) return fallback.slice();
+    return [clamp(+val[0] || 0, 0, 1), clamp(+val[1] || 0, 0, 1), clamp(+val[2] || 0, 0, 1)];
+  }
+
+  function normalizeConfig(base, patch) {
+    const merged = Object.assign({}, base, patch || {});
+    merged.word = String(merged.word == null || merged.word === '' ? 'DADA' : merged.word);
+    merged.font = String(merged.font || DEFAULT_CONFIG.font);
+    merged.rim = normalizeColor(merged.rim, DEFAULT_CONFIG.rim);
+    merged.glowA = normalizeColor(merged.glowA, DEFAULT_CONFIG.glowA);
+    merged.glowB = normalizeColor(merged.glowB, DEFAULT_CONFIG.glowB);
+    merged.loop = merged.loop !== false;
+    merged.autoplay = merged.autoplay !== false;
+    merged.quality = merged.quality === 'low' ? 'low' : 'high';
+    merged.showReplay = merged.showReplay !== false;
+    merged.tapToReplay = merged.tapToReplay !== false;
+    if (merged.freeze === '' || merged.freeze === undefined || merged.freeze === null || Number.isNaN(Number(merged.freeze))) {
+      merged.freeze = null;
+    } else {
+      merged.freeze = clamp(Number(merged.freeze), 0, T.end);
+    }
+    return merged;
+  }
+
+  function parseUrlFreeze() {
+    try {
+      const f = new URLSearchParams(location.search).get('freeze');
+      if (f === null || f === '') return null;
+      const n = Number(f);
+      return Number.isFinite(n) ? clamp(n, 0, T.end) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // 生成双通道字形场：R = 清晰字形场，G = 膨胀“胖字”场
+  function buildWordField(cfg) {
+    const c = document.createElement('canvas');
+    c.width = FIELD_W;
+    c.height = FIELD_H;
+    const x = c.getContext('2d');
+    const k = FIELD_W / W;
+    x.fillStyle = '#000';
+    x.fillRect(0, 0, FIELD_W, FIELD_H);
+
+    x.save();
+    x.font = cfg.font;
+    const sizeMatch = cfg.font.match(/(\d+(?:\.\d+)?)px/);
+    let size = sizeMatch ? parseFloat(sizeMatch[1]) : 300;
+    const wd = x.measureText(cfg.word).width;
+    let fontStr = cfg.font;
+    if (wd > W * 0.78 && wd > 0) {
+      size *= (W * 0.78) / wd;
+      fontStr = sizeMatch
+        ? cfg.font.replace(/(\d+(?:\.\d+)?)px/, Math.round(size) + 'px')
+        : cfg.font;
+    }
+    x.restore();
+
+    // 3 次盒式模糊近似高斯，不依赖 ctx.filter
+    const blurA = (src, r) => {
+      const w = FIELD_W, h = FIELD_H;
+      const a = Float32Array.from(src);
+      const t = new Float32Array(w * h);
+      const denom = 2 * r + 1;
+      for (let pass = 0; pass < 3; pass++) {
+        for (let y = 0; y < h; y++) {
+          const row = y * w;
+          let acc = 0;
+          for (let ix = -r; ix <= r; ix++) acc += a[row + clamp(ix, 0, w - 1)];
+          for (let ix = 0; ix < w; ix++) {
+            t[row + ix] = acc / denom;
+            acc += a[row + Math.min(w - 1, ix + r + 1)] - a[row + Math.max(0, ix - r)];
+          }
+        }
+        for (let ix = 0; ix < w; ix++) {
+          let acc = 0;
+          for (let iy = -r; iy <= r; iy++) acc += t[clamp(iy, 0, h - 1) * w + ix];
+          for (let iy = 0; iy < h; iy++) {
+            a[iy * w + ix] = acc / denom;
+            acc += t[Math.min(h - 1, iy + r + 1) * w + ix] - t[Math.max(0, iy - r) * w + ix];
+          }
+        }
+      }
+      return a;
+    };
+
+    const drawLayer = (blur, grow) => {
+      const o = document.createElement('canvas');
+      o.width = FIELD_W;
+      o.height = FIELD_H;
+      const y = o.getContext('2d');
+      y.fillStyle = '#000';
+      y.fillRect(0, 0, FIELD_W, FIELD_H);
+      y.scale(k, k);
+      y.font = fontStr;
+      y.textAlign = 'center';
+      y.textBaseline = 'middle';
+      y.fillStyle = '#fff';
+      y.strokeStyle = '#fff';
+      y.lineWidth = grow;
+      y.lineJoin = 'round';
+      if (grow > 0) y.strokeText(cfg.word, CX, CY);
+      y.fillText(cfg.word, CX, CY);
+      const data = y.getImageData(0, 0, FIELD_W, FIELD_H).data;
+      const g = new Float32Array(FIELD_W * FIELD_H);
+      for (let i = 0; i < g.length; i++) g[i] = data[i * 4];
+      return blurA(g, blur);
+    };
+
+    const sharp = drawLayer(2, 0);
+    const fat = drawLayer(5, 8);
+    const out = x.getImageData(0, 0, FIELD_W, FIELD_H);
+    for (let i = 0, j = 0; i < out.data.length; i += 4, j++) {
+      out.data[i] = sharp[j];
+      out.data[i + 1] = fat[j];
+      out.data[i + 2] = 0;
+      out.data[i + 3] = 255;
+    }
+    x.putImageData(out, 0, 0);
+    return { canvas: c, fontStr: fontStr };
+  }
+
+  // 字形内部取 12 个水珠落点
+  function computeBeadTargets(fc) {
+    const d = fc.getContext('2d').getImageData(0, 0, FIELD_W, FIELD_H).data;
+    const pts = [];
+    for (let i = 0; i < 12; i++) {
+      let best = null;
+      const gx = Math.round((W * 0.14 + (W * 0.72) * (i + 0.5) / 12) * FIELD_W / W);
+      for (let dx = 0; dx < 60 && !best; dx += 3) {
+        for (const sg of [1, -1]) {
+          const xx = gx + sg * dx;
+          if (xx < 0 || xx >= FIELD_W) continue;
+          const ys = [];
+          for (let y = 0; y < FIELD_H; y++) {
+            if (d[(y * FIELD_W + xx) * 4] > 200) ys.push(y);
+          }
+          if (ys.length) {
+            const pick = [ys.length >> 1, (ys.length * 0.25) | 0, (ys.length * 0.75) | 0][i % 3];
+            best = [xx * W / FIELD_W, ys[pick] * H / FIELD_H];
+            break;
+          }
+        }
+      }
+      pts.push(best || [W * 0.14 + (W * 0.72) * (i + 0.5) / 12, CY]);
+    }
+    return pts;
+  }
+
+  function fillBlobsAt(out, t, beads) {
+    out.fill(0);
+    const em = seg(T.emerge, t);
+    const fl = seg(T.float, t);
+    const sp = seg(T.split, t);
+    let r = 0, x = CX, y = LINEY + BR;
+    if (t >= T.emerge[0]) {
+      y = LINEY + BR * 0.9 - (LINEY + BR * 0.9 - CY) * eIO(em) - 22 * Math.sin(Math.PI * ss(0.55, 1, em));
+      r = BR * (0.55 + 0.45 * eOut(em));
+      y += Math.sin(t * 1.6) * 6 * ss(0, 0.3, fl);
+      x += Math.sin(t * 1.1) * 4 * ss(0, 0.3, fl);
+    }
+    if (t >= T.split[0]) {
+      r *= 1 - 0.45 * ss(0, 0.35, sp);
+      r *= 1 - ss(0.3, 0.85, sp);
+    }
+    out[0] = x; out[1] = y; out[2] = r; out[3] = r > 0 ? 1 + 0.8 * ss(0.2, 0.6, sp) : 0;
+
+    for (let i = 0; i < SATS.length; i++) {
+      const s = SATS[i];
+      const k = clamp((fl - s.at) / 0.3, 0, 1);
+      const e = eIO(k);
+      const rr = fl >= s.at && k < 1 ? s.r * (1 - ss(0.75, 1, k)) : 0;
+      const base = (1 + i) * 4;
+      out[base] = CX + s.x * (1 - e);
+      out[base + 1] = CY + s.y * (1 - e) + Math.sin(t * 2 + i) * 5;
+      out[base + 2] = rr;
+      out[base + 3] = 0;
+    }
+
+    const pool = t >= T.emerge[0] ? 58 * Math.sin(Math.PI * clamp(em * 1.1, 0, 1)) : 0;
+    out[12] = CX; out[13] = LINEY + 7; out[14] = Math.max(0, pool); out[15] = -1;
+
+    for (let i = 0; i < beads.length; i++) {
+      const p = beads[i];
+      const dl = (Math.abs(i - 5.5) / 5.5) * 0.25;
+      const k = clamp((sp - 0.25 - dl) / 0.6, 0, 1);
+      const e = eOut(k);
+      const br = t >= T.split[0] ? 30 * ss(0, 0.35, k) : 0;
+      const base = (4 + i) * 4;
+      out[base] = x + (p[0] - x) * e;
+      out[base + 1] = y + (p[1] - y) * e - 34 * Math.sin(Math.PI * e) * (i % 2 ? 1 : -1);
+      out[base + 2] = br;
+      out[base + 3] = br > 0 ? 0.5 : 0;
+    }
+    return out;
+  }
+
+  const VS = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+  const FS = `precision highp float;
 uniform vec2 uRes; uniform float uTime; uniform sampler2D uField;
 uniform vec4 uB[16]; uniform float uMorph; uniform float uLine; uniform float uClip;
 uniform vec3 uRim; uniform vec3 uGA; uniform vec3 uGB;
-const vec2 BOARD=vec2(${W}.,${H}.); const vec2 C=vec2(${CX}.,${CY}.); const float LINEY=${LINEY}.;
-vec3 backdrop(vec2 b){
-  vec2 u=b/BOARD; vec3 c=vec3(.008,.012,.014);
-  c+=uGA*.22*exp(-dot((u-vec2(.28,.62))*vec2(1.6,2.2),(u-vec2(.28,.62))*vec2(1.6,2.2)));
-  c+=uGB*.20*exp(-dot((u-vec2(.74,.38))*vec2(1.6,2.2),(u-vec2(.74,.38))*vec2(1.6,2.2)));
-  vec2 g=abs(fract(b/96.)-.5); c+=vec3(.025)*smoothstep(.49,.5,max(g.x,g.y));   // 很淡的网格，折射时能看出扭曲
+const vec2 BOARD = vec2(${W}., ${H}.);
+const vec2 C = vec2(${CX}., ${CY}.);
+const float LINEY = ${LINEY}.;
+
+vec3 backdrop(vec2 b) {
+  vec2 u = b / BOARD;
+  vec3 c = vec3(0.008, 0.012, 0.014);
+  vec2 dA = (u - vec2(0.28, 0.62)) * vec2(1.6, 2.2);
+  vec2 dB = (u - vec2(0.74, 0.38)) * vec2(1.6, 2.2);
+  c += uGA * 0.23 * exp(-dot(dA, dA));
+  c += uGB * 0.21 * exp(-dot(dB, dB));
+  vec2 g = abs(fract(b / 96.) - 0.5);
+  c += vec3(0.042) * smoothstep(0.488, 0.5, max(g.x, g.y));
   return c;
 }
-float blobs(vec2 b){ float fb=0.;
-  for(int i=0;i<16;i++){ vec4 d=uB[i]; if(d.z>0.){ vec2 q=b-d.xy;
-    if(d.w>0.){ float th=atan(q.y,q.x); q/=1.+d.w*(.045*sin(3.*th+uTime*3.1)+.028*sin(5.*th-uTime*2.3)+.025*sin(2.*th+uTime*1.7)); }
-    else if(d.w<0.){ q*=vec2(.22,1.7); }
-    fb+=d.z*d.z/(dot(q,q)+1.); } }
-  return fb; }
-float field(vec2 b){
-  float fb=blobs(b); vec4 tx=texture2D(uField,b/BOARD); float fm=tx.r*2., fmB=tx.g*2.;
-  float letters=mix(fmB,fm,smoothstep(.45,1.,uMorph))*(.3+.7*smoothstep(0.,.5,uMorph));
-  return min(max(fb*(1.-smoothstep(.35,.85,uMorph)),letters),3.); }
-void main(){
-  vec2 f=gl_FragCoord.xy; f.y=uRes.y-f.y;
-  float s=min(uRes.x/BOARD.x,uRes.y/BOARD.y); vec2 b=(f-uRes*.5)/s+BOARD*.5;
-  vec3 col=backdrop(b);
-  float lw=smoothstep(0.,1.,uLine)*(1.-smoothstep(0.,1.,abs(b.x-C.x)/(700.*uLine+1.)));
-  col+=vec3(.85,1.,.95)*exp(-pow((b.y-LINEY)/1.4,2.))*lw*.9 + vec3(.4,.9,.75)*exp(-pow((b.y-LINEY)/12.,2.))*lw*.1;
-  float fv=field(b); float a=smoothstep(.97,1.03,fv);
-  if(uClip>0.) a*=mix(1.,smoothstep(LINEY+2.,LINEY-2.,b.y),uClip);
-  if(a>0.){
-    float e=2.;
-    float ex=smoothstep(1.,1.9,field(b+vec2(e,0.)))-smoothstep(1.,1.9,field(b-vec2(e,0.)));
-    float ey=smoothstep(1.,1.9,field(b+vec2(0.,e)))-smoothstep(1.,1.9,field(b-vec2(0.,e)));
-    float inner=smoothstep(1.,1.9,fv), rim=1.-inner;
-    vec3 n=normalize(vec3(-ex*3.,ey*3.,1.));
-    vec2 rb=b+n.xy*vec2(60.,-60.)-(b-C)*.12*inner;
-    vec3 refr=vec3(backdrop(rb+n.xy*4.).r,backdrop(rb).g,backdrop(rb-n.xy*4.).b)*1.3+.02;
-    float hue=atan(n.y,n.x)*2.+uTime*.8+fv*2.;
-    vec3 iri=mix(.5+.5*cos(hue+vec3(0.,2.1,4.2)),uRim,.45);
-    vec3 c=refr*(1.-.2*rim)+pow(rim,2.2)*(iri*.75+.35);
-    c+=pow(max(dot(n,normalize(vec3(-.5,.55,.68))),0.),40.)*1.1+.05*inner;
-    col=mix(col,c,a);
-  }
-  gl_FragColor=vec4(col,1.);
-}`;
-function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);
-  if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(o));return o;}
-const prog=gl.createProgram(); gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS)); gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));
-gl.bindAttribLocation(prog,0,'p'); gl.linkProgram(prog); gl.useProgram(prog);
-gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
-gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
-const U={}; ['uRes','uTime','uField','uB','uMorph','uLine','uClip','uRim','uGA','uGB'].forEach(k=>U[k]=gl.getUniformLocation(prog,k));
-const fc=wordField(); const BEADS=beadTargets(fc);
-const tx=gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,tx);
-gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,fc);
-[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER].forEach(p=>gl.texParameteri(gl.TEXTURE_2D,p,gl.LINEAR));
-[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T].forEach(p=>gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE));
-gl.uniform1i(U.uField,0); gl.uniform3fv(U.uRim,BRAND.rim); gl.uniform3fv(U.uGA,BRAND.glowA); gl.uniform3fv(U.uGB,BRAND.glowB);
 
-const SATS=[{x:-420,y:-140,r:22,at:.38},{x:450,y:100,r:17,at:.50}];
-function blobsAt(t){
-  const out=new Float32Array(64), em=seg(T.emerge,t), fl=seg(T.float,t), sp=seg(T.split,t);
-  let r=0, x=CX, y=LINEY+BR;
-  if (t>=T.emerge[0]){ y=LINEY+BR*.9-(LINEY+BR*.9-CY)*eIO(em)-22*Math.sin(Math.PI*ss(.55,1,em)); r=BR*(.55+.45*eOut(em));
-    y+=Math.sin(t*1.6)*6*ss(0,.3,fl); x+=Math.sin(t*1.1)*4*ss(0,.3,fl); }
-  if (t>=T.split[0]){ r*=1-.45*ss(0,.35,sp); r*=1-ss(.3,.85,sp); }
-  out.set([x,y,r,r>0?1+.8*ss(.2,.6,sp):0],0);
-  SATS.forEach((s,i)=>{ const k=clamp((fl-s.at)/.3,0,1), e=eIO(k), rr=fl>=s.at&&k<1?s.r*(1-ss(.75,1,k)):0;
-    out.set([CX+s.x*(1-e),CY+s.y*(1-e)+Math.sin(t*2+i)*5,rr,0],(1+i)*4); });
-  const pool=t>=T.emerge[0]?58*Math.sin(Math.PI*clamp(em*1.1,0,1)):0; out.set([CX,LINEY+7,Math.max(0,pool),-1],12);
-  BEADS.forEach((p,i)=>{ const dl=Math.abs(i-5.5)/5.5*.25, k=clamp((sp-.25-dl)/.6,0,1), e=eOut(k);
-    const br=t>=T.split[0]?30*ss(0,.35,k):0;
-    out.set([x+(p[0]-x)*e, y+(p[1]-y)*e-34*Math.sin(Math.PI*e)*(i%2?1:-1), br, br>0?.5:0],(4+i)*4); });
-  return out;
+float blobs(vec2 b) {
+  float fb = 0.;
+  for (int i = 0; i < 16; i++) {
+    vec4 d = uB[i];
+    if (d.z > 0.) {
+      vec2 q = b - d.xy;
+      if (d.w > 0.) {
+        float th = atan(q.y, q.x);
+        q /= 1. + d.w * (0.045 * sin(3. * th + uTime * 3.1) + 0.028 * sin(5. * th - uTime * 2.3) + 0.025 * sin(2. * th + uTime * 1.7));
+      } else if (d.w < 0.) {
+        q *= vec2(0.22, 1.7);
+      }
+      fb += (d.z * d.z) / (dot(q, q) + 1.);
+    }
+  }
+  return fb;
 }
-let t0=performance.now(); document.getElementById('replay').onclick=()=>{t0=performance.now();};
-const freeze=new URLSearchParams(location.search).get('freeze');
-function frame(now){
-  fit(); let t=freeze!==null?parseFloat(freeze):(now-t0)/1000;
-  if (BRAND.loop && t>T.end){ t0=now; t=0; }
-  gl.viewport(0,0,cv.width,cv.height);
-  gl.uniform2f(U.uRes,cv.width,cv.height); gl.uniform1f(U.uTime,t);
-  gl.uniform4fv(U.uB,blobsAt(t)); gl.uniform1f(U.uMorph,eIO(seg(T.morph,t)));
-  gl.uniform1f(U.uLine,ss(T.line[0],T.line[1],t)*(1-ss(T.emerge[0]+.6,T.float[0]+.4,t)));
-  gl.uniform1f(U.uClip,1-ss(.55,.8,seg(T.emerge,t)));
-  gl.drawArrays(gl.TRIANGLES,0,3);
-  requestAnimationFrame(frame);
+
+float field(vec2 b) {
+  float fb = blobs(b);
+  vec4 tx = texture2D(uField, b / BOARD);
+  float fm = tx.r * 2.;
+  float fmB = tx.g * 2.;
+  float letters = mix(fmB, fm, smoothstep(0.45, 1., uMorph)) * (0.3 + 0.7 * smoothstep(0., 0.5, uMorph));
+  return min(max(fb * (1. - smoothstep(0.35, 0.85, uMorph)), letters), 3.);
 }
-requestAnimationFrame(frame);
+
+void main() {
+  vec2 f = gl_FragCoord.xy;
+  f.y = uRes.y - f.y;
+  float s = min(uRes.x / BOARD.x, uRes.y / BOARD.y);
+  vec2 b = (f - uRes * 0.5) / s + BOARD * 0.5;
+  vec3 col = backdrop(b);
+
+  float lw = smoothstep(0., 1., uLine) * (1. - smoothstep(0., 1., abs(b.x - C.x) / (700. * uLine + 1.)));
+  col += vec3(0.85, 1., 0.95) * exp(-pow((b.y - LINEY) / 1.4, 2.)) * lw * 0.92
+       + vec3(0.40, 0.90, 0.75) * exp(-pow((b.y - LINEY) / 13., 2.)) * lw * 0.12;
+
+  float fv = field(b);
+  float a = smoothstep(0.97, 1.03, fv);
+  if (uClip > 0.) a *= mix(1., smoothstep(LINEY + 2., LINEY - 2., b.y), uClip);
+
+  if (a > 0.) {
+    float e = 2.6;
+    float ex = smoothstep(1., 2.25, field(b + vec2(e, 0.))) - smoothstep(1., 2.25, field(b - vec2(e, 0.)));
+    float ey = smoothstep(1., 2.25, field(b + vec2(0., e))) - smoothstep(1., 2.25, field(b - vec2(0., e)));
+    float inner = smoothstep(1., 2.15, fv);
+    float bevel = smoothstep(1., 2.45, fv);
+    float rim = 1. - inner;
+    float shoulder = pow(clamp(1. - bevel, 0., 1.), 1.65);
+
+    vec3 n = normalize(vec3(-ex * 3.4, ey * 3.4, 1.));
+    vec2 disp = n.xy * vec2(74., -74.);
+    vec2 rb = b + disp - (b - C) * 0.13 * inner;
+    vec3 refr = vec3(
+      backdrop(rb + n.xy * 6.5).r,
+      backdrop(rb).g,
+      backdrop(rb - n.xy * 6.5).b
+    ) * 1.38 + 0.025;
+
+    float hue = atan(n.y, n.x) * 2. + uTime * 0.8 + fv * 2.;
+    vec3 iri = mix(0.5 + 0.5 * cos(hue + vec3(0., 2.1, 4.2)), uRim, 0.45);
+
+    // 主玻璃体 + 边缘虹彩 + 柔厚倒角内反射
+    vec3 c = refr * (1. - 0.16 * rim) + pow(rim, 2.0) * (iri * 0.82 + 0.34);
+    c += shoulder * mix(uGA, uRim, 0.65) * 0.16;
+
+    // 主锐利高光 + 次级柔光倒角高光 + 底部透射反光
+    vec3 L1 = normalize(vec3(-0.5, 0.55, 0.68));
+    vec3 L2 = normalize(vec3(0.45, -0.60, 0.66));
+    float spec1 = pow(max(dot(n, L1), 0.), 42.) * 1.18;
+    float spec2 = pow(max(dot(n, L1), 0.), 10.) * 0.24 * shoulder;
+    float bounce = pow(max(dot(n, L2), 0.), 18.) * 0.28 * shoulder;
+    c += spec1 + spec2 + bounce * mix(uRim, vec3(0.75, 0.9, 1.), 0.5) + 0.055 * inner;
+
+    col = mix(col, c, a);
+  }
+
+  gl_FragColor = vec4(col, 1.);
+}`;
+
+  function rgbCss(rgb, alpha) {
+    const r = Math.round(rgb[0] * 255);
+    const g = Math.round(rgb[1] * 255);
+    const b = Math.round(rgb[2] * 255);
+    return alpha === undefined ? `rgb(${r},${g},${b})` : `rgba(${r},${g},${b},${alpha})`;
+  }
+
+  function createInstance(container, userConfig) {
+    if (!container || !(container instanceof HTMLElement)) {
+      throw new TypeError('mountEffect requires a valid HTMLElement container.');
+    }
+    if (container.__lgtHandle && typeof container.__lgtHandle.destroy === 'function') {
+      container.__lgtHandle.destroy();
+    }
+
+    const prevAriaLabel = container.getAttribute('aria-label');
+    const prevDataRenderer = container.getAttribute('data-lgt-renderer');
+    const prevDataReduced = container.getAttribute('data-lgt-reduced-motion');
+
+    const urlFreeze = parseUrlFreeze();
+    let cfg = normalizeConfig(window.EFFECT_CONFIG, userConfig);
+    if (urlFreeze !== null && (!userConfig || userConfig.freeze === undefined || userConfig.freeze === null)) {
+      cfg.freeze = urlFreeze;
+    }
+
+    const motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    let reducedMotion = !!(motionQuery && motionQuery.matches);
+
+    container.setAttribute('aria-label', `${cfg.word} 液态玻璃字动效`);
+    container.setAttribute('data-lgt-reduced-motion', reducedMotion ? 'true' : 'false');
+
+    // 创建内部隔离根节点，确保传入普通非定位容器时 canvas 与按钮也不会逃逸到视口
+    const root = document.createElement('div');
+    root.className = 'lgt-root';
+    container.appendChild(root);
+
+    // 创建画布与重播按钮
+    let canvas = document.createElement('canvas');
+    canvas.className = 'lgt-canvas';
+    canvas.setAttribute('aria-hidden', 'true');
+    root.appendChild(canvas);
+
+    const replayBtn = document.createElement('button');
+    replayBtn.type = 'button';
+    replayBtn.className = 'lgt-replay';
+    replayBtn.textContent = 'REPLAY';
+    replayBtn.setAttribute('aria-label', '重播液态玻璃字动画');
+    replayBtn.hidden = !cfg.showReplay;
+    root.appendChild(replayBtn);
+
+    let destroyed = false;
+    let rafId = null;
+    let manualPlaying = false;
+    let t0 = performance.now();
+    let currentTime = 0;
+    let width = 1, height = 1;
+    let renderer = 'canvas2d';
+    let gl = null, prog = null, vbo = null, tex = null, shaders = [];
+    let U = null;
+    let ctx2d = null;
+    let fieldData = buildWordField(cfg);
+    let beads = computeBeadTargets(fieldData.canvas);
+    const blobsBuf = new Float32Array(64);
+    let contextLost = false;
+    let frameCount = 0;
+
+    function compileShader(g, type, src) {
+      const o = g.createShader(type);
+      g.shaderSource(o, src);
+      g.compileShader(o);
+      if (!g.getShaderParameter(o, g.COMPILE_STATUS)) {
+        const msg = g.getShaderInfoLog(o) || 'shader compile error';
+        g.deleteShader(o);
+        throw new Error(msg);
+      }
+      return o;
+    }
+
+    function disposeWebGLResources() {
+      if (!gl) return;
+      try {
+        if (tex) { gl.deleteTexture(tex); tex = null; }
+        if (vbo) { gl.deleteBuffer(vbo); vbo = null; }
+        if (prog) { gl.deleteProgram(prog); prog = null; }
+        for (let i = 0; i < shaders.length; i++) {
+          gl.deleteShader(shaders[i]);
+        }
+        shaders = [];
+      } catch (_) {
+        // ignore errors during context loss teardown
+      }
+      U = null;
+    }
+
+    function bindCanvasEvents(target) {
+      target.addEventListener('webglcontextlost', onContextLost, false);
+      target.addEventListener('webglcontextrestored', onContextRestored, false);
+      target.addEventListener('click', onCanvasClick, false);
+    }
+
+    function unbindCanvasEvents(target) {
+      target.removeEventListener('webglcontextlost', onContextLost, false);
+      target.removeEventListener('webglcontextrestored', onContextRestored, false);
+      target.removeEventListener('click', onCanvasClick, false);
+    }
+
+    function initWebGL() {
+      disposeWebGLResources();
+      gl = null;
+      const g = canvas.getContext('webgl', { alpha: false, antialias: true, powerPreference: 'high-performance' });
+      if (!g || g.isContextLost()) return false;
+      try {
+        const vs = compileShader(g, g.VERTEX_SHADER, VS);
+        const fs = compileShader(g, g.FRAGMENT_SHADER, FS);
+        const p = g.createProgram();
+        g.attachShader(p, vs);
+        g.attachShader(p, fs);
+        g.bindAttribLocation(p, 0, 'p');
+        g.linkProgram(p);
+        if (!g.getProgramParameter(p, g.LINK_STATUS)) {
+          const msg = g.getProgramInfoLog(p) || 'program link error';
+          g.deleteProgram(p);
+          g.deleteShader(vs);
+          g.deleteShader(fs);
+          throw new Error(msg);
+        }
+        const buf = g.createBuffer();
+        g.bindBuffer(g.ARRAY_BUFFER, buf);
+        g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);
+        g.enableVertexAttribArray(0);
+        g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
+
+        const t = g.createTexture();
+        g.activeTexture(g.TEXTURE0);
+        g.bindTexture(g.TEXTURE_2D, t);
+        g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, fieldData.canvas);
+        g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR);
+        g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
+        g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
+        g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+
+        const uniforms = {};
+        ['uRes', 'uTime', 'uField', 'uB', 'uMorph', 'uLine', 'uClip', 'uRim', 'uGA', 'uGB'].forEach((k) => {
+          uniforms[k] = g.getUniformLocation(p, k);
+        });
+
+        g.useProgram(p);
+        g.uniform1i(uniforms.uField, 0);
+        g.uniform3fv(uniforms.uRim, cfg.rim);
+        g.uniform3fv(uniforms.uGA, cfg.glowA);
+        g.uniform3fv(uniforms.uGB, cfg.glowB);
+
+        gl = g;
+        prog = p;
+        vbo = buf;
+        tex = t;
+        shaders = [vs, fs];
+        U = uniforms;
+        renderer = 'webgl';
+        ctx2d = null;
+        container.setAttribute('data-lgt-renderer', 'webgl');
+        return true;
+      } catch (_) {
+        gl = null;
+        return false;
+      }
+    }
+
+    function switchToCanvas2D() {
+      disposeWebGLResources();
+      gl = null;
+      // 若原 canvas 已绑定 WebGL 上下文，必须替换为全新 canvas 才能获取 2d 上下文
+      if (!canvas.getContext('2d')) {
+        const nextCanvas = document.createElement('canvas');
+        nextCanvas.className = 'lgt-canvas';
+        nextCanvas.setAttribute('aria-hidden', 'true');
+        unbindCanvasEvents(canvas);
+        root.replaceChild(nextCanvas, canvas);
+        canvas = nextCanvas;
+        bindCanvasEvents(canvas);
+      }
+      ctx2d = canvas.getContext('2d');
+      renderer = 'canvas2d';
+      container.setAttribute('data-lgt-renderer', 'canvas2d');
+      fit();
+    }
+
+    function fit() {
+      const rect = root.getBoundingClientRect();
+      const cw = Math.max(1, Math.round(rect.width || window.innerWidth || 320));
+      const ch = Math.max(1, Math.round(rect.height || window.innerHeight || 180));
+      const dprCap = cfg.quality === 'low' ? 1 : 2;
+      const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
+      const w = Math.max(1, Math.round(cw * dpr));
+      const h = Math.max(1, Math.round(ch * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      width = w;
+      height = h;
+    }
+
+    function uploadFieldTexture() {
+      if (!gl || !tex) return;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, fieldData.canvas);
+    }
+
+    function renderCanvas2D(t) {
+      if (!ctx2d) return;
+      const ctx = ctx2d;
+      const w = width, h = height;
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = '#020304';
+      ctx.fillRect(0, 0, w, h);
+
+      const s = Math.min(w / W, h / H);
+      const ox = (w - W * s) * 0.5;
+      const oy = (h - H * s) * 0.5;
+      ctx.translate(ox, oy);
+      ctx.scale(s, s);
+
+      // 背景柔光
+      const gA = ctx.createRadialGradient(W * 0.28, H * 0.62, 10, W * 0.28, H * 0.62, 680);
+      gA.addColorStop(0, rgbCss(cfg.glowA, 0.24));
+      gA.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gA;
+      ctx.fillRect(0, 0, W, H);
+
+      const gB = ctx.createRadialGradient(W * 0.74, H * 0.38, 10, W * 0.74, H * 0.38, 680);
+      gB.addColorStop(0, rgbCss(cfg.glowB, 0.22));
+      gB.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gB;
+      ctx.fillRect(0, 0, W, H);
+
+      // 细液面线
+      const lineAlpha = ss(T.line[0], T.line[1], t) * (1 - ss(T.emerge[0] + 0.6, T.float[0] + 0.4, t));
+      if (lineAlpha > 0.01) {
+        const half = 680 * lineAlpha;
+        const lg = ctx.createLinearGradient(CX - half, LINEY, CX + half, LINEY);
+        lg.addColorStop(0, rgbCss(cfg.rim, 0));
+        lg.addColorStop(0.5, rgbCss(cfg.rim, 0.9 * lineAlpha));
+        lg.addColorStop(1, rgbCss(cfg.rim, 0));
+        ctx.strokeStyle = lg;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(CX - half, LINEY);
+        ctx.lineTo(CX + half, LINEY);
+        ctx.stroke();
+      }
+
+      // 过渡泡泡与玻璃字兜底
+      const morph = eIO(seg(T.morph, t));
+      if (morph < 0.95) {
+        fillBlobsAt(blobsBuf, t, beads);
+        ctx.save();
+        ctx.globalAlpha = 1 - ss(0.4, 0.95, morph);
+        for (let i = 0; i < 16; i++) {
+          const bx = blobsBuf[i * 4], by = blobsBuf[i * 4 + 1], br = blobsBuf[i * 4 + 2];
+          if (br <= 1 || blobsBuf[i * 4 + 3] < 0) continue;
+          const rg = ctx.createRadialGradient(bx - br * 0.3, by - br * 0.3, br * 0.1, bx, by, br);
+          rg.addColorStop(0, rgbCss(cfg.rim, 0.22));
+          rg.addColorStop(0.75, rgbCss(cfg.glowB, 0.18));
+          rg.addColorStop(1, rgbCss(cfg.rim, 0.85));
+          ctx.fillStyle = rg;
+          ctx.beginPath();
+          ctx.arc(bx, by, br, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      if (morph > 0.05 || reducedMotion) {
+        const wa = reducedMotion ? 1 : ss(0.05, 0.85, morph);
+        ctx.save();
+        ctx.globalAlpha = wa;
+        ctx.font = fieldData.fontStr;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const tg = ctx.createLinearGradient(0, CY - 150, 0, CY + 150);
+        tg.addColorStop(0, rgbCss(cfg.rim, 0.48));
+        tg.addColorStop(0.5, rgbCss(cfg.glowA, 0.24));
+        tg.addColorStop(1, rgbCss(cfg.glowB, 0.42));
+        ctx.fillStyle = tg;
+        ctx.fillText(cfg.word, CX, CY);
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = rgbCss(cfg.rim, 0.92);
+        ctx.strokeText(cfg.word, CX, CY);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    function drawAt(t) {
+      currentTime = t;
+      frameCount += 1;
+      if (renderer === 'webgl' && gl && !gl.isContextLost()) {
+        gl.viewport(0, 0, width, height);
+        gl.uniform2f(U.uRes, width, height);
+        gl.uniform1f(U.uTime, t);
+        gl.uniform4fv(U.uB, fillBlobsAt(blobsBuf, t, beads));
+        gl.uniform1f(U.uMorph, eIO(seg(T.morph, t)));
+        gl.uniform1f(U.uLine, ss(T.line[0], T.line[1], t) * (1 - ss(T.emerge[0] + 0.6, T.float[0] + 0.4, t)));
+        gl.uniform1f(U.uClip, 1 - ss(0.55, 0.8, seg(T.emerge, t)));
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      } else {
+        renderCanvas2D(t);
+      }
+    }
+
+    function shouldAnimate() {
+      return !destroyed && !reducedMotion && cfg.freeze === null && (cfg.autoplay || manualPlaying);
+    }
+
+    function stopLoop() {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    }
+
+    function startLoop() {
+      stopLoop();
+      if (!shouldAnimate()) return;
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function tick(now) {
+      if (destroyed) return;
+      rafId = null;
+      let t = Math.max(0, (now - t0) / 1000);
+      if (t > T.end) {
+        if (cfg.loop) {
+          t0 = now;
+          t = 0;
+        } else {
+          manualPlaying = false;
+          t = T.end;
+          drawAt(t);
+          return;
+        }
+      }
+      drawAt(t);
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function renderStaticIfPaused() {
+      if (cfg.freeze !== null) {
+        drawAt(cfg.freeze);
+      } else if (reducedMotion) {
+        drawAt(REDUCED_T);
+      } else if (!cfg.autoplay) {
+        drawAt(REDUCED_T);
+      }
+    }
+
+    function replay() {
+      if (destroyed) return;
+      t0 = performance.now();
+      if (cfg.freeze !== null) {
+        manualPlaying = false;
+        drawAt(cfg.freeze);
+        return;
+      }
+      if (reducedMotion) {
+        manualPlaying = false;
+        drawAt(REDUCED_T);
+        return;
+      }
+      manualPlaying = true;
+      drawAt(0);
+      startLoop();
+    }
+
+    function onContextLost(e) {
+      e.preventDefault();
+      contextLost = true;
+      switchToCanvas2D();
+      drawAt(cfg.freeze !== null ? cfg.freeze : (reducedMotion ? REDUCED_T : currentTime));
+    }
+
+    function onContextRestored() {
+      if (destroyed) return;
+      contextLost = false;
+      if (initWebGL()) {
+        fit();
+        drawAt(cfg.freeze !== null ? cfg.freeze : (reducedMotion ? REDUCED_T : currentTime));
+      }
+    }
+
+    function onCanvasClick() {
+      if (!cfg.tapToReplay) return;
+      replay();
+    }
+
+    function onReplayClick(e) {
+      e.stopPropagation();
+      replay();
+    }
+
+    function onMotionChange(e) {
+      reducedMotion = !!e.matches;
+      container.setAttribute('data-lgt-reduced-motion', reducedMotion ? 'true' : 'false');
+      if (reducedMotion) {
+        manualPlaying = false;
+        stopLoop();
+        drawAt(cfg.freeze !== null ? cfg.freeze : REDUCED_T);
+      } else {
+        renderStaticIfPaused();
+        startLoop();
+      }
+    }
+
+    function onResize() {
+      if (destroyed) return;
+      fit();
+      if (rafId === null) {
+        drawAt(cfg.freeze !== null ? cfg.freeze : (reducedMotion ? REDUCED_T : currentTime));
+      }
+    }
+
+    bindCanvasEvents(canvas);
+    replayBtn.addEventListener('click', onReplayClick, false);
+
+    let ro = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(onResize);
+      ro.observe(container);
+    }
+    window.addEventListener('resize', onResize, false);
+
+    if (motionQuery) {
+      if (motionQuery.addEventListener) motionQuery.addEventListener('change', onMotionChange);
+      else if (motionQuery.addListener) motionQuery.addListener(onMotionChange);
+    }
+
+    if (!initWebGL()) {
+      switchToCanvas2D();
+    }
+    fit();
+
+    if (cfg.freeze !== null) {
+      drawAt(cfg.freeze);
+    } else if (reducedMotion || !cfg.autoplay) {
+      drawAt(REDUCED_T);
+    } else {
+      t0 = performance.now();
+      drawAt(0);
+      startLoop();
+    }
+
+    const handle = {
+      replay,
+      update(nextConfig) {
+        if (destroyed) return;
+        const prevWord = cfg.word;
+        const prevFont = cfg.font;
+        cfg = normalizeConfig(cfg, nextConfig);
+        container.setAttribute('aria-label', `${cfg.word} 液态玻璃字动效`);
+        replayBtn.hidden = !cfg.showReplay;
+
+        if (cfg.word !== prevWord || cfg.font !== prevFont) {
+          fieldData = buildWordField(cfg);
+          beads = computeBeadTargets(fieldData.canvas);
+          uploadFieldTexture();
+        }
+        if (renderer === 'webgl' && gl && U && !gl.isContextLost()) {
+          gl.useProgram(prog);
+          gl.uniform3fv(U.uRim, cfg.rim);
+          gl.uniform3fv(U.uGA, cfg.glowA);
+          gl.uniform3fv(U.uGB, cfg.glowB);
+        }
+        fit();
+        if (nextConfig && nextConfig.autoplay === false) {
+          manualPlaying = false;
+        }
+        if (cfg.freeze !== null) {
+          manualPlaying = false;
+        }
+        if (shouldAnimate()) {
+          if (rafId === null) startLoop();
+        } else {
+          stopLoop();
+          renderStaticIfPaused();
+        }
+      },
+      getState() {
+        return {
+          renderer,
+          word: cfg.word,
+          quality: cfg.quality,
+          time: currentTime,
+          width,
+          height,
+          reducedMotion,
+          contextLost,
+          animating: rafId !== null,
+          frameCount,
+          destroyed
+        };
+      },
+      destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        stopLoop();
+        if (ro) {
+          ro.disconnect();
+          ro = null;
+        }
+        window.removeEventListener('resize', onResize, false);
+        if (motionQuery) {
+          if (motionQuery.removeEventListener) motionQuery.removeEventListener('change', onMotionChange);
+          else if (motionQuery.removeListener) motionQuery.removeListener(onMotionChange);
+        }
+        replayBtn.removeEventListener('click', onReplayClick, false);
+        unbindCanvasEvents(canvas);
+        if (gl) {
+          disposeWebGLResources();
+          try {
+            const ext = gl.getExtension('WEBGL_lose_context');
+            if (ext) ext.loseContext();
+          } catch (_) {
+            // ignore
+          }
+          gl = null;
+        }
+        ctx2d = null;
+        if (root.parentNode === container) container.removeChild(root);
+        if (prevAriaLabel === null) container.removeAttribute('aria-label');
+        else container.setAttribute('aria-label', prevAriaLabel);
+        if (prevDataRenderer === null) container.removeAttribute('data-lgt-renderer');
+        else container.setAttribute('data-lgt-renderer', prevDataRenderer);
+        if (prevDataReduced === null) container.removeAttribute('data-lgt-reduced-motion');
+        else container.setAttribute('data-lgt-reduced-motion', prevDataReduced);
+        if (container.__lgtHandle === handle) delete container.__lgtHandle;
+      }
+    };
+
+    container.__lgtHandle = handle;
+    return handle;
+  }
+
+  window.mountEffect = createInstance;
+
+  // 独立打开本页时自动挂载到 .effect-stage
+  const stage = document.querySelector('.effect-stage');
+  if (stage) {
+    createInstance(stage);
+  }
 })();
 </script>
 </body>

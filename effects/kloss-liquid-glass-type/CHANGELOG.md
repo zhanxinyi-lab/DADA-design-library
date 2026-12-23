@@ -1,5 +1,12 @@
 # 更新记录
 
+## 1.3.0 — 2026-12-21
+
+- 接入 `GAMEWEB-CONTRACT`：`window.EFFECT_CONFIG`、`.effect-stage` 容器自适应、`window.mountEffect(container, config)` 与完整 `destroy()` 生命周期（释放 rAF、`ResizeObserver`、`matchMedia`、事件监听与 WebGL 资源）。
+- 新增 `prefers-reduced-motion` 支持（定格 `t=8.65s` 玻璃字定版帧，停用自动播放）、触摸/点击画布重播与窄屏按钮适配。
+- 新增 WebGL 不可用、着色器编译失败及 `webglcontextlost` 时的 Canvas 2D 兜底渲染。
+- 视觉与性能微调：加宽玻璃倒角厚度、强化色散折射与双层高光/底部反光，微调 `morph` 区间为 `[7.45, 8.35]` 留出更清晰的定版停留；预分配 `Float32Array(64)` 消除每帧分配。
+
 ## 1.2.1 — 2026-11-29
 
 - 补上自录复刻页 `preview.webm`（1280×720，vp9，25fps，210 帧，实测 8.40 秒）。开头灰底小窗和停住的尾段已从自录里裁掉，从满幅画面开始，末尾玻璃字仍在变。目录 `duration_s` 按这段时长四舍五入为 8。效果代码未改。
