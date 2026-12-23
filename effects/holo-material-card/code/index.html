@@ -1,163 +1,101 @@
 <!doctype html>
-<!--
-GAMEWEB-CONTRACT:
-  挂载: window.mountEffect(container, config?) → { destroy(), update(next) }
-        独立打开本文件时自动挂载到 .effect-stage。
-  配置: window.EFFECT_CONFIG（Object.assign 合并默认值），字段：
-        copy:        { serial, name, rarity, badge, hint } 全部文案（改后重烘卡面纹理）
-        cardImage:   卡面贴图 URL / dataURL（null = 纯箔面，可覆盖箔层做角色插画底）
-        materials:   材质预设数组 [{ id,label, hueCycling,saturation,brightness,marbleContrast,
-                     glitterScale,glitterStrength,sparkleStrength,diamondScale,diamondStrength,groutDarkness }]
-        defaultMaterial: 默认材质 id（'rainbow' / 'silver' / 'glitter' / 'diamond'）
-        transitionMs:    材质切换插值时长（reduced-motion 下忽略，直接切）
-        maxTiltDeg:      整卡最大倾斜角（度）
-        bendAmount:      指针软弯曲幅度（世界单位，0 = 不弯）
-        damping:         阻尼跟随系数（0~1，越大越跟手）
-        aspectRatio:     卡宽 / 卡高（默认 0.7）
-        cardScale:       卡宽占容器宽比例（默认 0.56）
-        swatchScale:     色板直径（px）
-  推荐容器高度: 宽度的 1.15~1.3 倍（例如宽 480px → 高 560~620px），最小约 320px。
-  嵌入注意:
-    - 0 外链自包含；WebGL 不可用时降级为 Canvas 2D 静态卡（色板仍可切换材质）。
-    - 倾斜/弯曲由细分网格顶点着色器完成，不用 CSS transform；touch-action:none 只加在画布上，
-      页面滚轮与其它区域不受影响；不监听 wheel。
-    - prefers-reduced-motion: 无自动动画、无过渡，交互时直跳目标值渲染单帧。
-    - destroy() 释放 rAF、WebGL 上下文、全部事件监听、ResizeObserver、matchMedia 监听与自建 DOM。
-    - DPR 上限 2；渲染循环只在有变化时运行，静止时停止。
--->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>全息材质切换卡片</title>
-<style>
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; }
-  body {
-    display: grid; place-items: center;
-    background: #101013;
-    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-  }
-  .effect-stage {
-    position: relative;
-    width: min(560px, 94vw);
-    height: min(720px, 92vh);
-  }
-  .holo-card-stage {
-    position: relative;
-    width: 100%; height: 100%;
-    min-height: 280px;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-  .holo-card-canvas {
-    position: absolute; inset: 0;
-    width: 100%; height: 100%;
-    display: block;
-    touch-action: none;
-    cursor: grab;
-  }
-  .holo-card-swatches {
-    position: absolute;
-    left: 0; right: 0; bottom: 3.5%;
-    display: flex; justify-content: center; gap: clamp(14px, 4.5%, 30px);
-    pointer-events: none;
-    z-index: 2;
-  }
-  .holo-swatch {
-    pointer-events: auto;
-    display: flex; flex-direction: column; align-items: center; gap: 5px;
-    border: 0; background: transparent; padding: 2px;
-    cursor: pointer;
-    font: 500 11px/1.2 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-    color: rgba(255,255,255,.72);
-    -webkit-tap-highlight-color: transparent;
-  }
-  .holo-swatch:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 8px; }
-  .holo-swatch .disc {
-    position: relative;
-    border-radius: 50%;
-    box-shadow: inset 0 0 0 1px rgba(255,255,255,.28), 0 1px 4px rgba(0,0,0,.45);
-  }
-  .holo-swatch .disc::after {
-    content: "";
-    position: absolute; inset: 0; margin: auto;
-    width: 34%; height: 34%;
-    background: #101013;
-    clip-path: polygon(50% 0%, 63% 37%, 100% 50%, 63% 63%, 50% 100%, 37% 63%, 0% 50%, 37% 37%);
-  }
-  .holo-swatch[aria-pressed="true"] .disc {
-    box-shadow:
-      0 0 0 2px #101013,
-      0 0 0 3.5px rgba(255,255,255,.92),
-      0 0 0 5px #101013,
-      0 0 0 6.5px rgba(255,255,255,.92),
-      0 1px 4px rgba(0,0,0,.45);
-  }
-  .holo-swatch[data-mat="rainbow"] .disc {
-    background:
-      radial-gradient(circle at 30% 25%, rgba(255,255,255,.85), transparent 42%),
-      conic-gradient(from 210deg, #ff3b30, #ff9500, #ffe920, #34c759, #32ade6, #5856d6, #af52de, #ff2d92, #ff3b30);
-  }
-  .holo-swatch[data-mat="silver"] .disc {
-    background:
-      radial-gradient(circle at 32% 28%, rgba(255,255,255,.95), transparent 46%),
-      repeating-linear-gradient(118deg, rgba(255,255,255,.9) 0px, rgba(196,200,218,.55) 2.5px, rgba(243,236,246,.9) 5px, rgba(178,184,205,.5) 7.5px, rgba(250,250,253,.95) 10px),
-      linear-gradient(135deg, #eef0f6, #d4d7e4);
-    background-blend-mode: normal;
-  }
-  .holo-swatch[data-mat="glitter"] .disc {
-    background:
-      radial-gradient(circle at 30% 25%, rgba(255,255,255,.9), transparent 45%),
-      radial-gradient(circle at 50% 50%, rgba(252,252,255,.95) 1.2px, rgba(120,120,135,.35) 1.7px, transparent 2px) 0 0 / 5px 5px,
-      radial-gradient(circle at 50% 50%, rgba(226,214,238,.95) 1.2px, rgba(120,120,135,.35) 1.7px, transparent 2px) 2.5px 2.5px / 5px 5px,
-      linear-gradient(135deg, #dcd9e4, #c3c0cf);
-  }
-  .holo-swatch[data-mat="diamond"] .disc {
-    background:
-      radial-gradient(circle at 30% 25%, rgba(255,255,255,.7), transparent 45%),
-      repeating-linear-gradient(45deg, rgba(30,20,40,.35) 0 1px, transparent 1px 7px),
-      repeating-linear-gradient(-45deg, rgba(30,20,40,.35) 0 1px, transparent 1px 7px),
-      conic-gradient(from 200deg, #ff5f9e, #e055c8, #8ef0c8, #5cc8f0, #ffd166, #ff7ac0, #b39df0, #7ee8d8, #ff5f9e);
-  }
-  .holo-card-hint {
-    position: absolute;
-    left: 0; right: 0; bottom: 15.5%;
-    text-align: center;
-    font: 500 clamp(10px, 2.6vw, 12.5px)/1.2 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-    color: rgba(255,255,255,.5);
-    pointer-events: none;
-    z-index: 2;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .holo-swatch, .holo-swatch .disc { transition: none !important; }
-  }
-</style>
+<title>DADA 熊猫家园 · 全息材质切换卡片</title>
 </head>
 <body>
-<div class="effect-stage"></div>
+<div data-holo-standalone></div>
 <script>
+'use strict';
 (function () {
-  'use strict';
+  // =========================================================================
+  // CSS：所有选择器逐条以 .holo-root 开头，颜色全部来自运行时注入的 CSS 变量，
+  // 不写 html/body/* 等全局规则；由运行时向 head 注入唯一 <style data-holo-style>。
+  // =========================================================================
+  var CSS_TEXT = [
+    '.holo-root{position:relative;display:block;box-sizing:border-box;width:100%;height:100%;min-height:0;overflow:hidden;isolation:isolate;background:var(--holo-bg);color:var(--holo-text);font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}',
+    '.holo-root .holo-card-canvas,.holo-root .holo-card-swatches,.holo-root .holo-swatch,.holo-root .holo-swatch .disc,.holo-root .swatch-label,.holo-root .holo-card-hint{box-sizing:border-box;margin:0;padding:0}',
+    '.holo-root.holo-root--standalone{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;min-height:0;z-index:0;overflow:hidden;box-shadow:0 0 0 100vmax var(--holo-bg)}',
+    '.holo-root .holo-card-canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab;background:transparent}',
+    '.holo-root .holo-card-canvas:active{cursor:grabbing}',
+    '.holo-root .holo-card-swatches{position:absolute;left:0;right:0;bottom:3.5%;display:flex;justify-content:center;gap:clamp(14px,4.5%,30px);pointer-events:none;z-index:2}',
+    '.holo-root .holo-swatch{pointer-events:auto;display:flex;flex-direction:column;align-items:center;gap:5px;border:0;background:transparent;padding:2px;cursor:pointer;font:500 11px/1.2 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--holo-text);transition:color 180ms ease;-webkit-tap-highlight-color:transparent}',
+    '.holo-root .holo-swatch:focus-visible{outline:2px solid var(--holo-focus);outline-offset:3px;border-radius:8px}',
+    '.holo-root .holo-swatch .disc{position:relative;border-radius:50%;box-shadow:inset 0 0 0 1px var(--holo-swatch-border),0 1px 4px var(--holo-swatch-shadow);transition:box-shadow 180ms ease}',
+    '.holo-root .holo-swatch .disc::after{content:"";position:absolute;inset:0;margin:auto;width:34%;height:34%;background:var(--holo-bg);clip-path:polygon(50% 0%,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0% 50%,37% 37%)}',
+    '.holo-root .holo-swatch[aria-pressed="true"]{color:var(--holo-text-active)}',
+    '.holo-root .holo-swatch[aria-pressed="true"] .disc{box-shadow:0 0 0 2px var(--holo-bg),0 0 0 3.5px var(--holo-swatch-ring),0 0 0 5px var(--holo-bg),0 0 0 6.5px var(--holo-swatch-ring),0 1px 4px var(--holo-swatch-shadow)}',
+    '.holo-root .holo-card-hint{position:absolute;left:0;right:0;bottom:15.5%;padding:0 10px;text-align:center;font:500 clamp(10px,2.6vw,12.5px)/1.35 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--holo-hint);pointer-events:none;z-index:2}',
+    '@media (max-width:430px){.holo-root .holo-card-swatches{gap:12px}.holo-root .holo-swatch{font-size:10px}.holo-root .holo-card-hint{bottom:16.5%;font-size:10px}}',
+    '@media (prefers-reduced-motion: reduce){.holo-root .holo-swatch,.holo-root .holo-swatch .disc{transition:none!important}}'
+  ].join('\n');
 
-  var DEFAULT_CONFIG = {
+  // =========================================================================
+  // 顶部集中配置：角色卡文案、四种材质预设、色板/背景/文字全部颜色与交互参数。
+  // 深层冻结并暴露为 window.DEFAULT_CONFIG；合并优先级：
+  // DEFAULT_CONFIG < window.EFFECT_CONFIG < mountEffect(container, config)。
+  // 所有颜色字段只接受 #rgb / #rrggbb / #rrggbbaa。
+  // =========================================================================
+  var CONFIG = {
     copy: {
-      serial: 'No. 001',
-      name: '星澜',
-      rarity: 'SSR · 限定典藏',
-      badge: 'DADA · 角色图鉴',
-      hint: '移动指针或手指转动卡片'
+      serial: 'No. 044',
+      name: '团团',
+      rarity: 'SSR · 绒光限定',
+      badge: 'DADA · 熊猫家园图鉴',
+      hint: '移动指针或手指转动卡片，点选下方色板切换镀层'
     },
     cardImage: null,
     materials: [
-      { id: 'rainbow', label: '虹彩', hueCycling: 1, saturation: 0.95, brightness: 1.05, marbleContrast: 0.72,
-        glitterScale: 0, glitterStrength: 0, sparkleStrength: 0.55, diamondScale: 0, diamondStrength: 0, groutDarkness: 0, bloomStrength: 1 },
-      { id: 'silver', label: '银缎', hueCycling: 0.12, saturation: 0.1, brightness: 1.04, marbleContrast: 0.72,
-        glitterScale: 0, glitterStrength: 0, sparkleStrength: 0.12, diamondScale: 0, diamondStrength: 0, groutDarkness: 0, bloomStrength: 0.12 },
-      { id: 'glitter', label: '星闪', hueCycling: 0.04, saturation: 0.08, brightness: 1.0, marbleContrast: 1.0,
-        glitterScale: 125, glitterStrength: 1, sparkleStrength: 0.3, diamondScale: 0, diamondStrength: 0, groutDarkness: 0, bloomStrength: 0.25 },
-      { id: 'diamond', label: '菱镜', hueCycling: 0.5, saturation: 0.6, brightness: 1.0, marbleContrast: 0.85,
-        glitterScale: 0, glitterStrength: 0, sparkleStrength: 0.5, diamondScale: 15, diamondStrength: 1, groutDarkness: 0.3, bloomStrength: 0.35 }
+      {
+        id: 'rainbow', label: '虹彩',
+        hueCycling: 1, saturation: 0.95, brightness: 1.05, marbleContrast: 0.72,
+        glitterScale: 0, glitterStrength: 0, sparkleStrength: 0.55,
+        diamondScale: 0, diamondStrength: 0, groutDarkness: 0, bloomStrength: 1,
+        swatch: {
+          kind: 'rainbow',
+          highlight: '#ffffffd9',
+          colors: ['#ff3b30', '#ff9500', '#ffe920', '#34c759', '#32ade6', '#5856d6', '#af52de', '#ff2d92', '#ff3b30'],
+          fallbackColors: ['#ff5f6d', '#ffc371', '#38ef7d', '#43c6f1', '#a044ff', '#ff5f9e']
+        }
+      },
+      {
+        id: 'silver', label: '银缎',
+        hueCycling: 0.12, saturation: 0.1, brightness: 1.04, marbleContrast: 0.72,
+        glitterScale: 0, glitterStrength: 0, sparkleStrength: 0.12,
+        diamondScale: 0, diamondStrength: 0, groutDarkness: 0, bloomStrength: 0.12,
+        swatch: {
+          kind: 'silver',
+          highlight: '#fffffff0',
+          colors: ['#f7f8fc', '#eef0f6', '#c4c8da', '#f3ecf6', '#b2b8cd'],
+          fallbackColors: ['#e9eaef', '#c7cad6', '#f0eef3', '#c2c5d1']
+        }
+      },
+      {
+        id: 'glitter', label: '星闪',
+        hueCycling: 0.04, saturation: 0.08, brightness: 1.0, marbleContrast: 1.0,
+        glitterScale: 125, glitterStrength: 1, sparkleStrength: 0.3,
+        diamondScale: 0, diamondStrength: 0, groutDarkness: 0, bloomStrength: 0.25,
+        swatch: {
+          kind: 'glitter',
+          highlight: '#ffffffe6',
+          colors: ['#ffffffe6', '#fcfcfff2', '#78788759', '#e2d6eef2', '#dcd9e4', '#c3c0cf'],
+          fallbackColors: ['#cfd2dc', '#b3b7c5', '#d8dae2']
+        }
+      },
+      {
+        id: 'diamond', label: '菱镜',
+        hueCycling: 0.5, saturation: 0.6, brightness: 1.0, marbleContrast: 0.85,
+        glitterScale: 0, glitterStrength: 0, sparkleStrength: 0.5,
+        diamondScale: 15, diamondStrength: 1, groutDarkness: 0.3, bloomStrength: 0.35,
+        swatch: {
+          kind: 'diamond',
+          highlight: '#ffffffb3',
+          colors: ['#ffffffb3', '#1e142859', '#ff5f9e', '#e055c8', '#8ef0c8', '#5cc8f0', '#ffd166', '#ff7ac0', '#b39df0', '#7ee8d8', '#ff5f9e'],
+          fallbackColors: ['#ff5f9e', '#8ef0c8', '#5cc8f0', '#ffd166', '#b39df0', '#e055c8']
+        }
+      }
     ],
     defaultMaterial: 'rainbow',
     transitionMs: 400,
@@ -165,10 +103,196 @@ GAMEWEB-CONTRACT:
     bendAmount: 0.15,
     damping: 0.22,
     aspectRatio: 0.7,
-    cardScale: 0.82,      // 宽度上限：卡宽 ≤ 容器宽 82%
-    swatchScale: 44       // 色板直径下限（实际随卡宽 13% 取大）
+    cardScale: 0.82,
+    swatchScale: 44,
+    colors: {
+      background: '#101013',
+      text: '#e2e4ea',
+      textActive: '#ffffff',
+      hint: '#b8bbc7',
+      focus: '#ffffff',
+      swatchBorder: '#8f929e',
+      swatchCore: '#101013',
+      swatchRing: '#ffffff',
+      swatchShadow: '#00000073',
+      cardInk: '#0a0a0c',
+      cardRim: '#fafafd',
+      cardHighlight: '#ffffff'
+    }
   };
 
+  function deepFreeze(obj) {
+    if (!obj || typeof obj !== 'object' || Object.isFrozen(obj)) return obj;
+    Object.freeze(obj);
+    var keys = Object.keys(obj);
+    for (var i = 0; i < keys.length; i++) deepFreeze(obj[keys[i]]);
+    return obj;
+  }
+  deepFreeze(CONFIG);
+  window.DEFAULT_CONFIG = CONFIG;
+
+  function hasOwn(obj, key) {
+    return !!obj && Object.prototype.hasOwnProperty.call(obj, key);
+  }
+  function isPlain(obj) {
+    if (!obj || typeof obj !== 'object') return false;
+    if (Array.isArray(obj)) return false;
+    var proto = Object.getPrototypeOf(obj);
+    return proto === Object.prototype || proto === null;
+  }
+  function cloneValue(v) {
+    if (Array.isArray(v)) {
+      var arr = [];
+      for (var i = 0; i < v.length; i++) arr.push(cloneValue(v[i]));
+      return arr;
+    }
+    if (isPlain(v)) {
+      var out = {};
+      var keys = Object.keys(v);
+      for (var j = 0; j < keys.length; j++) {
+        var k = keys[j];
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+        out[k] = cloneValue(v[k]);
+      }
+      return out;
+    }
+    return v;
+  }
+  function isHexColor(v) {
+    return typeof v === 'string' && /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(v);
+  }
+  function pickColor(v, fallback) {
+    return isHexColor(v) ? v : fallback;
+  }
+  function withAlpha(hex, alphaHex) {
+    if (!isHexColor(hex)) return hex;
+    if (hex.length === 4) hex = '#' + hex[1] + hex[1] + hex[2] + hex[2] + hex[3] + hex[3];
+    if (hex.length === 9) hex = hex.slice(0, 7);
+    return hex + alphaHex;
+  }
+  function pickString(v, maxLen, fallback) {
+    return typeof v === 'string' ? v.slice(0, maxLen) : fallback;
+  }
+  function pickNumber(v, fallback, min, max) {
+    if (typeof v !== 'number' || !isFinite(v)) return fallback;
+    return v < min ? min : (v > max ? max : v);
+  }
+  function pickColorArray(v, fallback, minLen, maxLen) {
+    if (!Array.isArray(v) || v.length < minLen || v.length > maxLen) return fallback.slice();
+    for (var i = 0; i < v.length; i++) if (!isHexColor(v[i])) return fallback.slice();
+    return v.slice();
+  }
+  function pickMaterialId(v, fallback) {
+    return typeof v === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(v) ? v : fallback;
+  }
+  function findMaterial(list, id) {
+    if (!Array.isArray(list)) return null;
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return list[i];
+    return null;
+  }
+
+  var COPY_KEYS = [
+    ['serial', 24], ['name', 40], ['rarity', 40], ['badge', 60], ['hint', 120]
+  ];
+  var MATERIAL_NUM_KEYS = [
+    ['hueCycling', 0, 2], ['saturation', 0, 2], ['brightness', 0, 2], ['marbleContrast', 0, 2],
+    ['glitterScale', 0, 400], ['glitterStrength', 0, 1], ['sparkleStrength', 0, 2],
+    ['diamondScale', 0, 80], ['diamondStrength', 0, 1], ['groutDarkness', 0, 1], ['bloomStrength', 0, 4]
+  ];
+  var TOP_NUM_KEYS = [
+    ['transitionMs', 0, 3000], ['maxTiltDeg', 0, 45], ['bendAmount', 0, 1],
+    ['damping', 0.02, 1], ['aspectRatio', 0.4, 1.4], ['cardScale', 0.2, 1], ['swatchScale', 20, 100]
+  ];
+  var COLOR_KEYS = [
+    'background', 'text', 'textActive', 'hint', 'focus', 'swatchBorder',
+    'swatchCore', 'swatchRing', 'swatchShadow', 'cardInk', 'cardRim', 'cardHighlight'
+  ];
+
+  function buildSwatch(src, base) {
+    var s = isPlain(src) ? src : null;
+    var kind = s && typeof s.kind === 'string' && /^(rainbow|silver|glitter|diamond)$/.test(s.kind) ? s.kind : base.kind;
+    return {
+      kind: kind,
+      highlight: pickColor(s && hasOwn(s, 'highlight') ? s.highlight : undefined, base.highlight),
+      colors: pickColorArray(s && hasOwn(s, 'colors') ? s.colors : undefined, base.colors, 2, 16),
+      fallbackColors: pickColorArray(s && hasOwn(s, 'fallbackColors') ? s.fallbackColors : undefined, base.fallbackColors, 2, 16)
+    };
+  }
+
+  function buildMaterial(src, base) {
+    var s = isPlain(src) ? src : {};
+    var out = {
+      id: pickMaterialId(s.id, base.id),
+      label: pickString(s.label, 24, base.label),
+      swatch: buildSwatch(s.swatch, base.swatch)
+    };
+    for (var i = 0; i < MATERIAL_NUM_KEYS.length; i++) {
+      var rec = MATERIAL_NUM_KEYS[i];
+      var k = rec[0];
+      out[k] = pickNumber(hasOwn(s, k) ? s[k] : undefined, base[k], rec[1], rec[2]);
+    }
+    if (!out.label) out.label = base.label || out.id;
+    return out;
+  }
+
+  function buildConfig(source, base) {
+    var src = isPlain(source) ? source : null;
+    var out = {};
+    // copy
+    var copySrc = src && hasOwn(src, 'copy') && isPlain(src.copy) ? src.copy : null;
+    out.copy = {};
+    for (var ci = 0; ci < COPY_KEYS.length; ci++) {
+      var ck = COPY_KEYS[ci][0];
+      out.copy[ck] = pickString(copySrc && hasOwn(copySrc, ck) ? copySrc[ck] : undefined, COPY_KEYS[ci][1], base.copy[ck]);
+    }
+    // cardImage
+    var img = base.cardImage;
+    if (src && hasOwn(src, 'cardImage')) {
+      var rawImg = src.cardImage;
+      if (rawImg === null) img = null;
+      else if (typeof rawImg === 'string' && rawImg.length <= 2000000 &&
+               !/^\s*(?:javascript|vbscript):/i.test(rawImg) &&
+               !/^\s*data:text\/html/i.test(rawImg)) img = rawImg;
+    }
+    out.cardImage = img;
+    // materials
+    var matsSrc = src && hasOwn(src, 'materials') && Array.isArray(src.materials) && src.materials.length ? src.materials.slice(0, 8) : null;
+    if (matsSrc) {
+      out.materials = [];
+      for (var mi = 0; mi < matsSrc.length; mi++) {
+        var m = matsSrc[mi];
+        var mid = isPlain(m) && typeof m.id === 'string' ? m.id : null;
+        var baseMat = findMaterial(base.materials, mid) || base.materials[Math.min(mi, base.materials.length - 1)] || CONFIG.materials[0];
+        out.materials.push(buildMaterial(m, baseMat));
+      }
+    } else {
+      out.materials = [];
+      for (var bmi = 0; bmi < base.materials.length; bmi++) out.materials.push(buildMaterial(base.materials[bmi], base.materials[bmi]));
+    }
+    // defaultMaterial
+    var def = src && hasOwn(src, 'defaultMaterial') && typeof src.defaultMaterial === 'string' ? src.defaultMaterial : base.defaultMaterial;
+    if (!findMaterial(out.materials, def)) def = out.materials[0].id;
+    out.defaultMaterial = def;
+    // numbers
+    for (var ni = 0; ni < TOP_NUM_KEYS.length; ni++) {
+      var nk = TOP_NUM_KEYS[ni][0];
+      out[nk] = pickNumber(src && hasOwn(src, nk) ? src[nk] : undefined, base[nk], TOP_NUM_KEYS[ni][1], TOP_NUM_KEYS[ni][2]);
+    }
+    // colors
+    var colSrc = src && hasOwn(src, 'colors') && isPlain(src.colors) ? src.colors : null;
+    out.colors = {};
+    for (var coi = 0; coi < COLOR_KEYS.length; coi++) {
+      var colK = COLOR_KEYS[coi];
+      out.colors[colK] = pickColor(colSrc && hasOwn(colSrc, colK) ? colSrc[colK] : undefined, base.colors[colK]);
+    }
+    return out;
+  }
+
+  function cloneConfig(cfg) { return cloneValue(cfg); }
+
+  // =========================================================================
+  // 着色器源码（沿用原实现四种材质核心视觉与膜面弯曲）
+  // =========================================================================
   var VERT_SRC = [
     'attribute vec2 aPos;',
     'uniform float uRx;', 'uniform float uRy;',
@@ -200,7 +324,6 @@ GAMEWEB-CONTRACT:
     '  gl_Position = vec4(ndc, 0.0, 1.0);',
     '}'
   ].join('\n');
-
   var FRAG_SRC = [
     '#ifdef GL_OES_standard_derivatives',
     '#extension GL_OES_standard_derivatives : enable',
@@ -604,14 +727,45 @@ GAMEWEB-CONTRACT:
     '}'
   ].join('\n');
 
-  // ---------- 工具 ----------
+  // =========================================================================
+  // 共享 <style data-holo-style> 注入（唯一，按引用计数回收）
+  // =========================================================================
+  var sharedStyleEl = null;
+  var styleRefCount = 0;
+  function ensureStyle() {
+    if (sharedStyleEl && sharedStyleEl.parentNode) {
+      styleRefCount++;
+      return;
+    }
+    var head = document.head || document.documentElement;
+    var existing = head.querySelector('style[data-holo-style]');
+    var el = existing || document.createElement('style');
+    if (!existing) {
+      el.setAttribute('data-holo-style', '');
+      el.textContent = CSS_TEXT;
+      head.appendChild(el);
+    }
+    sharedStyleEl = el;
+    styleRefCount++;
+  }
+  function releaseStyle() {
+    styleRefCount = Math.max(0, styleRefCount - 1);
+    if (styleRefCount === 0 && sharedStyleEl && sharedStyleEl.parentNode) {
+      sharedStyleEl.parentNode.removeChild(sharedStyleEl);
+    }
+    if (styleRefCount === 0) sharedStyleEl = null;
+  }
+
+  // =========================================================================
+  // 工具：着色器编译 / 卡面文字烘焙
+  // =========================================================================
   function compileShader(gl, type, src) {
     var s = gl.createShader(type);
     gl.shaderSource(s, src);
     gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
       var log = gl.getShaderInfoLog(s);
-      gl.deleteShader(s);
+      try { gl.deleteShader(s); } catch (e) {}
       throw new Error('shader: ' + log);
     }
     return s;
@@ -629,48 +783,45 @@ GAMEWEB-CONTRACT:
     ctx.fill();
   }
 
-  // 预烘焙卡面文字纹理（黑字，随网格弯曲）
+  // 预烘焙卡面文字纹理（黑字，随网格弯曲）；所有文案只走 fillText，文本安全。
   function bakeTextTexture(cfg, w, h) {
     var cv = document.createElement('canvas');
-    cv.width = w; cv.height = h;
+    cv.width = Math.max(2, w); cv.height = Math.max(2, h);
     var ctx = cv.getContext('2d');
-    ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#0a0a0c';
+    if (!ctx) return cv;
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = cfg.colors.cardInk;
     var heavy = '"Segoe UI", "PingFang SC", "Microsoft YaHei", "Heiti SC", sans-serif';
     ctx.textBaseline = 'alphabetic';
-    // 左上编号
-    ctx.font = '800 ' + (0.046 * w) + 'px ' + heavy;
-    ctx.fillText(cfg.copy.serial, 0.07 * w, 0.068 * h + 0.046 * w * 0.5);
-    drawStar(ctx, 0.915 * w, 0.052 * h, 0.026 * w);
-    drawStar(ctx, 0.5 * w, 0.38 * h, 0.15 * w);
-    // 大标题（角色名）：撑到卡宽 62%，不够大就放大
+    ctx.font = '800 ' + (0.046 * cv.width) + 'px ' + heavy;
+    ctx.fillText(cfg.copy.serial, 0.07 * cv.width, 0.068 * cv.height + 0.046 * cv.width * 0.5);
+    drawStar(ctx, 0.915 * cv.width, 0.052 * cv.height, 0.026 * cv.width);
+    drawStar(ctx, 0.5 * cv.width, 0.38 * cv.height, 0.15 * cv.width);
     var name = cfg.copy.name;
-    var size = 0.16 * w;
+    var size = 0.16 * cv.width;
     ctx.font = '900 ' + size + 'px ' + heavy;
     var tw = ctx.measureText(name).width;
     if (tw > 0) {
-      var target = 0.62 * w;
+      var target = 0.62 * cv.width;
       size = size * (target / tw);
-      size = Math.min(size, 0.19 * w);
+      size = Math.min(size, 0.19 * cv.width);
+      size = Math.max(size, 8);
       ctx.font = '900 ' + size + 'px ' + heavy;
     }
     ctx.textAlign = 'center';
-    ctx.fillText(name, 0.5 * w, 0.66 * h);
-    // 细线
-    ctx.strokeStyle = '#0a0a0c';
-    ctx.lineWidth = Math.max(1.5, 0.004 * w);
+    ctx.fillText(name, 0.5 * cv.width, 0.66 * cv.height);
+    ctx.strokeStyle = cfg.colors.cardInk;
+    ctx.lineWidth = Math.max(1.5, 0.004 * cv.width);
     ctx.beginPath();
-    ctx.moveTo(0.21 * w, 0.705 * h);
-    ctx.lineTo(0.79 * w, 0.705 * h);
+    ctx.moveTo(0.21 * cv.width, 0.705 * cv.height);
+    ctx.lineTo(0.79 * cv.width, 0.705 * cv.height);
     ctx.stroke();
-    // 稀有度小字（拉开字距）
     var sub = cfg.copy.rarity;
-    ctx.font = '600 ' + (0.036 * w) + 'px ' + heavy;
-    var spaced = sub.split('').join('  ');
-    ctx.fillText(spaced, 0.5 * w, 0.755 * h);
-    // 底部胶囊
-    var capW = 0.58 * w, capH = 0.052 * h, capX = 0.5 * w - capW / 2, capY = 0.845 * h;
-    ctx.lineWidth = Math.max(1.6, 0.005 * w);
+    ctx.font = '600 ' + (0.036 * cv.width) + 'px ' + heavy;
+    var spaced = sub.split('').join('\u200a\u200a');
+    ctx.fillText(spaced, 0.5 * cv.width, 0.755 * cv.height);
+    var capW = 0.58 * cv.width, capH = 0.052 * cv.height, capX = 0.5 * cv.width - capW / 2, capY = 0.845 * cv.height;
+    ctx.lineWidth = Math.max(1.6, 0.005 * cv.width);
     var rr = capH / 2;
     ctx.beginPath();
     ctx.moveTo(capX + rr, capY);
@@ -680,22 +831,47 @@ GAMEWEB-CONTRACT:
     ctx.arc(capX + rr, capY + rr, rr, Math.PI / 2, Math.PI * 1.5);
     ctx.closePath();
     ctx.stroke();
-    ctx.font = '700 ' + (0.028 * w) + 'px ' + heavy;
-    ctx.fillText(cfg.copy.badge.split('').join(' '), 0.5 * w, capY + capH * 0.66);
+    ctx.font = '700 ' + (0.028 * cv.width) + 'px ' + heavy;
+    ctx.fillText(cfg.copy.badge.split('').join(' '), 0.5 * cv.width, capY + capH * 0.66);
     ctx.textAlign = 'left';
     return cv;
   }
 
-  // ---------- 主挂载 ----------
-  window.mountEffect = function (container, userCfg) {
-    var cfg = {};
-    // 深合并一层 + materials 单独处理
-    var base = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
-    var ext = Object.assign({}, window.EFFECT_CONFIG || {}, userCfg || {});
-    cfg = Object.assign(base, ext);
-    cfg.copy = Object.assign({}, DEFAULT_CONFIG.copy, (window.EFFECT_CONFIG && window.EFFECT_CONFIG.copy) || {}, (userCfg && userCfg.copy) || {});
-    if (!Array.isArray(cfg.materials) || !cfg.materials.length) cfg.materials = JSON.parse(JSON.stringify(DEFAULT_CONFIG.materials));
-    cfg.materials = cfg.materials.map(function (m) { return Object.assign({}, DEFAULT_CONFIG.materials[0], m); });
+  function buildSwatchBackground(sw) {
+    var c = sw.colors;
+    var hl = sw.highlight;
+    if (sw.kind === 'rainbow') {
+      return 'radial-gradient(circle at 30% 25%, ' + hl + ', transparent 42%), conic-gradient(from 210deg, ' + c.join(', ') + ')';
+    }
+    if (sw.kind === 'silver') {
+      return 'radial-gradient(circle at 32% 28%, ' + hl + ', transparent 46%), repeating-linear-gradient(118deg, ' +
+        c[1 % c.length] + ' 0px, ' + c[2 % c.length] + ' 2.5px, ' + c[3 % c.length] + ' 5px, ' +
+        c[4 % c.length] + ' 7.5px, ' + c[1 % c.length] + ' 10px), linear-gradient(135deg, ' +
+        c[3 % c.length] + ', ' + c[2 % c.length] + ')';
+    }
+    if (sw.kind === 'glitter') {
+      return 'radial-gradient(circle at 30% 25%, ' + hl + ', transparent 45%), ' +
+        'radial-gradient(circle at 50% 50%, ' + c[1 % c.length] + ' 1.2px, ' + c[2 % c.length] + ' 1.7px, transparent 2px) 0 0 / 5px 5px, ' +
+        'radial-gradient(circle at 50% 50%, ' + c[3 % c.length] + ' 1.2px, ' + c[2 % c.length] + ' 1.7px, transparent 2px) 2.5px 2.5px / 5px 5px, ' +
+        'linear-gradient(135deg, ' + c[4 % c.length] + ', ' + c[5 % c.length] + ')';
+    }
+    // diamond
+    var stops = [];
+    for (var i = 2; i < c.length; i++) stops.push(c[i % c.length]);
+    if (!stops.length) stops = c.slice();
+    return 'radial-gradient(circle at 30% 25%, ' + c[0 % c.length] + ', transparent 45%), ' +
+      'repeating-linear-gradient(45deg, ' + c[1 % c.length] + ' 0 1px, transparent 1px 7px), ' +
+      'repeating-linear-gradient(-45deg, ' + c[1 % c.length] + ' 0 1px, transparent 1px 7px), ' +
+      'conic-gradient(from 200deg, ' + stops.join(', ') + ')';
+  }
+
+  var instances = new WeakMap();
+
+  // =========================================================================
+  // 单个实例
+  // =========================================================================
+  function createEffect(container, cfg, standalone) {
+    ensureStyle();
 
     var destroyed = false;
     var listeners = [];
@@ -704,30 +880,45 @@ GAMEWEB-CONTRACT:
       listeners.push([target, type, fn, opts]);
     }
 
-    // DOM
-    var stage = document.createElement('div');
-    stage.className = 'holo-card-stage';
+    // ---- DOM（全部 createElement / textContent / setAttribute） ----
+    var root = document.createElement('div');
+    root.className = 'holo-root' + (standalone ? ' holo-root--standalone' : '');
     var canvas = document.createElement('canvas');
     canvas.className = 'holo-card-canvas';
-    stage.appendChild(canvas);
+    canvas.setAttribute('aria-hidden', 'true');
     var swRow = document.createElement('div');
     swRow.className = 'holo-card-swatches';
-    stage.appendChild(swRow);
+    swRow.setAttribute('role', 'group');
+    swRow.setAttribute('aria-label', '全息镀层材质');
     var hintEl = document.createElement('div');
     hintEl.className = 'holo-card-hint';
-    hintEl.textContent = cfg.copy.hint || '';
+    hintEl.textContent = cfg.copy.hint;
     if (!cfg.copy.hint) hintEl.style.display = 'none';
-    stage.appendChild(hintEl);
-    container.appendChild(stage);
+    root.appendChild(canvas);
+    root.appendChild(swRow);
+    root.appendChild(hintEl);
 
-    // 状态
+    function applyColors() {
+      root.style.setProperty('--holo-bg', cfg.colors.background);
+      root.style.setProperty('--holo-text', cfg.colors.text);
+      root.style.setProperty('--holo-text-active', cfg.colors.textActive);
+      root.style.setProperty('--holo-hint', cfg.colors.hint);
+      root.style.setProperty('--holo-focus', cfg.colors.focus);
+      root.style.setProperty('--holo-swatch-border', cfg.colors.swatchBorder);
+      root.style.setProperty('--holo-swatch-core', cfg.colors.swatchCore);
+      root.style.setProperty('--holo-swatch-ring', cfg.colors.swatchRing);
+      root.style.setProperty('--holo-swatch-shadow', cfg.colors.swatchShadow);
+    }
+    applyColors();
+    container.appendChild(root);
+
+    // ---- 状态 ----
     var state = {
       rx: 0, ry: 0, trx: 0, try_: 0,
       px: 0, py: 0, tpx: 0, tpy: 0,
       hover: false,
       matA: 0, matB: 0, t: 1, transT0: 0, transitioning: false,
-      w: 0, h: 0, dpr: 1,
-      textTexVersion: 0
+      w: 0, h: 0, dpr: 1
     };
     function matIndex(id) {
       for (var i = 0; i < cfg.materials.length; i++) if (cfg.materials[i].id === id) return i;
@@ -740,14 +931,16 @@ GAMEWEB-CONTRACT:
 
     // ---- 色板 ----
     var swButtons = [];
+    var swDiscs = [];
     var swListeners = [];
     function clearSwatches() {
       swListeners.forEach(function (rec) {
         try { rec[0].removeEventListener(rec[1], rec[2]); } catch (e) {}
       });
       swListeners.length = 0;
-      swRow.innerHTML = '';
+      while (swRow.firstChild) swRow.removeChild(swRow.firstChild);
       swButtons = [];
+      swDiscs = [];
     }
     function buildSwatches() {
       clearSwatches();
@@ -760,9 +953,11 @@ GAMEWEB-CONTRACT:
         b.setAttribute('aria-label', '切换材质：' + (m.label || m.id));
         var disc = document.createElement('span');
         disc.className = 'disc';
-        b.appendChild(disc);
+        disc.style.background = buildSwatchBackground(m.swatch);
         var lab = document.createElement('span');
+        lab.className = 'swatch-label';
         lab.textContent = m.label || m.id;
+        b.appendChild(disc);
         b.appendChild(lab);
         (function (idx) {
           var fn = function () { setMaterial(idx); };
@@ -771,6 +966,7 @@ GAMEWEB-CONTRACT:
         })(i);
         swRow.appendChild(b);
         swButtons.push(b);
+        swDiscs.push(disc);
       });
     }
     function markSwatches() {
@@ -778,19 +974,52 @@ GAMEWEB-CONTRACT:
     }
 
     function setMaterial(idx) {
+      if (idx < 0 || idx >= cfg.materials.length) return;
       if (idx === state.matB && !state.transitioning) return;
+      if (reduced) {
+        state.matA = idx;
+        state.matB = idx;
+        state.t = 1;
+        state.transitioning = false;
+        markSwatches();
+        needRender = true;
+        render();
+        return;
+      }
       state.matA = state.matB;
       state.matB = idx;
-      if (reduced) { state.t = 1; state.transitioning = false; needRender = true; render(); }
-      else { state.t = 0; state.transT0 = performance.now(); state.transitioning = true; ensureLoop(); }
+      state.t = 0;
+      state.transT0 = performance.now();
+      state.transitioning = true;
       markSwatches();
+      ensureLoop();
     }
 
     // ---- WebGL ----
-    var gl = null, prog = null, glOkay = false;
+    var gl = null, vs = null, fs = null, prog = null, vbuf = null, ebuf = null;
+    var textTex = null, imgTex = null;
     var uni = {};
-    var textTex = null, imgTex = null, meshIndices = 0;
-    var use2d = false, ctx2d = null;
+    var meshIndices = 0;
+    var glOkay = false, ctx2d = null, hasImage = false, img = null;
+
+    function cleanupGL() {
+      if (!gl) return;
+      var g = gl;
+      try { g.useProgram(null); } catch (e0) {}
+      try { if (textTex) g.deleteTexture(textTex); } catch (e1) {}
+      try { if (imgTex) g.deleteTexture(imgTex); } catch (e2) {}
+      try { if (vbuf) g.deleteBuffer(vbuf); } catch (e3) {}
+      try { if (ebuf) g.deleteBuffer(ebuf); } catch (e4) {}
+      try { if (prog) g.deleteProgram(prog); } catch (e5) {}
+      try { if (vs) g.deleteShader(vs); } catch (e6) {}
+      try { if (fs) g.deleteShader(fs); } catch (e7) {}
+      gl = null; vs = null; fs = null; prog = null; vbuf = null; ebuf = null;
+      textTex = null; imgTex = null;
+      try {
+        var ext = g.getExtension('WEBGL_lose_context');
+        if (ext) ext.loseContext();
+      } catch (e8) {}
+    }
 
     function tryInitGL() {
       try {
@@ -800,8 +1029,8 @@ GAMEWEB-CONTRACT:
       } catch (e) { gl = null; }
       if (!gl) return false;
       try {
-        var vs = compileShader(gl, gl.VERTEX_SHADER, VERT_SRC);
-        var fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG_SRC);
+        vs = compileShader(gl, gl.VERTEX_SHADER, VERT_SRC);
+        fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG_SRC);
         prog = gl.createProgram();
         gl.attachShader(prog, vs);
         gl.attachShader(prog, fs);
@@ -812,7 +1041,6 @@ GAMEWEB-CONTRACT:
          'uText','uHasImage','uImage','uMA0','uMB0','uMA1','uMB1','uMA2','uMB2','uT','uTime'].forEach(function (n) {
           uni[n] = gl.getUniformLocation(prog, n);
         });
-        // 网格 34×48
         var NX = 34, NY = 48;
         var verts = new Float32Array((NX + 1) * (NY + 1) * 2);
         var k = 0;
@@ -827,33 +1055,31 @@ GAMEWEB-CONTRACT:
         }
         meshIndices = idx.length;
         var ibuf = new Uint16Array(idx);
-        var vbuf = gl.createBuffer();
+        vbuf = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, vbuf);
         gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
         var loc = gl.getAttribLocation(prog, 'aPos');
         gl.enableVertexAttribArray(loc);
         gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-        var ebuf = gl.createBuffer();
+        ebuf = gl.createBuffer();
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebuf);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ibuf, gl.STATIC_DRAW);
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.clearColor(0, 0, 0, 0);
-        // 文字纹理
         textTex = gl.createTexture();
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
         imgTex = gl.createTexture();
         return true;
       } catch (e) {
-        try { gl.getExtension('WEBGL_lose_context').loseContext(); } catch (e2) {}
-        gl = null;
+        cleanupGL();
         return false;
       }
     }
 
     function uploadTextTexture() {
-      if (!gl) return;
-      var px = Math.max(2, Math.round(520 * state.dpr));
+      if (!gl || !textTex) return;
+      var px = Math.max(2, Math.round(520 * (state.dpr || 1)));
       var texW = px, texH = Math.round(px / cfg.aspectRatio);
       var texCv = bakeTextTexture(cfg, texW, texH);
       gl.bindTexture(gl.TEXTURE_2D, textTex);
@@ -864,63 +1090,55 @@ GAMEWEB-CONTRACT:
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     }
 
-    function uploadImageTexture(img) {
-      if (!gl) return;
+    function uploadImageTexture(image) {
+      if (!gl || !imgTex) return;
       gl.bindTexture(gl.TEXTURE_2D, imgTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       hasImage = true;
-      render();
-    }
-    var hasImage = false;
-    function loadCardImage() {
-      hasImage = false;
-      if (!cfg.cardImage) return;
-      var img = new Image();
-      img.onload = function () { if (!destroyed) uploadImageTexture(img); };
-      img.onerror = function () {};
-      img.src = cfg.cardImage;
-    }
-
-    // ---- 尺寸 ----
-    function resize() {
-      var r = stage.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2) return;
-      state.dpr = Math.min(window.devicePixelRatio || 1, 2);
-      state.w = Math.max(2, Math.round(r.width * state.dpr));
-      state.h = Math.max(2, Math.round(r.height * state.dpr));
-      canvas.width = state.w;
-      canvas.height = state.h;
-      // 色板直径 ≈ 卡宽 13%，贴在底边 2% 处；提示语放色板上方
-      var d = swatchDiam();
-      swButtons.forEach(function (b) {
-        var disc = b.querySelector('.disc');
-        if (disc) { disc.style.width = d + 'px'; disc.style.height = d + 'px'; }
-      });
-      var li = layoutInfo();
-      var dpr = state.dpr || 1;
-      var marginCss = li.marginPx / dpr;
-      var stripZoneCss = li.stripZonePx / dpr;
-      var hintZoneCss = li.hintZonePx / dpr;
-      swRow.style.bottom = marginCss + 'px';
-      hintEl.style.bottom = (marginCss + stripZoneCss + hintZoneCss * 0.35) + 'px';
       needRender = true;
       render();
     }
-    var ro = null;
-    if (typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(function () { if (!destroyed) resize(); });
-      ro.observe(stage);
+    function loadCardImage() {
+      if (img) { img.onload = null; img.onerror = null; img = null; }
+      hasImage = false;
+      if (!cfg.cardImage || !gl) return;
+      var im = new Image();
+      img = im;
+      im.onload = function () { if (!destroyed && img === im) uploadImageTexture(im); };
+      im.onerror = function () { if (img === im) img = null; };
+      im.src = cfg.cardImage;
     }
 
-    // 卡几何（单位：设备像素）：色板直径 ≈ 卡宽 13%；
-    // 卡高取「(容器高 - 色板区) 的 85%」，同时受卡宽 ≤ 容器宽 82% 约束。
-    function cardGeom() {
-      var W = state.w, H = state.h, ar = cfg.aspectRatio;
-      // 宽度上限
+    // ---- 尺寸 / 布局 ----
+    var hintHeightCache = 0;
+    function measureHintHeight() {
+      if (!cfg.copy.hint) { hintHeightCache = 0; return 0; }
+      var prev = hintEl.style.display;
+      if (prev === 'none') hintEl.style.display = '';
+      var h = hintEl.offsetHeight;
+      if (prev === 'none') hintEl.style.display = 'none';
+      if (h > 0) hintHeightCache = h;
+      else if (!hintHeightCache) hintHeightCache = 14;
+      return hintHeightCache;
+    }
+
+    // 正常尺寸沿用原布局公式；只有放不下（含矮/中等宿主容器）才进入高度适配 pass。
+    function computeLayout() {
+      var W = state.w, H = state.h, dpr = state.dpr || 1, ar = cfg.aspectRatio;
+      if (W < 2 || H < 2) {
+        return {
+          g: { hwPx: 0, hhPx: 0 }, dCss: cfg.swatchScale,
+          swBottomCss: 0, hintBottomCss: 0, cyNdc: 0,
+          hintVisible: !!cfg.copy.hint, adaptive: false,
+          marginCss: 0, stripZoneCss: cfg.swatchScale + 26, hintZoneCss: 34
+        };
+      }
+      var Wcss = W / dpr, Hcss = H / dpr;
+      // 现有正常尺寸公式
       var cwW = W * cfg.cardScale;
       var cardH = H * 0.7;
       for (var it = 0; it < 3; it++) {
@@ -929,36 +1147,152 @@ GAMEWEB-CONTRACT:
       }
       var cw = Math.min(cwW, cardH * ar);
       var ch = cw / ar;
-      return { hwPx: cw / 2, hhPx: ch / 2 };
-    }
-
-    // 「卡 + 提示 + 色板」作为一组垂直居中：上下留白均分，组内间距各处一致。
-    // 返回设备像素单位的布局量。
-    function layoutInfo() {
-      var W = state.w, H = state.h, dpr = state.dpr || 1;
-      var g = cardGeom();
-      var stripZonePx = (swatchDiam() + 26) * dpr; // 色板直径 + 标签/间距
-      var hintZonePx = 34 * dpr;                   // 提示语一区
-      var groupH = g.hhPx * 2 + hintZonePx + stripZonePx;
-      var freePx = Math.max(0, H - groupH);
-      var marginPx = freePx / 2;
+      var cwCss = cw / dpr;
+      var dCss = Math.max(cfg.swatchScale, cwCss * 0.13);
+      var stripOldPx = (dCss + 26) * dpr;
+      var hintOldPx = 34 * dpr;
+      var groupOld = ch + stripOldPx + hintOldPx;
+      var realHintCss = cfg.copy.hint ? (hintHeightCache || 14) : 0;
+      var hintZoneReal = cfg.copy.hint ? realHintCss + 14 : 0;
+      var stripZoneReal = dCss + 30;
+      var needAdapt = groupOld > H - 4 * dpr || (ch / dpr + hintZoneReal + stripZoneReal) > (Hcss - 4);
+      if (!needAdapt) {
+        var marginPx = Math.max(0, (H - groupOld) / 2);
+        var marginCss = marginPx / dpr;
+        var stripZoneCss = dCss + 26;
+        var hintZoneCss = 34;
+        return {
+          g: { hwPx: cw / 2, hhPx: ch / 2 },
+          dCss: dCss,
+          swBottomCss: marginCss,
+          hintBottomCss: marginCss + stripZoneCss + hintZoneCss * 0.35,
+          cyNdc: H > 0 ? 1 - 2 * (marginPx + ch / 2) / H : 0,
+          hintVisible: !!cfg.copy.hint,
+          adaptive: false,
+          marginCss: marginCss,
+          stripZoneCss: stripZoneCss,
+          hintZoneCss: hintZoneCss
+        };
+      }
+      // ---- 高度适配 pass ----
+      var avail = Hcss - 4;
+      var hintWanted = !!cfg.copy.hint && Hcss >= 150;
+      function solve(dFloor, showHint) {
+        var hz = showHint ? realHintCss + 14 : 0;
+        var availH = Math.max(0, avail - hz);
+        var maxCw = Wcss * cfg.cardScale;
+        var cwC = Math.min(maxCw, availH * ar);
+        var chC = cwC / ar;
+        var dC = Math.max(dFloor, cwC * 0.13);
+        var guard = 0;
+        while (guard++ < 12) {
+          dC = Math.max(dFloor, cwC * 0.13);
+          var chBudget = Math.max(0, availH - (dC + 30));
+          var cwNext = Math.min(maxCw, chBudget * ar);
+          if (Math.abs(cwNext - cwC) < 0.01) { cwC = cwNext; break; }
+          cwC = cwNext;
+        }
+        chC = cwC / ar;
+        dC = Math.max(dFloor, cwC * 0.13);
+        var total = chC + hz + dC + 30;
+        if (total > avail + 1e-6) {
+          var chBudget2 = Math.max(0, availH - (dC + 30));
+          cwC = Math.min(cwC, chBudget2 * ar);
+          chC = cwC / ar;
+          dC = Math.max(dFloor, cwC * 0.13);
+          total = chC + hz + dC + 30;
+        }
+        return { cw: cwC, ch: chC, d: dC, hz: hz, showHint: showHint, total: total, fits: total <= avail + 0.05 };
+      }
+      var res = solve(cfg.swatchScale, hintWanted);
+      if (!res.fits && cfg.swatchScale > 24) {
+        var r24 = solve(24, hintWanted);
+        if (r24.fits || r24.total < res.total) res = r24;
+      }
+      if (!res.fits && res.showHint) {
+        var rNoHint = solve(Math.min(cfg.swatchScale, 24), false);
+        if (rNoHint.fits || rNoHint.total < res.total) res = rNoHint;
+      }
+      if (!res.fits) {
+        var maxD = Math.max(8, avail - res.hz - 30);
+        if (res.d > maxD) {
+          res.d = Math.max(8, maxD);
+          var chBudget3 = Math.max(0, avail - res.hz - (res.d + 30));
+          res.cw = Math.min(Wcss * cfg.cardScale, chBudget3 * ar);
+          res.ch = res.cw / ar;
+          res.total = res.ch + res.hz + res.d + 30;
+        }
+      }
+      var totalFinal = res.ch + res.hz + res.d + 30;
+      var free = Math.max(0, Hcss - totalFinal);
+      var marginCss2 = free / 2;
+      var stripZoneCss2 = res.d + 30;
+      var hintVisibleFinal = res.showHint && !!cfg.copy.hint;
+      var hintBottomCss2 = hintVisibleFinal ? (marginCss2 + stripZoneCss2 + 7) : 0;
+      var cyNdc2 = H > 0 ? (1 - 2 * ((marginCss2 + res.ch / 2) / Hcss)) : 0;
       return {
-        g: g, marginPx: marginPx,
-        stripZonePx: stripZonePx, hintZonePx: hintZonePx,
-        // 卡中心 ndc（向上为正，画布中心为 0）
-        cyNdc: 1 - 2 * (marginPx + g.hhPx) / H
+        g: { hwPx: res.cw * dpr / 2, hhPx: res.ch * dpr / 2 },
+        dCss: res.d,
+        swBottomCss: marginCss2,
+        hintBottomCss: hintBottomCss2,
+        hintVisible: hintVisibleFinal,
+        adaptive: true,
+        marginCss: marginCss2,
+        stripZoneCss: stripZoneCss2,
+        hintZoneCss: res.hz,
+        cyNdc: cyNdc2
       };
     }
-    function cardCenterNdc() { return layoutInfo().cyNdc; }
-    // 色板直径（CSS px）：卡宽 13% 与配置下限取大
-    function swatchDiam() {
-      var g = cardGeom();
+    function cardGeom() { return computeLayout().g; }
+    function swatchDiam() { return computeLayout().dCss; }
+    function layoutInfo() {
+      var l = computeLayout();
       var dpr = state.dpr || 1;
-      return Math.max(cfg.swatchScale, (g.hwPx * 2 / dpr) * 0.13);
+      return {
+        g: l.g,
+        marginPx: l.marginCss * dpr,
+        stripZonePx: l.stripZoneCss * dpr,
+        hintZonePx: l.hintZoneCss * dpr,
+        cyNdc: l.cyNdc,
+        dCss: l.dCss,
+        swBottomCss: l.swBottomCss,
+        hintBottomCss: l.hintBottomCss,
+        hintVisible: l.hintVisible,
+        adaptive: l.adaptive
+      };
+    }
+    function cardCenterNdc() { return computeLayout().cyNdc; }
+
+    function resize() {
+      var r = root.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) return;
+      state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      state.w = Math.max(2, Math.round(r.width * state.dpr));
+      state.h = Math.max(2, Math.round(r.height * state.dpr));
+      canvas.width = state.w;
+      canvas.height = state.h;
+      measureHintHeight();
+      var li = computeLayout();
+      var d = li.dCss;
+      swDiscs.forEach(function (disc) {
+        disc.style.width = d + 'px';
+        disc.style.height = d + 'px';
+      });
+      swRow.style.bottom = li.swBottomCss + 'px';
+      hintEl.style.bottom = li.hintBottomCss + 'px';
+      hintEl.style.display = (cfg.copy.hint && li.hintVisible) ? '' : 'none';
+      needRender = true;
+      render();
+    }
+    var ro = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(function () { if (!destroyed) resize(); });
+      ro.observe(root);
     }
 
-    // ---- 渲染 ----
+    // ---- 渲染指标与渲染 ----
     var needRender = true;
+    var metrics = { frames: 0, sumMs: 0, maxMs: 0, lastMs: 0 };
     function render() {
       if (destroyed || !needRender) return;
       needRender = false;
@@ -975,6 +1309,7 @@ GAMEWEB-CONTRACT:
     }
 
     function renderGL() {
+      var t0 = performance.now();
       var g = cardGeom();
       gl.viewport(0, 0, state.w, state.h);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -984,15 +1319,12 @@ GAMEWEB-CONTRACT:
       gl.uniform2f(uni.uBend, state.px, state.py);
       gl.uniform1f(uni.uBendAmt, cfg.bendAmount * (state.hover || Math.abs(state.rx) + Math.abs(state.ry) > 0.02 ? 1 : 0));
       gl.uniform1f(uni.uBendSigma, 0.5);
-      // 卡半宽/半高（世界单位：让 NDC 吻合）
-      // 世界单位定义：canvas 半宽 = ca * FOV * dist；用投影反推使卡半宽像素 = g.hwPx
       var dist = 1.3, FOV = 0.5;
       var ca2 = state.w / state.h;
       var ndcHalfW = g.hwPx / (state.w / 2);
       var worldHW = ndcHalfW * FOV * dist * ca2;
       var worldHH = worldHW / cfg.aspectRatio;
       gl.uniform2f(uni.uScale, worldHW, worldHH);
-      // 卡中心 NDC：组垂直居中
       gl.uniform2f(uni.uCenter, 0, -cardCenterNdc());
       gl.uniform2f(uni.uCanvas, state.w, state.h);
       gl.uniform1f(uni.uAspect, cfg.aspectRatio);
@@ -1002,8 +1334,8 @@ GAMEWEB-CONTRACT:
       gl.uniform1f(uni.uTime, performance.now() / 1000);
       gl.uniform1f(uni.uT, state.t);
       gl.uniform1f(uni.uHasImage, hasImage ? 1 : 0);
-      var mA = matVec(cfg.materials[state.matA]);
-      var mB = matVec(cfg.materials[state.matB]);
+      var mA = matVec(cfg.materials[state.matA] || cfg.materials[0]);
+      var mB = matVec(cfg.materials[state.matB] || cfg.materials[0]);
       gl.uniform4f(uni.uMA0, mA.v0[0], mA.v0[1], mA.v0[2], mA.v0[3]);
       gl.uniform4f(uni.uMB0, mB.v0[0], mB.v0[1], mB.v0[2], mB.v0[3]);
       gl.uniform4f(uni.uMA1, mA.v1[0], mA.v1[1], mA.v1[2], mA.v1[3]);
@@ -1016,26 +1348,41 @@ GAMEWEB-CONTRACT:
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, imgTex);
       gl.uniform1i(uni.uImage, 1);
-      // 卡中心纵向偏移：整体下移顶点（简单平移投影后做）——用 uRy 旋转外加 NDC 平移不可行，
-      // 直接在 canvas 高度里布局：卡中心位于 cyNdc，通过平移投影矩阵近似：
       gl.drawElements(gl.TRIANGLES, meshIndices, gl.UNSIGNED_SHORT, 0);
+      var ms = performance.now() - t0;
+      metrics.frames++;
+      metrics.sumMs += ms;
+      metrics.lastMs = ms;
+      if (ms > metrics.maxMs) metrics.maxMs = ms;
     }
 
-    // ---- Canvas 2D 降级 ----
+    // ---- Canvas 2D 降级：静态卡 + 倾斜高光，色板仍可切换 ----
     function render2D() {
-      if (!ctx2d) ctx2d = canvas.getContext('2d');
+      if (!ctx2d) {
+        ctx2d = canvas.getContext('2d');
+        if (!ctx2d) {
+          var newCv = document.createElement('canvas');
+          newCv.className = 'holo-card-canvas';
+          newCv.setAttribute('aria-hidden', 'true');
+          newCv.width = state.w; newCv.height = state.h;
+          if (canvas.parentNode) canvas.parentNode.replaceChild(newCv, canvas);
+          canvas = newCv;
+          ctx2d = canvas.getContext('2d');
+        }
+      }
       if (!ctx2d) return;
       var ctx = ctx2d;
       var W = state.w, H = state.h;
+      if (W < 2 || H < 2) return;
       ctx.clearRect(0, 0, W, H);
       var g = cardGeom();
       var cw = g.hwPx * 2, ch = g.hhPx * 2;
       var cx = W / 2, cy = H / 2 - cardCenterNdc() * H / 2;
       var x0 = cx - cw / 2, y0 = cy - ch / 2;
       var rad = 0.045 * cw;
-      var m = cfg.materials[state.matB];
+      var m = cfg.materials[state.matB] || cfg.materials[0];
+      var fcols = m.swatch.fallbackColors;
       ctx.save();
-      // 圆角裁剪
       ctx.beginPath();
       ctx.moveTo(x0 + rad, y0);
       ctx.arcTo(x0 + cw, y0, x0 + cw, y0 + ch, rad);
@@ -1044,23 +1391,13 @@ GAMEWEB-CONTRACT:
       ctx.arcTo(x0, y0, x0 + cw, y0, rad);
       ctx.closePath();
       ctx.clip();
-      // 静态箔：斜向渐变色带模拟
-      var grad = ctx.createLinearGradient(x0, y0, x0 + cw * 0.7, y0 + ch);
-      if (m.hueCycling > 0.5) {
-        grad.addColorStop(0, '#ff5f6d'); grad.addColorStop(0.2, '#ffc371');
-        grad.addColorStop(0.4, '#38ef7d'); grad.addColorStop(0.6, '#43c6f1');
-        grad.addColorStop(0.8, '#a044ff'); grad.addColorStop(1, '#ff5f9e');
-      } else if (m.glitterStrength > 0.5) {
-        grad.addColorStop(0, '#cfd2dc'); grad.addColorStop(0.5, '#b3b7c5'); grad.addColorStop(1, '#d8dae2');
-      } else {
-        grad.addColorStop(0, '#e9eaef'); grad.addColorStop(0.35, '#c7cad6');
-        grad.addColorStop(0.6, '#f0eef3'); grad.addColorStop(1, '#c2c5d1');
-      }
+      var grad = ctx.createLinearGradient(x0, y0, x0 + cw * 0.75, y0 + ch);
+      for (var i = 0; i < fcols.length; i++) grad.addColorStop(i / (fcols.length - 1), fcols[i]);
       ctx.fillStyle = grad;
       ctx.fillRect(x0, y0, cw, ch);
-      // glitter 静态点阵
-      if (m.glitterStrength > 0.5) {
-        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      if (m.swatch.kind === 'glitter') {
+        ctx.fillStyle = cfg.colors.cardHighlight;
+        ctx.globalAlpha = 0.5;
         var step = Math.max(4, cw / 58);
         for (var gy = y0; gy < y0 + ch; gy += step) {
           var rowOff = (Math.round((gy - y0) / step) % 2) * step / 2;
@@ -1070,21 +1407,49 @@ GAMEWEB-CONTRACT:
             ctx.fill();
           }
         }
+        ctx.globalAlpha = 1;
+      } else if (m.swatch.kind === 'diamond') {
+        ctx.strokeStyle = cfg.colors.cardInk;
+        ctx.globalAlpha = 0.2;
+        ctx.lineWidth = Math.max(1, cw * 0.004);
+        var ds = cw / 9;
+        for (var dx = x0; dx <= x0 + cw; dx += ds) {
+          ctx.beginPath(); ctx.moveTo(dx, y0); ctx.lineTo(dx, y0 + ch); ctx.stroke();
+        }
+        for (var dy = y0; dy <= y0 + ch; dy += ds) {
+          ctx.beginPath(); ctx.moveTo(x0, dy); ctx.lineTo(x0 + cw, dy); ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      } else if (m.swatch.kind === 'silver') {
+        ctx.strokeStyle = cfg.colors.cardHighlight;
+        ctx.globalAlpha = 0.35;
+        ctx.lineWidth = Math.max(1, cw * 0.006);
+        for (var sx = x0 - ch; sx < x0 + cw; sx += cw / 8) {
+          ctx.beginPath(); ctx.moveTo(sx, y0 + ch); ctx.lineTo(sx + ch * 0.45, y0); ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
       }
-      // 静态高光
-      var rg = ctx.createRadialGradient(cx - cw * 0.1, cy - ch * 0.15, 0, cx - cw * 0.1, cy - ch * 0.15, cw * 0.55);
-      rg.addColorStop(0, 'rgba(255,255,255,0.4)');
-      rg.addColorStop(1, 'rgba(255,255,255,0)');
+      // 倾斜/指针高光：随指针与倾斜方向移动
+      var hx = cx + state.px * cw * 0.26 + state.ry * cw * 0.16;
+      var hy = cy - state.py * ch * 0.26 - state.rx * ch * 0.16;
+      var rg = ctx.createRadialGradient(hx, hy, 0, hx, hy, cw * 0.58);
+      rg.addColorStop(0, cfg.colors.cardHighlight);
+      rg.addColorStop(0.45, withAlpha(cfg.colors.cardHighlight, '66'));
+      rg.addColorStop(1, withAlpha(cfg.colors.cardHighlight, '00'));
+      ctx.globalAlpha = 0.42;
       ctx.fillStyle = rg;
       ctx.fillRect(x0, y0, cw, ch);
-      // 白边
-      ctx.strokeStyle = 'rgba(250,250,253,0.9)';
+      ctx.globalAlpha = 1;
+      // 边缘
+      ctx.strokeStyle = cfg.colors.cardRim;
       ctx.lineWidth = Math.max(2, 0.012 * cw);
       ctx.strokeRect(x0 + ctx.lineWidth / 2, y0 + ctx.lineWidth / 2, cw - ctx.lineWidth, ch - ctx.lineWidth);
-      // 文字
+      // 文字（只作为贴图烘焙，文本安全）
       var texCv = bakeTextTexture(cfg, Math.round(cw), Math.round(ch));
       ctx.drawImage(texCv, x0, y0, cw, ch);
       ctx.restore();
+      metrics.frames++;
+      metrics.lastMs = 0;
     }
 
     // ---- 动画循环 ----
@@ -1092,57 +1457,78 @@ GAMEWEB-CONTRACT:
     function tick(now) {
       rafId = 0;
       if (destroyed) return;
-      var conv = true;
+      var keepGoing = false;
       if (!reduced) {
         var k = cfg.damping;
         var drx = state.trx - state.rx, dry = state.try_ - state.ry;
         var dpx = state.tpx - state.px, dpy = state.tpy - state.py;
-        state.rx += drx * k; state.ry += dry * k;
-        state.px += dpx * k; state.py += dpy * k;
-        conv = Math.abs(drx) + Math.abs(dry) + Math.abs(dpx) + Math.abs(dpy) < 0.0006;
+        var dist = Math.abs(drx) + Math.abs(dry) + Math.abs(dpx) + Math.abs(dpy);
+        if (dist < 0.0006) {
+          state.rx = state.trx; state.ry = state.try_;
+          state.px = state.tpx; state.py = state.tpy;
+          keepGoing = false;
+        } else {
+          state.rx += drx * k; state.ry += dry * k;
+          state.px += dpx * k; state.py += dpy * k;
+          keepGoing = true;
+        }
         if (state.transitioning) {
           var el = now - state.transT0;
-          state.t = Math.min(1, el / Math.max(1, cfg.transitionMs));
-          state.t = state.t * state.t * (3 - 2 * state.t); // smoothstep
-          if (el >= cfg.transitionMs) { state.t = 1; state.transitioning = false; state.matA = state.matB; }
-          conv = false;
+          var raw = Math.min(1, el / Math.max(1, cfg.transitionMs));
+          state.t = raw * raw * (3 - 2 * raw);
+          if (el >= cfg.transitionMs) {
+            state.t = 1;
+            state.transitioning = false;
+            state.matA = state.matB;
+          }
+          keepGoing = true;
         }
       } else {
         state.rx = state.trx; state.ry = state.try_;
         state.px = state.tpx; state.py = state.tpy;
+        state.t = 1; state.transitioning = false; state.matA = state.matB;
+        keepGoing = false;
       }
       needRender = true;
       render();
-      if (!conv || state.transitioning) {
+      if (keepGoing && !destroyed) {
         rafId = requestAnimationFrame(tick);
         looping = true;
       } else {
         looping = false;
+        rafId = 0;
       }
     }
     function ensureLoop() {
+      if (reduced) return;
       if (!looping && !rafId && !destroyed) {
         rafId = requestAnimationFrame(tick);
         looping = true;
       }
     }
 
-    // ---- 交互 ----
+    // ---- 交互：pointer 统一映射，卡上=+y，右=+x；不拦截滚轮/滚动 ----
     function pointerToCard(ev) {
       var r = canvas.getBoundingClientRect();
-      if (r.width < 2) return null;
+      if (r.width < 2 || r.height < 2) return null;
       var nx = ((ev.clientX - r.left) / r.width) * 2 - 1;
-      var ny = 1 - ((ev.clientY - r.top) / r.height) * 2;
-      // 卡尺寸换算回 CSS 像素（canvas CSS 尺寸 = r）
+      var ny = 1 - ((ev.clientY - r.top) / r.height) * 2; // 上为正，避免 Y 镜像
       var dpr = state.dpr || 1;
       var g = cardGeom();
       var hwCss = g.hwPx / dpr, hhCss = g.hhPx / dpr;
+      if (hwCss < 1 || hhCss < 1) return null;
       var ndcHW = hwCss / (r.width / 2);
       var ndcHH = hhCss / (r.height / 2);
-      var cyNdc = cardCenterNdc(); // 卡中心 ndc（向上为正）
+      var cyNdc = cardCenterNdc();
       return { x: nx / ndcHW, y: (ny - cyNdc) / ndcHH };
     }
+    function syncReducedNow() {
+      state.rx = state.trx; state.ry = state.try_;
+      state.px = state.tpx; state.py = state.tpy;
+      state.t = 1; state.transitioning = false; state.matA = state.matB;
+    }
     function onMove(ev) {
+      if (destroyed) return;
       var p = pointerToCard(ev);
       if (!p) return;
       state.hover = Math.abs(p.x) <= 1.15 && Math.abs(p.y) <= 1.15;
@@ -1152,75 +1538,105 @@ GAMEWEB-CONTRACT:
         state.try_ = state.tpx;
         state.trx = -state.tpy;
       }
-      if (reduced) { needRender = true; render(); }
-      else ensureLoop();
+      if (reduced) {
+        syncReducedNow();
+        needRender = true;
+        render();
+      } else {
+        ensureLoop();
+      }
     }
     function onLeave() {
+      if (destroyed) return;
       state.hover = false;
       state.trx = 0; state.try_ = 0;
-      if (reduced) { needRender = true; render(); }
-      else ensureLoop();
+      if (reduced) {
+        state.tpx = 0; state.tpy = 0;
+        syncReducedNow();
+        needRender = true;
+        render();
+      } else {
+        ensureLoop();
+      }
     }
-    on(canvas, 'pointermove', onMove);
-    on(canvas, 'pointerdown', onMove);
-    on(canvas, 'pointerleave', onLeave);
-    on(canvas, 'pointercancel', onLeave);
+    on(root, 'pointermove', onMove);
+    on(root, 'pointerdown', onMove);
+    on(root, 'pointerleave', onLeave);
+    on(root, 'pointercancel', onLeave);
+    on(root, 'pointerup', function (ev) { if (ev && ev.pointerType === 'touch') onLeave(); });
     on(window, 'blur', onLeave);
-    // 色板条 / 提示覆盖区域也保持倾斜跟随（按钮点击不受影响）
-    on(swRow, 'pointermove', onMove);
-    on(hintEl, 'pointermove', onMove);
 
     function onMq(ev) {
-      reduced = ev.matches;
+      reduced = !!ev.matches;
       if (reduced) {
-        state.t = 1; state.transitioning = false;
-        state.rx = state.trx; state.ry = state.try_;
-        state.px = state.tpx; state.py = state.tpy;
+        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+        looping = false;
+        syncReducedNow();
+        needRender = true;
+        render();
+      } else {
+        needRender = true;
+        render();
+        ensureLoop();
       }
-      needRender = true; render();
     }
     if (mq.addEventListener) on(mq, 'change', onMq);
     else if (mq.addListener) { mq.addListener(onMq); listeners.push([mq, 'change', onMq, 'legacy']); }
 
     // ---- 初始化 ----
     glOkay = tryInitGL();
-    use2d = !glOkay;
     buildSwatches();
     resize();
-    if (glOkay) { uploadTextTexture(); loadCardImage(); }
+    if (glOkay) {
+      uploadTextTexture();
+      loadCardImage();
+    }
+    needRender = true;
     render();
     if (!reduced) {
-      // 初始迎客倾角（一次性，归中后停止）
+      // 初始迎客倾角（一次性，归中后停止 rAF）
       state.rx = 0.3; state.ry = -0.35;
       state.trx = 0; state.try_ = 0;
+      state.tpx = 0; state.tpy = 0;
       ensureLoop();
     } else {
-      needRender = true; render();
+      state.rx = 0; state.ry = 0; state.px = 0; state.py = 0;
+      needRender = true;
+      render();
     }
 
     // ---- 对外接口 ----
+    var handle;
     function update(next) {
-      if (destroyed || !next) return;
-      var rebake = false, rebuildSw = false;
-      if (next.copy) { cfg.copy = Object.assign({}, cfg.copy, next.copy); rebake = true; }
-      if (next.cardImage !== undefined) { cfg.cardImage = next.cardImage; loadCardImage(); rebake = false; needRender = true; }
-      if (next.materials) {
-        cfg.materials = next.materials.map(function (m) { return Object.assign({}, DEFAULT_CONFIG.materials[0], m); });
+      if (destroyed || !isPlain(next)) return;
+      var prevRebuild = hasOwn(next, 'materials') || hasOwn(next, 'colors') || hasOwn(next, 'defaultMaterial');
+      var prevAspect = cfg.aspectRatio;
+      cfg = buildConfig(next, cfg);
+      applyColors();
+      if (hasOwn(next, 'materials') || hasOwn(next, 'colors')) {
+        buildSwatches();
+      }
+      if (hasOwn(next, 'materials')) {
         state.matA = state.matB = matIndex(cfg.defaultMaterial);
         state.t = 1; state.transitioning = false;
-        rebuildSw = true;
+        markSwatches();
+      } else if (hasOwn(next, 'defaultMaterial')) {
+        var defIdx = matIndex(cfg.defaultMaterial);
+        state.matA = state.matB;
+        state.matB = defIdx;
+        state.t = 1; state.transitioning = false;
+        markSwatches();
       }
-      if (next.defaultMaterial !== undefined) {
-        cfg.defaultMaterial = next.defaultMaterial;
-        setMaterial(matIndex(cfg.defaultMaterial));
+      if (hasOwn(next, 'copy') || hasOwn(next, 'cardImage') || cfg.aspectRatio !== prevAspect) {
+        if (glOkay) uploadTextTexture();
+        if (hasOwn(next, 'cardImage')) loadCardImage();
       }
-      ['transitionMs','maxTiltDeg','bendAmount','damping','aspectRatio','cardScale','swatchScale'].forEach(function (f) {
-        if (next[f] !== undefined) { cfg[f] = next[f]; if (f === 'aspectRatio') rebake = true; if (f === 'swatchScale') rebuildSw = true; }
-      });
-      if (rebuildSw) buildSwatches();
-      if (rebake && glOkay) uploadTextTexture();
+      hintEl.textContent = cfg.copy.hint;
+      hintEl.style.display = cfg.copy.hint ? '' : 'none';
       resize();
-      needRender = true; render();
+      needRender = true;
+      render();
+      if (state.transitioning) ensureLoop();
     }
 
     function destroy() {
@@ -1229,34 +1645,122 @@ GAMEWEB-CONTRACT:
       if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
       looping = false;
       listeners.forEach(function (rec) {
-        var t = rec[0], type = rec[1], fn = rec[2];
+        var t = rec[0], type = rec[1], fn = rec[2], opts = rec[3];
         try {
-          if (t && t.removeEventListener) t.removeEventListener(type, fn);
-          else if (t && t.removeListener) t.removeListener(fn);
+          if (t && t.removeEventListener) {
+            if (opts === 'legacy') t.removeEventListener(type, fn);
+            else t.removeEventListener(type, fn, opts);
+          } else if (t && t.removeListener) t.removeListener(fn);
         } catch (e) {}
       });
       listeners.length = 0;
-      clearSwatches();
       if (ro) { try { ro.disconnect(); } catch (e) {} ro = null; }
-      if (gl) {
-        try {
-          gl.deleteTexture(textTex);
-          gl.deleteTexture(imgTex);
-          var ext = gl.getExtension('WEBGL_lose_context');
-          if (ext) ext.loseContext();
-        } catch (e) {}
-        gl = null;
-      }
-      if (stage.parentNode) stage.parentNode.removeChild(stage);
+      clearSwatches();
+      if (img) { try { img.onload = null; img.onerror = null; } catch (e) {} img = null; }
+      cleanupGL();
+      ctx2d = null;
+      if (root.parentNode) root.parentNode.removeChild(root);
+      releaseStyle();
+      if (instances.get(container) === handle) instances.delete(container);
     }
 
-    return { destroy: destroy, update: update };
-  };
+    handle = Object.freeze({
+      destroy: destroy,
+      update: update,
+      getConfig: function () { return cloneConfig(cfg); },
+      getState: function () {
+        var dpr = state.dpr || 1;
+        var g = cardGeom();
+        var li = layoutInfo();
+        var rr = root.getBoundingClientRect();
+        var cx = rr.left + state.w / 2 / dpr;
+        var cy = rr.top + (state.h / 2 - li.cyNdc * state.h / 2) / dpr;
+        var rect = state.w > 1 && state.h > 1 ? {
+          x: cx - g.hwPx / dpr, y: cy - g.hhPx / dpr,
+          width: g.hwPx * 2 / dpr, height: g.hhPx * 2 / dpr,
+          cx: cx, cy: cy
+        } : null;
+        return {
+          rx: state.rx, ry: state.ry, px: state.px, py: state.py,
+          targetRx: state.trx, targetRy: state.try_, targetPx: state.tpx, targetPy: state.tpy,
+          material: cfg.materials[state.matB] ? cfg.materials[state.matB].id : null,
+          materialIndex: state.matB,
+          transitioning: state.transitioning,
+          t: state.t,
+          hover: !!state.hover,
+          reducedMotion: !!reduced,
+          webgl: !!gl,
+          canvas2d: !gl && !!ctx2d,
+          width: state.w,
+          height: state.h,
+          dpr: state.dpr,
+          cardRect: rect,
+          rafActive: !!rafId,
+          destroyed: destroyed
+        };
+      },
+      resetMetrics: function () { metrics.frames = 0; metrics.sumMs = 0; metrics.maxMs = 0; metrics.lastMs = 0; },
+      getMetrics: function () {
+        return {
+          frames: metrics.frames,
+          avgMs: metrics.frames ? metrics.sumMs / metrics.frames : 0,
+          maxMs: metrics.maxMs,
+          lastMs: metrics.lastMs,
+          webgl: !!gl,
+          rafActive: !!rafId
+        };
+      }
+    });
+    return handle;
+  }
 
-  // ---- 独立打开自动挂载 ----
+  // =========================================================================
+  // 挂载契约：选择器或 Element；非法抛 TypeError；同容器重复挂载先销毁旧实例。
+  // =========================================================================
+  function standaloneEligible(marker) {
+    if (!marker || !document.body) return false;
+    var allowed = 0;
+    for (var i = 0; i < document.body.children.length; i++) {
+      var ch = document.body.children[i];
+      if (ch === marker) { allowed++; continue; }
+      if (ch.tagName === 'SCRIPT') continue;
+      return false;
+    }
+    return allowed === 1;
+  }
+
+  function mountEffect(container, config) {
+    var el = container;
+    if (typeof el === 'string') {
+      var found = null;
+      try { found = document.querySelector(el); } catch (err) {
+        throw new TypeError('mountEffect: invalid selector');
+      }
+      el = found;
+    }
+    if (!el || el.nodeType !== 1) throw new TypeError('mountEffect: container must be an Element or valid selector');
+    var old = instances.get(el);
+    if (old) {
+      try { old.destroy(); } catch (e) {}
+    }
+    var ambient = isPlain(window.EFFECT_CONFIG) ? window.EFFECT_CONFIG : null;
+    var base = buildConfig(ambient, CONFIG);
+    var cfg = buildConfig(isPlain(config) ? config : null, base);
+    var standalone = el.hasAttribute('data-holo-standalone') && standaloneEligible(el);
+    var inst = createEffect(el, cfg, standalone);
+    instances.set(el, inst);
+    return inst;
+  }
+
+  window.mountEffect = mountEffect;
+
+  // ---- 独立演示页自动挂载：仅在 body 只有 [data-holo-standalone] + script 时 ----
   if (typeof document !== 'undefined') {
-    var autoStage = document.querySelector('.effect-stage');
-    if (autoStage) window.mountEffect(autoStage);
+    var marker = document.querySelector('[data-holo-standalone]');
+    if (standaloneEligible(marker)) {
+      var autoHandle = mountEffect(marker);
+      window.__holoEffectHandle = autoHandle;
+    }
   }
 })();
 </script>
