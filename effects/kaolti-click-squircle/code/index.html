@@ -1,151 +1,229 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<!-- GAMEWEB-CONTRACT: DADA 亮/暗双态拟物发光点阵开关(按原帖逐帧重做,WebGL SDF + 像素粒子层)
-  挂载: 单文件直接打开时自动挂载到页面 .effect-stage；嵌入时用
-    const handle = window.mountEffect(container, config)
-    返回 { destroy(), update(nextConfig) } —— 句柄只有这两个键,无任何测试探针。
-    destroy() 释放 WebGL 上下文/程序/缓冲(WEBGL_lose_context)、取消 rAF、解绑全部
-    pointer/keyboard/blur/matchMedia 事件与 ResizeObserver、移除实例创建的全部 DOM,
-    可重复调用,切路由零泄漏。
-    update(nextConfig) 合并配置后即时生效:label、light(强制亮/暗态)、颜色与弹性参数
-    都可在不重挂的情况下替换。
-  渲染架构(按原帖逐帧拆解):
-    Layer 0 页面背景:暗 #141414(四角暗角)↔亮 #d8d8d8,随进度 t 连续插值。
-    Layer 1/2 圆角矩形凹槽滑轨:296×154 比例、四角 R50 圆弧(非胶囊,对照原帖 L212/R508/T191/B345 实测),亮态槽内 #e6e4e0、顶部内凹影、底部接触影;
-      暗态深井 #0b0a0f。底部柔和外投影。
-    Layer 3/4 磨砂 squircle 旋钮(pow4 超椭圆 ~137×140,净行程 ~146px) + 1px 清晰
-      玻璃高光细边 + 旋钮投影;按下横向拉宽、飞行/过冲果冻形变。
-    Layer 5 磨砂体积沁光:朝向发光弧一侧半透明染色,随弧角实时旋转。
-    Layer 6 悬浮同心霓虹弧:与旋钮玻璃边之间留 3–5px 同心缝隙,弧约半圈 180°,
-      核心亮线 2–3px + 外泛光;暗态静止在底边蓝紫、亮态静止在顶边橙黄;
-      连续环绕扫动(右行顺时针经右缘到顶,左行逆时针经左上回底),色相绑 t,
-      按压/高速位移增亮偏白。
-    Layer 7 像素点阵图标 + 粒子:太阳 7×7 切四角(5,7,7,7,7,7,5 共 45 格)+
-      主射线 3 格/斜射线 2 格;月亮圆形点阵实心月牙 + 棋盘抖动暗面 +
-      3×3 十字星与单格小星。锐利像素粒子散开度随 t 连续插值,
-      切换提交时炸散飞出、到达端向心聚合。锐利方点在对齐的 Canvas 2D 叠加层渲染,
-      WebGL 不可用时全部退化为 Canvas 2D 近似,同一套弹簧驱动。
-  交互(三种全部实现):
-    1) 点击/轻触切换:短按松开切态,高速弹簧滑行 + 过冲 + 粒子炸散聚合。
-    2) 按住实时拖拽 scrubbing:指针拖着旋钮在滑轨内移动,背景亮度、弧光角度/色相、
-       磨砂沁光、粒子散开度全部随 t∈[0,1] 连续实时联动,掉头完全可逆。
-    3) 半途松手回弹:未过中点(t=0.5)松手弹回原态,不触发 onChange。
-  配置: window.EFFECT_CONFIG 或 mountEffect 第二参,字段及默认值
-    initialLight   初始亮态(默认 true,对上原帖封面;false 以暗态月亮启动)
-    label          文案(默认 '' 不显示;非空时显示在滑轨外下方,pointer-events:none,
-                   文字色随背景 t 自动过渡)
-    ariaLabel      无障碍名称(默认含开关操作说明)
-    bgDarkColor/bgLightColor       背景暗/亮色 rgb 数组
-    grooveDarkColor/grooveLightColor 滑轨槽内暗/亮色
-    arcDarkColor/arcLightColor     发光弧暗态蓝紫/亮态橙黄主色
-    arcCoreDark/arcCoreLight       发光弧核心亮色
-    slideStiffness/slideDamping    滑动弹簧(默认 200/15)
-    snapStiffness/snapDamping      回弹弹簧(默认 220/24)
-    pressSquashImpulse             按下压扁冲量(默认 8.0)
-    commitThreshold                提交阈值(默认 0.5,按行程中点)
-    onChange(isLight) 切换提交回调(半途回弹不触发)
-    onPress()/onRelease()          按下/松开回调
-  推荐容器尺寸: 建议不小于 320×240;组件充满容器,滑轨按比例居中自适应。
-  触屏: 命中元素 touch-action: pan-y,长页竖滑不锁;横向拖拽超小阈值后才接管手势;
-    不监听 wheel。
-  键盘与无障碍: role="switch" + aria-checked,Tab 聚焦后 Enter/Space 切换;
-    aria-live 播报切换结果。
-  降级: prefers-reduced-motion: reduce 时直接切态,不飞滑不跑粒子;
-    WebGL 缺失时 Canvas 2D 近似;DPR 上限 2,单帧目标 ≤8ms。
-  零外链零 CDN 零外部字体,自适应父容器与 DPR。
--->
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DADA 亮/暗双态拟物发光点阵开关</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; }
-    html, body { height: 100%; background: #141414; }
-    .effect-stage {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      min-height: 240px;
-      overflow: hidden;
-    }
-    .ks-hit {
-      position: absolute;
-      inset: 0;
-      display: block;
-      width: 100%;
-      height: 100%;
-      padding: 0;
-      border: 0;
-      background: transparent;
-      color: inherit;
-      cursor: pointer;
-      touch-action: pan-y;
-      font: inherit;
-    }
-    .ks-hit:focus-visible { outline: 2px solid #8a8efe; outline-offset: -6px; }
-    .ks-hit canvas {
-      display: block;
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-    }
-    .ks-icons { pointer-events: none; }
-    .ks-label {
-      position: absolute;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 3;
-      pointer-events: none;
-      user-select: none;
-      -webkit-user-select: none;
-      white-space: nowrap;
-      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-      font-weight: 600;
-      letter-spacing: .12em;
-    }
-    .ks-live {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0, 0, 0, 0);
-      white-space: nowrap;
-      border: 0;
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DADA 熊猫家园 · 昼夜开关</title>
 </head>
 <body>
-  <div class="effect-stage"></div>
-  <script>
-    'use strict';
+<div data-dada-standalone></div>
+<script>
+'use strict';
+(function () {
+  const CSS_TEXT = [
+    '.ks-root{position:relative;display:block;box-sizing:border-box;width:100%;height:100%;min-height:0;overflow:hidden;isolation:isolate;background:#141414;font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}',
+    '.ks-root *{box-sizing:border-box;margin:0;padding:0}',
+    '.ks-root.ks-root--standalone{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;min-height:0;z-index:0}',
+    '.ks-root .ks-hit{position:absolute;inset:0;z-index:1;display:block;width:100%;height:100%;padding:0;margin:0;border:0;background:transparent;color:inherit;cursor:pointer;touch-action:pan-y;font:inherit;-webkit-appearance:none;appearance:none}',
+    '.ks-root .ks-hit:focus{outline:none}',
+    '.ks-root .ks-hit:focus-visible{outline:2px solid var(--ks-focus,#8a8efe);outline-offset:-6px}',
+    '.ks-root .ks-hit canvas{display:block;position:absolute;inset:0;width:100%;height:100%}',
+    '.ks-root .ks-icons{pointer-events:none}',
+    '.ks-root .ks-hud{position:absolute;left:clamp(8px,2.2vw,18px);z-index:3;display:flex;flex-direction:column;gap:2px;pointer-events:none;user-select:none;-webkit-user-select:none;max-width:min(42%,300px)}',
+    '.ks-root .ks-hud--top{top:clamp(8px,2.2vh,16px)}',
+    '.ks-root .ks-hud--bottom{bottom:clamp(8px,2.2vh,16px);max-width:min(48%,320px)}',
+    '.ks-root .ks-plate{position:absolute;z-index:2;display:none;pointer-events:none;border-radius:10px;box-sizing:border-box}',
+    '.ks-root .ks-brand{display:block;font-size:clamp(9px,1.25vmin,11px);line-height:1.25;font-weight:600;letter-spacing:.14em;white-space:nowrap}',
+    '.ks-root .ks-title{display:block;font-size:clamp(12px,2vmin,18px);line-height:1.2;font-weight:600;letter-spacing:.06em}',
+    '.ks-root .ks-hint{display:block;font-size:clamp(9px,1.35vmin,12px);line-height:1.35;font-weight:500;letter-spacing:.02em;overflow-wrap:anywhere}',
+    '.ks-root .ks-label{position:absolute;left:50%;transform:translateX(-50%);z-index:4;pointer-events:none;user-select:none;-webkit-user-select:none;white-space:nowrap;font-weight:600;letter-spacing:.12em;line-height:1.2}',
+    '.ks-root .ks-live{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}',
+    '@media (max-width:420px){.ks-root .ks-hud{max-width:min(46%,180px)}.ks-root .ks-hud--bottom{max-width:min(52%,200px)}.ks-root .ks-brand{letter-spacing:.08em}.ks-root .ks-hint{letter-spacing:0}}'
+  ].join('\n');
 
-    const DEFAULTS = {
-      initialLight: true,
-      label: '',
-      ariaLabel: '',
-      bgDarkColor: [0.078, 0.078, 0.078],        // #141414
-      bgLightColor: [0.875, 0.867, 0.851],       // #dfddd9 暖米白浅灰
-      grooveDarkColor: [0.043, 0.039, 0.059],    // #0b0a0f
-      grooveLightColor: [0.902, 0.894, 0.878],   // #e6e4e0
-      arcDarkColor: [0.541, 0.557, 0.996],       // #8a8efe
-      arcLightColor: [0.949, 0.639, 0.129],      // #f2a321 更饱和的金橙
-      arcCoreDark: [0.949, 1.0, 1.0],            // #f2ffff 电光核心
-      arcCoreLight: [1.0, 0.973, 0.525],         // #fff886
-      slideStiffness: 420,
-      slideDamping: 30,
-      snapStiffness: 220,
-      snapDamping: 24,
-      pressSquashImpulse: 8.0,
-      commitThreshold: 0.5,
-      onChange: null,
-      onPress: null,
-      onRelease: null
-    };
+  // 顶部集中配置：所有文案 / 颜色 / 粒子 / HUD / 物理弹簧参数都在这里，
+  // 可通过 window.EFFECT_CONFIG 或 mountEffect(container, opts) / handle.update(next) 覆盖。
+  const CONFIG = {
+    documentTitle: 'DADA 熊猫家园 · 昼夜开关',
+    brand: 'DADA · 熊猫家园',
+    title: '昼夜切换',
+    hint: '点击或横向拖动开关，切换熊猫家园的昼夜光影',
+    label: '',
+    ariaLabel: 'DADA 熊猫家园昼夜模式开关：点击或横向拖动切换亮色与暗色模式',
+    liveLight: '已切换到熊猫家园白昼模式',
+    liveDark: '已切换到熊猫家园夜晚模式',
+    initialLight: true,
+    bgDarkColor: [0.078431372549, 0.078431372549, 0.078431372549],       // #141414
+    bgLightColor: [0.874509803922, 0.866666666667, 0.850980392157],      // #dfddd9
+    grooveDarkColor: [0.043137254902, 0.039215686275, 0.058823529412],   // #0b0a0f
+    grooveLightColor: [0.901960784314, 0.894117647059, 0.878431372549], // #e6e4e0
+    arcDarkColor: [0.541176470588, 0.556862745098, 0.996078431373],     // #8a8efe
+    arcLightColor: [0.949019607843, 0.639215686275, 0.129411764706],    // #f2a321
+    arcCoreDark: [0.949019607843, 1.0, 1.0],                             // #f2ffff
+    arcCoreLight: [1.0, 0.972549019608, 0.525490196078],                 // #fff886
+    arcVioletWhite: [0.68, 0.71, 1.0],
+    arcWarmWhite: [1.0, 0.945, 0.905],
+    arcCoreHot: [1.0, 0.995, 0.985],
+    amberHotA: [0.957, 0.690, 0.290],
+    amberHotB: [0.945, 0.792, 0.545],
+    peachHaloA: [0.92, 0.80, 0.74],
+    peachHaloB: [0.95, 0.81, 0.72],
+    knobBodyDark: [0.155, 0.15, 0.17],
+    knobBodyLight: [0.965, 0.955, 0.935],
+    knobWarmTint: [1.06, 1.0, 0.94],
+    knobTintMidA0: [0.76, 0.82, 1.0],
+    knobTintMidA1: [0.91, 0.94, 1.0],
+    knobTintMidB0: [0.80, 0.86, 1.0],
+    knobTintMidB1: [1.0, 0.945, 0.90],
+    knobTintPeach: [1.0, 0.90, 0.85],
+    knobTintHi0: [1.0, 0.965, 0.93],
+    knobTintHi1: [0.98, 0.75, 0.36],
+    knobTintViolet: [0.54, 0.66, 0.95],
+    fallbackArcMid: [0.713725490196, 0.752941176471, 1.0],
+    fallbackArcWarm: [1.0, 0.913725490196, 0.850980392157],
+    focusColor: [0.541176470588, 0.556862745098, 0.996078431373],
+    chipColor: [0.039, 0.039, 0.055],
+    chipAlpha: 0.82,
+    chipTextColor: [1.0, 1.0, 1.0],
+    chipBorderAlpha: 0.12,
+    particleSparkColor: [0.980392156863, 0.988235294118, 1.0],
+    particleDarkColor: [0.176470588235, 0.176470588235, 0.196078431373],
+    particleDustColor: [0.305882352941, 0.305882352941, 0.321568627451],
+    particleDimAlpha: 0.28,
+    particleStarDimAlpha: 0.55,
+    particleDustAlpha: 0.68,
+    particleDustDimAlpha: 0.42,
+    particleDustStarAlpha: 0.52,
+    fallbackKnobLightColor: [0.952941176471, 0.941176470588, 0.917647058824],
+    fallbackKnobDarkColor: [0.082352941176, 0.082352941176, 0.101960784314],
+    fallbackTintLightColor: [0.98, 0.76, 0.42],
+    fallbackTintDarkColor: [0.207843137255, 0.203921568627, 0.290196078431],
+    slideStiffness: 420,
+    slideDamping: 30,
+    snapStiffness: 220,
+    snapDamping: 24,
+    pressSquashImpulse: 8.0,
+    commitThreshold: 0.5,
+    maxDpr: 2,
+    onChange: null,
+    onPress: null,
+    onRelease: null
+  };
 
-    // ---------- 像素点阵图标(按原帖 6x 放大逐格) ----------
+  const STRING_LIMITS = {
+    documentTitle: 80, brand: 40, title: 32, hint: 120, label: 80,
+    ariaLabel: 160, liveLight: 80, liveDark: 80
+  };
+  const NUM_LIMITS = {
+    slideStiffness: [1, 4000],
+    slideDamping: [0, 400],
+    snapStiffness: [1, 4000],
+    snapDamping: [0, 400],
+    pressSquashImpulse: [0, 120],
+    commitThreshold: [0.2, 0.8],
+    maxDpr: [1, 3],
+    chipAlpha: [0.3, 0.95],
+    chipBorderAlpha: [0, 1],
+    particleDimAlpha: [0, 1],
+    particleStarDimAlpha: [0, 1],
+    particleDustAlpha: [0, 1],
+    particleDustDimAlpha: [0, 1],
+    particleDustStarAlpha: [0, 1]
+  };
+  const COLOR_KEYS = [
+    'bgDarkColor', 'bgLightColor', 'grooveDarkColor', 'grooveLightColor',
+    'arcDarkColor', 'arcLightColor', 'arcCoreDark', 'arcCoreLight',
+    'arcVioletWhite', 'arcWarmWhite', 'arcCoreHot',
+    'amberHotA', 'amberHotB', 'peachHaloA', 'peachHaloB',
+    'knobBodyDark', 'knobBodyLight', 'knobWarmTint',
+    'knobTintMidA0', 'knobTintMidA1', 'knobTintMidB0', 'knobTintMidB1',
+    'knobTintPeach', 'knobTintHi0', 'knobTintHi1', 'knobTintViolet',
+    'fallbackArcMid', 'fallbackArcWarm',
+    'focusColor', 'chipColor', 'chipTextColor',
+    'particleSparkColor', 'particleDarkColor', 'particleDustColor',
+    'fallbackKnobLightColor', 'fallbackKnobDarkColor',
+    'fallbackTintLightColor', 'fallbackTintDarkColor'
+  ];
+  const CALLBACK_KEYS = ['onChange', 'onPress', 'onRelease'];
+
+  function isPlain(v) { return !!v && typeof v === 'object' && Object.prototype.toString.call(v) === '[object Object]'; }
+  function has(obj, key) { return !!obj && Object.prototype.hasOwnProperty.call(obj, key); }
+  function safeString(v, max, allowEmpty) {
+    if (typeof v !== 'string') return null;
+    if (/[\u0000-\u001f\u007f]/.test(v)) return null;
+    const s = v.trim();
+    if (!s) return allowEmpty ? '' : null;
+    if (s.length > max) return null;
+    return s;
+  }
+  function pickColor(v, maxValue) {
+    const hi = typeof maxValue === 'number' && isFinite(maxValue) ? maxValue : 1;
+    if (typeof v === 'string') {
+      if (!/^#[0-9a-fA-F]{6}$/.test(v)) return null;
+      const n = parseInt(v.slice(1), 16);
+      return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+    }
+    if (Array.isArray(v) && v.length === 3) {
+      for (let i = 0; i < 3; i++) {
+        if (typeof v[i] !== 'number' || !isFinite(v[i])) return null;
+      }
+      return [Math.min(hi, Math.max(0, v[0])), Math.min(hi, Math.max(0, v[1])), Math.min(hi, Math.max(0, v[2]))];
+    }
+    return null;
+  }
+  function buildConfig(source, base) {
+    const src = isPlain(source) ? source : null;
+    const out = {};
+    for (const k in STRING_LIMITS) {
+      if (!has(STRING_LIMITS, k)) continue;
+      const raw = src && has(src, k) ? src[k] : base[k];
+      const s = safeString(raw, STRING_LIMITS[k], k === 'label');
+      out[k] = s === null ? base[k] : s;
+    }
+    // 布尔字段
+    const bo = src && has(src, 'initialLight') && typeof src.initialLight === 'boolean' ? src.initialLight : base.initialLight;
+    out.initialLight = !!bo;
+    for (const k in NUM_LIMITS) {
+      if (!has(NUM_LIMITS, k)) continue;
+      const lim = NUM_LIMITS[k];
+      const raw = src && has(src, k) ? src[k] : base[k];
+      let v = typeof raw === 'number' && isFinite(raw) ? raw : base[k];
+      if (typeof v !== 'number' || !isFinite(v)) v = CONFIG[k];
+      out[k] = Math.min(lim[1], Math.max(lim[0], v));
+    }
+    for (const k of COLOR_KEYS) {
+      const maxC = k === 'knobWarmTint' ? 2 : 1;
+      const raw = src && has(src, k) ? src[k] : base[k];
+      const c = pickColor(raw, maxC);
+      const fallback = pickColor(base[k], maxC);
+      out[k] = (c || fallback || pickColor(CONFIG[k], maxC) || [0, 0, 0]).slice();
+    }
+    for (const k of CALLBACK_KEYS) {
+      const raw = src && has(src, k) ? src[k] : base[k];
+      out[k] = typeof raw === 'function' ? raw : (typeof base[k] === 'function' ? base[k] : null);
+    }
+    return out;
+  }
+  function cloneConfig(cfg) {
+    const out = {};
+    for (const k in cfg) {
+      if (!has(cfg, k)) continue;
+      out[k] = Array.isArray(cfg[k]) ? cfg[k].slice() : cfg[k];
+    }
+    return out;
+  }
+  function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+  function clampNum(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function colorCss(arr, alpha) {
+    const r = Math.round(clamp01(arr[0]) * 255);
+    const g = Math.round(clamp01(arr[1]) * 255);
+    const b = Math.round(clamp01(arr[2]) * 255);
+    if (alpha === undefined) return 'rgb(' + r + ',' + g + ',' + b + ')';
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + clamp01(alpha) + ')';
+  }
+  function mixRgb(a, b, k) {
+    return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+  }
+  function srgbToLinear(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+  function relLuminance(rgb) {
+    return 0.2126 * srgbToLinear(clamp01(rgb[0])) + 0.7152 * srgbToLinear(clamp01(rgb[1])) + 0.0722 * srgbToLinear(clamp01(rgb[2]));
+  }
+  function smoothstep(a, b, x) {
+    const t = clamp01((x - a) / (b - a));
+    return t * t * (3 - 2 * t);
+  }
+
+  // ---------- 像素点阵图标(按原帖 6x 放大逐格) ----------
     // 太阳: 7x7 切四角(各行 5,7,7,7,7,7,5 共 45 格)
     function buildSun() {
       // 原帖 frame_126 逐格重测(pitch 4px): 7x7 去四角实心核居中 + 八向对称射线;
@@ -183,17 +261,28 @@
       { x: 11.0, y: -6.5, cross: false }
     ];
 
-    function createEffect(container, config) {
-      const cfg = Object.assign({}, DEFAULTS, window.EFFECT_CONFIG || {}, config || {});
-      if (getComputedStyle(container).position === 'static') {
-        container.style.position = 'relative';
-      }
+    const instances = new WeakMap();
 
-      // ---- DOM(实例内创建,不用 getElementById) ----
+    function createEffect(container, config, standalone) {
+      const initialSeed = buildConfig(isPlain(window.EFFECT_CONFIG) ? window.EFFECT_CONFIG : null, CONFIG);
+      let cfg = buildConfig(isPlain(config) ? config : null, initialSeed);
+
+      // ---- 暂存容器原有子节点（destroy 时原样恢复），不修改容器内联样式 ----
+      const saved = [];
+      while (container.firstChild) saved.push(container.removeChild(container.firstChild));
+      const hasHostHeight = !standalone && container.clientHeight >= 80;
+
+      // ---- DOM（全部 createElement / textContent / setAttribute，不使用 HTML 字符串） ----
+      const root = document.createElement('div');
+      root.className = 'ks-root' + (standalone ? ' ks-root--standalone' : '');
+      const styleEl = document.createElement('style');
+      styleEl.textContent = CSS_TEXT;
+      root.appendChild(styleEl);
       const hit = document.createElement('button');
       hit.type = 'button';
       hit.className = 'ks-hit';
       hit.setAttribute('role', 'switch');
+      hit.setAttribute('aria-checked', cfg.initialLight ? 'true' : 'false');
       const glCanvas = document.createElement('canvas');
       glCanvas.setAttribute('aria-hidden', 'true');
       const iconCanvas = document.createElement('canvas');
@@ -201,18 +290,45 @@
       iconCanvas.setAttribute('aria-hidden', 'true');
       hit.appendChild(glCanvas);
       hit.appendChild(iconCanvas);
+      const hudTop = document.createElement('div');
+      hudTop.className = 'ks-hud ks-hud--top';
+      const brandEl = document.createElement('span');
+      brandEl.className = 'ks-brand';
+      const titleEl = document.createElement('span');
+      titleEl.className = 'ks-title';
+      hudTop.appendChild(brandEl);
+      hudTop.appendChild(titleEl);
+      const hudBottom = document.createElement('div');
+      hudBottom.className = 'ks-hud ks-hud--bottom';
+      const hintEl = document.createElement('span');
+      hintEl.className = 'ks-hint';
+      hudBottom.appendChild(hintEl);
+      const plateTop = document.createElement('div');
+      plateTop.className = 'ks-plate ks-plate--top';
+      const plateBottom = document.createElement('div');
+      plateBottom.className = 'ks-plate ks-plate--bottom';
+      const plateLabel = document.createElement('div');
+      plateLabel.className = 'ks-plate ks-plate--label';
       const labelEl = document.createElement('span');
       labelEl.className = 'ks-label';
       const live = document.createElement('p');
       live.className = 'ks-live';
       live.setAttribute('role', 'status');
       live.setAttribute('aria-live', 'polite');
-      container.appendChild(hit);
-      container.appendChild(labelEl);
-      container.appendChild(live);
+      root.appendChild(hit);
+      root.appendChild(plateTop);
+      root.appendChild(plateBottom);
+      root.appendChild(plateLabel);
+      root.appendChild(hudTop);
+      root.appendChild(hudBottom);
+      root.appendChild(labelEl);
+      root.appendChild(live);
+      container.appendChild(root);
 
       let dead = false;
-      const motion = matchMedia('(prefers-reduced-motion: reduce)');
+      const motion = typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : { matches: false };
 
       // ================= WebGL 主渲染 =================
       const vertSrc = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.0,1.0);}';
@@ -235,6 +351,24 @@
         'uniform vec3 uArcL;',
         'uniform vec3 uCoreD;',
         'uniform vec3 uCoreL;',
+        'uniform vec3 uArcVW;',
+        'uniform vec3 uArcWW;',
+        'uniform vec3 uCoreHot;',
+        'uniform vec3 uAmberA;',
+        'uniform vec3 uAmberB;',
+        'uniform vec3 uPeachA;',
+        'uniform vec3 uPeachB;',
+        'uniform vec3 uBodyD;',
+        'uniform vec3 uBodyL;',
+        'uniform vec3 uWarmT;',
+        'uniform vec3 uTintA0;',
+        'uniform vec3 uTintA1;',
+        'uniform vec3 uTintB0;',
+        'uniform vec3 uTintB1;',
+        'uniform vec3 uTintPeach;',
+        'uniform vec3 uTintHi0;',
+        'uniform vec3 uTintHi1;',
+        'uniform vec3 uTintViolet;',
         'float squircle(vec2 p, vec2 half_, float rad){',
         '  vec2 q = abs(p) - half_ + vec2(rad);',
         '  vec2 w = max(q, 0.0);',
@@ -305,20 +439,20 @@
         '  float ringCenter = dK - 5.5*s;',
         '  float ringDist = abs(ringCenter);',
         // 外溢遮罩: 旋钮外轻微衰减, 不硬切(旋钮本体后会被 body 覆盖, 形成缝隙透光感)
-        '  float outsideK = mix(0.55, 1.0, smoothstep(-2.0*s, 1.5*s, ringCenter));',
+        '  float outsideK = smoothstep(-4.2*s, -0.8*s, ringCenter);',
         // 视觉状态时间线 uT(独立于旋钮位置): 拖拽时=拖拽进度, 点击飞行时快速推进
         '  float wL = uT;',
         // 色相分段(原帖逐帧实测): 暗端蓝紫 → 中段(0.35-0.6)蓝紫偏白炽光(f092)
         //   → 偏亮中(0.62-0.8)低饱和暖白乳桃(f184) → 亮端琥珀金
         '  float whiten = 0.55 * pow(1.0 - abs(uT*2.0-1.0), 1.5);',
-        '  vec3 VW = vec3(0.68, 0.71, 1.0);',   // 蓝紫偏白
-        '  vec3 WW = vec3(1.0, 0.945, 0.905);',  // 暖白乳桃
+        '  vec3 VW = uArcVW;',   // 蓝紫偏白
+        '  vec3 WW = uArcWW;',  // 暖白乳桃
         '  vec3 hueMidA = mix(uArcD, VW, smoothstep(0.06, 0.34, uT));',
         '  vec3 hueMidB = mix(VW, WW, smoothstep(0.38, 0.55, uT));',
         '  vec3 hueHi  = mix(WW, uArcL, smoothstep(0.66, 0.92, uT));',
         '  vec3 arcCol = uT < 0.38 ? hueMidA : (uT < 0.66 ? hueMidB : hueHi);',
         // 核心任何时刻接近纯白, 只带轻微色调
-        '  vec3 coreCol = mix(arcCol, vec3(1.0, 0.995, 0.985), 0.62);',
+        '  vec3 coreCol = mix(arcCol, mix(uCoreD, uCoreL, clamp(uT, 0.0, 1.0)), 0.78);',
         '  float boost = 1.0 + uBoost*0.45;',
         // 近场亮晕(暗/中暗端显著加宽增亮: 原帖 f092 右缘是贴旋钮右缘向外晕开的宽亮白紫带,
         // 不是一条细线; uT∈[0.05,0.55] 区间带宽度和强度都要明显上来)
@@ -328,64 +462,67 @@
         '  float farRange = mix(48.0, 68.0, smoothstep(0.30, 0.55, wL) * smoothstep(0.85, 0.60, wL)) * s;',
         '  float far2 = exp(-ringDist*ringDist/(farRange*farRange)) * arcMask * outsideK;',
         // 暗态: 加法叠蓝紫近晕 + 远场紫晕(近场系数暗端抬到 1.0); 亮态: 改为 mix 染向饱和琥珀金, 避免加法过曝发白
-        '  col += arcCol * near2 * mix(1.0, 0.12, smoothstep(0.0, 0.62, wL)) * boost;',
-        '  col += arcCol * far2 * mix(0.42, 0.10, wL) * boost;',
+        '  col += arcCol * near2 * mix(0.45, 0.09, smoothstep(0.0, 0.62, wL)) * boost;',
+        '  col += arcCol * far2 * mix(0.18, 0.07, wL) * boost;',
         // 旋钮边缘贴身亮带: 原帖 f092 右缘是一条贴着旋钮边从 0px 就亮、向外晕开 ~25px 的宽亮白紫带,
         // 与弧环心(边缘外 5.5px)不同心——它直接贴着旋钮边缘。过渡态暗/中暗端(uT<0.55)才出现。
         '  float edgeDist = max(dK, 0.0);',
         '  float edgeBand = exp(-edgeDist*edgeDist/(22.0*s*22.0*s)) * arcMask * smoothstep(0.55, 0.35, uT) * step(0.5*s, dK);',
-        '  col += arcCol * edgeBand * 0.70 * boost;',
-        '  vec3 amberHot = mix(vec3(0.957,0.690,0.290), vec3(0.945,0.792,0.545), clamp(ringDist/(30.0*s), 0.0, 1.0));',
+        '  col += arcCol * edgeBand * 0.22 * boost;',
+        '  vec3 amberHot = mix(uAmberA, uAmberB, clamp(ringDist/(30.0*s), 0.0, 1.0));',
         // uT∈[0.42,0.72] 顶部光晕是低饱和粉橙 rgb(223,208,201)≈(0.875,0.816,0.788), 不是琥珀金
-        '  vec3 peachHalo = mix(vec3(0.92,0.80,0.74), vec3(0.95,0.81,0.72), clamp(ringDist/(30.0*s), 0.0, 1.0));',
+        '  vec3 peachHalo = mix(uPeachA, uPeachB, clamp(ringDist/(30.0*s), 0.0, 1.0));',
         '  vec3 amber = mix(peachHalo, amberHot, smoothstep(0.58, 0.80, wL));',
-        '  float tintAmt = (near2*0.62 + far2*0.58) * smoothstep(0.38, 0.55, wL) * min(boost, 1.6);',
-        '  col = mix(col, amber, clamp(tintAmt, 0.0, 0.85));',
+        '  float tintAmt = (near2*0.55 + far2*0.45) * smoothstep(0.38, 0.55, wL) * min(boost, 1.6);',
+        '  col = mix(col, amber, clamp(tintAmt, 0.0, 0.72));',
         // ---- Layer 4/5 旋钮磨砂玻璃体 ----
         '  float kMask = smoothstep(1.1*s, -1.1*s, dK);',
         // 旋钮亮度随 uT + 过渡活跃整体上抬: 暗底近黑, 过渡态整体偏亮的薰衣草灰/暖粉白渐变,
         // 不是凹曲线压成整只暗炭只有一角亮
         '  float kbT = pow(clamp(uT, 0.0, 1.0), 1.08);',
-        '  vec3 bodyBase = mix(vec3(0.085,0.085,0.10), vec3(0.965,0.955,0.935), kbT);',
+        '  vec3 bodyBase = mix(uBodyD, uBodyL, kbT);',
         // f184 暖粉白: uT∈[0.42,0.72] 区间旋钮体向暖粉白 rgb(184,175,173)/255≈(0.72,0.69,0.68)
         // 方向偏移 —— R 抬 B 压, 得 R-B≈+11 的暖粉调
         '  float warmK = smoothstep(0.42, 0.50, uT) * smoothstep(0.72, 0.62, uT);',
-        '  bodyBase = mix(bodyBase, bodyBase * vec3(1.06, 1.0, 0.94), warmK * 0.65);',
+        '  bodyBase = mix(bodyBase, bodyBase * uWarmT, warmK * 0.65);',
         '  float vy = clamp(kpSq.y/(knobHH*1.4)+0.5, 0.0, 1.0);',
-        '  bodyBase *= mix(0.86, 1.14, vy);',
+        '  bodyBase *= mix(mix(0.92, 0.94, clamp(uT, 0.0, 1.0)), mix(1.0, 0.98, clamp(uT, 0.0, 1.0)), vy);',
         // 体积沁光:C∞ 纯高斯——以弧方向外侧为光源中心, 向旋钮内部平滑衰减。
         // 不乘 arcMask(其极坐标硬边会把旋钮切成两半), 不用 smoothstep 直线截断(会在旋钮中心切出硬分割线)
         '  vec2 arcDir = vec2(cos(radians(uArcAng)), sin(radians(uArcAng)));',
         '  vec2 lightSrc = arcDir * vec2(knobHW, knobHH) * 0.90;',
         '  float dLight = length((kpSq - lightSrc) / (vec2(knobHW, knobHH) * 1.05));',
-        '  float tint = exp(-dLight * dLight * 1.45);',
+        '  vec2 kn = kpSq / vec2(knobHW, knobHH);',
+        '  float dirWarm = smoothstep(-0.15, 0.35, dot(kn, arcDir));',
+        '  float tint = exp(-dLight * dLight * 0.45) * mix(0.15, 1.0, dirWarm);',
         // 沁光色: 暗端通透淡紫白(接近 #c8d2ff) / 亮端饱和暖蜜金 / 中段炽白化
         // 沁光色贴弧色分段: 暗端通透蓝紫 #c8d2ff / 中段淡蓝紫白 #9aa6ff→#e8eeff / 偏亮暖白 / 亮端蜜金
-        '  vec3 tintMidA = mix(vec3(0.76,0.82,1.0), vec3(0.91,0.94,1.0), smoothstep(0.06, 0.34, uT));',
-        '  vec3 tintMidB = mix(vec3(0.80,0.86,1.0), vec3(1.0,0.945,0.90), smoothstep(0.38, 0.58, uT));',
+        '  vec3 tintMidA = mix(uTintA0, uTintA1, smoothstep(0.06, 0.34, uT));',
+        '  vec3 tintMidB = mix(uTintB0, uTintB1, smoothstep(0.38, 0.58, uT));',
         // f184 暖粉: 偏亮中段透光再向粉桃加强(R-B 对齐原帖旋钮内暖粉白)
-        '  tintMidB = mix(tintMidB, vec3(1.0,0.90,0.85), smoothstep(0.44, 0.56, uT) * smoothstep(0.72, 0.60, uT) * 0.55);',
-        '  vec3 tintHi  = mix(vec3(1.0,0.965,0.93), vec3(0.98,0.78,0.44), smoothstep(0.68, 0.94, uT));',
+        '  tintMidB = mix(tintMidB, uTintPeach, smoothstep(0.44, 0.56, uT) * smoothstep(0.72, 0.60, uT) * 0.55);',
+        '  vec3 tintHi  = mix(uTintHi0, uTintHi1, smoothstep(0.68, 0.94, uT));',
         '  vec3 tintCol = uT < 0.38 ? tintMidA : (uT < 0.68 ? tintMidB : tintHi);',
+        '  tintCol = mix(tintCol, uArcD, 0.80 * (1.0 - smoothstep(0.0, 0.50, uT)));',
         // 落暗飞行段(f041 实测 uT~0.18): 旋钮内大片浓郁薰衣草紫透入;
         // 拖拽中段(f092 uT~0.30)向白紫过渡, 亮段不被紫染
         '  float violetK = smoothstep(0.10, 0.45, uBoost);',
-        '  tintCol = mix(tintCol, vec3(0.54,0.66,0.95), violetK * 0.85);',
+        '  tintCol = mix(tintCol, uTintViolet, violetK * 0.85);',
         // 沁光量分静态/动态: 静止态只有基础透光(暗态旋钮保持近黑不泛灰),
         // 过渡活跃度(uBoost)与 uT 推升整体照亮——过渡态旋钮整体偏亮的薰衣草灰/暖粉白
         '  float actK = clamp(uBoost, 0.0, 1.5);',
-        '  float tintAmtK = (0.40 + 0.16*actK) + 0.05*(1.0-abs(uT*2.0-1.0)) + 0.14*(1.0-uT) + 0.30*violetK*smoothstep(1.0, 0.35, uT);',
+        '  float tintAmtK = (0.40 + 0.16*actK) + 0.05*(1.0-abs(uT*2.0-1.0)) + 0.28*(1.0-uT) + 0.30*violetK*smoothstep(1.0, 0.35, uT) + 0.36*smoothstep(0.72, 0.98, uT);',
         '  vec3 body = mix(bodyBase, tintCol, clamp(tint*tintAmtK, 0.0, 1.0));',
         // 中段额外抬亮: 通透奶白感(f184) / 淡蓝紫白(f092)
         '  float midGlow = pow(1.0 - abs(uT*2.0-1.0), 2.0) * (0.10 + 0.13*smoothstep(0.42, 0.50, uT) * smoothstep(0.72, 0.62, uT));',
         '  body += tintCol * midGlow * tint;',
-        '  body += vec3(0.045)*uT*smoothstep(0.0, knobHH, kpSq.y);',
+        '  body += vec3(0.012)*uT*smoothstep(0.0, knobHH, kpSq.y);',
         '  col = mix(col, body, kMask);',
         // (原帖旋钮边缘是柔和明暗过渡, 没有蓝白描边——rim 高光细边已删除)
         // ---- Layer 6b 弧核心亮线(2-2.5px 细丝, 与旋钮边保持清晰暗缝, 飞行时爆白) ----
-        '  float coreRing = smoothstep(1.9*s, 0.35*s, ringDist) * arcMask * smoothstep(2.0*s, 3.8*s, dK);',
-        '  vec3 coreFinal = mix(coreCol, vec3(1.0), clamp(uBoost*0.6, 0.0, 0.9));',
-        '  col = mix(col, coreFinal, clamp(coreRing * (0.85 + 0.15*boost), 0.0, 1.0));',
+        '  float coreRing = smoothstep(3.2*s, 1.0*s, ringDist) * arcMask * smoothstep(2.4*s, 4.2*s, dK);',
+        '  vec3 coreFinal = mix(coreCol, vec3(1.0), 0.18 + clamp(uBoost*0.25, 0.0, 0.35));',
+        '  col = mix(col, coreFinal, clamp(coreRing * (0.95 + 0.05*boost), 0.0, 1.0));',
         '  gl_FragColor = vec4(col, 1.0);',
         '}'
       ].join('\n');
@@ -404,7 +541,11 @@
           if (lose) lose.loseContext();
         }
       } catch (e) { /* 探测失败按硬件处理 */ }
-      let gl = softRenderer ? null : glCanvas.getContext('webgl', { alpha: false, antialias: false, premultipliedAlpha: false });
+      let gl = null;
+      if (!softRenderer) {
+        try { gl = glCanvas.getContext('webgl', { alpha: false, antialias: false, premultipliedAlpha: false }); }
+        catch (err) { gl = null; }
+      }
       let program = null, buffer = null, shaders = [], loc = {};
       if (gl) {
         const mk = (type, source) => {
@@ -428,12 +569,12 @@
         gl.enableVertexAttribArray(at);
         gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
         gl.useProgram(program);
-        for (const n of ['uRes','uCenter','uScale','uT','uKnobX','uSquashX','uSquashY','uArcAng','uBoost','uBgD','uBgL','uGrD','uGrL','uArcD','uArcL','uCoreD','uCoreL']) {
+        for (const n of ['uRes','uCenter','uScale','uT','uKnobX','uSquashX','uSquashY','uArcAng','uBoost','uBgD','uBgL','uGrD','uGrL','uArcD','uArcL','uCoreD','uCoreL','uArcVW','uArcWW','uCoreHot','uAmberA','uAmberB','uPeachA','uPeachB','uBodyD','uBodyL','uWarmT','uTintA0','uTintA1','uTintB0','uTintB1','uTintPeach','uTintHi0','uTintHi1','uTintViolet']) {
           loc[n] = gl.getUniformLocation(program, n);
         }
       }
-      const ctxIcon = iconCanvas.getContext('2d');
-      const ctxGL2d = gl ? null : glCanvas.getContext('2d');
+      const ctxIcon = (function () { try { return iconCanvas.getContext('2d'); } catch (err) { return null; } })();
+      const ctxGL2d = gl ? null : (function () { try { return glCanvas.getContext('2d'); } catch (err) { return null; } })();
 
       // ================= 状态 =================
       let light = !!cfg.initialLight;
@@ -456,6 +597,7 @@
       let raf = 0, last = 0;
       let width = 960, height = 720, dpr = 1;
       let scale = 1, centerX = 0, centerY = 0, travel = 0;
+      let labelTop = 0, labelFont = 12;
       let locked = false;
       let gestureId = null;
       let moved = 0;
@@ -464,15 +606,29 @@
       let iconState = light ? 'sun' : 'moon';
       // 散开度弛豫: 按下/切态时炸满, 之后以 ~380ms 时间常数逐帧向心聚合(原帖 f46-56 月亮 8-15 帧拼回)
       let scatRelax = 0;
+      // 渲染耗时指标（仅在 drawFrame 内统计）
+      let metricFrames = 0, metricSum = 0, metricMax = 0, metricLast = 0;
+      let handle = null;
+
+      function layoutRoot() {
+        if (standalone) return;
+        if (hasHostHeight) {
+          root.style.height = '100%';
+          root.style.aspectRatio = '';
+        } else {
+          root.style.height = 'auto';
+          root.style.aspectRatio = '16 / 9';
+        }
+      }
 
       function layout() {
-        const r = container.getBoundingClientRect();
+        const r = root.getBoundingClientRect();
         width = Math.max(1, r.width);
         height = Math.max(1, r.height);
-        dpr = Math.min(2, window.devicePixelRatio || 1);
+        dpr = Math.min(cfg.maxDpr, window.devicePixelRatio || 1);
         for (const c of [glCanvas, iconCanvas]) {
-          c.width = Math.round(width * dpr);
-          c.height = Math.round(height * dpr);
+          c.width = Math.max(1, Math.round(width * dpr));
+          c.height = Math.max(1, Math.round(height * dpr));
         }
         if (gl) gl.viewport(0, 0, glCanvas.width, glCanvas.height);
         scale = Math.min(width / 460, height / 320, 1.0);
@@ -480,8 +636,62 @@
         // 长页面容器被撑高时, 视觉中心仍锚在首屏内, 保证旋钮可见且触点命中
         centerY = Math.min(height / 2, (window.innerHeight || height) / 2);
         travel = 73 * scale;
-        labelEl.style.top = (centerY + 74 * scale + 26 * scale) + 'px';
-        labelEl.style.fontSize = Math.max(11, 15 * scale) + 'px';
+        labelTop = centerY + 74 * scale + 36 * scale;
+        labelFont = Math.max(11, 15 * scale);
+        labelEl.style.top = labelTop + 'px';
+        labelEl.style.fontSize = labelFont + 'px';
+        positionPlates();
+      }
+
+      function placePlate(plate, el, padX, padY) {
+        if (!el.textContent.trim() || el.style.display === 'none') {
+          plate.style.display = 'none';
+          return;
+        }
+        const rr = root.getBoundingClientRect();
+        const er = el.getBoundingClientRect();
+        if (er.width <= 0 || er.height <= 0) {
+          plate.style.display = 'none';
+          return;
+        }
+        plate.style.display = 'block';
+        plate.style.left = (er.left - rr.left - padX) + 'px';
+        plate.style.top = (er.top - rr.top - padY) + 'px';
+        plate.style.width = (er.width + padX * 2) + 'px';
+        plate.style.height = (er.height + padY * 2) + 'px';
+      }
+
+      function positionPlates() {
+        placePlate(plateTop, hudTop, 8, 6);
+        placePlate(plateBottom, hudBottom, 8, 6);
+        placePlate(plateLabel, labelEl, 10, 5);
+      }
+
+      function applyText() {
+        brandEl.textContent = cfg.brand;
+        titleEl.textContent = cfg.title;
+        hintEl.textContent = cfg.hint;
+        hit.setAttribute('aria-label', cfg.ariaLabel);
+        if (cfg.label) {
+          labelEl.textContent = cfg.label;
+          labelEl.style.display = '';
+        } else {
+          labelEl.textContent = '';
+          labelEl.style.display = 'none';
+        }
+        const chipInk = colorCss(cfg.chipTextColor);
+        const plateBg = colorCss(cfg.chipColor, cfg.chipAlpha);
+        const plateBorder = colorCss(cfg.chipTextColor, cfg.chipBorderAlpha);
+        for (const plate of [plateTop, plateBottom, plateLabel]) {
+          plate.style.backgroundColor = plateBg;
+          plate.style.border = '1px solid ' + plateBorder;
+        }
+        hudTop.style.color = chipInk;
+        hudBottom.style.color = chipInk;
+        labelEl.style.color = chipInk;
+        root.style.setProperty('--ks-focus', colorCss(cfg.focusColor));
+        if (standalone) document.title = cfg.documentTitle;
+        positionPlates();
       }
 
       // ---------- 粒子 ----------
@@ -570,19 +780,24 @@
       function arcTarget() {
         return sweepDir > 0 ? upBranch(visT) : downBranch(visT);
       }
-      function stepArc(dt) {
+      function nearestArcTarget() {
         const target = arcTarget();
         let best = target;
         for (const k of [-360, 360]) {
           if (Math.abs(target + k - arcAng) < Math.abs(best - arcAng)) best = target + k;
         }
+        return best;
+      }
+      function stepArc(dt) {
+        const best = nearestArcTarget();
         // 拖拽 scrubbing 时带物理惯性紧跟(略滞后的拖尾感, 对齐原帖 f092 回拉途中弧未追上);
         // 点击飞行: 暗→亮快扫(2-3 帧到位),
         // 亮→暗放慢( dt*5.5 )让 55ms 截图(f041)弧稳定停在顶边~左上 -95°~-115° 而非冲到左-180°;
         // 静止/微调时缓慢弛豫(落定瞬间弧停在中途的视觉惯性)
         const fast = dragging ? 9.0
-          : (Math.abs(visVel) > 0.3 ? (sweepDir < 0 ? 5.5 : 5.5) : 4.2);
+          : (Math.abs(visVel) > 0.3 ? (sweepDir < 0 ? 5.5 : 5.5) : (Math.abs(best - arcAng) < 15 ? 12.0 : 4.2));
         arcAng += (best - arcAng) * Math.min(1, dt * fast);
+        if (Math.abs(best - arcAng) < 0.08) arcAng = best;
       }
       function arcAngle() {
         return arcAng;
@@ -590,6 +805,7 @@
 
       // ---------- 渲染 ----------
       function drawFrame() {
+        const t0 = performance.now();
         const kx = knobCenterX() - centerX;
         if (gl) {
           gl.useProgram(program);
@@ -612,12 +828,35 @@
           gl.uniform3fv(loc.uArcL, cfg.arcLightColor);
           gl.uniform3fv(loc.uCoreD, cfg.arcCoreDark);
           gl.uniform3fv(loc.uCoreL, cfg.arcCoreLight);
+          gl.uniform3fv(loc.uArcVW, cfg.arcVioletWhite);
+          gl.uniform3fv(loc.uArcWW, cfg.arcWarmWhite);
+          gl.uniform3fv(loc.uCoreHot, cfg.arcCoreHot);
+          gl.uniform3fv(loc.uAmberA, cfg.amberHotA);
+          gl.uniform3fv(loc.uAmberB, cfg.amberHotB);
+          gl.uniform3fv(loc.uPeachA, cfg.peachHaloA);
+          gl.uniform3fv(loc.uPeachB, cfg.peachHaloB);
+          gl.uniform3fv(loc.uBodyD, cfg.knobBodyDark);
+          gl.uniform3fv(loc.uBodyL, cfg.knobBodyLight);
+          gl.uniform3fv(loc.uWarmT, cfg.knobWarmTint);
+          gl.uniform3fv(loc.uTintA0, cfg.knobTintMidA0);
+          gl.uniform3fv(loc.uTintA1, cfg.knobTintMidA1);
+          gl.uniform3fv(loc.uTintB0, cfg.knobTintMidB0);
+          gl.uniform3fv(loc.uTintB1, cfg.knobTintMidB1);
+          gl.uniform3fv(loc.uTintPeach, cfg.knobTintPeach);
+          gl.uniform3fv(loc.uTintHi0, cfg.knobTintHi0);
+          gl.uniform3fv(loc.uTintHi1, cfg.knobTintHi1);
+          gl.uniform3fv(loc.uTintViolet, cfg.knobTintViolet);
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         } else if (ctxGL2d) {
           drawFallback2D(kx);
         }
-        drawIcons();
+        if (ctxIcon) drawIcons();
         drawLabel();
+        const drawMs = performance.now() - t0;
+        metricFrames++;
+        metricSum += drawMs;
+        metricLast = drawMs;
+        if (drawMs > metricMax) metricMax = drawMs;
       }
 
       function roundCapsule(c, x, y, w, h) {
@@ -638,69 +877,216 @@
         c.arcTo(x, y, x + w, y, r);
         c.closePath();
       }
-      // Canvas 2D 降级主渲染
+      function squirclePath(c, cx, cy, hw, hh) {
+        const N = 64;
+        c.beginPath();
+        for (let i = 0; i <= N; i++) {
+          const a = (i / N) * Math.PI * 2;
+          const cs = Math.cos(a), sn = Math.sin(a);
+          const x = cx + hw * Math.sign(cs) * Math.sqrt(Math.abs(cs));
+          const y = cy + hh * Math.sign(sn) * Math.sqrt(Math.abs(sn));
+          if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+        }
+        c.closePath();
+      }
+      function fallbackArcColor(tv) {
+        const VW = cfg.fallbackArcMid;
+        const WW = cfg.fallbackArcWarm;
+        if (tv < 0.38) return mixRgb(cfg.arcDarkColor, VW, smoothstep(0.06, 0.34, tv));
+        if (tv < 0.66) return mixRgb(VW, WW, smoothstep(0.38, 0.55, tv));
+        return mixRgb(WW, cfg.arcLightColor, smoothstep(0.66, 0.94, tv));
+      }
+      function fallbackTintColor(tv, arcCol) {
+        const dark = cfg.fallbackTintDarkColor;
+        const light = cfg.fallbackTintLightColor;
+        const A = cfg.knobTintMidA0;
+        const B = cfg.knobTintMidB1;
+        let col;
+        if (tv < 0.38) col = mixRgb(dark, A, smoothstep(0.05, 0.35, tv));
+        else if (tv < 0.68) col = mixRgb(A, B, smoothstep(0.38, 0.58, tv));
+        else col = mixRgb(B, light, smoothstep(0.66, 0.94, tv));
+        return mixRgb(col, arcCol, 0.22 * smoothstep(0.55, 0.95, tv));
+      }
+      // Canvas 2D 降级主渲染（近似 WebGL SDF 背景渐晕/凹槽/发光弧/旋钮沁光）
       function drawFallback2D(kx) {
         const c = ctxGL2d;
+        if (!c) return;
+        const tv = clamp01(visT);
+        const bgT = Math.pow(tv, 1.32);
+        const mixv = mixRgb;
+        const css = (arr) => colorCss(arr);
         c.setTransform(dpr, 0, 0, dpr, 0, 0);
-        const mixv = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
-        const css = (arr) => `rgb(${arr.map(v => Math.round(Math.min(1, Math.max(0, v)) * 255)).join(',')})`;
-        c.fillStyle = css(mixv(cfg.bgDarkColor, cfg.bgLightColor, visT));
+        c.globalAlpha = 1;
+        c.globalCompositeOperation = 'source-over';
+
+        // ---- Layer 0 背景 + 径向/四角渐晕（暗态四角微亮、亮态四角略暗 ~10%） ----
+        const bgCol = mixv(cfg.bgDarkColor, cfg.bgLightColor, bgT);
+        c.fillStyle = css(bgCol);
         c.fillRect(0, 0, width, height);
+        let outerCol;
+        if (tv <= 0.5) outerCol = mixv(bgCol, [1, 1, 1], 0.10 * (1 - tv * 2));
+        else outerCol = mixv(bgCol, [0, 0, 0], 0.10 * ((tv - 0.5) * 2));
+        const vigR = Math.max(1, Math.hypot(width, height) * 0.58);
+        const vg = c.createRadialGradient(centerX, centerY, Math.min(width, height) * 0.18, centerX, centerY, vigR);
+        vg.addColorStop(0, css(bgCol));
+        vg.addColorStop(0.58, css(outerCol));
+        vg.addColorStop(1, css(outerCol));
+        c.fillStyle = vg;
+        c.fillRect(0, 0, width, height);
+
+        // 弧色分段（暗蓝紫 → 中段蓝紫白 → 偏亮暖白 → 亮端琥珀金）
+        const arcCol = fallbackArcColor(tv);
+        const coreBase = mixv(cfg.arcCoreDark, cfg.arcCoreLight, tv);
+        const coreCol = mixv(arcCol, coreBase, 0.78);
+        const boostK = clamp01(boost);
+        const coreFinal = mixv(coreCol, [1, 1, 1], clamp01(boost * 0.6));
+
+        // ---- Layer 1/2 圆角矩形凹槽 296×154 R50 ----
         const tw = 296 * scale, th = 154 * scale;
         const tx = centerX - tw / 2, ty = centerY - th / 2;
+        const tr = 50 * scale;
+        const grooveBase = mixv(cfg.grooveDarkColor, cfg.grooveLightColor, bgT);
+        const grooveDeep = mixv(grooveBase, [0, 0, 0], 0.18 * (1 - bgT));
+        // 外投影柔和贴附
         c.save();
-        c.shadowColor = 'rgba(0,0,0,0.35)';
-        c.shadowBlur = 18 * scale;
+        c.shadowColor = 'rgba(0,0,0,' + (0.26 + 0.22 * tv).toFixed(3) + ')';
+        c.shadowBlur = 20 * scale;
         c.shadowOffsetY = 8 * scale;
-        roundRect(c, tx, ty - 2 * scale, tw, th, 50 * scale);
-        c.fillStyle = css(mixv(cfg.grooveDarkColor, cfg.grooveLightColor, visT));
+        c.shadowOffsetX = 0;
+        roundRect(c, tx, ty, tw, th, tr);
+        c.fillStyle = css(grooveDeep);
         c.fill();
         c.restore();
-        const kw = 137 * scale * (1 + squash * 0.02), kh = 140 * scale;
-        const kcx = centerX + kx, kcy = centerY;
+        // 槽内：顶部内凹暗带 + 底部柔和高光
         c.save();
-        c.shadowColor = 'rgba(0,0,0,0.4)';
+        roundRect(c, tx, ty, tw, th, tr);
+        c.clip();
+        c.fillStyle = css(grooveDeep);
+        c.fillRect(tx, ty, tw, th);
+        const topSh = c.createLinearGradient(0, ty, 0, ty + th * 0.44);
+        topSh.addColorStop(0, 'rgba(0,0,0,' + (0.22 + 0.10 * (1 - tv)).toFixed(3) + ')');
+        topSh.addColorStop(0.42, 'rgba(0,0,0,0.07)');
+        topSh.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = topSh;
+        c.fillRect(tx, ty, tw, th * 0.44);
+        const botHi = c.createLinearGradient(0, ty + th * 0.62, 0, ty + th);
+        botHi.addColorStop(0, 'rgba(255,255,255,0)');
+        botHi.addColorStop(1, 'rgba(255,255,255,' + (0.06 + 0.08 * tv).toFixed(3) + ')');
+        c.fillStyle = botHi;
+        c.fillRect(tx, ty + th * 0.62, tw, th * 0.38);
+        c.restore();
+
+        // ---- 旋钮几何（pow4 squircle，运行时含挤压/位移） ----
+        const kcx = centerX + kx, kcy = centerY;
+        const sqx = 1 + squash * 0.02 + Math.min(0.22, Math.abs(tVel) * 0.04);
+        const sqy = Math.max(0.74, 1 - squash * 0.012 - Math.min(0.10, Math.abs(tVel) * 0.025));
+        const kw = 137 * scale * sqx, kh = 140 * scale * sqy;
+        const rad = arcAngle() * Math.PI / 180;
+        const dirx = Math.cos(rad), diry = Math.sin(rad);
+        const ringR = Math.max(kw, kh) / 2 + 5.5 * scale;
+        const halfSpan = Math.PI * 0.44; // ~158° 可见弧宽
+
+        // ---- Layer 6a 弧外泛光（在旋钮之前绘制，被旋钮本体遮住内侧形成缝隙） ----
+        c.save();
+        const knobSpan = Math.max(kw, kh);
+        const gcx = kcx + dirx * knobSpan * 0.34;
+        const gcy = kcy + diry * knobSpan * 0.34;
+        const glowR = (tv > 0.5 ? 135 : 82) * scale;
+        const glowPeak = Math.min(0.82, (tv > 0.5 ? 0.62 : 0.40) * (1 + 0.18 * boostK));
+        const glowCol = tv > 0.5 ? mixv(arcCol, cfg.fallbackArcWarm, 0.22) : arcCol;
+        const gg = c.createRadialGradient(gcx, gcy, 0, gcx, gcy, glowR);
+        gg.addColorStop(0, colorCss(glowCol, glowPeak));
+        gg.addColorStop(0.26, colorCss(glowCol, glowPeak * 0.80));
+        gg.addColorStop(0.52, colorCss(glowCol, glowPeak * 0.40));
+        gg.addColorStop(0.78, colorCss(glowCol, glowPeak * 0.12));
+        gg.addColorStop(1, colorCss(glowCol, 0));
+        c.fillStyle = gg;
+        c.fillRect(gcx - glowR, gcy - glowR, glowR * 2, glowR * 2);
+        c.lineCap = 'round';
+        const strokeArc = () => {
+          c.beginPath();
+          c.arc(kcx, kcy, ringR, rad - halfSpan, rad + halfSpan);
+        };
+        c.shadowColor = colorCss(arcCol);
+        c.shadowBlur = 34 * scale;
+        c.strokeStyle = colorCss(arcCol, 0.16);
+        c.lineWidth = 14 * scale;
+        strokeArc(); c.stroke();
+        c.shadowBlur = 22 * scale;
+        c.strokeStyle = colorCss(arcCol, 0.26);
+        c.lineWidth = 8 * scale;
+        strokeArc(); c.stroke();
+        c.shadowBlur = 0;
+        c.strokeStyle = colorCss(arcCol, 0.32);
+        c.lineWidth = 5 * scale;
+        strokeArc(); c.stroke();
+        c.restore();
+
+        // ---- Layer 3/4/5 旋钮：投影 + 本体明暗 + 弧方向沁光 ----
+        const bodyBase = mixv(cfg.fallbackKnobDarkColor, cfg.fallbackKnobLightColor, Math.pow(tv, 1.08));
+        const warmK = smoothstep(0.42, 0.50, tv) * smoothstep(0.72, 0.62, tv);
+        const bodyCol = mixv(bodyBase, mixv(bodyBase, [1.0, 0.96, 0.93], 0.25), warmK * 0.8);
+        c.save();
+        c.shadowColor = 'rgba(0,0,0,' + (0.05 + 0.33 * tv).toFixed(3) + ')';
         c.shadowBlur = 14 * scale;
         c.shadowOffsetY = 7 * scale;
-        roundRect(c, kcx - kw / 2, kcy - kh / 2, kw, kh, 55 * scale);
-        // 旋钮体: 沁光随 t 染色(通透蓝紫/蜜金)
-        const tintCss = visT > 0.5 ? '#e9e2d2' : '#35344a';
-        c.fillStyle = visT > 0.5 ? '#eeeae2' : '#2b2b2e';
+        c.shadowOffsetX = 0;
+        squirclePath(c, kcx, kcy, kw / 2, kh / 2);
+        c.fillStyle = css(bodyBase);
         c.fill();
         c.restore();
         c.save();
-        roundRect(c, kcx - kw / 2, kcy - kh / 2, kw, kh, 55 * scale);
+        squirclePath(c, kcx, kcy, kw / 2, kh / 2);
         c.clip();
-        const grad = c.createLinearGradient(kcx, kcy - kh / 2, kcx, kcy + kh / 2);
-        grad.addColorStop(0, 'rgba(0,0,0,0.10)');
-        grad.addColorStop(1, 'rgba(255,255,255,0.08)');
-        c.fillStyle = grad;
+        const bodyGrad = c.createLinearGradient(0, kcy - kh / 2, 0, kcy + kh / 2);
+        bodyGrad.addColorStop(0, colorCss(mixv(bodyCol, [0, 0, 0], 0.14)));
+        bodyGrad.addColorStop(0.55, colorCss(bodyCol));
+        bodyGrad.addColorStop(1, colorCss(mixv(bodyCol, [1, 1, 1], 0.10)));
+        c.fillStyle = bodyGrad;
         c.fillRect(kcx - kw / 2, kcy - kh / 2, kw, kh);
-        c.fillStyle = tintCss;
-        c.globalAlpha = 0.35;
-        const ty2 = arcAngle() > -45 && arcAngle() < 135 ? kcy + kh * 0.28 : kcy - kh * 0.28;
-        c.beginPath();
-        c.ellipse(kcx, ty2, kw * 0.5, kh * 0.3, 0, 0, Math.PI * 2);
-        c.fill();
-        c.globalAlpha = 1;
+        // 从弧外侧方向照入旋钮的径向沁光
+        const tintCol = fallbackTintColor(tv, arcCol);
+        const lightSrcX = kcx + dirx * kw * 0.45;
+        const lightSrcY = kcy + diry * kh * 0.45;
+        const tintR = Math.max(kw, kh) * 0.84;
+        const tintAmt = Math.min(0.9, 0.62 + 0.16 * boostK + 0.10 * (1 - tv) + 0.08 * Math.sin(Math.PI * tv));
+        const tintGrad = c.createRadialGradient(lightSrcX, lightSrcY, 0, lightSrcX, lightSrcY, tintR);
+        tintGrad.addColorStop(0, colorCss(tintCol, tintAmt));
+        tintGrad.addColorStop(0.45, colorCss(tintCol, tintAmt * 0.68));
+        tintGrad.addColorStop(1, colorCss(tintCol, 0));
+        c.fillStyle = tintGrad;
+        c.fillRect(kcx - kw / 2, kcy - kh / 2, kw, kh);
+        // 中段额外柔光（对齐 shader midGlow）
+        const midGlow = Math.pow(1 - Math.abs(tv * 2 - 1), 2);
+        if (midGlow > 0.01) {
+          const midGrad = c.createRadialGradient(kcx, kcy - kh * 0.1, 0, kcx, kcy, kw * 0.72);
+          midGrad.addColorStop(0, colorCss(tintCol, 0.13 * midGlow));
+          midGrad.addColorStop(1, colorCss(tintCol, 0));
+          c.fillStyle = midGrad;
+          c.fillRect(kcx - kw / 2, kcy - kh / 2, kw, kh);
+        }
         c.restore();
-        // 发光弧: 细丝核心 + 柔光晕, 位置与 shader 一致(旋钮外 5px)
-        const rad = arcAngle() * Math.PI / 180;
-        const rr = Math.max(kw, kh) / 2 + 6.5 * scale;
+
+        // ---- Layer 6b 近场亮晕 + 2-2.5px 核心亮线 ----
         c.save();
-        c.strokeStyle = css(mixv(cfg.arcDarkColor, cfg.arcLightColor, visT));
-        c.lineWidth = 2.5 * scale;
-        c.shadowColor = c.strokeStyle;
-        c.shadowBlur = 20 * scale;
-        c.beginPath();
-        c.arc(kcx, kcy, rr, rad - Math.PI / 2, rad + Math.PI / 2);
-        c.stroke();
-        c.strokeStyle = css(mixv(cfg.arcCoreDark, cfg.arcCoreLight, visT));
-        c.lineWidth = 1.2 * scale;
-        c.shadowBlur = 6 * scale;
-        c.beginPath();
-        c.arc(kcx, kcy, rr, rad - Math.PI / 2, rad + Math.PI / 2);
-        c.stroke();
+        c.lineCap = 'round';
+        const strokeArcTop = () => {
+          c.beginPath();
+          c.arc(kcx, kcy, ringR, rad - halfSpan, rad + halfSpan);
+        };
+        c.shadowColor = colorCss(arcCol);
+        c.shadowBlur = 18 * scale;
+        c.strokeStyle = colorCss(arcCol, Math.min(0.7, 0.42 * (1 + 0.2 * boostK)));
+        c.lineWidth = 6.5 * scale;
+        strokeArcTop(); c.stroke();
+        c.shadowBlur = 9 * scale;
+        c.strokeStyle = colorCss(mixv(arcCol, coreCol, 0.55), 0.86);
+        c.lineWidth = 3.2 * scale;
+        strokeArcTop(); c.stroke();
+        c.shadowBlur = 5 * scale;
+        c.strokeStyle = colorCss(coreFinal, 0.98);
+        c.lineWidth = (tv > 0.5 ? 2.8 : 2.2) * scale;
+        strokeArcTop(); c.stroke();
         c.restore();
       }
 
@@ -719,19 +1105,19 @@
         const scatD = scatterDrag();
         // 粒子色窄带切换(0.42-0.48): 暗及偏暗中段保持高对比亮白/淡暖黄火花,
         // 偏亮中段及亮态为高对比深炭灰微粒——绝不线性穿过中灰隐身带
-        const sparkC = [250, 252, 255];   // 近纯白微冷, B-R ≥ 0 绝不偏黄
-        const darkC = [45, 45, 50];       // #2d2d32 深炭灰
+        const sparkC = cfg.particleSparkColor.map((v) => Math.round(clamp01(v) * 255));
+        const darkC = cfg.particleDarkColor.map((v) => Math.round(clamp01(v) * 255));
         const bandK = Math.max(0, Math.min(1, (visT - 0.42) / 0.06));
         const mixc = sparkC.map((v, i) => Math.round(v + (darkC[i] - v) * bandK));
         const colLit = `rgb(${mixc.join(',')})`;
-        const colDim = `rgba(${mixc.join(',')},0.28)`;  // 暗灰阴影柔和成圆盘(实测原帖仅比旋钮底高 +15..+35)
-        const colStarDim = `rgba(${mixc.join(',')},0.55)`;
+        const colDim = `rgba(${mixc.join(',')},${cfg.particleDimAlpha})`;  // 暗灰阴影柔和成圆盘
+        const colStarDim = `rgba(${mixc.join(',')},${cfg.particleStarDimAlpha})`;
         // 亮侧散开(f184 scatter>0.15 且 visT≥0.45): 粒子缩成 1.5-2.2px 细腻微尘,
         // 柔和中深灰 rgba(78,78,82,0.68)——不是纯黑大碎块; 暗侧保持紧凑亮白粒子
         const dustMode = Math.max(scat, scatD) > 0.15 && visT >= 0.45;
-        const dustC = 'rgba(78, 78, 82, 0.68)';
-        const dustDimC = 'rgba(78, 78, 82, 0.42)';
-        const dustStarC = 'rgba(78, 78, 82, 0.52)';
+        const dustC = colorCss(cfg.particleDustColor, cfg.particleDustAlpha);
+        const dustDimC = colorCss(cfg.particleDustColor, cfg.particleDustDimAlpha);
+        const dustStarC = colorCss(cfg.particleDustColor, cfg.particleDustStarAlpha);
         const latK = Math.min(1 - scat * 0.20, 1 - scatD * 0.05);
         for (const p of particles) {
           if (p.star && visT > 0.5 && scat < 0.05 && scatD < 0.05) continue;
@@ -791,15 +1177,17 @@
       function drawLabel() {
         if (!cfg.label) {
           if (labelEl.textContent) labelEl.textContent = '';
-          labelEl.style.display = 'none';
+          if (labelEl.style.display !== 'none') {
+            labelEl.style.display = 'none';
+            positionPlates();
+          }
           return;
         }
-        labelEl.style.display = '';
-        if (labelEl.textContent !== cfg.label) labelEl.textContent = cfg.label;
-        const r = Math.round(238 + (40 - 238) * visT);
-        const g = Math.round(238 + (38 - 238) * visT);
-        const b = Math.round(242 + (36 - 242) * visT);
-        labelEl.style.color = `rgb(${r},${g},${b})`;
+        if (labelEl.style.display === 'none' || labelEl.textContent !== cfg.label) {
+          labelEl.style.display = '';
+          labelEl.textContent = cfg.label;
+          positionPlates();
+        }
       }
 
       // ---------- 物理 ----------
@@ -837,6 +1225,7 @@
         }
         stepArc(dt);
         if (scatRelax > 0) scatRelax = Math.max(0, scatRelax - dt * 2.4);
+        if (scatRelax < 0.002) scatRelax = 0;
         // stir: 运动驱动的粒子散逸累积器。visVel 只覆盖状态跳变(点击飞行);
         // 拖拽期 t 直接 scrub、tVel 恒 0, 用 dragVel(px/步) 折算成运动强度——
         // 原帖 frame_092 拖拽途中粒子已整面铺开
@@ -851,20 +1240,94 @@
         squash += squashVel * dt;
         boost = Math.max(0, boost - dt * 2.0);
         if (Math.abs(tVel) > 0.9) boost = Math.min(1, boost + dt * Math.abs(tVel) * 0.3);
+        if (Math.abs(squash) < 0.002 && Math.abs(squashVel) < 0.02) { squash = 0; squashVel = 0; }
+        if (boost < 0.004) boost = 0;
+        if (stir < 0.004 && stirTarget < 0.004) stir = 0;
+        if (stirD < 0.004 && dragK < 0.004) stirD = 0;
+      }
+
+      function needsLoop() {
+        if (dead) return false;
+        if (motion.matches) return false;
+        const target = light ? 1 : 0;
+        if (dragging || pressing || commitFlight) return true;
+        if (t !== target || tVel !== 0 || visT !== target || visVel !== 0) return true;
+        if (squash !== 0 || squashVel !== 0 || boost !== 0) return true;
+        if (stir !== 0 || stirD !== 0 || scatRelax !== 0) return true;
+        if (Math.abs(arcAng - nearestArcTarget()) > 0.05) return true;
+        return false;
+      }
+
+      function finalizeRest() {
+        const target = light ? 1 : 0;
+        t = target; tVel = 0;
+        visT = target; visVel = 0;
+        commitFlight = false;
+        squash = 0; squashVel = 0; boost = 0;
+        stir = 0; stirD = 0; scatRelax = 0;
+        arcAng = nearestArcTarget();
+      }
+
+      function syncReducedMotion() {
+        const target = light ? 1 : 0;
+        t = target; tVel = 0;
+        visT = target; visVel = 0;
+        squash = 0; squashVel = 0; boost = 0;
+        stir = 0; stirD = 0; scatRelax = 0;
+        commitFlight = false;
+        arcAng = nearestArcTarget();
       }
 
       function frame(ts) {
-        if (dead) return;
-        raf = requestAnimationFrame(frame);
-        const dt = last ? Math.min(0.05, (ts - last) / 1000) : 0.016;
+        if (dead) { raf = 0; return; }
+        raf = 0;
+        if (motion.matches) { syncReducedMotion(); drawFrame(); last = 0; return; }
+        const dt = last ? Math.min(0.05, (ts - last) / 1000) : 1 / 60;
         last = ts;
         step(dt);
+        const active = needsLoop();
+        if (!active) finalizeRest();
         drawFrame();
+        if (active && !dead) {
+          raf = requestAnimationFrame(frame);
+        } else {
+          raf = 0;
+          last = 0;
+        }
+      }
+
+      function ensureLoop(force) {
+        if (dead) return;
+        if (motion.matches && !force) return;
+        if (raf) return;
+        if (!force && !needsLoop()) return;
+        last = 0;
+        raf = requestAnimationFrame(frame);
+      }
+
+      function stopLoop() {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+        last = 0;
+      }
+
+      function onMotionChange() {
+        if (dead) return;
+        if (motion.matches) {
+          syncReducedMotion();
+          stopLoop();
+          drawFrame();
+        } else {
+          drawFrame();
+          ensureLoop(true);
+        }
       }
 
       // ---------- 交互 ----------
       function localPos(e) {
-        const r = container.getBoundingClientRect();
+        const r = hit.getBoundingClientRect();
         return [e.clientX - r.left, e.clientY - r.top];
       }
       function posInHitArea(x, y) {
@@ -884,9 +1347,9 @@
         hit.setAttribute('aria-checked', light ? 'true' : 'false');
         if (changed) {
           applyIcon();
+          live.textContent = light ? cfg.liveLight : cfg.liveDark;
           if (fireChange) {
             if (cfg.onChange) cfg.onChange(light);
-            live.textContent = light ? '已切换到亮色模式' : '已切换到暗色模式';
           }
         }
       }
@@ -909,10 +1372,13 @@
         // 起手绑定弧所在半圆: 暗态起手全程右侧 upBranch, 亮态起手全程顶/左侧 downBranch,
         // 本手势内不再翻转(即使中途提交切态也保持, 直到滑完)
         sweepDir = light ? -1 : 1;
-        squashVel += cfg.pressSquashImpulse;
-        boost = Math.min(1, boost + 0.55);
-        scatRelax = Math.max(scatRelax, 0.55);
+        if (!motion.matches) {
+          squashVel += cfg.pressSquashImpulse;
+          boost = Math.min(1, boost + 0.55);
+          scatRelax = Math.max(scatRelax, 0.55);
+        }
         if (cfg.onPress) cfg.onPress();
+        if (motion.matches) drawFrame(); else ensureLoop();
       }
       function onMove(e) {
         if (!dragging || e.pointerId !== gestureId) return;
@@ -932,6 +1398,7 @@
             // 拖拽中视觉状态实时跟随拖拽进度(背景/弧色/沁光/粒子全部可逆联动)
             visT = nt;
             visVel = 0;
+            if (motion.matches) arcAng = nearestArcTarget();
           }
           // 记录松手前最近一段拖动的方向与时间: 松手时仍在朝目标方向拖则继续完成, 已反向或停下(>60ms未动)则弹回 (对齐 frame_184 拖到 t~0.55 回拖后仍回弹)
           const stepDx = dx - lastDragDx;
@@ -941,6 +1408,7 @@
             lastDragDx = dx;
           }
           if (e.cancelable) e.preventDefault();
+          if (motion.matches) drawFrame(); else ensureLoop();
         }
       }
       function onUp(e) {
@@ -959,44 +1427,71 @@
         } else {
           // 松手时的拖动方向决定去向: 速度按 wall-clock 距最后一次实际移动的时长指数衰减
           // (按住不动 ~120ms 即归零),仍在朝目标方向拖则继续完成;
-          // 停下/回拖松手按带滞后的位置兜底: 亮态拖到 t<0.35 才落暗、暗态拖到 t>0.65 才落亮,
-          // 半途(t 0.35~0.65)停顿松手弹回原态 (对齐 frame_184 拖到 t≈0.55 仍回弹, 拖到底必提交)
+          // 停下/回拖松手按带滞后的位置兜底: commitThreshold±0.15 (默认 0.35/0.65)
           const idleMs = performance.now() - lastDragMoveAt;
           const vEff = dragVel * Math.exp(-idleMs / 45);
+          const lowMark = cfg.commitThreshold - 0.15;
+          const highMark = cfg.commitThreshold + 0.15;
           const targetLight = Math.abs(vEff) >= 2
             ? vEff > 0
-            : (light ? t >= 0.35 : t > 0.65);
+            : (light ? t >= lowMark : t > highMark);
           dragDir = targetLight ? 1 : -1;
           setLightState(targetLight, targetLight !== light);
         }
         if (!cancelled && cfg.onRelease) cfg.onRelease();
         gestureId = null;
+        if (motion.matches) {
+          syncReducedMotion();
+          stopLoop();
+          drawFrame();
+        } else {
+          ensureLoop();
+        }
       }
       function onKeyDown(e) {
+        if (document.activeElement !== hit) return;
         if (e.key === 'Enter' || e.key === ' ') {
           if (!pressing) {
             pressing = true;
             sweepDir = light ? -1 : 1;
-            squashVel += cfg.pressSquashImpulse;
-            boost = Math.min(1, boost + 0.55);
+            if (!motion.matches) {
+              squashVel += cfg.pressSquashImpulse;
+              boost = Math.min(1, boost + 0.55);
+            }
             if (cfg.onPress) cfg.onPress();
           }
           e.preventDefault();
+          if (motion.matches) drawFrame(); else ensureLoop();
         }
       }
       function onKeyUp(e) {
+        if (document.activeElement !== hit) return;
         if (e.key === 'Enter' || e.key === ' ') {
           if (pressing) {
             pressing = false;
             commitFlight = true;
             setLightState(!light, true);
             if (cfg.onRelease) cfg.onRelease();
+            if (motion.matches) {
+              syncReducedMotion();
+              stopLoop();
+              drawFrame();
+            } else {
+              ensureLoop();
+            }
           }
           e.preventDefault();
         }
       }
       function onBlur() {
-        if (dragging || pressing) onUp(null);
+        if (dragging) {
+          onUp(null);
+        } else if (pressing) {
+          pressing = false;
+          if (cfg.onRelease) cfg.onRelease();
+          if (motion.matches) { syncReducedMotion(); stopLoop(); drawFrame(); }
+          else ensureLoop();
+        }
       }
 
       hit.addEventListener('pointerdown', onDown);
@@ -1007,19 +1502,40 @@
       hit.addEventListener('keyup', onKeyUp);
       hit.addEventListener('blur', onBlur);
 
-      const ro = new ResizeObserver(() => layout());
-      ro.observe(container);
+      function addMotionListener() {
+        if (typeof motion.addEventListener === 'function') motion.addEventListener('change', onMotionChange);
+        else if (typeof motion.addListener === 'function') motion.addListener(onMotionChange);
+      }
+      function removeMotionListener() {
+        if (typeof motion.removeEventListener === 'function') motion.removeEventListener('change', onMotionChange);
+        else if (typeof motion.removeListener === 'function') motion.removeListener(onMotionChange);
+      }
+      addMotionListener();
+
+      let ro = null;
+      if (typeof ResizeObserver !== 'undefined') {
+        ro = new ResizeObserver(() => {
+          if (dead) return;
+          layoutRoot();
+          layout();
+          drawFrame();
+          if (motion.matches) stopLoop(); else ensureLoop();
+        });
+        ro.observe(container);
+        ro.observe(root);
+      }
 
       hit.setAttribute('aria-checked', light ? 'true' : 'false');
-      hit.setAttribute('aria-label', cfg.ariaLabel || '明暗模式开关，按下切换亮色与暗色模式');
-
+      applyText();
+      layoutRoot();
       layout();
-      raf = requestAnimationFrame(frame);
+      drawFrame();
+      if (!motion.matches) ensureLoop();
 
       function destroy() {
         if (dead) return;
         dead = true;
-        cancelAnimationFrame(raf);
+        stopLoop();
         hit.removeEventListener('pointerdown', onDown);
         hit.removeEventListener('pointermove', onMove);
         hit.removeEventListener('pointerup', onUp);
@@ -1027,44 +1543,118 @@
         hit.removeEventListener('keydown', onKeyDown);
         hit.removeEventListener('keyup', onKeyUp);
         hit.removeEventListener('blur', onBlur);
-        ro.disconnect();
-        if (gl) {
-          try {
-            const ext = gl.getExtension('WEBGL_lose_context');
-            if (ext) ext.loseContext();
+        removeMotionListener();
+        if (ro) { ro.disconnect(); ro = null; }
+        try {
+          if (gl) {
             for (const sh of shaders) gl.deleteShader(sh);
             if (program) gl.deleteProgram(program);
             if (buffer) gl.deleteBuffer(buffer);
-          } catch (err) { /* noop */ }
-          gl = null;
-        }
-        hit.remove();
-        labelEl.remove();
-        live.remove();
+            const ext = gl.getExtension('WEBGL_lose_context');
+            if (ext) ext.loseContext();
+          }
+        } catch (err) { /* noop */ }
+        gl = null; program = null; buffer = null; shaders = [];
+        if (root.parentNode) root.parentNode.removeChild(root);
+        while (container.firstChild) container.removeChild(container.firstChild);
+        for (const node of saved) container.appendChild(node);
+        saved.length = 0;
+        if (instances.get(container) === handle) instances.delete(container);
       }
 
       function update(next) {
-        const n = next || {};
-        Object.assign(cfg, n);
-        if ('light' in n || 'isLight' in n) {
-          const want = 'light' in n ? !!n.light : !!n.isLight;
-          if (motion.matches) { t = want ? 1 : 0; visT = t; }
-          setLightState(want, false);
+        if (dead) return;
+        const plainNext = isPlain(next) ? next : null;
+        let wantLight = null;
+        if (plainNext) {
+          if (has(plainNext, 'light') && typeof plainNext.light === 'boolean') wantLight = plainNext.light;
+          else if (has(plainNext, 'isLight') && typeof plainNext.isLight === 'boolean') wantLight = plainNext.isLight;
         }
-        if ('ariaLabel' in n && cfg.ariaLabel) hit.setAttribute('aria-label', cfg.ariaLabel);
+        cfg = buildConfig(plainNext, cfg);
+        applyText();
+        if (wantLight !== null) setLightState(wantLight, false);
+        layoutRoot();
+        layout();
+        if (motion.matches) {
+          syncReducedMotion();
+          stopLoop();
+          drawFrame();
+        } else {
+          drawFrame();
+          ensureLoop();
+        }
       }
 
-      return { destroy, update };
+      handle = Object.freeze({
+        destroy: destroy,
+        update: update,
+        getConfig: function () { return cloneConfig(cfg); },
+        getState: function () {
+          return {
+            light: light, t: t, dragging: dragging,
+            reducedMotion: !!motion.matches,
+            width: width, height: height, dpr: dpr,
+            rafActive: !!raf, webgl: !!gl
+          };
+        },
+        resetMetrics: function () {
+          metricFrames = 0; metricSum = 0; metricMax = 0; metricLast = 0;
+        },
+        getMetrics: function () {
+          return {
+            avgMs: metricFrames ? metricSum / metricFrames : 0,
+            maxMs: metricMax,
+            lastMs: metricLast,
+            sumMs: metricSum,
+            frames: metricFrames,
+            rafActive: !!raf,
+            webgl: !!gl
+          };
+        }
+      });
+      return handle;
     }
 
-    window.mountEffect = function (container, config) {
-      return createEffect(container, config);
-    };
+    function standaloneEligible(marker) {
+      if (!marker || !document.body) return false;
+      let allowed = 0;
+      for (let i = 0; i < document.body.children.length; i++) {
+        const ch = document.body.children[i];
+        if (ch === marker) { allowed++; continue; }
+        if (ch.tagName === 'SCRIPT' || ch.tagName === 'STYLE') continue;
+        return false;
+      }
+      return allowed === 1;
+    }
 
-    (function () {
-      const stage = document.querySelector('.effect-stage');
-      if (stage) window.mountEffect(stage, window.EFFECT_CONFIG || {});
-    })();
+    function mountEffect(container, config) {
+      let el = container;
+      if (typeof el === 'string') {
+        let found = null;
+        try { found = document.querySelector(el); } catch (err) { throw new TypeError('mountEffect: invalid selector'); }
+        el = found;
+      }
+      if (!el || el.nodeType !== 1) throw new TypeError('mountEffect: container must be an Element or valid selector');
+      const old = instances.get(el);
+      if (old) {
+        try { old.destroy(); } catch (err) { /* noop */ }
+      }
+      const standalone = el.hasAttribute('data-dada-standalone') && standaloneEligible(el);
+      const inst = createEffect(el, config, standalone);
+      instances.set(el, inst);
+      if (standalone) document.title = inst.getConfig().documentTitle;
+      return inst;
+    }
+
+    window.mountEffect = mountEffect;
+
+    const marker = document.querySelector('[data-dada-standalone]');
+    if (standaloneEligible(marker)) {
+      const h = mountEffect(marker);
+      document.title = h.getConfig().documentTitle;
+      window.__dadaEffectHandle = h;
+    }
+  })();
   </script>
 </body>
 </html>
