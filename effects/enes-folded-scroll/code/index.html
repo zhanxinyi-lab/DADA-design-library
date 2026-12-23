@@ -1,315 +1,1591 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN" data-efe-standalone>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Emoji Picker</title>
+  <title>DADA 游戏道具 / 表情包选择器</title>
   <style>
-    :root {
-      color-scheme: dark;
-      --bg: #111112;
-      --panel: #242426;
-      --text: #f2f2f3;
-      --muted: #96969c;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body {
+    html[data-efe-standalone],
+    html[data-efe-standalone] body {
       width: 100%;
       height: 100%;
+      margin: 0;
       overflow: hidden;
-      background: var(--bg);
-      color: var(--text);
-      font-family: Inter, Helvetica, Arial, system-ui, sans-serif;
+      background: #111112;
+      color: #f2f2f3;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", Inter, Helvetica, Arial, system-ui, sans-serif;
+      -webkit-text-size-adjust: 100%;
     }
-    .wrap {
+    html[data-efe-standalone] .efe-standalone-host {
       width: 100%;
       height: 100%;
+    }
+    .efe-root,
+    .efe-root *,
+    .efe-root *::before,
+    .efe-root *::after {
+      box-sizing: border-box;
+    }
+    .efe-root {
+      --efe-bg: #111112;
+      --efe-panel: #242426;
+      --efe-text: #f2f2f3;
+      --efe-muted: #96969c;
+      --efe-accent: #f2c14e;
+      --efe-highlight: #2f2f33;
+      --efe-border: rgba(255, 255, 255, 0.08);
+      --efe-radius: 17px;
+      --efe-cols: 9;
+      --efe-fold-edge: 48px;
+      --efe-fold-top: linear-gradient(180deg, rgba(0, 0, 0, 0.28), transparent);
+      --efe-fold-bottom: linear-gradient(0deg, rgba(0, 0, 0, 0.74), transparent);
+      --efe-panel-shadow: 0 24px 70px rgba(0, 0, 0, 0.48);
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
       display: grid;
       place-items: center;
-      background: var(--bg);
+      overflow: hidden;
+      background: var(--efe-bg);
+      color: var(--efe-text);
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", Inter, Helvetica, Arial, system-ui, sans-serif;
+      line-height: 1.35;
+      text-align: left;
     }
-    .stage {
-      width: min(420px, 90vw, 72vh);
+    .efe-root.efe-embedded {
+      width: 100%;
+      height: 100%;
+    }
+    .efe-stage {
+      width: min(420px, 92%, 72vh);
       aspect-ratio: 3 / 4;
       perspective: 900px;
       position: relative;
     }
-    .panel {
+    .efe-panel {
       width: 100%;
       height: 100%;
       overflow: hidden;
       display: flex;
       flex-direction: column;
-      border-radius: 17px;
-      background: var(--panel);
-      box-shadow: 0 24px 70px rgba(0, 0, 0, .48);
+      border-radius: var(--efe-radius);
+      background: var(--efe-panel);
+      border: 1px solid var(--efe-border);
+      box-shadow: var(--efe-panel-shadow);
     }
-    .search-row {
-      height: 48px;
-      flex: 0 0 48px;
-      padding: 0 18px;
+    .efe-header {
+      flex: 0 0 auto;
       display: flex;
       align-items: center;
-      border-bottom: 1px solid rgba(255, 255, 255, .07);
+      gap: 9px;
+      padding: 12px 16px 6px;
+      min-width: 0;
     }
-    .search {
+    .efe-brand {
+      flex: 0 0 auto;
+      width: 26px;
+      height: 26px;
+      color: var(--efe-accent);
+      display: grid;
+      place-items: center;
+    }
+    .efe-brand svg { width: 26px; height: 26px; display: block; }
+    .efe-headings {
+      min-width: 0;
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .efe-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--efe-text);
+    }
+    .efe-tagline {
+      margin: 0;
+      font-size: 11px;
+      color: var(--efe-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .efe-search-row {
+      flex: 0 0 42px;
+      height: 42px;
+      padding: 0 12px 0 14px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border-bottom: 1px solid var(--efe-border);
+      min-width: 0;
+    }
+    .efe-search-row:focus-within {
+      border-bottom-color: rgba(255, 255, 255, 0.4);
+    }
+    .efe-search-icon {
+      flex: 0 0 auto;
+      width: 16px;
+      height: 16px;
+      color: var(--efe-muted);
+      display: grid;
+      place-items: center;
+    }
+    .efe-search-icon svg { width: 16px; height: 16px; display: block; }
+    .efe-search {
+      flex: 1 1 auto;
+      min-width: 0;
       width: 100%;
+      height: 32px;
       border: 0;
       outline: 0;
       background: transparent;
-      color: var(--text);
+      color: var(--efe-text);
+      font: inherit;
+      font-size: 14px;
+      padding: 0 2px;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    .efe-search::-webkit-search-cancel-button,
+    .efe-search::-webkit-search-decoration {
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    .efe-search::placeholder { color: var(--efe-muted); opacity: 1; }
+    .efe-search:focus-visible {
+      outline: 2px solid var(--efe-accent);
+      outline-offset: 1px;
+      border-radius: 5px;
+    }
+    .efe-clear {
+      flex: 0 0 auto;
+      width: 26px;
+      height: 26px;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--efe-muted);
       font: inherit;
       font-size: 16px;
+      line-height: 1;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
     }
-    .search::placeholder { color: var(--muted); opacity: 1; }
-    .search:focus-visible {
-      outline: 2px solid rgba(255, 255, 255, .75);
-      outline-offset: 2px;
-      border-radius: 4px;
+    .efe-clear[hidden] { display: none; }
+    .efe-clear:hover { color: var(--efe-text); background: rgba(255, 255, 255, 0.08); }
+    .efe-clear:focus-visible {
+      outline: 2px solid var(--efe-accent);
+      outline-offset: 1px;
     }
-    .search-row:focus-within { border-bottom-color: rgba(255, 255, 255, .42); }
-    .list {
-      flex: 1;
-      overflow: auto;
-      padding: 8px 14px 24px;
+    .efe-list-wrap {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+    }
+    .efe-list {
+      flex: 1 1 auto;
+      min-height: 0;
+      min-width: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 4px 12px 26px;
       container-type: inline-size;
       scrollbar-width: none;
+      -ms-overflow-style: none;
       overscroll-behavior: contain;
+      touch-action: pan-y;
+      -webkit-overflow-scrolling: touch;
       perspective: 900px;
+      outline: none;
     }
-    .list::-webkit-scrollbar { display: none; }
-    .category { margin: 0 0 6px; }
-    .category-label {
-      padding: 7px 2px 3px;
-      color: #b9b9be;
+    .efe-list::-webkit-scrollbar { display: none; }
+    .efe-category { margin: 0 0 6px; }
+    .efe-category-label {
+      margin: 0;
+      padding: 8px 2px 4px;
+      color: var(--efe-muted);
       font-size: 12px;
-      font-weight: 550;
-      letter-spacing: .01em;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .emoji-row {
+    .efe-row {
       display: grid;
-      grid-template-columns: repeat(9, minmax(0, 1fr));
+      grid-template-columns: repeat(var(--efe-cols, 9), minmax(0, 1fr));
+      position: relative;
       transform-origin: center center;
       transform-style: preserve-3d;
       backface-visibility: hidden;
-      will-change: transform, filter;
+      will-change: transform;
     }
-    .emoji {
+    .efe-row::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 8px;
+      background: #000;
+      opacity: var(--efe-dim, 0);
+      pointer-events: none;
+    }
+    .efe-item {
       width: 100%;
-      aspect-ratio: 1;
+      aspect-ratio: 1 / 1;
+      min-width: 0;
       display: grid;
       place-items: center;
       border: 0;
-      border-radius: 9px;
+      border-radius: 8px;
       background: transparent;
-      color: inherit;
-      font-family: inherit;
-      font-size: clamp(15px, 7.1cqi, 28px);
+      color: var(--efe-muted);
+      font: inherit;
       line-height: 1;
+      padding: 0;
       cursor: pointer;
       -webkit-tap-highlight-color: transparent;
+      transition: background-color 0.1s ease, color 0.1s ease;
     }
-    .emoji:hover { background: rgba(255, 255, 255, .09); }
-    .emoji:focus-visible {
-      background: rgba(255, 255, 255, .09);
-      outline: 2px solid rgba(255, 255, 255, .75);
+    .efe-item svg {
+      width: 64%;
+      height: 64%;
+      display: block;
+      pointer-events: none;
+    }
+    .efe-item:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--efe-text);
+    }
+    .efe-item:focus-visible {
+      background: rgba(255, 255, 255, 0.08);
+      outline: 2px solid var(--efe-text);
       outline-offset: -2px;
     }
-    .empty { padding: 22px 2px; color: var(--muted); font-size: 14px; }
-    .fold {
+    .efe-item[aria-pressed="true"] {
+      color: var(--efe-accent);
+      background: rgba(255, 255, 255, 0.1);
+      box-shadow: inset 0 0 0 1.5px var(--efe-accent);
+    }
+    .efe-empty {
+      margin: 0;
+      padding: 22px 2px;
+      color: var(--efe-muted);
+      font-size: 13px;
+      text-align: center;
+      white-space: normal;
+    }
+    .efe-fold {
       position: absolute;
       left: 0;
       right: 0;
       z-index: 2;
       pointer-events: none;
     }
-    .fold.top {
-      top: 48px;
-      height: 34px;
-      background: linear-gradient(180deg, rgba(0, 0, 0, .28), transparent);
+    .efe-fold-top {
+      top: 0;
+      height: min(var(--efe-fold-edge), 34%);
+      background: var(--efe-fold-top);
     }
-    .fold.bottom {
+    .efe-fold-bottom {
       bottom: 0;
-      height: 48px;
-      background: linear-gradient(0deg, rgba(12, 12, 14, .88), transparent);
-      backdrop-filter: blur(1.2px);
+      height: min(var(--efe-fold-edge), 42%);
+      background: var(--efe-fold-bottom);
     }
-    @media (max-width: 360px) {
-      .stage { width: min(calc(100vw - 24px), 72vh); }
-      .search-row { padding: 0 14px; }
-      .list { padding-right: 10px; padding-left: 10px; }
+    .efe-footer {
+      flex: 0 0 auto;
+      border-top: 1px solid var(--efe-border);
+      padding: 7px 14px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .efe-hint,
+    .efe-status {
+      margin: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-height: 14px;
+    }
+    .efe-hint {
+      font-size: 10.5px;
+      color: var(--efe-muted);
+    }
+    .efe-status {
+      font-size: 11px;
+      color: var(--efe-accent);
+    }
+    .efe-root.efe-reduced .efe-row {
+      transform: none !important;
+      will-change: auto;
+    }
+    .efe-root.efe-reduced .efe-row::after { opacity: 0 !important; }
+    .efe-root.efe-reduced .efe-fold { display: none; }
+    .efe-root.efe-reduced .efe-item { transition: none; }
+    .efe-root.efe-reduced .efe-search { scroll-behavior: auto; }
+    @media (max-width: 380px) {
+      .efe-header { padding: 10px 12px 5px; }
+      .efe-title { font-size: 14px; }
+      .efe-search-row { padding: 0 8px 0 10px; }
+      .efe-list { padding: 4px 8px 22px; }
+      .efe-footer { padding: 6px 10px 7px; }
     }
     @media (prefers-reduced-motion: reduce) {
-      .emoji-row { will-change: auto; }
+      .efe-item { transition: none; }
     }
   </style>
 </head>
 <body>
-  <main class="wrap">
-    <section class="stage" aria-label="Emoji picker">
-      <div class="panel">
-        <label class="search-row">
-          <span class="visually-hidden" hidden>Search emoji</span>
-          <input class="search" id="search" type="search" placeholder="Search emoji..." aria-label="Search emoji" autocomplete="off">
-        </label>
-        <div class="list" id="list" aria-label="Emoji results"></div>
-      </div>
-      <div class="fold top" aria-hidden="true"></div>
-      <div class="fold bottom" aria-hidden="true"></div>
-    </section>
-  </main>
+  <div class="efe-standalone-host"></div>
   <script>
-    const GROUPS = [
-      { label: 'Frequently used', items: [
-        ['👍', 'thumbs up'], ['👌', 'ok hand'], ['🙏', 'folded hands'], ['😂', 'face tears of joy laugh'], ['❤️', 'red heart love'], ['👀', 'eyes'], ['✅', 'check mark'], ['🙂', 'slightly smiling face'], ['😀', 'grinning face'],
-        ['😁', 'beaming face'], ['😅', 'grinning face sweat'], ['🤔', 'thinking face'], ['😬', 'grimacing face'], ['⚠️', 'warning'], ['🙁', 'slightly frowning face'], ['❌', 'cross mark'], ['🙌', 'raising hands'], ['🎉', 'party popper celebration']
-      ]},
-      { label: 'Smileys & People', items: [
-        ['😀', 'grinning face'], ['😃', 'grinning face big eyes'], ['😄', 'grinning face smiling eyes'], ['😁', 'beaming face'],
-        ['😆', 'grinning squinting face'], ['😅', 'grinning face sweat'], ['🤣', 'rolling on floor laughing'], ['🙂', 'slightly smiling face'],
-        ['🙃', 'upside down face'], ['😉', 'winking face'], ['😊', 'smiling face blush'], ['😇', 'smiling face halo'],
-        ['🥲', 'smiling face tear'], ['☺️', 'smiling face'], ['😍', 'heart eyes'], ['🤩', 'star struck'],
-        ['😘', 'face blowing kiss'], ['😗', 'kissing face'], ['😚', 'kissing closed eyes'], ['😙', 'kissing smiling eyes'],
-        ['🥰', 'smiling face hearts'], ['😋', 'savoring food'], ['😛', 'face tongue'], ['😜', 'winking face tongue'],
-        ['🤪', 'zany face'], ['😝', 'squinting face tongue'], ['🤑', 'money mouth face'], ['🤗', 'hugging face'],
-        ['🤭', 'face hand over mouth'], ['🫢', 'face open eyes hand over mouth'], ['🫣', 'peeking eye'], ['🤫', 'shushing face'],
-        ['🤔', 'thinking face'], ['🫡', 'saluting face'], ['🤐', 'zipper mouth face'], ['🤨', 'raised eyebrow face'],
-        ['😐', 'neutral face'], ['😑', 'expressionless face'], ['😶', 'face without mouth'], ['🫥', 'dotted line face'],
-        ['😏', 'smirking face'], ['😒', 'unamused face'], ['🙄', 'rolling eyes'], ['😬', 'grimacing face'],
-        ['😮‍💨', 'face exhaling'], ['🤥', 'lying face'], ['🫨', 'shaking face'], ['😌', 'relieved face'],
-        ['😔', 'pensive face'], ['🥺', 'pleading face'], ['😢', 'crying face'], ['😭', 'loudly crying face'],
-        ['😤', 'face steam nose'], ['😠', 'angry face'], ['😡', 'enraged face'], ['🤯', 'exploding head'],
-        ['🥳', 'partying face'], ['😱', 'face screaming fear'], ['😴', 'sleeping face'], ['🤤', 'drooling face'],
-        ['👋', 'waving hand'], ['🤚', 'raised back of hand'], ['🖐️', 'hand fingers splayed'], ['✋', 'raised hand'],
-        ['🖖', 'vulcan salute'], ['👌', 'ok hand'], ['🤌', 'pinched fingers'], ['🤏', 'pinching hand'],
-        ['✌️', 'victory hand'], ['🤞', 'crossed fingers'], ['🫰', 'hand with index finger thumb crossed'], ['🤟', 'love you gesture'],
-        ['🤘', 'sign of the horns'], ['🤙', 'call me hand'], ['👈', 'backhand index pointing left'], ['👉', 'backhand index pointing right'],
-        ['👆', 'backhand index pointing up'], ['👇', 'backhand index pointing down'], ['☝️', 'index pointing up'], ['👍', 'thumbs up'],
-        ['👎', 'thumbs down'], ['✊', 'raised fist'], ['👊', 'oncoming fist'], ['👏', 'clapping hands'],
-        ['🙌', 'raising hands'], ['👐', 'open hands'], ['🤲', 'palms up together'], ['🤝', 'handshake'],
-        ['🙏', 'folded hands'], ['💅', 'nail polish'], ['💪', 'flexed biceps'], ['🦾', 'mechanical arm']
-      ]},
-      { label: 'Animals & Nature', items: [
-        ['🐵', 'monkey face'], ['🐶', 'dog face'], ['🐱', 'cat face'], ['🐭', 'mouse face'], ['🐹', 'hamster'], ['🐰', 'rabbit face'],
-        ['🦊', 'fox'], ['🐻', 'bear'], ['🐼', 'panda'], ['🐨', 'koala'], ['🐯', 'tiger face'], ['🦁', 'lion'],
-        ['🐮', 'cow face'], ['🐷', 'pig face'], ['🐸', 'frog'], ['🐵', 'monkey'], ['🙈', 'see no evil monkey'], ['🙉', 'hear no evil monkey'],
-        ['🙊', 'speak no evil monkey'], ['🐔', 'chicken'], ['🐧', 'penguin'], ['🐦', 'bird'], ['🐤', 'baby chick'], ['🦆', 'duck'],
-        ['🦅', 'eagle'], ['🦉', 'owl'], ['🦇', 'bat'], ['🐺', 'wolf'], ['🐗', 'boar'], ['🐴', 'horse face'],
-        ['🦄', 'unicorn'], ['🐝', 'honeybee'], ['🪱', 'worm'], ['🦋', 'butterfly'], ['🐌', 'snail'], ['🐞', 'lady beetle'],
-        ['🐜', 'ant'], ['🪰', 'fly'], ['🕷️', 'spider'], ['🦂', 'scorpion'], ['🐢', 'turtle'], ['🐍', 'snake'],
-        ['🦎', 'lizard'], ['🦖', 't-rex'], ['🐙', 'octopus'], ['🦑', 'squid'], ['🦀', 'crab'], ['🐠', 'tropical fish'],
-        ['🐬', 'dolphin'], ['🐳', 'spouting whale'], ['🦈', 'shark'], ['🌵', 'cactus'], ['🌲', 'evergreen tree'], ['🌴', 'palm tree'],
-        ['🌱', 'seedling'], ['🌷', 'tulip'], ['🌹', 'rose'], ['🌻', 'sunflower'], ['🌼', 'blossom'], ['🍀', 'four leaf clover'],
-        ['🍁', 'maple leaf'], ['🍂', 'fallen leaf'], ['🍄', 'mushroom'], ['🌾', 'sheaf of rice'], ['🌍', 'globe europe africa'], ['🌙', 'crescent moon']
-      ]},
-      { label: 'Food & Drink', items: [
-        ['🍎', 'red apple'], ['🍐', 'pear'], ['🍊', 'tangerine'], ['🍋', 'lemon'], ['🍌', 'banana'], ['🍉', 'watermelon'],
-        ['🍇', 'grapes'], ['🍓', 'strawberry'], ['🫐', 'blueberries'], ['🍒', 'cherries'], ['🍑', 'peach'], ['🥭', 'mango'],
-        ['🍍', 'pineapple'], ['🥥', 'coconut'], ['🥝', 'kiwi fruit'], ['🍅', 'tomato'], ['🥑', 'avocado'], ['🍆', 'eggplant'],
-        ['🥕', 'carrot'], ['🌽', 'ear of corn'], ['🌶️', 'hot pepper'], ['🥒', 'cucumber'], ['🥬', 'leafy green'], ['🥦', 'broccoli'],
-        ['🍔', 'hamburger'], ['🍟', 'french fries'], ['🍕', 'pizza'], ['🌭', 'hot dog'], ['🍿', 'popcorn'], ['🧋', 'bubble tea'],
-        ['☕', 'hot beverage coffee'], ['🍵', 'teacup'], ['🥤', 'cup with straw'], ['🍰', 'shortcake'], ['🍩', 'doughnut'], ['🍪', 'cookie']
-      ]},
-      { label: 'Travel & Places', items: [
-        ['🚗', 'automobile car'], ['🚕', 'taxi'], ['🚌', 'bus'], ['🚎', 'trolleybus'], ['🏎️', 'racing car'], ['🚓', 'police car'],
-        ['🚑', 'ambulance'], ['🚒', 'fire engine'], ['🚲', 'bicycle'], ['🛵', 'motor scooter'], ['✈️', 'airplane'], ['🚀', 'rocket'],
-        ['🛸', 'flying saucer'], ['🚁', 'helicopter'], ['⛵', 'sailboat'], ['🚢', 'ship'], ['🚂', 'locomotive'], ['🚆', 'train'],
-        ['🏠', 'house'], ['🏡', 'house garden'], ['🏢', 'office building'], ['🏰', 'castle'], ['🗼', 'tokyo tower'], ['⛲', 'fountain'],
-        ['🏖️', 'beach umbrella'], ['🏝️', 'desert island'], ['🌋', 'volcano'], ['⛰️', 'mountain'], ['🌇', 'sunset city'], ['🌃', 'night stars']
-      ]}
-    ];
+  (function () {
+    "use strict";
 
-    (function () {
-      const list = document.getElementById('list');
-      const search = document.getElementById('search');
-      const columns = 9;
-      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var MAX_CONTROL = /[\u0000-\u001F\u007F-\u009F]/;
+    var ANGLE = /[<>]/;
+    var HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+
+    var LIMITS = {
+      pageTitle: 60,
+      panelTitle: 40,
+      tagline: 60,
+      searchPlaceholder: 50,
+      searchAriaLabel: 40,
+      clearAriaLabel: 24,
+      listAriaLabel: 40,
+      emptyText: 80,
+      hintText: 80,
+      statusReadyText: 60,
+      selectedTemplate: 80,
+      categoryName: 24,
+      itemName: 24,
+      itemKeywords: 80
+    };
+
+    function hasOwn(obj, key) {
+      return Object.prototype.hasOwnProperty.call(obj, key);
+    }
+
+    function isPlainObject(v) {
+      if (v === null || typeof v !== "object" || Array.isArray(v)) return false;
+      var proto = Object.getPrototypeOf(v);
+      return proto === Object.prototype || proto === null;
+    }
+
+    function readOwn(obj, key) {
+      if (!isPlainObject(obj) || !hasOwn(obj, key)) return { has: false, value: undefined };
+      try { return { has: true, value: obj[key] }; }
+      catch (err) { return { has: true, value: undefined }; }
+    }
+
+    function validString(v, maxLen) {
+      if (typeof v !== "string") return null;
+      var s = v.trim();
+      if (!s || s.length > maxLen) return null;
+      if (MAX_CONTROL.test(s) || ANGLE.test(s)) return null;
+      return s;
+    }
+
+    function validColor(v) {
+      if (typeof v !== "string") return null;
+      var s = v.trim();
+      return HEX_COLOR.test(s) ? s : null;
+    }
+
+    function validNumber(v, min, max, fallback) {
+      if (typeof v !== "number" || !isFinite(v)) return fallback;
+      if (v < min || v > max) return fallback;
+      return v;
+    }
+
+    function validInt(v, min, max, fallback) {
+      if (typeof v !== "number" || !isFinite(v) || Math.floor(v) !== v) return fallback;
+      if (v < min || v > max) return fallback;
+      return v;
+    }
+
+    function validBool(v, fallback) {
+      return typeof v === "boolean" ? v : fallback;
+    }
+
+    function pandaBase(svg, expression) {
+      function add(tag, attrs) {
+        var node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+        for (var k in attrs) {
+          if (hasOwn(attrs, k)) node.setAttribute(k, attrs[k]);
+        }
+        svg.appendChild(node);
+        return node;
+      }
+      add("circle", { cx: 19, cy: 20, r: 9, fill: "currentColor" });
+      add("circle", { cx: 45, cy: 20, r: 9, fill: "currentColor" });
+      add("ellipse", { cx: 32, cy: 35, rx: 21, ry: 19, fill: "none", stroke: "currentColor", "stroke-width": 3.4 });
+      add("ellipse", { cx: 23, cy: 32, rx: 6.5, ry: 8, fill: "currentColor", transform: "rotate(-18 23 32)" });
+      add("ellipse", { cx: 41, cy: 32, rx: 6.5, ry: 8, fill: "currentColor", transform: "rotate(18 41 32)" });
+      if (expression === "happy" || expression === "laugh" || expression === "cheer") {
+        add("path", { d: "M22 44 Q32 55 42 44", fill: "none", stroke: "currentColor", "stroke-width": 3.4, "stroke-linecap": "round" });
+      } else if (expression === "sad") {
+        add("path", { d: "M24 48 Q32 41 40 48", fill: "none", stroke: "currentColor", "stroke-width": 3.4, "stroke-linecap": "round" });
+      } else if (expression === "surprise") {
+        add("circle", { cx: 32, cy: 46, r: 4, fill: "none", stroke: "currentColor", "stroke-width": 3.2 });
+      } else if (expression === "sleep") {
+        add("path", { d: "M27 46 Q32 43 37 46", fill: "none", stroke: "currentColor", "stroke-width": 3.2, "stroke-linecap": "round" });
+        add("path", { d: "M45 16 h7 l-7 9 h7", fill: "none", stroke: "currentColor", "stroke-width": 2.6, "stroke-linecap": "round", "stroke-linejoin": "round" });
+      } else if (expression === "angry") {
+        add("path", { d: "M22 40 L28 43 L22 46", fill: "none", stroke: "currentColor", "stroke-width": 3.2, "stroke-linecap": "round" });
+        add("path", { d: "M42 40 L36 43 L42 46", fill: "none", stroke: "currentColor", "stroke-width": 3.2, "stroke-linecap": "round" });
+      } else if (expression === "wink") {
+        add("path", { d: "M22 30 L28 33 L22 36", fill: "none", stroke: "#242426", "stroke-width": 2.4, "stroke-linecap": "round" });
+        add("path", { d: "M26 46 Q32 50 38 45", fill: "none", stroke: "currentColor", "stroke-width": 3.2, "stroke-linecap": "round" });
+      } else if (expression === "shy") {
+        add("path", { d: "M27 46 Q32 49 37 46", fill: "none", stroke: "currentColor", "stroke-width": 3.2, "stroke-linecap": "round" });
+        add("path", { d: "M15 40 h6 M43 40 h6", fill: "none", stroke: "currentColor", "stroke-width": 2.6, "stroke-linecap": "round" });
+      } else if (expression === "heart") {
+        add("path", { d: "M32 53 c-9 -5 -13 -11 -13 -16 a7 7 0 0 1 13 -4 a7 7 0 0 1 13 4 c0 5 -4 11 -13 16z", fill: "currentColor" });
+      } else {
+        add("path", { d: "M27 45 Q32 49 37 45", fill: "none", stroke: "currentColor", "stroke-width": 3.2, "stroke-linecap": "round" });
+      }
+      if (expression === "confused") {
+        add("path", { d: "M41 22 q4 -4 8 0", fill: "none", stroke: "currentColor", "stroke-width": 2.6, "stroke-linecap": "round" });
+      }
+    }
+
+    function buildIconSvg(svg, key) {
+      function add(tag, attrs) {
+        var node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+        for (var k in attrs) {
+          if (hasOwn(attrs, k)) node.setAttribute(k, attrs[k]);
+        }
+        svg.appendChild(node);
+        return node;
+      }
+      function stroke(d) {
+        add("path", { d: d, fill: "none", stroke: "currentColor", "stroke-width": 3.4, "stroke-linecap": "round", "stroke-linejoin": "round" });
+      }
+      function circle(cx, cy, r, fill) {
+        add("circle", { cx: cx, cy: cy, r: r, fill: fill ? "currentColor" : "none", stroke: "currentColor", "stroke-width": fill ? 0 : 3.2 });
+      }
+      switch (key) {
+        case "leaf":
+          stroke("M12 50 C14 26 30 12 52 12 C50 34 36 50 12 50 Z");
+          stroke("M18 44 C26 34 34 26 44 20");
+          break;
+        case "paw":
+          circle(32, 42, 10, true);
+          circle(18, 29, 5, true);
+          circle(27, 20, 5, true);
+          circle(38, 20, 5, true);
+          circle(47, 29, 5, true);
+          break;
+        case "compass":
+          circle(32, 32, 22, false);
+          add("path", { d: "M40 24 L35 35 L24 40 L29 29 Z", fill: "currentColor" });
+          break;
+        case "map":
+          stroke("M10 16 L24 12 L40 18 L54 12 L54 48 L40 52 L24 46 L10 50 Z");
+          stroke("M24 12 L24 46 M40 18 L40 52");
+          break;
+        case "bamboo":
+          stroke("M25 54 L25 10 M39 54 L39 10");
+          stroke("M20 20 L30 20 M20 34 L30 34 M20 46 L30 46");
+          stroke("M34 26 L44 26 M34 40 L44 40");
+          stroke("M39 18 C47 14 52 16 55 20");
+          break;
+        case "coin":
+          circle(32, 32, 21, false);
+          add("rect", { x: 27, y: 27, width: 10, height: 10, fill: "none", stroke: "currentColor", "stroke-width": 3 });
+          break;
+        case "fan":
+          stroke("M32 54 L32 34");
+          stroke("M32 32 A22 22 0 0 1 54 14 L32 32 Z");
+          stroke("M32 32 L10 14 A22 22 0 0 1 32 32");
+          break;
+        case "jade":
+          stroke("M22 12 L42 12 L52 28 L42 52 L22 52 L12 28 Z");
+          stroke("M32 22 L32 42 M24 32 L40 32");
+          break;
+        case "lantern":
+          add("rect", { x: 22, y: 16, width: 20, height: 28, rx: 9, fill: "none", stroke: "currentColor", "stroke-width": 3.4 });
+          stroke("M18 16 L22 16 M42 16 L46 16 M18 44 L22 44 M42 44 L46 44");
+          stroke("M32 10 L32 16 M32 44 L32 54 M26 54 L38 54");
+          break;
+        case "rice":
+          stroke("M32 12 C46 20 50 34 44 44 C38 54 26 54 20 44 C14 34 18 20 32 12 Z");
+          stroke("M24 42 C28 36 36 36 40 42");
+          break;
+        case "potion":
+          stroke("M24 12 L40 12 M28 12 L28 24 L17 42 A16 16 0 0 0 47 42 L36 24 L36 12");
+          stroke("M21 38 Q32 46 43 38");
+          break;
+        case "backpack":
+          add("rect", { x: 16, y: 20, width: 32, height: 32, rx: 10, fill: "none", stroke: "currentColor", "stroke-width": 3.4 });
+          stroke("M22 20 A10 10 0 0 1 42 20");
+          stroke("M20 36 L44 36 M20 44 L44 44");
+          break;
+        case "rune":
+          add("rect", { x: 17, y: 10, width: 30, height: 44, rx: 5, fill: "none", stroke: "currentColor", "stroke-width": 3.4 });
+          stroke("M32 18 L32 46 M24 28 L40 28 M24 38 L40 38");
+          break;
+        case "salve":
+          stroke("M18 28 L46 28 L46 50 L18 50 Z");
+          stroke("M22 14 L42 14 L42 28 L22 28 Z");
+          stroke("M32 22 L32 38 M24 38 L40 38");
+          break;
+        case "bell":
+          stroke("M32 10 L32 16 M16 44 C18 26 22 20 32 16 C42 20 46 26 48 44 Z");
+          circle(32, 50, 5, false);
+          break;
+        case "firecracker":
+          stroke("M32 10 L32 24");
+          add("rect", { x: 24, y: 24, width: 16, height: 30, rx: 4, fill: "none", stroke: "currentColor", "stroke-width": 3.4 });
+          stroke("M18 14 L24 20 M46 14 L40 20 M12 24 L18 26 M52 24 L46 26");
+          break;
+        case "mask":
+          stroke("M14 20 C24 14 40 14 50 20 C50 38 42 52 32 54 C22 52 14 38 14 20 Z");
+          stroke("M21 28 C25 24 29 26 29 30 C29 34 24 36 21 32 Z");
+          stroke("M43 28 C39 24 35 26 35 30 C35 34 40 36 43 32 Z");
+          stroke("M26 42 Q32 46 38 42");
+          break;
+        case "confetti":
+          stroke("M14 50 L26 22 L44 38 L18 54 Z");
+          circle(44, 16, 3, true);
+          circle(52, 30, 3, true);
+          circle(14, 18, 3, true);
+          stroke("M34 12 L40 10 M50 46 L54 52");
+          break;
+        case "heart":
+          add("path", { d: "M32 54 C18 44 10 36 10 26 A11 11 0 0 1 32 20 A11 11 0 0 1 54 26 C54 36 46 44 32 54 Z", fill: "currentColor" });
+          break;
+        case "star":
+          add("path", { d: "M32 8 L39 25 L57 27 L43 39 L47 57 L32 48 L17 57 L21 39 L7 27 L25 25 Z", fill: "none", stroke: "currentColor", "stroke-width": 3.2, "stroke-linejoin": "round" });
+          break;
+        case "staff":
+          stroke("M14 54 L46 12");
+          stroke("M46 12 C52 8 56 12 54 18");
+          circle(20, 44, 4, false);
+          break;
+        case "torch":
+          stroke("M26 54 L30 32 M38 54 L34 32");
+          add("path", { d: "M32 10 C42 18 42 26 32 32 C22 26 22 18 32 10 Z", fill: "currentColor" });
+          break;
+        case "key":
+          circle(22, 24, 10, false);
+          stroke("M29 31 L50 52 M42 44 L48 38 M47 49 L53 43");
+          break;
+        case "crystal":
+          stroke("M32 8 L50 24 L44 52 L20 52 L14 24 Z");
+          stroke("M14 24 L32 32 L50 24 M32 32 L32 52");
+          break;
+        case "mushroom":
+          stroke("M12 32 C14 16 28 10 32 10 C36 10 50 16 52 32 Z");
+          stroke("M26 32 L24 52 L40 52 L38 32");
+          circle(23, 23, 3, true);
+          circle(39, 25, 2.5, true);
+          break;
+        case "sword":
+          stroke("M14 50 L44 14 L50 10 L48 20 L20 54 Z");
+          stroke("M14 38 L26 50 M10 54 L18 46");
+          break;
+        case "shield":
+          stroke("M32 8 C40 14 48 15 52 16 C52 36 44 50 32 56 C20 50 12 36 12 16 C16 15 24 14 32 8 Z");
+          stroke("M22 32 L29 39 L43 25");
+          break;
+        case "feather":
+          stroke("M14 52 C16 30 30 14 52 10 C50 32 36 48 14 52 Z");
+          stroke("M18 48 L42 22");
+          break;
+        case "tent":
+          stroke("M8 50 L32 12 L56 50 Z");
+          stroke("M26 50 L32 32 L38 50");
+          break;
+        case "home":
+          stroke("M8 30 L32 10 L56 30");
+          stroke("M14 30 L14 52 L50 52 L50 30");
+          add("rect", { x: 27, y: 38, width: 10, height: 14, fill: "none", stroke: "currentColor", "stroke-width": 3 });
+          break;
+        case "bridge":
+          stroke("M8 40 C20 24 44 24 56 40");
+          stroke("M8 40 L8 52 M56 40 L56 52 M20 30 L20 52 M32 26 L32 52 M44 30 L44 52");
+          break;
+        case "firefly":
+          circle(32, 34, 6, true);
+          add("ellipse", { cx: 22, cy: 26, rx: 10, ry: 5, fill: "none", stroke: "currentColor", "stroke-width": 2.8, transform: "rotate(-28 22 26)" });
+          add("ellipse", { cx: 42, cy: 26, rx: 10, ry: 5, fill: "none", stroke: "currentColor", "stroke-width": 2.8, transform: "rotate(28 42 26)" });
+          stroke("M32 40 L32 48");
+          break;
+        case "hook":
+          stroke("M32 10 L32 38");
+          stroke("M32 38 C32 52 46 54 48 42");
+          stroke("M48 42 L42 44");
+          break;
+        case "cloak":
+          stroke("M32 10 C44 18 48 30 46 54 L18 54 C16 30 20 18 32 10 Z");
+          stroke("M32 20 L32 54");
+          break;
+        case "magnet":
+          stroke("M16 12 L16 34 C16 46 24 52 32 52 C40 52 48 46 48 34 L48 12 L38 12 L38 34 C38 40 36 42 32 42 C28 42 26 40 26 34 L26 12 Z");
+          break;
+        case "rope":
+          stroke("M14 16 C40 16 18 32 44 32 C52 32 50 48 30 48 C18 48 12 42 18 36");
+          break;
+        case "mountain":
+          stroke("M6 52 L24 20 L36 38 L44 26 L58 52 Z");
+          stroke("M18 32 L24 38 L30 30");
+          break;
+        case "search":
+          circle(27, 27, 15, false);
+          stroke("M38 38 L52 52");
+          break;
+        default:
+          stroke("M32 10 L40 26 L56 32 L40 38 L32 54 L24 38 L8 32 L24 26 Z");
+          break;
+      }
+    }
+
+    var FACE_KEYS = {
+      faceHappy: "happy",
+      faceChew: "happy",
+      faceSurprise: "surprise",
+      faceSad: "sad",
+      faceWink: "wink",
+      faceCheer: "cheer",
+      faceSleep: "sleep",
+      faceAngry: "angry",
+      faceLaugh: "laugh",
+      faceThink: "confused",
+      faceShy: "shy",
+      faceHeart: "heart",
+      faceConfused: "confused"
+    };
+
+    var ICONS = {
+      leaf: 1, paw: 1, compass: 1, map: 1, bamboo: 1, coin: 1, fan: 1, jade: 1, lantern: 1,
+      rice: 1, potion: 1, backpack: 1, rune: 1, salve: 1, bell: 1, firecracker: 1, mask: 1,
+      confetti: 1, heart: 1, star: 1, staff: 1, torch: 1, key: 1, crystal: 1, mushroom: 1,
+      sword: 1, shield: 1, feather: 1, tent: 1, home: 1, bridge: 1, firefly: 1, hook: 1,
+      cloak: 1, magnet: 1, rope: 1, mountain: 1, search: 1
+    };
+
+    function iconExists(key) {
+      return typeof key === "string" && (hasOwn(ICONS, key) || hasOwn(FACE_KEYS, key));
+    }
+
+    function buildIcon(key, extraClass) {
+      var safeKey = iconExists(key) ? key : "star";
+      var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 64 64");
+      svg.setAttribute("aria-hidden", "true");
+      svg.setAttribute("focusable", "false");
+      if (extraClass) svg.setAttribute("class", extraClass);
+      if (hasOwn(FACE_KEYS, safeKey)) pandaBase(svg, FACE_KEYS[safeKey]);
+      else buildIconSvg(svg, safeKey);
+      return svg;
+    }
+
+    function item(name, icon, keywords) {
+      return { name: name, icon: icon, keywords: keywords || "" };
+    }
+
+    function defaultCategories() {
+      return [
+        { name: "常用道具", items: [
+          item("竹叶铃", "bell", "竹叶 铃铛 常用"), item("熊猫爪印", "paw", "爪印 徽章 熊猫 常用"),
+          item("探索罗盘", "compass", "罗盘 方向 探索"), item("藏宝图卷", "map", "地图 藏宝 卷轴"),
+          item("元气竹筒", "bamboo", "竹筒 元气 竹子"), item("幸运铜钱", "coin", "铜钱 幸运 金币"),
+          item("墨竹折扇", "fan", "折扇 墨竹 扇子"), item("月光玉佩", "jade", "玉佩 月光 宝石"),
+          item("星星灯笼", "lantern", "灯笼 星星 照明"), item("熊猫饭团", "rice", "饭团 熊猫 食物"),
+          item("秘制竹露", "potion", "竹露 药水 回复"), item("冒险背包", "backpack", "背包 冒险 行囊"),
+          item("传送符咒", "rune", "符咒 传送 法术"), item("治愈药膏", "salve", "药膏 治愈 回复"),
+          item("警报铜铃", "bell", "铜铃 警报 提醒"), item("闪光爆竹", "firecracker", "爆竹 闪光 庆祝"),
+          item("熊猫面具", "mask", "面具 熊猫 装扮"), item("彩带礼花", "confetti", "彩带 礼花 庆祝"),
+          item("点赞爪爪", "paw", "点赞 爪爪 鼓励"), item("抱竹啃啃", "bamboo", "抱竹 啃啃 熊猫"),
+          item("开心滚滚", "faceHappy", "开心 滚滚 熊猫"), item("加油打气", "faceCheer", "加油 打气 熊猫"),
+          item("委屈巴巴", "faceSad", "委屈 难过 熊猫"), item("惊讶瞪眼", "faceSurprise", "惊讶 瞪眼 熊猫"),
+          item("眨眼卖萌", "faceWink", "眨眼 卖萌 熊猫"), item("思考竹叶", "faceThink", "思考 竹叶 熊猫"),
+          item("送心爱心", "faceHeart", "送心 爱心 喜欢")
+        ]},
+        { name: "熊猫表情", items: [
+          item("开心滚滚", "faceHappy", "开心 滚滚 笑脸"), item("挥手打招呼", "paw", "挥手 打招呼 你好"),
+          item("抱竹啃啃", "faceChew", "抱竹 啃啃 吃货"), item("惊讶瞪眼", "faceSurprise", "惊讶 瞪眼 震惊"),
+          item("委屈巴巴", "faceSad", "委屈 难过 哭"), item("眨眼卖萌", "faceWink", "眨眼 卖萌 调皮"),
+          item("加油打气", "faceCheer", "加油 打气 鼓励"), item("困困打盹", "faceSleep", "困困 打盹 睡觉"),
+          item("生气鼓腮", "faceAngry", "生气 鼓腮 愤怒"), item("点赞爪爪", "paw", "点赞 爪爪 好耶"),
+          item("笑哭打滚", "faceLaugh", "笑哭 打滚 开心"), item("思考竹叶", "faceThink", "思考 竹叶 疑惑"),
+          item("害羞捂脸", "faceShy", "害羞 捂脸 不好意思"), item("欢呼跳跃", "faceCheer", "欢呼 跳跃 庆祝"),
+          item("送心爱心", "faceHeart", "送心 爱心 比心"), item("疑惑歪头", "faceConfused", "疑惑 歪头 问号"),
+          item("加油握拳", "paw", "加油 握拳 冲"), item("睡觉呼噜", "faceSleep", "睡觉 呼噜 晚安"),
+          item("探头偷看", "faceWink", "探头 偷看 暗中观察"), item("鼓掌欢迎", "paw", "鼓掌 欢迎 拍手"),
+          item("叹气无奈", "faceSad", "叹气 无奈 摊手"), item("得意叉腰", "faceHappy", "得意 叉腰 骄傲"),
+          item("震惊石化", "faceSurprise", "震惊 石化 呆住"), item("拜托拜托", "faceShy", "拜托 请求 谢谢"),
+          item("比心手势", "faceHeart", "比心 手势 爱心"), item("打滚撒娇", "faceLaugh", "打滚 撒娇 可爱"),
+          item("元气满满", "faceHappy", "元气 满满 活力")
+        ]},
+        { name: "冒险装备", items: [
+          item("青竹长杖", "staff", "竹杖 长杖 探索"), item("攀岩钩爪", "hook", "钩爪 攀岩 工具"),
+          item("夜视灯笼", "lantern", "夜视 灯笼 照明"), item("方向罗盘", "compass", "罗盘 方向 导航"),
+          item("手绘地图", "map", "地图 手绘 路线"), item("观星望远镜", "compass", "望远镜 观星 远望"),
+          item("防水斗篷", "cloak", "斗篷 防水 雨衣"), item("轻羽靴", "feather", "羽靴 轻盈 速度"),
+          item("静音铃铛", "bell", "铃铛 静音 潜行"), item("万能钥匙", "key", "钥匙 万能 开锁"),
+          item("吸铁磁石", "magnet", "磁石 吸铁 解谜"), item("探测水晶", "crystal", "水晶 探测 能量"),
+          item("攀岩绳索", "rope", "绳索 攀岩 绳子"), item("火折子", "torch", "火折子 火把 照明"),
+          item("干粮袋", "backpack", "干粮 袋子 补给"), item("营地帐篷", "tent", "帐篷 营地 休息"),
+          item("折叠水壶", "potion", "水壶 折叠 喝水"), item("荧光蘑菇", "mushroom", "蘑菇 荧光 采集"),
+          item("暖身药膏", "salve", "药膏 暖身 恢复"), item("护身符咒", "rune", "符咒 护身 平安"),
+          item("雪山斗篷", "cloak", "斗篷 雪山 保暖"), item("竹叶飞镖", "fan", "飞镖 竹叶 投掷"),
+          item("回声铜铃", "bell", "铜铃 回声 探路"), item("星图卷轴", "map", "星图 卷轴 观测"),
+          item("古树罗盘", "compass", "古树 罗盘 指引"), item("竹筒火把", "torch", "竹筒 火把 驱暗"),
+          item("便携吊床", "tent", "吊床 便携 休息")
+        ]},
+        { name: "战斗道具", items: [
+          item("青竹剑", "sword", "竹剑 武器 近战"), item("护心铜镜", "shield", "铜镜 护心 防御"),
+          item("熊猫圆盾", "shield", "圆盾 防御 熊猫"), item("回旋竹镖", "fan", "竹镖 回旋 投掷"),
+          item("爆裂坚果", "firecracker", "坚果 爆裂 炸弹"), item("冰霜竹叶", "leaf", "冰霜 竹叶 减速"),
+          item("雷光符石", "crystal", "雷光 符石 雷电"), item("风铃符咒", "rune", "风铃 符咒 风"),
+          item("铁爪护手", "paw", "爪套 护手 近战"), item("治愈竹露", "potion", "竹露 治愈 回复"),
+          item("隐身斗篷", "cloak", "斗篷 隐身 潜行"), item("反弹铜镜", "shield", "铜镜 反弹 防御"),
+          item("火焰灯笼", "lantern", "灯笼 火焰 燃烧"), item("减速藤蔓", "leaf", "藤蔓 减速 控制"),
+          item("破甲竹枪", "staff", "竹枪 破甲 长柄"), item("迅捷羽饰", "feather", "羽饰 迅捷 速度"),
+          item("守护玉佩", "jade", "玉佩 守护 护盾"), item("复活竹笋", "leaf", "竹笋 复活 恢复"),
+          item("辣椒爆弹", "firecracker", "辣椒 爆弹 火焰"), item("烟雾竹筒", "bamboo", "烟雾 竹筒 隐身"),
+          item("熊猫铁拳", "paw", "铁拳 近战 力量"), item("寒冰护盾", "shield", "护盾 寒冰 防御"),
+          item("烈焰令牌", "rune", "令牌 烈焰 火焰"), item("旋风竹扇", "fan", "竹扇 旋风 风"),
+          item("电光飞镖", "feather", "飞镖 电光 迅捷"), item("月光护符", "jade", "护符 月光 守护"),
+          item("竹叶护甲", "shield", "护甲 竹叶 防御")
+        ]},
+        { name: "竹林场景与伙伴", items: [
+          item("竹林小径", "leaf", "竹林 小径 场景"), item("雪山温泉", "mountain", "雪山 温泉 场景"),
+          item("熊猫村落", "home", "村落 熊猫 家园"), item("竹桥", "bridge", "竹桥 过河 场景"),
+          item("灯笼高塔", "lantern", "灯笼 高塔 建筑"), item("藏宝洞", "map", "藏宝 洞穴 探索"),
+          item("云上茶馆", "home", "茶馆 云上 建筑"), item("石像守卫", "mask", "石像 守卫 雕像"),
+          item("小熊猫伙伴", "paw", "小熊猫 伙伴 朋友"), item("白鹤信使", "feather", "白鹤 信使 送信"),
+          item("萤火虫群", "firefly", "萤火虫 光点 夜晚"), item("竹筏", "bridge", "竹筏 渡河 漂流"),
+          item("药草园", "leaf", "药草 花园 采集"), item("星空营地", "tent", "星空 营地 露营"),
+          item("雨夜屋檐", "home", "雨夜 屋檐 躲雨"), item("古树神龛", "rune", "古树 神龛 祈福"),
+          item("溪边石阶", "mountain", "溪边 石阶 小路"), item("冬日暖炉", "torch", "冬日 暖炉 取暖"),
+          item("晨雾竹林", "bamboo", "晨雾 竹林 清晨"), item("月下竹影", "bamboo", "月下 竹影 夜晚"),
+          item("熊猫学堂", "home", "熊猫 学堂 学习"), item("熊猫邮局", "map", "熊猫 邮局 寄信"),
+          item("竹林集市", "coin", "竹林 集市 交易"), item("山间吊桥", "bridge", "山间 吊桥 冒险"),
+          item("温泉旅馆", "potion", "温泉 旅馆 休息"), item("守护神树", "leaf", "守护 神树 古老"),
+          item("秘密基地", "tent", "秘密 基地 集结")
+        ]}
+      ];
+    }
+
+    var DEFAULTS = {
+      pageTitle: "DADA 游戏道具 / 表情包选择器",
+      panelTitle: "DADA 道具与表情包",
+      tagline: "熊猫世界 · 今日出场装备与表情",
+      searchPlaceholder: "搜索道具或熊猫表情...",
+      searchAriaLabel: "搜索游戏道具或表情包",
+      clearAriaLabel: "清空搜索",
+      listAriaLabel: "游戏道具与表情包列表",
+      emptyText: "没有找到匹配的道具或表情，换个关键词试试",
+      hintText: "滚动浏览 · 点击道具或表情即可选中",
+      statusReadyText: "未选择道具或表情",
+      selectedTemplate: "已选中：{name}",
+      categories: defaultCategories(),
+      columns: 9,
+      foldEdgePx: 48,
+      foldMaxAngleDeg: 34,
+      foldLiftFactor: 0.45,
+      foldDimMax: 0.2,
+      foldShadowStrength: 0.84,
+      autoScroll: true,
+      autoScrollSpeed: 0.55,
+      radiusPx: 17,
+      panelShadowStrength: 0.48,
+      colors: {
+        bg: "#111112",
+        panel: "#242426",
+        text: "#f2f2f3",
+        muted: "#96969c",
+        accent: "#f2c14e",
+        highlight: "#2f2f33",
+        border: "#26262a"
+      }
+    };
+
+    var FIELD_VALIDATORS = {
+      pageTitle: function (v) { return validString(v, LIMITS.pageTitle); },
+      panelTitle: function (v) { return validString(v, LIMITS.panelTitle); },
+      tagline: function (v) { return validString(v, LIMITS.tagline); },
+      searchPlaceholder: function (v) { return validString(v, LIMITS.searchPlaceholder); },
+      searchAriaLabel: function (v) { return validString(v, LIMITS.searchAriaLabel); },
+      clearAriaLabel: function (v) { return validString(v, LIMITS.clearAriaLabel); },
+      listAriaLabel: function (v) { return validString(v, LIMITS.listAriaLabel); },
+      emptyText: function (v) { return validString(v, LIMITS.emptyText); },
+      hintText: function (v) { return validString(v, LIMITS.hintText); },
+      statusReadyText: function (v) { return validString(v, LIMITS.statusReadyText); },
+      selectedTemplate: function (v) {
+        var s = validString(v, LIMITS.selectedTemplate);
+        return s && s.indexOf("{name}") !== -1 ? s : null;
+      }
+    };
+
+    function resolveKeywords(raw) {
+      if (typeof raw === "string") {
+        var s = raw.trim();
+        if (!s || s.length > LIMITS.itemKeywords || MAX_CONTROL.test(s) || ANGLE.test(s)) return "";
+        return s;
+      }
+      if (Array.isArray(raw)) {
+        var parts = [];
+        var total = 0;
+        for (var i = 0; i < raw.length && parts.length < 10; i++) {
+          var p = validString(raw[i], 24);
+          if (!p) continue;
+          if (total + p.length + 1 > LIMITS.itemKeywords) break;
+          parts.push(p);
+          total += p.length + 1;
+        }
+        return parts.join(" ");
+      }
+      return "";
+    }
+
+    function cloneCategories(cats) {
+      return cats.map(function (cat) {
+        return {
+          name: cat.name,
+          items: cat.items.map(function (it) {
+            return { name: it.name, icon: it.icon, keywords: it.keywords || "" };
+          })
+        };
+      });
+    }
+
+    function resolveCategories(raw) {
+      if (!Array.isArray(raw)) return cloneCategories(DEFAULTS.categories);
+      var out = [];
+      for (var i = 0; i < raw.length && out.length < 12; i++) {
+        var cat = raw[i];
+        if (!isPlainObject(cat)) continue;
+        var catName = validString(readOwn(cat, "name").value, LIMITS.categoryName);
+        if (!catName) continue;
+        var rawItems = readOwn(cat, "items").value;
+        if (!Array.isArray(rawItems)) continue;
+        var items = [];
+        for (var j = 0; j < rawItems.length && items.length < 120; j++) {
+          var it = rawItems[j];
+          if (!isPlainObject(it)) continue;
+          var name = validString(readOwn(it, "name").value, LIMITS.itemName);
+          if (!name) continue;
+          var iconRaw = readOwn(it, "icon").value;
+          var icon = iconExists(iconRaw) ? iconRaw : "star";
+          var keywords = resolveKeywords(readOwn(it, "keywords").value);
+          items.push({ name: name, icon: icon, keywords: keywords });
+        }
+        if (items.length) out.push({ name: catName, items: items });
+      }
+      return out.length ? out : cloneCategories(DEFAULTS.categories);
+    }
+
+    function resolveColors(base, src) {
+      var out = {
+        bg: base.colors.bg,
+        panel: base.colors.panel,
+        text: base.colors.text,
+        muted: base.colors.muted,
+        accent: base.colors.accent,
+        highlight: base.colors.highlight,
+        border: base.colors.border
+      };
+      var raw = readOwn(src, "colors");
+      if (!raw.has) return out;
+      if (!isPlainObject(raw.value)) {
+        out = {
+          bg: DEFAULTS.colors.bg,
+          panel: DEFAULTS.colors.panel,
+          text: DEFAULTS.colors.text,
+          muted: DEFAULTS.colors.muted,
+          accent: DEFAULTS.colors.accent,
+          highlight: DEFAULTS.colors.highlight,
+          border: DEFAULTS.colors.border
+        };
+        return out;
+      }
+      var keys = ["bg", "panel", "text", "muted", "accent", "highlight", "border"];
+      for (var i = 0; i < keys.length; i++) {
+        var k = keys[i];
+        var got = readOwn(raw.value, k);
+        if (!got.has) continue;
+        var c = validColor(got.value);
+        out[k] = c || DEFAULTS.colors[k];
+      }
+      return out;
+    }
+
+    function applySource(base, src) {
+      var out = cloneConfig(base);
+      if (!isPlainObject(src)) return out;
+      var keys = Object.keys(FIELD_VALIDATORS);
+      for (var i = 0; i < keys.length; i++) {
+        var k = keys[i];
+        var got = readOwn(src, k);
+        if (!got.has) continue;
+        var v = FIELD_VALIDATORS[k](got.value);
+        out[k] = v || DEFAULTS[k];
+      }
+      var cats = readOwn(src, "categories");
+      if (cats.has) out.categories = resolveCategories(cats.value);
+      var columns = readOwn(src, "columns");
+      if (columns.has) out.columns = validInt(columns.value, 5, 12, DEFAULTS.columns);
+      var edge = readOwn(src, "foldEdgePx");
+      if (edge.has) out.foldEdgePx = validNumber(edge.value, 12, 160, DEFAULTS.foldEdgePx);
+      var angle = readOwn(src, "foldMaxAngleDeg");
+      if (angle.has) out.foldMaxAngleDeg = validNumber(angle.value, 0, 55, DEFAULTS.foldMaxAngleDeg);
+      var lift = readOwn(src, "foldLiftFactor");
+      if (lift.has) out.foldLiftFactor = validNumber(lift.value, 0, 2, DEFAULTS.foldLiftFactor);
+      var dim = readOwn(src, "foldDimMax");
+      if (dim.has) out.foldDimMax = validNumber(dim.value, 0, 0.8, DEFAULTS.foldDimMax);
+      var shade = readOwn(src, "foldShadowStrength");
+      if (shade.has) out.foldShadowStrength = validNumber(shade.value, 0, 1, DEFAULTS.foldShadowStrength);
+      var auto = readOwn(src, "autoScroll");
+      if (auto.has) out.autoScroll = validBool(auto.value, DEFAULTS.autoScroll);
+      var speed = readOwn(src, "autoScrollSpeed");
+      if (speed.has) out.autoScrollSpeed = validNumber(speed.value, 0, 4, DEFAULTS.autoScrollSpeed);
+      var radius = readOwn(src, "radiusPx");
+      if (radius.has) out.radiusPx = validNumber(radius.value, 0, 36, DEFAULTS.radiusPx);
+      var pshadow = readOwn(src, "panelShadowStrength");
+      if (pshadow.has) out.panelShadowStrength = validNumber(pshadow.value, 0, 1, DEFAULTS.panelShadowStrength);
+      out.colors = resolveColors(base, src);
+      return out;
+    }
+
+    function cloneConfig(cfg) {
+      return {
+        pageTitle: cfg.pageTitle,
+        panelTitle: cfg.panelTitle,
+        tagline: cfg.tagline,
+        searchPlaceholder: cfg.searchPlaceholder,
+        searchAriaLabel: cfg.searchAriaLabel,
+        clearAriaLabel: cfg.clearAriaLabel,
+        listAriaLabel: cfg.listAriaLabel,
+        emptyText: cfg.emptyText,
+        hintText: cfg.hintText,
+        statusReadyText: cfg.statusReadyText,
+        selectedTemplate: cfg.selectedTemplate,
+        categories: cloneCategories(cfg.categories),
+        columns: cfg.columns,
+        foldEdgePx: cfg.foldEdgePx,
+        foldMaxAngleDeg: cfg.foldMaxAngleDeg,
+        foldLiftFactor: cfg.foldLiftFactor,
+        foldDimMax: cfg.foldDimMax,
+        foldShadowStrength: cfg.foldShadowStrength,
+        autoScroll: cfg.autoScroll,
+        autoScrollSpeed: cfg.autoScrollSpeed,
+        radiusPx: cfg.radiusPx,
+        panelShadowStrength: cfg.panelShadowStrength,
+        colors: {
+          bg: cfg.colors.bg,
+          panel: cfg.colors.panel,
+          text: cfg.colors.text,
+          muted: cfg.colors.muted,
+          accent: cfg.colors.accent,
+          highlight: cfg.colors.highlight,
+          border: cfg.colors.border
+        }
+      };
+    }
+
+    function resolveInitialConfig(opts) {
+      var cfg = cloneConfig(DEFAULTS);
+      var ext = null;
+      try { ext = window.EFFECT_CONFIG; } catch (err) { ext = null; }
+      if (isPlainObject(ext)) cfg = applySource(cfg, ext);
+      if (isPlainObject(opts)) cfg = applySource(cfg, opts);
+      return cfg;
+    }
+
+    function alphaFromHex(hex, alpha) {
+      var h = hex.replace("#", "");
+      if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+      var r = parseInt(h.slice(0, 2), 16);
+      var g = parseInt(h.slice(2, 4), 16);
+      var b = parseInt(h.slice(4, 6), 16);
+      return "rgba(" + r + ", " + g + ", " + b + ", " + (Math.round(alpha * 1000) / 1000) + ")";
+    }
+
+    var instances = new WeakMap();
+    var uidCounter = 0;
+    var AUTO_FLAG = {};
+
+    function mountEffect(containerOrSelector, opts) {
+      var manageTitle = arguments.length > 2 && arguments[2] === AUTO_FLAG;
+      var container = containerOrSelector;
+      if (typeof containerOrSelector === "string") {
+        try { container = document.querySelector(containerOrSelector); }
+        catch (err) { container = null; }
+      }
+      if (!container || container.nodeType !== 1) {
+        throw new TypeError("mountEffect: 需要有效的挂载容器或元素选择器");
+      }
+
+      var existing = instances.get(container);
+      if (existing && typeof existing.destroy === "function") existing.destroy();
+
+      var uid = ++uidCounter;
+      var standalone = false;
+      try { standalone = document.documentElement.hasAttribute("data-efe-standalone"); }
+      catch (err) { standalone = false; }
+      var titleBefore = null;
+      var config = resolveInitialConfig(opts);
+      if (manageTitle) {
+        titleBefore = document.title;
+        document.title = config.pageTitle;
+      }
+      var destroyed = false;
+      var selectedName = "";
+      var cleanups = [];
+      var timers = new Set();
+      var rafFold = 0;
+      var rafAuto = 0;
+      var autoLastTs = 0;
+      var autoDirection = 1;
+      var resizeObserver = null;
+      var motionMedia = null;
+      var reduced = false;
+      var metricSamples = [];
+      var metricFrames = 0;
+      var metricLast = 0;
+      var metricMax = 0;
+
+      function listen(target, type, fn, options) {
+        target.addEventListener(type, fn, options);
+        cleanups.push(function () { target.removeEventListener(type, fn, options); });
+      }
+
+      function setTimer(fn, ms) {
+        var id = setTimeout(function () {
+          timers.delete(id);
+          if (!destroyed) fn();
+        }, ms);
+        timers.add(id);
+        return id;
+      }
+
+      var root = document.createElement("div");
+      root.className = "efe-root" + (standalone ? "" : " efe-embedded");
+      root.setAttribute("data-efe-instance", String(uid));
+      root.setAttribute("role", "region");
+
+      var stage = document.createElement("section");
+      stage.className = "efe-stage";
+
+      var panel = document.createElement("div");
+      panel.className = "efe-panel";
+
+      var header = document.createElement("div");
+      header.className = "efe-header";
+      var brand = document.createElement("span");
+      brand.className = "efe-brand";
+      brand.appendChild(buildIcon("faceHappy", "efe-brand-icon"));
+      var headings = document.createElement("div");
+      headings.className = "efe-headings";
+      var titleEl = document.createElement("h2");
+      titleEl.className = "efe-title";
+      var taglineEl = document.createElement("p");
+      taglineEl.className = "efe-tagline";
+      headings.appendChild(titleEl);
+      headings.appendChild(taglineEl);
+      header.appendChild(brand);
+      header.appendChild(headings);
+
+      var searchRow = document.createElement("div");
+      searchRow.className = "efe-search-row";
+      var searchIcon = document.createElement("span");
+      searchIcon.className = "efe-search-icon";
+      searchIcon.setAttribute("aria-hidden", "true");
+      var searchSvg = buildIcon("search", "efe-search-symbol");
+      searchSvg.setAttribute("viewBox", "0 0 64 64");
+      searchIcon.appendChild(searchSvg);
+      var searchInput = document.createElement("input");
+      searchInput.className = "efe-search";
+      searchInput.type = "search";
+      searchInput.autocomplete = "off";
+      searchInput.spellcheck = false;
+      searchInput.setAttribute("enterkeyhint", "search");
+      var clearBtn = document.createElement("button");
+      clearBtn.className = "efe-clear";
+      clearBtn.type = "button";
+      clearBtn.textContent = "×";
+      clearBtn.hidden = true;
+      searchRow.appendChild(searchIcon);
+      searchRow.appendChild(searchInput);
+      searchRow.appendChild(clearBtn);
+
+      var listWrap = document.createElement("div");
+      listWrap.className = "efe-list-wrap";
+      var list = document.createElement("div");
+      list.className = "efe-list";
+      var foldTop = document.createElement("div");
+      foldTop.className = "efe-fold efe-fold-top";
+      foldTop.setAttribute("aria-hidden", "true");
+      var foldBottom = document.createElement("div");
+      foldBottom.className = "efe-fold efe-fold-bottom";
+      foldBottom.setAttribute("aria-hidden", "true");
+      listWrap.appendChild(list);
+      listWrap.appendChild(foldTop);
+      listWrap.appendChild(foldBottom);
+
+      var footer = document.createElement("div");
+      footer.className = "efe-footer";
+      var hintEl = document.createElement("p");
+      hintEl.className = "efe-hint";
+      var statusEl = document.createElement("p");
+      statusEl.className = "efe-status";
+      statusEl.setAttribute("role", "status");
+      statusEl.setAttribute("aria-live", "polite");
+      statusEl.setAttribute("aria-atomic", "true");
+      footer.appendChild(hintEl);
+      footer.appendChild(statusEl);
+
+      panel.appendChild(header);
+      panel.appendChild(searchRow);
+      panel.appendChild(listWrap);
+      panel.appendChild(footer);
+      stage.appendChild(panel);
+      root.appendChild(stage);
+
+      function setStyles() {
+        var c = config.colors;
+        root.style.setProperty("--efe-bg", c.bg);
+        root.style.setProperty("--efe-panel", c.panel);
+        root.style.setProperty("--efe-text", c.text);
+        root.style.setProperty("--efe-muted", c.muted);
+        root.style.setProperty("--efe-accent", c.accent);
+        root.style.setProperty("--efe-highlight", c.highlight);
+        root.style.setProperty("--efe-border", c.border);
+        root.style.setProperty("--efe-radius", config.radiusPx + "px");
+        root.style.setProperty("--efe-cols", String(config.columns));
+        root.style.setProperty("--efe-fold-edge", config.foldEdgePx + "px");
+        var shade = config.foldShadowStrength;
+        var shadow = "rgba(0, 0, 0, " + (Math.round(shade * 0.34 * 1000) / 1000) + ")";
+        var shadowStrong = "rgba(0, 0, 0, " + (Math.round(shade * 0.92 * 1000) / 1000) + ")";
+        root.style.setProperty("--efe-fold-top", "linear-gradient(180deg, " + shadow + ", transparent)");
+        root.style.setProperty("--efe-fold-bottom", "linear-gradient(0deg, " + shadowStrong + ", transparent)");
+        root.style.setProperty("--efe-panel-shadow", "0 24px 70px rgba(0, 0, 0, " + (Math.round(config.panelShadowStrength * 1000) / 1000) + ")");
+      }
+
+      function setTexts() {
+        root.setAttribute("aria-label", config.panelTitle);
+        stage.setAttribute("aria-label", config.panelTitle);
+        titleEl.textContent = config.panelTitle;
+        taglineEl.textContent = config.tagline;
+        searchInput.placeholder = config.searchPlaceholder;
+        searchInput.setAttribute("aria-label", config.searchAriaLabel);
+        clearBtn.setAttribute("aria-label", config.clearAriaLabel);
+        list.setAttribute("aria-label", config.listAriaLabel);
+        hintEl.textContent = config.hintText;
+        if (!selectedName) statusEl.textContent = config.statusReadyText;
+      }
+
+      function itemMatches(it, query, categoryName) {
+        if (!query) return true;
+        if (it.name.toLocaleLowerCase().indexOf(query) !== -1) return true;
+        if (it.keywords && it.keywords.toLocaleLowerCase().indexOf(query) !== -1) return true;
+        if (categoryName.toLocaleLowerCase().indexOf(query) !== -1) return true;
+        return false;
+      }
 
       function render() {
-        const query = search.value.trim().toLocaleLowerCase();
+        if (destroyed) return;
+        var query = String(searchInput.value || "").trim().toLocaleLowerCase();
+        clearBtn.hidden = !searchInput.value;
         list.replaceChildren();
-        let count = 0;
-
-        GROUPS.forEach(function (group) {
-          const items = group.items.filter(function (item) {
-            return !query || item[0].includes(query) || item[1].toLocaleLowerCase().includes(query);
-          });
+        var count = 0;
+        config.categories.forEach(function (cat) {
+          var items = cat.items.filter(function (it) { return itemMatches(it, query, cat.name); });
           if (!items.length) return;
           count += items.length;
-
-          const section = document.createElement('section');
-          section.className = 'category';
-          const heading = document.createElement('h2');
-          heading.className = 'category-label';
-          heading.textContent = group.label;
+          var section = document.createElement("section");
+          section.className = "efe-category";
+          var heading = document.createElement("h3");
+          heading.className = "efe-category-label";
+          heading.textContent = cat.name;
           section.appendChild(heading);
-
-          for (let i = 0; i < items.length; i += columns) {
-            const row = document.createElement('div');
-            row.className = 'emoji-row';
-            items.slice(i, i + columns).forEach(function (item) {
-              const button = document.createElement('button');
-              button.className = 'emoji';
-              button.type = 'button';
-              button.textContent = item[0];
-              button.setAttribute('aria-label', item[1]);
-              button.title = item[1];
-              row.appendChild(button);
-            });
+          for (var i = 0; i < items.length; i += config.columns) {
+            var row = document.createElement("div");
+            row.className = "efe-row";
+            row.setAttribute("role", "presentation");
+            var slice = items.slice(i, i + config.columns);
+            for (var j = 0; j < slice.length; j++) {
+              var it = slice[j];
+              var btn = document.createElement("button");
+              btn.className = "efe-item";
+              btn.type = "button";
+              btn.setAttribute("aria-label", it.name);
+              btn.setAttribute("aria-pressed", it.name === selectedName ? "true" : "false");
+              btn.title = it.name;
+              btn.appendChild(buildIcon(it.icon, "efe-item-icon"));
+              row.appendChild(btn);
+            }
             section.appendChild(row);
           }
           list.appendChild(section);
         });
-
         if (!count) {
-          const empty = document.createElement('p');
-          empty.className = 'empty';
-          empty.textContent = 'No emoji found';
+          var empty = document.createElement("p");
+          empty.className = "efe-empty";
+          empty.textContent = config.emptyText;
           list.appendChild(empty);
         }
-        requestAnimationFrame(fold);
+        scheduleFold();
+      }
+
+      function recordMetric(ms) {
+        metricFrames++;
+        metricLast = ms;
+        if (ms > metricMax) metricMax = ms;
+        metricSamples.push(ms);
+        if (metricSamples.length > 240) metricSamples.shift();
+      }
+
+      function clearRows() {
+        var rows = list.querySelectorAll(".efe-row");
+        for (var i = 0; i < rows.length; i++) {
+          rows[i].style.transform = "";
+          rows[i].style.setProperty("--efe-dim", "0");
+        }
       }
 
       function fold() {
-        const box = list.getBoundingClientRect();
-        const edge = 48;
-        const maxAngle = 34;
-        list.querySelectorAll('.emoji-row').forEach(function (row) {
-          const rect = row.getBoundingClientRect();
-          const topDistance = rect.top - box.top;
-          const bottomDistance = box.bottom - rect.bottom;
-          let angle = 0;
-          if (topDistance < edge) angle = maxAngle * (1 - Math.max(0, Math.min(1, topDistance / edge)));
-          if (bottomDistance < edge) angle = -maxAngle * (1 - Math.max(0, Math.min(1, bottomDistance / edge)));
-          row.style.transform = 'rotateX(' + angle + 'deg) translateZ(' + Math.abs(angle) * 0.45 + 'px)';
-          row.style.filter = 'brightness(' + (1 - Math.abs(angle) / 190) + ')';
-        });
+        rafFold = 0;
+        if (destroyed) return;
+        var t0 = performance.now();
+        if (reduced) {
+          clearRows();
+          recordMetric(performance.now() - t0);
+          return;
+        }
+        var rows = list.querySelectorAll(".efe-row");
+        var box = list.getBoundingClientRect();
+        var edge = config.foldEdgePx;
+        var maxAngle = config.foldMaxAngleDeg;
+        var liftFactor = config.foldLiftFactor;
+        var dimMax = config.foldDimMax;
+        if (!rows.length) {
+          recordMetric(performance.now() - t0);
+          return;
+        }
+        var plans = [];
+        for (var i = 0; i < rows.length; i++) {
+          var row = rows[i];
+          var rect = row.getBoundingClientRect();
+          var topDistance = rect.top - box.top;
+          var bottomDistance = box.bottom - rect.bottom;
+          var angle = 0;
+          if (edge > 0) {
+            if (topDistance < edge) angle = maxAngle * (1 - Math.max(0, Math.min(1, topDistance / edge)));
+            if (bottomDistance < edge) angle = -maxAngle * (1 - Math.max(0, Math.min(1, bottomDistance / edge)));
+          }
+          plans.push({ row: row, angle: angle });
+        }
+        for (var j = 0; j < plans.length; j++) {
+          var p = plans[j];
+          var abs = Math.abs(p.angle);
+          if (abs < 0.001) {
+            p.row.style.transform = "";
+            p.row.style.setProperty("--efe-dim", "0");
+          } else {
+            p.row.style.transform = "rotateX(" + p.angle.toFixed(2) + "deg) translateZ(" + (abs * liftFactor).toFixed(2) + "px)";
+            var dim = maxAngle > 0 ? (abs / maxAngle) * dimMax : 0;
+            p.row.style.setProperty("--efe-dim", dim.toFixed(3));
+          }
+        }
+        recordMetric(performance.now() - t0);
       }
 
-      search.addEventListener('input', function () {
+      function scheduleFold() {
+        if (destroyed || rafFold) return;
+        rafFold = requestAnimationFrame(fold);
+      }
+
+      function autoScrollWanted() {
+        if (!config.autoScroll || config.autoScrollSpeed <= 0) return false;
+        if (String(searchInput.value || "").trim()) return false;
+        if (root.contains(document.activeElement)) return false;
+        return true;
+      }
+
+      function stopAuto() {
+        if (rafAuto) {
+          cancelAnimationFrame(rafAuto);
+          rafAuto = 0;
+        }
+        autoLastTs = 0;
+      }
+
+      function autoStep(ts) {
+        rafAuto = 0;
+        if (destroyed) return;
+        if (reduced || !autoScrollWanted()) {
+          autoLastTs = 0;
+          return;
+        }
+        if (!autoLastTs) autoLastTs = ts;
+        var dt = ts - autoLastTs;
+        if (dt > 64) dt = 64;
+        if (dt < 0) dt = 0;
+        autoLastTs = ts;
+        var max = list.scrollHeight - list.clientHeight;
+        if (max > 0) {
+          var step = config.autoScrollSpeed * (dt / 16.6667);
+          var next = list.scrollTop + autoDirection * step;
+          if (next >= max - 0.5) {
+            next = max;
+            autoDirection = -1;
+          } else if (next <= 0.5) {
+            next = 0;
+            autoDirection = 1;
+          }
+          list.scrollTop = next;
+          scheduleFold();
+        }
+        startAuto();
+      }
+
+      function startAuto() {
+        if (destroyed || rafAuto || reduced) return;
+        if (!autoScrollWanted()) return;
+        rafAuto = requestAnimationFrame(autoStep);
+      }
+
+      function applyReducedState() {
+        root.classList.toggle("efe-reduced", reduced);
+        if (reduced) {
+          stopAuto();
+          clearRows();
+        } else {
+          scheduleFold();
+          startAuto();
+        }
+      }
+
+      function onMotionChange() {
+        if (destroyed) return;
+        reduced = motionMedia ? motionMedia.matches : false;
+        applyReducedState();
+      }
+
+      function selectItem(btn) {
+        var name = btn.getAttribute("aria-label") || "";
+        selectedName = name;
+        var all = list.querySelectorAll(".efe-item");
+        for (var i = 0; i < all.length; i++) {
+          all[i].setAttribute("aria-pressed", all[i] === btn ? "true" : "false");
+        }
+        statusEl.textContent = config.selectedTemplate.replace("{name}", name);
+      }
+
+      function onListClick(ev) {
+        var target = ev.target;
+        var btn = target && target.closest ? target.closest(".efe-item") : null;
+        if (!btn || !list.contains(btn)) return;
+        selectItem(btn);
+      }
+
+      function onSearchInput() {
+        clearBtn.hidden = !searchInput.value;
         list.scrollTop = 0;
         render();
-      });
-      list.addEventListener('scroll', fold, { passive: true });
-      window.addEventListener('resize', fold);
+        if (String(searchInput.value || "").trim()) stopAuto();
+        else startAuto();
+      }
+
+      function onClear() {
+        searchInput.value = "";
+        clearBtn.hidden = true;
+        list.scrollTop = 0;
+        render();
+        try { searchInput.focus(); } catch (err) {}
+      }
+
+      function onKeyDown(ev) {
+        var target = ev.target;
+        if (!target || target.nodeType !== 1) return;
+        if (ev.defaultPrevented || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+        if (target === searchInput && ev.key === "Escape" && searchInput.value) {
+          ev.preventDefault();
+          onClear();
+          return;
+        }
+        if (!target.classList || !target.classList.contains("efe-item")) return;
+        var buttons = Array.prototype.slice.call(list.querySelectorAll(".efe-item"));
+        var idx = buttons.indexOf(target);
+        if (idx === -1) return;
+        var nextIdx = idx;
+        var cols = config.columns;
+        if (ev.key === "ArrowRight") nextIdx = Math.min(buttons.length - 1, idx + 1);
+        else if (ev.key === "ArrowLeft") nextIdx = Math.max(0, idx - 1);
+        else if (ev.key === "ArrowDown") nextIdx = Math.min(buttons.length - 1, idx + cols);
+        else if (ev.key === "ArrowUp") nextIdx = Math.max(0, idx - cols);
+        else if (ev.key === "Home") nextIdx = 0;
+        else if (ev.key === "End") nextIdx = buttons.length - 1;
+        else return;
+        ev.preventDefault();
+        if (nextIdx !== idx && buttons[nextIdx]) buttons[nextIdx].focus();
+      }
+
+      function onResize() {
+        scheduleFold();
+      }
+
+      function onFocusIn() {
+        stopAuto();
+      }
+
+      function onFocusOut() {
+        setTimer(function () {
+          if (destroyed) return;
+          if (!root.contains(document.activeElement)) startAuto();
+        }, 0);
+      }
+
+      function applyConfig() {
+        setStyles();
+        setTexts();
+        render();
+        if (root.contains(document.activeElement)) stopAuto();
+        else startAuto();
+      }
+
+      function update(next) {
+        if (destroyed) return cloneConfig(config);
+        if (!isPlainObject(next)) return cloneConfig(config);
+        config = applySource(config, next);
+        if (manageTitle) {
+          try { document.title = config.pageTitle; } catch (err) {}
+        }
+        applyConfig();
+        return cloneConfig(config);
+      }
+
+      function getMetrics() {
+        var sorted = metricSamples.slice().sort(function (a, b) { return a - b; });
+        var p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
+        var avg = 0;
+        for (var i = 0; i < sorted.length; i++) avg += sorted[i];
+        if (sorted.length) avg /= sorted.length;
+        return {
+          frames: metricFrames,
+          samples: sorted.length,
+          lastMs: metricLast,
+          avgMs: avg,
+          p95Ms: p95,
+          maxMs: metricMax,
+          rows: list ? list.querySelectorAll(".efe-row").length : 0
+        };
+      }
+
+      function destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        stopAuto();
+        if (rafFold) {
+          cancelAnimationFrame(rafFold);
+          rafFold = 0;
+        }
+        timers.forEach(function (id) { clearTimeout(id); });
+        timers.clear();
+        for (var i = 0; i < cleanups.length; i++) {
+          try { cleanups[i](); } catch (err) {}
+        }
+        cleanups = [];
+        if (resizeObserver) {
+          try { resizeObserver.disconnect(); } catch (err) {}
+          resizeObserver = null;
+        }
+        if (motionMedia) {
+          try {
+            if (motionMedia.removeEventListener) motionMedia.removeEventListener("change", onMotionChange);
+            else if (motionMedia.removeListener) motionMedia.removeListener(onMotionChange);
+          } catch (err) {}
+          motionMedia = null;
+        }
+        if (root.parentNode) root.parentNode.removeChild(root);
+        if (instances.get(container) === handle) instances.delete(container);
+        if (manageTitle && titleBefore !== null) {
+          try { document.title = titleBefore; } catch (err) {}
+        }
+      }
+
+      try {
+        motionMedia = window.matchMedia("(prefers-reduced-motion: reduce)");
+        reduced = !!motionMedia.matches;
+      } catch (err) {
+        motionMedia = null;
+        reduced = false;
+      }
+      applyReducedState();
+
+      listen(list, "scroll", scheduleFold, { passive: true });
+      listen(window, "resize", onResize, { passive: true });
+      listen(searchInput, "input", onSearchInput, false);
+      listen(clearBtn, "click", onClear, false);
+      listen(list, "click", onListClick, false);
+      listen(root, "keydown", onKeyDown, false);
+      listen(root, "focusin", onFocusIn, false);
+      listen(root, "focusout", onFocusOut, false);
+      if (motionMedia) {
+        if (motionMedia.addEventListener) motionMedia.addEventListener("change", onMotionChange);
+        else if (motionMedia.addListener) motionMedia.addListener(onMotionChange);
+      }
+      if (typeof ResizeObserver === "function") {
+        try {
+          resizeObserver = new ResizeObserver(scheduleFold);
+          resizeObserver.observe(stage);
+          resizeObserver.observe(list);
+        } catch (err) { resizeObserver = null; }
+      }
+
+      container.appendChild(root);
+      setStyles();
+      setTexts();
+      statusEl.textContent = config.statusReadyText;
       render();
 
-      if (!reducedMotion) {
-        let direction = 1;
-        function autoScroll() {
-          if (!search.value && document.activeElement !== search && !list.contains(document.activeElement)) {
-            const max = list.scrollHeight - list.clientHeight;
-            if (max > 0) {
-              list.scrollTop += direction * 0.55;
-              if (list.scrollTop >= max - 1) direction = -1;
-              else if (list.scrollTop <= 0) direction = 1;
-            }
-          }
-          requestAnimationFrame(autoScroll);
-        }
-        requestAnimationFrame(autoScroll);
-      }
-    })();
+      var handle = {
+        destroy: destroy,
+        getConfig: function () { return cloneConfig(config); },
+        update: update,
+        getMetrics: getMetrics
+      };
+      instances.set(container, handle);
+      startAuto();
+      return handle;
+    }
+
+    window.mountEffect = mountEffect;
+
+    function autoMount() {
+      var isStandalone = false;
+      try { isStandalone = document.documentElement.hasAttribute("data-efe-standalone"); }
+      catch (err) { isStandalone = false; }
+      if (!isStandalone) return;
+      var host = document.querySelector(".efe-standalone-host");
+      if (!host) return;
+      window.__efeInstance = mountEffect.call(null, host, undefined, AUTO_FLAG);
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", autoMount, { once: true });
+    } else {
+      autoMount();
+    }
+  })();
   </script>
 </body>
 </html>
