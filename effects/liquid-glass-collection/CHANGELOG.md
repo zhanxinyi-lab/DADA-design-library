@@ -13,6 +13,7 @@
 - 对比度修复：提高 `--glass-ctl-sub`、未选中 tab、浅色 Slide to Confirm 轨道文案/完成底色、Select/Search/Input 占位符与辅助文字对比度，深浅主题全部控件文本 ≥ 4.5:1。
 - 静止 rAF 修复：Slide to Confirm 自动 hint 仅触发一次并清除 interval，演示页关闭自动 hint；静止 11s rAF 为 0、`getState().rafActive=false`。
 - 清理与多实例修复：Toast 项监听/离场 timeout/到达 rAF/rAF 帧全部回收，Gather field context 监听与 GL 资源妥善释放；组件键盘/外部点击/弹层/Toast/Gather 按所属 `.lg-root` 绑定；engine/runtime 根级监听与主题观察者按根注册/注销，销毁 A 不影响 B，Toast 绑定自身队列，多实例无串线、无 detached 监听/观察者残留。
+- R2 回归修复：`tinted` Button / ButtonGroup 的 ready 与采样 fallback 统一为浅色玻璃 + 深色字（深/浅主题一致），修复深色主题深绿玻璃 + 深色字不可读与 hero-primary 细节丢失，深浅主题真实像素对比度 ≥ 4.5:1；Gather field 上传/绘制前显式绑定自身纹理，消除 Popover+Toast+Dialog 并发时 `glCopySubTextureCHROMIUM` GL warning。
 - 安全与基础件：`copy.nav.links[].href` 仅允许 `#` 片段或站内相对路径（拒绝 `javascript:` / `data:` / `vbscript:` 等）；`scopeSelector` 精确前缀边界；`lgAppendStyle` 非 STYLE 安全返回；`lgPortalHost` / `lgRootEl` 不回退全局根或 `documentElement`；`getState().reducedMotion` 实时读取媒体查询；`resetGlassRuntime` 增加异步代际保护。
 
 ## 1.0.0 — 2026-12-12

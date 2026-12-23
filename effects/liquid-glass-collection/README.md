@@ -105,6 +105,11 @@ SOFTWARE.
   最多触发一次并清除 interval，演示页默认 `hint:false`，静止 11s rAF 增量为 0 且 `getState().rafActive=false`。
 - 无 WebGL2 时所有组件静默退为 CSS 玻璃样式（`backdrop-filter` + 边框），不输出 console warning / error；
   `clear` 与 `tinted` Button / ButtonGroup 均具备可读的 CSS 玻璃 fallback。
+- `tinted` Button / ButtonGroup 的 ready 目标与 `:not([data-glass-ready])` 采样 fallback 在深浅主题统一为浅色玻璃 + 深色字
+  （`rgba(255,255,255,.82)` / `#171717`），避免 `attachGlassLayer` 采样时落入深色 fallback 导致玻璃绘成深绿而文字仍深色；
+  深浅主题真实像素对比度 ≥ 4.5:1，保留玻璃高光与细节。
+- 并发打开 Popover + Toast + Dialog 时，Gather field 在每次 `take()` / `beginPass()` 显式绑定自身纹理与 unit 0，
+  避免共享上下文被其他玻璃改写绑定后 `texSubImage2D` 写入错误尺寸纹理，消除 `GL_INVALID_VALUE: glCopySubTextureCHROMIUM` 噪声。
 - `prefers-reduced-motion`：初次加载无自动动画、切换瞬吸目标、动画中切 reduce 立即吸附并停帧、切回恢复；
   演示页与控件过渡均遵循 reduce。
 - 断网打开零外链请求、零 console error、零 pageerror。
