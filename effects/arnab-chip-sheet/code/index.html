@@ -2,82 +2,70 @@
 <html lang="zh-CN">
 <head>
 <!--
-GAMEWEB-CONTRACT:
-  挂载: window.mountEffect(container, config?) → { destroy(), update(next) }
-        独立打开本文件时自动挂载到 .effect-stage。
-  配置: window.EFFECT_CONFIG（Object.assign 合并默认值），字段：
-        dimensions: 筛选维度数组 [{ key, label, icon, sheetTitle, type }]
-          type: 'sort' 按选项序切换排序（稀有度档/战力/入手序号/图鉴编号）/ 'filter' 按字段过滤；label 即胶囊条上的段名。
-        options:    { <dimensionKey>: string[] } 每维度芯片选项，第 1 项为默认（不占筛选）。
-        defaultSelected: { <dimensionKey>: string } 初始默认项（缺省为各维度第 1 项）。
-        multi:      false = 单选互斥（原帖行为）/ true = 同维度多选。
-        applyLabel / clearLabel: 底部按钮文案。
-        characters: 角色卡池 [{ id, name, rarity, element, role, power, tone, dex, obtained }]
-          rarity 决定稀有度色（SSR 金 / SR 紫 / R 蓝）；tone 为立绘占位色；
-          dex 为图鉴编号、obtained 为入手序号（大 = 后入手），缺失时排序回退到 id。
-        hint:       独立打开时的说明文案（嵌入时不渲染）。
-        accent:     选中蓝（默认 '#4a9fe8'）。
-  推荐容器: 宽 320~480px、高 ≥ 640px（场景 + 底部停靠组 + 面板动画空间）。
-  交互还原（对照原帖 preview.mp4 逐帧分析）:
-    - FAB + 胶囊整组浮在舞台底部、盖在角色网格上；点维度后整组 morph 成面板，
-      面板以向上生长为主（顶边大幅上移）、向下为辅（底边小幅下伸），比例约 3:1；
-    - 展开 ≈500ms、收回 ≈330ms + 宽度过冲回弹（左/右边缘振荡约 7 帧收敛）；
-    - 面板内容标题先出、芯片按排 stagger 淡入，不随容器缩放；
-    - 收回末段：胶囊文字在容器回弹未停时已可读，FAB 逐步从容器分离出来；
-    - 整个场景层（含米色底）强模糊 + 压暗约 42% 成雾面毛玻璃，收回时先恢复；
-    - 芯片不等宽流水行；默认选中仅蓝描边，主动选择带蓝 tint + 白色 × 徽（点 × 撤销）；
-    - Apply 灰禁用 #26282b → 点亮 #54a9e8；Clear 同步有禁用/可用变化；
-    - 应用后胶囊对应段显示选中值且图标文字变蓝（无描边），FAB 右上出蓝点角标，
-      角色网格按维度真实重排/过滤。
-  嵌入注意:
-    - 0 外链自包含；动画为 JS rAF 弹簧（无 CSS transition 依赖），单帧仅数次样式写入；
-    - 停靠组用舞台内 absolute 定位（非 window fixed），不监听 wheel、不做 touch-action 拦截，
-      页面竖向滚动不受影响；胶囊条自身横向滚动；
-    - 键盘：Tab/方向键/Enter/Space/Escape 全程可操作；:focus-visible 焦点环只在键盘出现；
-    - prefers-reduced-motion: reduce 时全部状态直跳终态，不跑弹簧；
-    - destroy() 取消 rAF、解绑全部事件/matchMedia/ResizeObserver、移除自建 DOM，可重复调用；
-    - update(next) 合并配置并重绘（维度/选项/文案/角色可热替换）。
+GAMEWEB-CONTRACT 2.2.0:
+  挂载: window.mountEffect(container, config?) → frozen handle
+        { destroy(), update(next), getConfig(), replayIntro(), frameStats() }
+        container 可为 Element 或选择器字符串；非法容器抛 TypeError。
+        独立演示页仅在 body 只有 [data-cs-standalone] 标记与 script 时自动挂载，
+        组件根加 .cs-root--standalone 全屏，不改动宿主 html/body。
+  配置: 内置冻结 CONFIG（window.DEFAULT_CONFIG / window.ARNAB_CHIP_SHEET_DEFAULT_CONFIG），
+        合并优先级 DEFAULTS < window.EFFECT_CONFIG < mountEffect 参数。
+        字段逐项校验：dimensions / options / defaultSelected / multi /
+        applyLabel / clearLabel / hint / accent / entryIntro / characters /
+        rarityColors / defaultCardTone / rarityOrder / motion。
+  安全: 所有 DOM 以 createElement/createElementNS/textContent/属性构建；
+        图标为内置结构化 SVG 定义表，config.icon 仅接受白名单 key；
+        颜色仅接受 #rgb/#rrggbb/#rrggbbaa；getConfig 返回深拷贝。
+  宿主隔离: 样式全程 .cs-root 前缀；无 document/window 级键盘/滚轮/触摸监听；
+        Escape 只在组件 root keydown 处理；destroy 清理全部 rAF/事件/观察器并只移除自建 root。
 -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>筛选芯片面板 · 角色卡池</title>
-<style>
-  * { box-sizing: border-box; }
-  html, body { margin: 0; min-height: 100%; }
-  body {
+<title>筛选芯片面板 · DADA 熊猫家园角色</title>
+<style data-cs-style>
+  .cs-root, .cs-root *, .cs-root *::before, .cs-root *::after { box-sizing: border-box; }
+  .cs-root {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
     background: #e8e5e0;
+    color: #23211d;
     font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
+    --cs-accent: #5ea9e8;
   }
-  button { font: inherit; color: inherit; }
-  .effect-stage {
-    position: relative;
-    width: min(440px, 100%);
-    height: 720px;
-    margin: 0 auto;
-    overflow: hidden;
+  .cs-root.cs-root--standalone {
+    position: fixed;
+    left: 50%;
+    top: 0;
+    transform: translateX(-50%);
+    width: min(440px, 100vw);
+    height: 100dvh;
+    box-shadow: 0 0 0 100vmax #e8e5e0;
   }
-  .cs-root { position: absolute; inset: 0; }
-  .cs-scene { position: absolute; inset: 0; }
+  .cs-root button { font: inherit; color: inherit; }
+  .cs-root .cs-scene { position: absolute; inset: 0; }
 
   /* 压暗/模糊层：覆盖整个舞台（含米色底、网格、停靠组），morph 在其外不受影响 */
-  .cs-dimmer {
+  .cs-root .cs-dimmer {
     position: absolute;
     inset: 0;
     background: #f2f0ec;
     padding: 14px 12px 0;
     will-change: filter;
   }
-  .cs-hint { margin: 0 2px 12px; color: #8a857e; font-size: 12.5px; line-height: 1.5; }
+  .cs-root .cs-hint { margin: 0 2px 12px; color: #68625b; font-size: 12.5px; line-height: 1.5; }
 
   /* ---------- 角色卡池网格（从 dock 后面露出来） ---------- */
-  .cs-grid {
+  .cs-root .cs-grid {
     display: grid;
     grid-template-columns: minmax(0,1fr) minmax(0,1fr);
     gap: 12px;
     padding-bottom: 90px;
   }
-  .cs-card {
+  .cs-root .cs-card {
     min-width: 0;
     background: #fffdf9;
     border: 1px solid #e7e1d6;
@@ -85,21 +73,21 @@ GAMEWEB-CONTRACT:
     padding: 8px;
     box-shadow: 0 1px 2px rgb(30 25 15 / 4%);
   }
-  .cs-card.is-hidden { display: none; }
-  .cs-art {
+  .cs-root .cs-card.is-hidden { display: none; }
+  .cs-root .cs-art {
     height: 92px;
     border-radius: 12px;
     position: relative;
     overflow: hidden;
   }
-  .cs-art::after {
+  .cs-root .cs-art::after {
     content: "";
     position: absolute;
     left: 24%; right: 24%; top: 16px; bottom: 12px;
     border-radius: 42% 42% 12px 12px;
     background: rgb(255 255 255 / 40%);
   }
-  .cs-rarity {
+  .cs-root .cs-rarity {
     position: absolute;
     left: 6px; top: 6px;
     z-index: 1;
@@ -110,11 +98,11 @@ GAMEWEB-CONTRACT:
     letter-spacing: .04em;
     color: #fff;
   }
-  .cs-card h3 { margin: 7px 4px 0; font-size: 14.5px; font-weight: 500; color: #23211d; }
-  .cs-card p { margin: 2px 4px 5px; font-size: 11.5px; color: #8a857e; }
+  .cs-root .cs-card h3 { margin: 7px 4px 0; font-size: 14.5px; font-weight: 500; color: #23211d; }
+  .cs-root .cs-card p { margin: 2px 4px 5px; font-size: 11.5px; color: #68625b; }
 
   /* ---------- 停靠组：FAB + 胶囊条（浮在舞台底部） ---------- */
-  .cs-dock {
+  .cs-root .cs-dock {
     position: absolute;
     bottom: 18px; left: 12px; right: 12px;
     z-index: 2;
@@ -123,7 +111,7 @@ GAMEWEB-CONTRACT:
     gap: 10px;
     min-width: 0;
   }
-  .cs-fab {
+  .cs-root .cs-fab {
     position: relative;
     width: 52px; height: 52px;
     flex: none;
@@ -133,21 +121,21 @@ GAMEWEB-CONTRACT:
     display: grid; place-items: center;
     padding: 0; cursor: pointer;
   }
-  .cs-fab svg { width: 20px; height: 20px; }
-  .cs-fab-badge {
+  .cs-root .cs-fab svg { width: 20px; height: 20px; }
+  .cs-root .cs-fab-badge {
     position: absolute;
     top: 1px; right: 1px;
     width: 11px; height: 11px;
     border-radius: 50%;
-    background: #58b1f0;
+    background: var(--cs-accent, #58b1f0);
     border: 2px solid #101210;
     opacity: 0;
     transform: scale(.4);
     transition: opacity .18s, transform .18s;
     pointer-events: none;
   }
-  .cs-fab.has-active .cs-fab-badge { opacity: 1; transform: scale(1); }
-  .cs-bar {
+  .cs-root .cs-fab.has-active .cs-fab-badge { opacity: 1; transform: scale(1); }
+  .cs-root .cs-bar {
     flex: 1 1 auto;
     min-width: 0;
     height: 52px;
@@ -162,8 +150,8 @@ GAMEWEB-CONTRACT:
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
   }
-  .cs-bar::-webkit-scrollbar { display: none; }
-  .cs-seg {
+  .cs-root .cs-bar::-webkit-scrollbar { display: none; }
+  .cs-root .cs-seg {
     flex: none;
     display: flex;
     align-items: center;
@@ -178,12 +166,12 @@ GAMEWEB-CONTRACT:
     white-space: nowrap;
     cursor: pointer;
   }
-  .cs-seg svg { width: 15px; height: 15px; flex: none; }
-  .cs-seg.is-set { color: #5ea9e8; }
-  .cs-sep { width: 1px; height: 18px; flex: none; background: #2e322e; }
+  .cs-root .cs-seg svg { width: 15px; height: 15px; flex: none; }
+  .cs-root .cs-seg.is-set { color: var(--cs-accent, #5ea9e8); }
+  .cs-root .cs-sep { width: 1px; height: 18px; flex: none; background: #2e322e; }
 
   /* ---------- morph 容器 + 面板 ---------- */
-  .cs-morph {
+  .cs-root .cs-morph {
     position: absolute;
     z-index: 1;
     background: #101210;
@@ -191,9 +179,8 @@ GAMEWEB-CONTRACT:
     overflow: hidden;
     pointer-events: none;
   }
-  .cs-morph.is-open { pointer-events: auto; }
-  /* 圆球：入场升起与面板收起的中间形态。不吃 dimmer 滤镜，与 morph 同层 */
-  .cs-ball {
+  .cs-root .cs-morph.is-open { pointer-events: auto; }
+  .cs-root .cs-ball {
     position: absolute;
     z-index: 1;
     background: #101210;
@@ -202,31 +189,35 @@ GAMEWEB-CONTRACT:
     visibility: hidden;
     pointer-events: none;
   }
-  .cs-sheet {
+  .cs-root .cs-sheet {
     position: absolute;
     left: 0; right: 0; top: 0; bottom: 0;
     display: flex;
     flex-direction: column;
     padding: 16px 16px 14px;
     min-width: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
   }
-  .cs-sheet-title {
+  .cs-root .cs-sheet-title {
     margin: 0 2px 10px;
     font-size: 16px;
     font-weight: 400;
     color: #f2f2f2;
     opacity: 0;
+    flex: none;
   }
-  .cs-chips {
+  .cs-root .cs-chips {
     display: flex;
     flex-wrap: wrap;
     gap: 10px 12px;
     align-content: flex-start;
     margin: 4px 0 0;
     min-width: 0;
+    flex: none;
   }
-  .cs-row { display: contents; }
-  .cs-chip {
+  .cs-root .cs-row { display: contents; }
+  .cs-root .cs-chip {
     flex: none;
     display: inline-flex;
     align-items: center;
@@ -245,16 +236,16 @@ GAMEWEB-CONTRACT:
     opacity: 0;
     transition: border-color .13s, background-color .13s, box-shadow .13s;
   }
-  .cs-chip.is-default-sel {
+  .cs-root .cs-chip.is-default-sel {
     border-color: #70a7ca;
     box-shadow: 0 0 4px rgb(94 169 232 / 35%);
   }
-  .cs-chip.is-user-sel {
+  .cs-root .cs-chip.is-user-sel {
     border-color: #70a7ca;
     background: #17242e;
     box-shadow: 0 0 5px rgb(94 169 232 / 40%);
   }
-  .cs-chip-x {
+  .cs-root .cs-chip-x {
     display: none;
     width: 15px; height: 15px;
     border-radius: 50%;
@@ -269,16 +260,17 @@ GAMEWEB-CONTRACT:
     text-align: center;
     cursor: pointer;
   }
-  .cs-chip.is-user-sel .cs-chip-x { display: inline-block; }
-  .cs-actions {
+  .cs-root .cs-chip.is-user-sel .cs-chip-x { display: inline-block; }
+  .cs-root .cs-actions {
     display: flex;
     gap: 10px;
     margin-top: auto;
     padding-top: 12px;
     min-width: 0;
     opacity: 0;
+    flex: none;
   }
-  .cs-clear {
+  .cs-root .cs-clear {
     flex: none;
     min-height: 34px;
     padding: 0 18px;
@@ -291,41 +283,40 @@ GAMEWEB-CONTRACT:
     cursor: pointer;
     transition: color .15s, border-color .15s;
   }
-  .cs-clear:disabled { color: #4c4f52; border-color: #26292c; cursor: default; }
-  .cs-apply {
+  .cs-root .cs-clear:disabled { color: #8e9399; border-color: #26292c; cursor: default; }
+  .cs-root .cs-apply {
     flex: 1 1 auto;
     min-width: 0;
     min-height: 34px;
     border: 0;
     border-radius: 999px;
     background: #26282b;
-    color: #55575a;
+    color: #959a9f;
     font-size: 15px;
     font-weight: 400;
     cursor: default;
     transition: background-color .15s, color .15s;
   }
-  .cs-apply.is-ready {
-    background: #54a9e8;
+  .cs-root .cs-apply.is-ready {
+    background: #1c6fb5;
     color: #fff;
     cursor: pointer;
   }
 
   /* ---------- 焦点环：仅键盘（浏览器 :focus-visible 语义） ---------- */
-  :focus { outline: none; }
-  .cs-fab:focus-visible,
-  .cs-seg:focus-visible {
-    outline: 2px solid #5ea9e8;
+  .cs-root :focus { outline: none; }
+  .cs-root .cs-fab:focus-visible,
+  .cs-root .cs-seg:focus-visible {
+    outline: 2px solid var(--cs-accent, #5ea9e8);
     outline-offset: 2px;
   }
-  .cs-chip:focus-visible,
-  .cs-clear:focus-visible,
-  .cs-apply:focus-visible {
+  .cs-root .cs-chip:focus-visible,
+  .cs-root .cs-clear:focus-visible,
+  .cs-root .cs-apply:focus-visible {
     outline: 2px solid #8ec8f5;
     outline-offset: 2px;
   }
-
-  .cs-live {
+  .cs-root .cs-live {
     position: absolute;
     width: 1px; height: 1px;
     overflow: hidden;
@@ -335,50 +326,387 @@ GAMEWEB-CONTRACT:
 </style>
 </head>
 <body>
-  <main class="effect-stage" id="stage"></main>
+  <div data-cs-standalone></div>
   <script>
   (function () {
     "use strict";
 
-    /* ---------------- 默认配置 ---------------- */
-    var DEFAULTS = {
+    var CSS_TEXT = "\n  .cs-root, .cs-root *, .cs-root *::before, .cs-root *::after { box-sizing: border-box; }\n  .cs-root {\n    position: relative;\n    width: 100%;\n    height: 100%;\n    min-height: 0;\n    overflow: hidden;\n    background: #e8e5e0;\n    color: #23211d;\n    font-family: \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", system-ui, sans-serif;\n    -webkit-font-smoothing: antialiased;\n    --cs-accent: #5ea9e8;\n  }\n  .cs-root.cs-root--standalone {\n    position: fixed;\n    left: 50%;\n    top: 0;\n    transform: translateX(-50%);\n    width: min(440px, 100vw);\n    height: 100dvh;\n    box-shadow: 0 0 0 100vmax #e8e5e0;\n  }\n  .cs-root button { font: inherit; color: inherit; }\n  .cs-root .cs-scene { position: absolute; inset: 0; }\n\n  /* 压暗/模糊层：覆盖整个舞台（含米色底、网格、停靠组），morph 在其外不受影响 */\n  .cs-root .cs-dimmer {\n    position: absolute;\n    inset: 0;\n    background: #f2f0ec;\n    padding: 14px 12px 0;\n    will-change: filter;\n  }\n  .cs-root .cs-hint { margin: 0 2px 12px; color: #68625b; font-size: 12.5px; line-height: 1.5; }\n\n  /* ---------- 角色卡池网格（从 dock 后面露出来） ---------- */\n  .cs-root .cs-grid {\n    display: grid;\n    grid-template-columns: minmax(0,1fr) minmax(0,1fr);\n    gap: 12px;\n    padding-bottom: 90px;\n  }\n  .cs-root .cs-card {\n    min-width: 0;\n    background: #fffdf9;\n    border: 1px solid #e7e1d6;\n    border-radius: 16px;\n    padding: 8px;\n    box-shadow: 0 1px 2px rgb(30 25 15 / 4%);\n  }\n  .cs-root .cs-card.is-hidden { display: none; }\n  .cs-root .cs-art {\n    height: 92px;\n    border-radius: 12px;\n    position: relative;\n    overflow: hidden;\n  }\n  .cs-root .cs-art::after {\n    content: \"\";\n    position: absolute;\n    left: 24%; right: 24%; top: 16px; bottom: 12px;\n    border-radius: 42% 42% 12px 12px;\n    background: rgb(255 255 255 / 40%);\n  }\n  .cs-root .cs-rarity {\n    position: absolute;\n    left: 6px; top: 6px;\n    z-index: 1;\n    padding: 1px 7px;\n    border-radius: 999px;\n    font-size: 10.5px;\n    font-weight: 800;\n    letter-spacing: .04em;\n    color: #fff;\n  }\n  .cs-root .cs-card h3 { margin: 7px 4px 0; font-size: 14.5px; font-weight: 500; color: #23211d; }\n  .cs-root .cs-card p { margin: 2px 4px 5px; font-size: 11.5px; color: #68625b; }\n\n  /* ---------- 停靠组：FAB + 胶囊条（浮在舞台底部） ---------- */\n  .cs-root .cs-dock {\n    position: absolute;\n    bottom: 18px; left: 12px; right: 12px;\n    z-index: 2;\n    display: flex;\n    align-items: center;\n    gap: 10px;\n    min-width: 0;\n  }\n  .cs-root .cs-fab {\n    position: relative;\n    width: 52px; height: 52px;\n    flex: none;\n    border: 0; border-radius: 50%;\n    background: #101210;\n    color: #f2f4f2;\n    display: grid; place-items: center;\n    padding: 0; cursor: pointer;\n  }\n  .cs-root .cs-fab svg { width: 20px; height: 20px; }\n  .cs-root .cs-fab-badge {\n    position: absolute;\n    top: 1px; right: 1px;\n    width: 11px; height: 11px;\n    border-radius: 50%;\n    background: var(--cs-accent, #58b1f0);\n    border: 2px solid #101210;\n    opacity: 0;\n    transform: scale(.4);\n    transition: opacity .18s, transform .18s;\n    pointer-events: none;\n  }\n  .cs-root .cs-fab.has-active .cs-fab-badge { opacity: 1; transform: scale(1); }\n  .cs-root .cs-bar {\n    flex: 1 1 auto;\n    min-width: 0;\n    height: 52px;\n    display: flex;\n    align-items: center;\n    padding: 0 6px;\n    border-radius: 999px;\n    background: #101210;\n    color: #f5f5f5;\n    overflow-x: auto;\n    overflow-y: hidden;\n    scrollbar-width: none;\n    -webkit-overflow-scrolling: touch;\n  }\n  .cs-root .cs-bar::-webkit-scrollbar { display: none; }\n  .cs-root .cs-seg {\n    flex: none;\n    display: flex;\n    align-items: center;\n    gap: 5px;\n    height: 52px;\n    border: 0;\n    background: transparent;\n    color: #f5f5f5;\n    padding: 0 11px;\n    font-size: 15.5px;\n    font-weight: 400;\n    white-space: nowrap;\n    cursor: pointer;\n  }\n  .cs-root .cs-seg svg { width: 15px; height: 15px; flex: none; }\n  .cs-root .cs-seg.is-set { color: var(--cs-accent, #5ea9e8); }\n  .cs-root .cs-sep { width: 1px; height: 18px; flex: none; background: #2e322e; }\n\n  /* ---------- morph 容器 + 面板 ---------- */\n  .cs-root .cs-morph {\n    position: absolute;\n    z-index: 1;\n    background: #101210;\n    color: #f7f7f7;\n    overflow: hidden;\n    pointer-events: none;\n  }\n  .cs-root .cs-morph.is-open { pointer-events: auto; }\n  .cs-root .cs-ball {\n    position: absolute;\n    z-index: 1;\n    background: #101210;\n    border-radius: 999px;\n    opacity: 0;\n    visibility: hidden;\n    pointer-events: none;\n  }\n  .cs-root .cs-sheet {\n    position: absolute;\n    left: 0; right: 0; top: 0; bottom: 0;\n    display: flex;\n    flex-direction: column;\n    padding: 16px 16px 14px;\n    min-width: 0;\n    overflow-y: auto;\n    overflow-x: hidden;\n  }\n  .cs-root .cs-sheet-title {\n    margin: 0 2px 10px;\n    font-size: 16px;\n    font-weight: 400;\n    color: #f2f2f2;\n    opacity: 0;\n    flex: none;\n  }\n  .cs-root .cs-chips {\n    display: flex;\n    flex-wrap: wrap;\n    gap: 10px 12px;\n    align-content: flex-start;\n    margin: 4px 0 0;\n    min-width: 0;\n    flex: none;\n  }\n  .cs-root .cs-row { display: contents; }\n  .cs-root .cs-chip {\n    flex: none;\n    display: inline-flex;\n    align-items: center;\n    gap: 6px;\n    min-height: 35px;\n    border: 1px solid #3a3f45;\n    border-radius: 999px;\n    background: transparent;\n    color: #f3f3f3;\n    padding: 4px 34px;\n    font-size: 15.5px;\n    font-weight: 400;\n    line-height: 1.2;\n    white-space: nowrap;\n    cursor: pointer;\n    opacity: 0;\n    transition: border-color .13s, background-color .13s, box-shadow .13s;\n  }\n  .cs-root .cs-chip.is-default-sel {\n    border-color: #70a7ca;\n    box-shadow: 0 0 4px rgb(94 169 232 / 35%);\n  }\n  .cs-root .cs-chip.is-user-sel {\n    border-color: #70a7ca;\n    background: #17242e;\n    box-shadow: 0 0 5px rgb(94 169 232 / 40%);\n  }\n  .cs-root .cs-chip-x {\n    display: none;\n    width: 15px; height: 15px;\n    border-radius: 50%;\n    background: #f4f6f8;\n    color: #4a4f55;\n    border: 0;\n    padding: 0;\n    margin-right: -8px;\n    font-size: 10px;\n    font-weight: 800;\n    line-height: 15px;\n    text-align: center;\n    cursor: pointer;\n  }\n  .cs-root .cs-chip.is-user-sel .cs-chip-x { display: inline-block; }\n  .cs-root .cs-actions {\n    display: flex;\n    gap: 10px;\n    margin-top: auto;\n    padding-top: 12px;\n    min-width: 0;\n    opacity: 0;\n    flex: none;\n  }\n  .cs-root .cs-clear {\n    flex: none;\n    min-height: 34px;\n    padding: 0 18px;\n    border: 1px solid #3a3f45;\n    border-radius: 999px;\n    background: transparent;\n    color: #f2f2f2;\n    font-size: 15px;\n    font-weight: 400;\n    cursor: pointer;\n    transition: color .15s, border-color .15s;\n  }\n  .cs-root .cs-clear:disabled { color: #8e9399; border-color: #26292c; cursor: default; }\n  .cs-root .cs-apply {\n    flex: 1 1 auto;\n    min-width: 0;\n    min-height: 34px;\n    border: 0;\n    border-radius: 999px;\n    background: #26282b;\n    color: #959a9f;\n    font-size: 15px;\n    font-weight: 400;\n    cursor: default;\n    transition: background-color .15s, color .15s;\n  }\n  .cs-root .cs-apply.is-ready {\n    background: #1c6fb5;\n    color: #fff;\n    cursor: pointer;\n  }\n\n  /* ---------- 焦点环：仅键盘（浏览器 :focus-visible 语义） ---------- */\n  .cs-root :focus { outline: none; }\n  .cs-root .cs-fab:focus-visible,\n  .cs-root .cs-seg:focus-visible {\n    outline: 2px solid var(--cs-accent, #5ea9e8);\n    outline-offset: 2px;\n  }\n  .cs-root .cs-chip:focus-visible,\n  .cs-root .cs-clear:focus-visible,\n  .cs-root .cs-apply:focus-visible {\n    outline: 2px solid #8ec8f5;\n    outline-offset: 2px;\n  }\n  .cs-root .cs-live {\n    position: absolute;\n    width: 1px; height: 1px;\n    overflow: hidden;\n    clip-path: inset(50%);\n    white-space: nowrap;\n  }\n";
+    function ensureStyle() {
+      var head = document.head || document.getElementsByTagName("head")[0] || document.documentElement;
+      if (!head || head.querySelector("style[data-cs-style]")) return;
+      var st = document.createElement("style");
+      st.setAttribute("data-cs-style", "");
+      st.textContent = CSS_TEXT;
+      head.appendChild(st);
+    }
+
+    /* ---------------- 工具 ---------------- */
+    function deepFreeze(o) {
+      if (!o || typeof o !== "object") return o;
+      Object.keys(o).forEach(function (k) { deepFreeze(o[k]); });
+      return Object.freeze(o);
+    }
+    function deepClone(v) {
+      if (Array.isArray(v)) return v.map(deepClone);
+      if (v && typeof v === "object") {
+        var out = {};
+        Object.keys(v).forEach(function (k) {
+          if (!isDangerousKey(k)) out[k] = deepClone(v[k]);
+        });
+        return out;
+      }
+      return v;
+    }
+    function isPlainObject(v) {
+      return !!v && typeof v === "object" && !Array.isArray(v);
+    }
+    function isDangerousKey(k) {
+      return k === "__proto__" || k === "constructor" || k === "prototype";
+    }
+    function hasOwn(o, k) {
+      return !!o && Object.prototype.hasOwnProperty.call(o, k);
+    }
+
+    /* ---------------- 内置结构化 SVG 图标表 ---------------- */
+    var SVG_NS = "http://www.w3.org/2000/svg";
+    var ICON_DEFS = {
+      sliders: [
+        { tag: "path", attrs: { d: "M4 7h16M4 12h16M4 17h16", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round" } },
+        { tag: "circle", attrs: { cx: "9", cy: "7", r: "2.1", fill: "currentColor" } },
+        { tag: "circle", attrs: { cx: "15", cy: "12", r: "2.1", fill: "currentColor" } },
+        { tag: "circle", attrs: { cx: "8", cy: "17", r: "2.1", fill: "currentColor" } }
+      ],
+      sort: [
+        { tag: "path", attrs: { d: "M7 5v14M7 5 4.6 7.4M7 5l2.4 2.4M17 19V5M17 19l-2.4-2.4M17 19l2.4-2.4", fill: "none", stroke: "currentColor", "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round" } }
+      ],
+      rarity: [
+        { tag: "path", attrs: { d: "M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linejoin": "round" } }
+      ],
+      element: [
+        { tag: "path", attrs: { d: "M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4", fill: "none", stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round" } }
+      ],
+      role: [
+        { tag: "path", attrs: { d: "M4 20 20 4M20 4l-3-.5L15.5 5 14 8l2 2 3-1.5 1.5-1.5zM4 20l2.5-2.5", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round" } }
+      ],
+      filter: [
+        { tag: "path", attrs: { d: "M4 6h16l-6 7v5l-4 2v-7z", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linejoin": "round" } }
+      ],
+      leaf: [
+        { tag: "path", attrs: { d: "M5 19C7 9 13 5 20 5c0 8-5 14-14 14M5 19c2-4 5-7 9-9", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round" } }
+      ],
+      star: [
+        { tag: "path", attrs: { d: "M12 3l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 16.4 6.7 19.2l1.1-5.9L3.5 9.2l5.9-.8z", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linejoin": "round" } }
+      ]
+    };
+    function buildIcon(key) {
+      var k = (typeof key === "string" && hasOwn(ICON_DEFS, key)) ? key : "filter";
+      var nodes = ICON_DEFS[k];
+      var svg = document.createElementNS(SVG_NS, "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("aria-hidden", "true");
+      svg.setAttribute("focusable", "false");
+      for (var i = 0; i < nodes.length; i++) {
+        var n = document.createElementNS(SVG_NS, nodes[i].tag);
+        var attrs = nodes[i].attrs;
+        Object.keys(attrs).forEach(function (name) {
+          n.setAttribute(name, attrs[name]);
+        });
+        svg.appendChild(n);
+      }
+      return svg;
+    }
+
+    /* ---------------- 冻结默认 CONFIG ---------------- */
+    var CONFIG = deepFreeze({
       dimensions: [
-        { key: "sort",    label: "排序",   sheetTitle: "怎么排", type: "sort",
-          icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14M7 5 4.6 7.4M7 5l2.4 2.4M17 19V5M17 19l-2.4-2.4M17 19l2.4-2.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>' },
-        { key: "rarity",  label: "稀有度", sheetTitle: "稀有度", type: "filter",
-          icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>' },
-        { key: "element", label: "属性",   sheetTitle: "属性", type: "filter",
-          icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>' },
-        { key: "role",    label: "定位",   sheetTitle: "定位", type: "filter",
-          icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 20 4M20 4l-3-.5L15.5 5 14 8l2 2 3-1.5 1.5-1.5zM4 20l2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' }
+        { key: "sort",    label: "排序",   sheetTitle: "怎么排", type: "sort",   icon: "sort" },
+        { key: "rarity",  label: "稀有度", sheetTitle: "稀有度", type: "filter", icon: "rarity" },
+        { key: "element", label: "属性",   sheetTitle: "属性",   type: "filter", icon: "element" },
+        { key: "role",    label: "阵营",   sheetTitle: "阵营",   type: "filter", icon: "role" }
       ],
       options: {
         sort:    ["推荐排序", "稀有度优先", "战力从高到低", "战力从低到高", "最新入手", "图鉴编号"],
         rarity:  ["不限", "SSR", "SR", "R", "限定"],
         element: ["不限", "火", "水", "风", "雷", "光", "暗"],
-        role:    ["不限", "输出", "坦克", "辅助", "治疗", "控制"]
+        role:    ["不限", "竹林", "雪岭", "雾谷", "溪流", "云海", "星海"]
       },
       defaultSelected: {},
       multi: false,
       applyLabel: "应用筛选",
       clearLabel: "清除",
-      hint: "点胶囊条上的维度，FAB 和胶囊一起长成面板；选完点「应用筛选」折回去，已选项留在胶囊上。",
+      hint: "点胶囊条上的维度，FAB 和胶囊一起长成面板；挑出你想要的熊猫伙伴，选完点「应用筛选」折回去，已选项留在胶囊上。",
       accent: "#4a9fe8",
+      entryIntro: true,
+      rarityColors: { SSR: "#8a6a1f", SR: "#5f4690", R: "#34618f", "限定": "#93395a" },
+      defaultCardTone: "#34618f",
+      rarityOrder: ["SSR", "SR", "R"],
       characters: [
-        { id: 1, name: "霜羽·绫", rarity: "SSR", element: "水", role: "输出", power: 9240, tone: "#5b7fa6", dex: 104, obtained: 3 },
-        { id: 2, name: "焰心·烈", rarity: "SSR", element: "火", role: "输出", power: 9110, tone: "#b06a4e", dex: 101, obtained: 1 },
-        { id: 3, name: "青梧·瑶", rarity: "SR",  element: "风", role: "辅助", power: 7680, tone: "#7f9278", dex: 107, obtained: 6 },
-        { id: 4, name: "霆光·澈", rarity: "SR",  element: "雷", role: "控制", power: 7430, tone: "#8d7fb8", dex: 102, obtained: 2 },
-        { id: 5, name: "岩铠·磐", rarity: "R",   element: "火", role: "坦克", power: 6120, tone: "#a08a68", dex: 108, obtained: 8 },
-        { id: 6, name: "月祷·汐", rarity: "SR",  element: "光", role: "治疗", power: 7240, tone: "#c2a86e", dex: 105, obtained: 5 },
-        { id: 7, name: "影刃·刹", rarity: "R",   element: "暗", role: "输出", power: 6540, tone: "#5d5d72", dex: 103, obtained: 7 },
-        { id: 8, name: "星弦·缪", rarity: "SSR", element: "光", role: "辅助", power: 7660, tone: "#c9846c", dex: 106, obtained: 4 }
-      ]
+        { id: 1, name: "竹安安", rarity: "SSR", element: "风", role: "竹林", power: 9240, tone: "#6f9c78", dex: 104, obtained: 3 },
+        { id: 2, name: "雪团团", rarity: "SSR", element: "水", role: "雪岭", power: 9110, tone: "#6f8fb8", dex: 101, obtained: 1 },
+        { id: 3, name: "雾蒙蒙", rarity: "SR",  element: "风", role: "雾谷", power: 7680, tone: "#8f93a8", dex: 107, obtained: 6 },
+        { id: 4, name: "溪糖糖", rarity: "SR",  element: "水", role: "溪流", power: 7430, tone: "#6fa9b0", dex: 102, obtained: 2 },
+        { id: 5, name: "云朵朵", rarity: "R",   element: "光", role: "云海", power: 6120, tone: "#c2b07a", dex: 108, obtained: 8 },
+        { id: 6, name: "火绒绒", rarity: "SR",  element: "火", role: "竹林", power: 7240, tone: "#c07a5e", dex: 105, obtained: 5 },
+        { id: 7, name: "墨团团", rarity: "R",   element: "暗", role: "雾谷", power: 6540, tone: "#6a6678", dex: 103, obtained: 7 },
+        { id: 8, name: "星竹竹", rarity: "SSR", element: "光", role: "星海", power: 7660, tone: "#a884c0", dex: 106, obtained: 4 }
+      ],
+      motion: {
+        openDurationMs: 900,
+        closeDurationMs: 900,
+        contentFadeMs: 300,
+        openBlurMs: 70,
+        openDimMs: 300,
+        openDockFadeMs: 100,
+        closeBlurMs: 90,
+        closeDimMs: 130,
+        closeDockInStartMs: 140,
+        closeDockInDurMs: 180,
+        closeMorphOutStartMs: 170,
+        closeMorphOutDurMs: 110,
+        introRiseMs: 500,
+        introHoldEndMs: 633,
+        introStretchEndMs: 733,
+        introTextStartMs: 767,
+        introTextEndMs: 900,
+        introFabStartMs: 900,
+        introFabEndMs: 1130,
+        introRiseOffset: 34,
+        introFabOffset: -14,
+        introFabScale: 0.8,
+        openRadius: 26,
+        panelRadius: 23,
+        homeRadius: 26,
+        closeRadius: 23,
+        titleStartMs: 30,
+        titleFadeMs: 60,
+        chipsStartMs: 60,
+        chipsFadeMs: 80,
+        rowStaggerMs: 40,
+        actionsStartMs: 170,
+        actionsFadeMs: 90,
+        closeWidthImpulse: 2000,
+        closeTopVelocity: 1.6,
+        closeBottomVelocity: 0.9,
+        closeWidthVelocity: 2.2,
+        openSprings: {
+          left: [0.92, 13],
+          width: [0.95, 13.5],
+          top: [0.9, 12.5],
+          bottom: [0.9, 12.5],
+          radius: [1.0, 13]
+        },
+        closeSprings: {
+          left: [1.0, 30],
+          width: [1.0, 30],
+          top: [1.0, 30],
+          bottom: [1.0, 30],
+          radius: [1.0, 24]
+        }
+      }
+    });
+    window.DEFAULT_CONFIG = CONFIG;
+    window.ARNAB_CHIP_SHEET_DEFAULT_CONFIG = CONFIG;
+
+    /* ---------------- 配置校验 ---------------- */
+    var COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+    var DIM_KEY_RE = /^[A-Za-z0-9_-]{1,32}$/;
+
+    function validColor(v, fallback) {
+      return (typeof v === "string" && COLOR_RE.test(v)) ? v : fallback;
+    }
+    function clampNum(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+    function numOr(v, lo, hi, fallback) {
+      return (typeof v === "number" && isFinite(v)) ? clampNum(v, lo, hi) : fallback;
+    }
+    function strOr(v, max, fallback, allowEmpty) {
+      if (typeof v !== "string") return fallback;
+      var s = v.slice(0, max);
+      if (!allowEmpty && !s.trim()) return fallback;
+      return s;
+    }
+    function defaultIconForKey(key) {
+      if (key === "sort" || key === "rarity" || key === "element" || key === "role") return key;
+      return "filter";
+    }
+
+    function sanitizeDimensions(input, fallback) {
+      if (!Array.isArray(input)) return deepClone(fallback);
+      var out = [];
+      var seen = {};
+      for (var i = 0; i < input.length && out.length < 8; i++) {
+        var d = input[i];
+        if (!isPlainObject(d)) continue;
+        var key = d.key;
+        if (typeof key !== "string" || !DIM_KEY_RE.test(key) || seen[key]) continue;
+        var label = strOr(d.label, 40, "", false);
+        if (!label) continue;
+        var type = d.type === "sort" ? "sort" : "filter";
+        var sheetTitle = strOr(d.sheetTitle, 40, label, false);
+        var icon = (typeof d.icon === "string" && hasOwn(ICON_DEFS, d.icon)) ? d.icon : defaultIconForKey(key);
+        seen[key] = true;
+        out.push({ key: key, label: label, sheetTitle: sheetTitle, type: type, icon: icon });
+      }
+      return out.length ? out : deepClone(fallback);
+    }
+    function sanitizeOptionList(arr) {
+      if (!Array.isArray(arr)) return null;
+      var out = [];
+      for (var i = 0; i < arr.length && out.length < 30; i++) {
+        var s = strOr(arr[i], 24, "", false);
+        if (s && out.indexOf(s) < 0) out.push(s);
+      }
+      return out.length ? out : null;
+    }
+    function sanitizeOptionsMap(input, base, dims) {
+      var out = {};
+      var allowed = {};
+      dims.forEach(function (d) { allowed[d.key] = true; });
+      dims.forEach(function (d) {
+        if (base && hasOwn(base, d.key)) {
+          var b = sanitizeOptionList(base[d.key]);
+          if (b) out[d.key] = b;
+        }
+      });
+      if (isPlainObject(input)) {
+        Object.keys(input).forEach(function (k) {
+          if (isDangerousKey(k) || !hasOwn(allowed, k)) return;
+          var list = sanitizeOptionList(input[k]);
+          if (list) out[k] = list;
+        });
+      }
+      dims.forEach(function (d) {
+        if (!out[d.key] || !out[d.key].length) out[d.key] = ["不限"];
+      });
+      return out;
+    }
+    function sanitizeDefaultSelected(input, base, dims, options) {
+      var out = {};
+      dims.forEach(function (d) {
+        var opts = options[d.key] || [];
+        var candidate = null;
+        if (isPlainObject(input) && !isDangerousKey(d.key) && hasOwn(input, d.key)) candidate = input[d.key];
+        else if (base && hasOwn(base, d.key)) candidate = base[d.key];
+        if (typeof candidate !== "string" || opts.indexOf(candidate) < 0) candidate = opts[0];
+        out[d.key] = candidate;
+      });
+      return out;
+    }
+    function sanitizeCharacters(input, fallback, defaultTone) {
+      if (!Array.isArray(input)) return deepClone(fallback);
+      var out = [];
+      for (var i = 0; i < input.length && out.length < 64; i++) {
+        var c = input[i];
+        if (!isPlainObject(c)) continue;
+        var name = strOr(c.name, 40, "", false);
+        if (!name) continue;
+        var id;
+        if (typeof c.id === "number" && isFinite(c.id)) id = clampNum(c.id, -1e9, 1e9);
+        else if (typeof c.id === "string" && DIM_KEY_RE.test(c.id)) id = c.id;
+        else id = out.length + 1;
+        var rarity = strOr(c.rarity, 16, "R", false);
+        var element = strOr(c.element, 16, "不限", false);
+        var role = strOr(c.role, 16, "不限", false);
+        var power = numOr(c.power, -1e9, 1e9, 0);
+        var tone = validColor(c.tone, defaultTone);
+        var dex = (typeof c.dex === "number" && isFinite(c.dex)) ? clampNum(c.dex, -1e9, 1e9) : null;
+        var obtained = (typeof c.obtained === "number" && isFinite(c.obtained)) ? clampNum(c.obtained, -1e9, 1e9) : null;
+        out.push({ id: id, name: name, rarity: rarity, element: element, role: role, power: power, tone: tone, dex: dex, obtained: obtained });
+      }
+      return out.length ? out : deepClone(fallback);
+    }
+    function sanitizeRarityColors(input, base) {
+      var out = deepClone(base || {});
+      if (!isPlainObject(input)) return out;
+      Object.keys(input).forEach(function (k) {
+        if (isDangerousKey(k) || k.length > 32) return;
+        var v = input[k];
+        if (typeof v !== "string" || !COLOR_RE.test(v)) return;
+        if (!hasOwn(out, k) && Object.keys(out).length >= 32) return;
+        out[k] = v;
+      });
+      return out;
+    }
+    function sanitizeStringList(input, maxItem, maxLen, fallback) {
+      if (!Array.isArray(input)) return deepClone(fallback);
+      var out = [];
+      for (var i = 0; i < input.length && out.length < maxLen; i++) {
+        var s = strOr(input[i], maxItem, "", false);
+        if (s && out.indexOf(s) < 0) out.push(s);
+      }
+      return out.length ? out : deepClone(fallback);
+    }
+
+    var MOTION_NUM_SPEC = {
+      openDurationMs: [200, 5000], closeDurationMs: [200, 5000], contentFadeMs: [50, 2000],
+      openBlurMs: [1, 2000], openDimMs: [1, 2000], openDockFadeMs: [1, 1000],
+      closeBlurMs: [1, 2000], closeDimMs: [1, 2000],
+      closeDockInStartMs: [0, 2000], closeDockInDurMs: [1, 2000],
+      closeMorphOutStartMs: [0, 2000], closeMorphOutDurMs: [1, 2000],
+      introRiseMs: [0, 5000], introHoldEndMs: [0, 5000], introStretchEndMs: [0, 5000],
+      introTextStartMs: [0, 5000], introTextEndMs: [0, 5000],
+      introFabStartMs: [0, 5000], introFabEndMs: [0, 5000],
+      introRiseOffset: [0, 200], introFabOffset: [-100, 100], introFabScale: [0.1, 2],
+      openRadius: [0, 200], panelRadius: [0, 200], homeRadius: [0, 200], closeRadius: [0, 200],
+      titleStartMs: [0, 2000], titleFadeMs: [1, 2000],
+      chipsStartMs: [0, 2000], chipsFadeMs: [1, 2000], rowStaggerMs: [0, 500],
+      actionsStartMs: [0, 2000], actionsFadeMs: [1, 2000],
+      closeWidthImpulse: [0, 10000], closeTopVelocity: [0, 20],
+      closeBottomVelocity: [0, 20], closeWidthVelocity: [0, 20]
     };
+    function sanitizeSpringGroup(input, base) {
+      var out = deepClone(base);
+      if (!isPlainObject(input)) return out;
+      Object.keys(out).forEach(function (k) {
+        var pair = hasOwn(input, k) ? input[k] : null;
+        if (Array.isArray(pair) && pair.length === 2 &&
+            typeof pair[0] === "number" && isFinite(pair[0]) &&
+            typeof pair[1] === "number" && isFinite(pair[1])) {
+          out[k] = [clampNum(pair[0], 0.05, 5), clampNum(pair[1], 0.1, 200)];
+        }
+      });
+      return out;
+    }
+    function sanitizeMotion(input, base) {
+      var out = deepClone(base);
+      if (!isPlainObject(input)) return out;
+      Object.keys(MOTION_NUM_SPEC).forEach(function (k) {
+        if (!hasOwn(input, k)) return;
+        var spec = MOTION_NUM_SPEC[k];
+        var v = numOr(input[k], spec[0], spec[1], out[k]);
+        if (v === v) out[k] = v;
+      });
+      if (hasOwn(input, "openSprings")) out.openSprings = sanitizeSpringGroup(input.openSprings, out.openSprings);
+      if (hasOwn(input, "closeSprings")) out.closeSprings = sanitizeSpringGroup(input.closeSprings, out.closeSprings);
+      return out;
+    }
 
-    var SLIDERS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="7" r="2.1" fill="currentColor"/><circle cx="15" cy="12" r="2.1" fill="currentColor"/><circle cx="8" cy="17" r="2.1" fill="currentColor"/></svg>';
-
-    var RARITY_COLOR = { SSR: "#c19a3f", SR: "#7d5fb8", R: "#4a7fb8", "限定": "#b84a6e" };
+    function applyConfig(base, input) {
+      var out = deepClone(base);
+      if (!isPlainObject(input)) return out;
+      var dims = hasOwn(input, "dimensions") ? sanitizeDimensions(input.dimensions, out.dimensions) : out.dimensions;
+      out.dimensions = dims;
+      var optInput = hasOwn(input, "options") ? input.options : null;
+      out.options = sanitizeOptionsMap(optInput, out.options, dims);
+      var defInput = hasOwn(input, "defaultSelected") ? input.defaultSelected : null;
+      out.defaultSelected = sanitizeDefaultSelected(defInput, out.defaultSelected, dims, out.options);
+      if (typeof input.multi === "boolean") out.multi = input.multi;
+      if (hasOwn(input, "applyLabel")) out.applyLabel = strOr(input.applyLabel, 24, out.applyLabel, false);
+      if (hasOwn(input, "clearLabel")) out.clearLabel = strOr(input.clearLabel, 24, out.clearLabel, false);
+      if (hasOwn(input, "hint")) out.hint = strOr(input.hint, 260, out.hint, true);
+      if (hasOwn(input, "accent")) out.accent = validColor(input.accent, out.accent);
+      if (hasOwn(input, "defaultCardTone")) out.defaultCardTone = validColor(input.defaultCardTone, out.defaultCardTone);
+      if (typeof input.entryIntro === "boolean") out.entryIntro = input.entryIntro;
+      if (hasOwn(input, "rarityColors")) out.rarityColors = sanitizeRarityColors(input.rarityColors, out.rarityColors);
+      if (hasOwn(input, "rarityOrder")) out.rarityOrder = sanitizeStringList(input.rarityOrder, 16, 20, out.rarityOrder);
+      if (hasOwn(input, "characters")) out.characters = sanitizeCharacters(input.characters, out.characters, out.defaultCardTone);
+      if (hasOwn(input, "motion")) out.motion = sanitizeMotion(input.motion, out.motion);
+      return out;
+    }
+    function buildConfig(containerCfg) {
+      var cfg = applyConfig(CONFIG, window.EFFECT_CONFIG);
+      return applyConfig(cfg, containerCfg);
+    }
 
     /* ---------------- 弹簧 ---------------- */
     function makeSpring(value, zeta, omega) {
@@ -392,77 +720,118 @@ GAMEWEB-CONTRACT:
     function springDone(s, epsX, epsV) {
       return Math.abs(s.x - s.target) < epsX && Math.abs(s.v) < epsV;
     }
+    function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+    function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+    function easeInOutCubic(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
 
-    /* ---------------- mountEffect ---------------- */
-    window.mountEffect = function (container, userCfg) {
-      var cfg = {};
-      var base = Object.assign({}, DEFAULTS);
-      var ext = (typeof window.EFFECT_CONFIG === "object" && window.EFFECT_CONFIG) || {};
-      cfg = Object.assign(base, ext, userCfg || {});
-      cfg.dimensions = (userCfg && userCfg.dimensions) || ext.dimensions || DEFAULTS.dimensions;
-      cfg.options = Object.assign({}, DEFAULTS.options, ext.options || {}, (userCfg && userCfg.options) || {});
-      cfg.characters = (userCfg && userCfg.characters) || ext.characters || DEFAULTS.characters;
-      cfg.defaultSelected = Object.assign({}, ext.defaultSelected || {}, (userCfg && userCfg.defaultSelected) || {});
-      cfg.multi = !!cfg.multi;
+    var mountedInstances = new WeakMap();
 
+    function createInstance(containerArg, userCfg, isStandalone) {
+      var container = containerArg;
+      if (typeof container === "string") {
+        try {
+          container = document.querySelector(container);
+        } catch (e) {
+          container = null;
+        }
+      }
+      if (!container || container.nodeType !== 1) {
+        throw new TypeError("mountEffect(container, config): container must be an Element or a valid selector");
+      }
+
+      ensureStyle();
+
+      var prev = mountedInstances.get(container);
+      if (prev) {
+        try { prev.destroy(); } catch (e2) {}
+      }
+
+      var cfg = buildConfig(userCfg);
       var destroyed = false;
       var listeners = [];
       function on(el, type, fn, opt) {
         el.addEventListener(type, fn, opt);
         listeners.push({ el: el, type: type, fn: fn, opt: opt });
       }
+      function el(tag, cls) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        return n;
+      }
 
-      /* ---------- DOM ----------
-         scene > dimmer(米色底+网格+dock，吃滤镜) ；morph 在 dimmer 外不吃滤镜 */
-      var root = document.createElement("div");
-      root.className = "cs-root";
-      root.innerHTML =
-        '<div class="cs-scene">' +
-          '<div class="cs-dimmer">' +
-            (cfg.hint ? '<p class="cs-hint"></p>' : '') +
-            '<div class="cs-grid"></div>' +
-            '<div class="cs-dock">' +
-              '<button type="button" class="cs-fab" aria-label="筛选"><span class="cs-fab-ic">' + SLIDERS_ICON + '</span><i class="cs-fab-badge" aria-hidden="true"></i></button>' +
-              '<div class="cs-bar" role="toolbar" aria-label="筛选维度"></div>' +
-            '</div>' +
-          '</div>' +
-        '</div>' +
-        '<div class="cs-ball" aria-hidden="true"></div>' +
-        '<div class="cs-morph" aria-hidden="true">' +
-          '<div class="cs-sheet" role="dialog" aria-modal="false">' +
-            '<h2 class="cs-sheet-title"></h2>' +
-            '<div class="cs-chips" role="radiogroup"></div>' +
-            '<div class="cs-actions">' +
-              '<button type="button" class="cs-clear"></button>' +
-              '<button type="button" class="cs-apply"></button>' +
-            '</div>' +
-          '</div>' +
-        '</div>' +
-        '<p class="cs-live" aria-live="polite"></p>';
-      container.appendChild(root);
+      /* ---------- DOM：全部以 createElement / textContent / 属性构建 ---------- */
+      var root = el("div", "cs-root");
+      if (isStandalone) root.classList.add("cs-root--standalone");
+      root.style.setProperty("--cs-accent", cfg.accent);
 
-      var grid = root.querySelector(".cs-grid");
-      var dimmer = root.querySelector(".cs-dimmer");
-      var dock = root.querySelector(".cs-dock");
-      var fab = root.querySelector(".cs-fab");
-      var bar = root.querySelector(".cs-bar");
-      var morph = root.querySelector(".cs-morph");
-      var ball = root.querySelector(".cs-ball");
-      var sheet = root.querySelector(".cs-sheet");
-      var sheetTitle = root.querySelector(".cs-sheet-title");
-      var chipsBox = root.querySelector(".cs-chips");
-      var clearBtn = root.querySelector(".cs-clear");
-      var applyBtn = root.querySelector(".cs-apply");
-      var live = root.querySelector(".cs-live");
-      var hint = root.querySelector(".cs-hint");
-      if (hint) hint.textContent = cfg.hint;
+      var scene = el("div", "cs-scene");
+      var dimmer = el("div", "cs-dimmer");
+      var hint = null;
+      if (cfg.hint) {
+        hint = el("p", "cs-hint");
+        hint.textContent = cfg.hint;
+        dimmer.appendChild(hint);
+      }
+      var grid = el("div", "cs-grid");
+      var dock = el("div", "cs-dock");
+      var fab = el("button", "cs-fab");
+      fab.type = "button";
+      fab.setAttribute("aria-label", "筛选");
+      var fabIc = el("span", "cs-fab-ic");
+      fabIc.appendChild(buildIcon("sliders"));
+      fab.appendChild(fabIc);
+      var badge = el("i", "cs-fab-badge");
+      badge.setAttribute("aria-hidden", "true");
+      fab.appendChild(badge);
+      var bar = el("div", "cs-bar");
+      bar.setAttribute("role", "toolbar");
+      bar.setAttribute("aria-label", "筛选维度");
+      dock.appendChild(fab);
+      dock.appendChild(bar);
+      dimmer.appendChild(grid);
+      dimmer.appendChild(dock);
+      scene.appendChild(dimmer);
 
-      // 面板 DOM 常驻布局（visibility 隐藏）：点击打开时只切状态，不做首轮 DOM 构建与强制布局
+      var ball = el("div", "cs-ball");
+      ball.setAttribute("aria-hidden", "true");
+
+      var morph = el("div", "cs-morph");
+      morph.setAttribute("aria-hidden", "true");
+      var sheet = el("div", "cs-sheet");
+      sheet.setAttribute("role", "dialog");
+      sheet.setAttribute("aria-modal", "false");
+      sheet.tabIndex = -1;
+      var sheetTitle = el("h2", "cs-sheet-title");
+      var chipsBox = el("div", "cs-chips");
+      chipsBox.setAttribute("role", "radiogroup");
+      var actions = el("div", "cs-actions");
+      var clearBtn = el("button", "cs-clear");
+      clearBtn.type = "button";
+      var applyBtn = el("button", "cs-apply");
+      applyBtn.type = "button";
+      actions.appendChild(clearBtn);
+      actions.appendChild(applyBtn);
+      sheet.appendChild(sheetTitle);
+      sheet.appendChild(chipsBox);
+      sheet.appendChild(actions);
+      morph.appendChild(sheet);
+
+      var live = el("p", "cs-live");
+      live.setAttribute("aria-live", "polite");
+
+      root.appendChild(scene);
+      root.appendChild(ball);
+      root.appendChild(morph);
+      root.appendChild(live);
+
+      // 面板 DOM 常驻布局（visibility 隐藏）：点击打开时只切状态
       morph.style.visibility = "hidden";
       morph.style.display = "block";
       morph.style.left = "0px";
       morph.style.top = "0px";
       morph.style.width = "100%";
+
+      container.appendChild(root);
 
       /* ---------- 状态 ---------- */
       var state = {
@@ -470,44 +839,79 @@ GAMEWEB-CONTRACT:
         pending: {},
         applied: {},
         phase: "closed",
-        raf: 0
+        raf: 0,
+        opener: null
       };
+      var stats = { frames: 0, lastFrameMs: 0, maxFrameMs: 0 };
+
       function defaultsFor(dimKey) {
         var opts = cfg.options[dimKey] || [];
         var dft = cfg.defaultSelected[dimKey] || opts[0];
-        return [dft];
+        if (opts.indexOf(dft) < 0) dft = opts[0];
+        return dft != null ? [dft] : [];
       }
       function isDefault(dimKey, selArr) {
         var d = defaultsFor(dimKey);
         return selArr.length === d.length && selArr.every(function (v) { return d.indexOf(v) >= 0; });
       }
-      cfg.dimensions.forEach(function (d) {
-        state.pending[d.key] = defaultsFor(d.key).slice();
-        state.applied[d.key] = defaultsFor(d.key).slice();
-      });
+      function initState() {
+        cfg.dimensions.forEach(function (d) {
+          state.pending[d.key] = defaultsFor(d.key).slice();
+          state.applied[d.key] = defaultsFor(d.key).slice();
+        });
+      }
+      function reconcileState() {
+        var keys = {};
+        cfg.dimensions.forEach(function (d) { keys[d.key] = true; });
+        Object.keys(state.pending).forEach(function (k) { if (!keys[k]) delete state.pending[k]; });
+        Object.keys(state.applied).forEach(function (k) { if (!keys[k]) delete state.applied[k]; });
+        cfg.dimensions.forEach(function (d) {
+          var opts = cfg.options[d.key] || [];
+          ["pending", "applied"].forEach(function (slot) {
+            var cur = state[slot][d.key];
+            var next = [];
+            if (Array.isArray(cur)) {
+              cur.forEach(function (v) {
+                if (opts.indexOf(v) >= 0 && next.indexOf(v) < 0) next.push(v);
+              });
+            }
+            if (!next.length) next = defaultsFor(d.key).slice();
+            state[slot][d.key] = next;
+          });
+        });
+        if (!keys[state.dim]) state.dim = cfg.dimensions[0].key;
+      }
+      initState();
 
       /* ---------- 场景渲染 ---------- */
-      var cardEls = {};
+      var cardEls = [];
       function renderCards() {
-        grid.innerHTML = "";
-        cardEls = {};
+        while (grid.firstChild) grid.removeChild(grid.firstChild);
+        cardEls = [];
         cfg.characters.forEach(function (c) {
-          var el = document.createElement("article");
-          el.className = "cs-card";
-          el.innerHTML =
-            '<div class="cs-art"><span class="cs-rarity"></span></div>' +
-            '<h3></h3><p></p>';
-          el.querySelector(".cs-art").style.background = c.tone;
-          var r = el.querySelector(".cs-rarity");
-          r.textContent = c.rarity;
-          r.style.background = RARITY_COLOR[c.rarity] || "#4a7fb8";
-          el.querySelector("h3").textContent = c.name;
-          el.querySelector("p").textContent = c.element + " · " + c.role + " · 战力 " + c.power;
-          grid.appendChild(el);
-          cardEls[c.id] = el;
+          var card = el("article", "cs-card");
+          var art = el("div", "cs-art");
+          art.style.background = c.tone;
+          var rarity = el("span", "cs-rarity");
+          rarity.textContent = c.rarity;
+          rarity.style.background = (hasOwn(cfg.rarityColors, c.rarity) ? cfg.rarityColors[c.rarity] : cfg.defaultCardTone);
+          art.appendChild(rarity);
+          var h3 = el("h3");
+          h3.textContent = c.name;
+          var p = el("p");
+          p.textContent = c.element + " · " + c.role + " · 战力 " + c.power;
+          card.appendChild(art);
+          card.appendChild(h3);
+          card.appendChild(p);
+          grid.appendChild(card);
+          cardEls.push({ el: card, data: c });
         });
       }
 
+      function idFallback(c) {
+        var n = Number(c.id);
+        return isFinite(n) ? n : 0;
+      }
       function applyGrid() {
         var filters = {};
         cfg.dimensions.forEach(function (d) {
@@ -515,66 +919,63 @@ GAMEWEB-CONTRACT:
           var sel = state.applied[d.key];
           if (!isDefault(d.key, sel)) filters[d.key] = sel;
         });
-        cfg.characters.forEach(function (c) {
+        cardEls.forEach(function (card) {
           var show = true;
           Object.keys(filters).forEach(function (k) {
-            if (filters[k].indexOf(String(c[k])) < 0) show = false;
+            if (filters[k].indexOf(String(card.data[k])) < 0) show = false;
           });
-          cardEls[c.id].classList.toggle("is-hidden", !show);
+          card.el.classList.toggle("is-hidden", !show);
         });
         var sortDim = cfg.dimensions.filter(function (d) { return d.type === "sort"; })[0];
-        var ordered = cfg.characters.slice();
+        var ordered = cardEls.slice();
         if (sortDim) {
           var sel = state.applied[sortDim.key];
           var opts = cfg.options[sortDim.key] || [];
-          var val = sel[0];
-          var idx = opts.indexOf(val);
-          var RARITY_RANK = { SSR: 0, SR: 1, R: 2 };
-          var byId = function (a, b) { return a.id - b.id; };
-          // 推荐排序 = 初始顺序；稀有度优先 = SSR→SR→R、同档按战力降序；
-          // 战力两项按 power；最新入手按 obtained 序号倒序（大 = 后入手）；图鉴编号按 dex 升序。
-          // 缺失 obtained/dex 的旧配置回退到 id。
+          var idx = opts.indexOf(sel[0]);
+          var rankMap = {};
+          (cfg.rarityOrder || []).forEach(function (r, i) { rankMap[r] = i; });
+          var byId = function (a, b) { return idFallback(a.data) - idFallback(b.data); };
           var cmp = byId;
           if (idx === 1) cmp = function (a, b) {
-            var ra = RARITY_RANK[a.rarity] != null ? RARITY_RANK[a.rarity] : 9;
-            var rb = RARITY_RANK[b.rarity] != null ? RARITY_RANK[b.rarity] : 9;
+            var ra = hasOwn(rankMap, a.data.rarity) ? rankMap[a.data.rarity] : 99;
+            var rb = hasOwn(rankMap, b.data.rarity) ? rankMap[b.data.rarity] : 99;
             if (ra !== rb) return ra - rb;
-            return b.power - a.power;
+            return b.data.power - a.data.power;
           };
-          else if (idx === 2) cmp = function (a, b) { return b.power - a.power; };
-          else if (idx === 3) cmp = function (a, b) { return a.power - b.power; };
+          else if (idx === 2) cmp = function (a, b) { return b.data.power - a.data.power; };
+          else if (idx === 3) cmp = function (a, b) { return a.data.power - b.data.power; };
           else if (idx === 4) cmp = function (a, b) {
-            var oa = a.obtained != null ? a.obtained : a.id;
-            var ob = b.obtained != null ? b.obtained : b.id;
+            var oa = a.data.obtained != null ? a.data.obtained : idFallback(a.data);
+            var ob = b.data.obtained != null ? b.data.obtained : idFallback(b.data);
             return ob - oa;
           };
           else if (idx === 5) cmp = function (a, b) {
-            var da = a.dex != null ? a.dex : a.id;
-            var db = b.dex != null ? b.dex : b.id;
+            var da = a.data.dex != null ? a.data.dex : idFallback(a.data);
+            var db = b.data.dex != null ? b.data.dex : idFallback(b.data);
             return da - db;
           };
           ordered.sort(function (a, b) { return cmp(a, b) || byId(a, b); });
         }
-        ordered.forEach(function (c) { grid.appendChild(cardEls[c.id]); });
+        ordered.forEach(function (card) { grid.appendChild(card.el); });
       }
 
       /* ---------- 胶囊条渲染 ---------- */
       var segEls = {};
       function renderBar() {
-        bar.innerHTML = "";
+        while (bar.firstChild) bar.removeChild(bar.firstChild);
         segEls = {};
         cfg.dimensions.forEach(function (d, i) {
           if (i > 0) {
-            var sep = document.createElement("i");
-            sep.className = "cs-sep";
+            var sep = el("i", "cs-sep");
             bar.appendChild(sep);
           }
-          var seg = document.createElement("button");
+          var seg = el("button", "cs-seg");
           seg.type = "button";
-          seg.className = "cs-seg";
-          seg.innerHTML = (d.icon || "") + '<span></span>';
-          seg.querySelector("span").textContent = d.label;
           seg.setAttribute("data-dim", d.key);
+          seg.appendChild(buildIcon(d.icon));
+          var span = el("span");
+          span.textContent = d.label;
+          seg.appendChild(span);
           bar.appendChild(seg);
           segEls[d.key] = seg;
         });
@@ -582,17 +983,14 @@ GAMEWEB-CONTRACT:
         fitBarCutoff();
       }
 
-      /* 横滑暗示：无论容器多宽，最后一项始终只露半截（原帖第 4 项被切一半）。
-         用两段迭代解出每段统一水平内边距 pad：目标为最后一项的中点恰好落在胶囊可视右缘。
-         当自然内容已超出可视宽时保持默认内边距即可。 */
+      /* 横滑暗示：最后一项始终只露半截；重测前清零内边距避免折算错乱 */
       function fitBarCutoff() {
         var segs = bar.querySelectorAll(".cs-seg");
         if (!segs.length) return;
-        var inner = bar.clientWidth - 12; // 可视内容宽（bar 左右各 6 padding）
+        var inner = bar.clientWidth - 12;
         if (inner <= 0) return;
         var n = segs.length;
         var seps = (n - 1) * 1;
-        // 先清零内边距量出真实内容宽（一次强制布局），避免重复调用时折算基数错乱
         var i, r;
         for (i = 0; i < n; i++) {
           segs[i].style.paddingLeft = "0px";
@@ -603,8 +1001,6 @@ GAMEWEB-CONTRACT:
         var lastContent = widths[n - 1];
         var firstSum = 0;
         for (var q = 0; q < n - 1; q++) firstSum += widths[q];
-        // 目标：末段恰好 50% 露出——胶囊可视右缘切在末段中点
-        // inner - seps - firstSum - lastContent/2 = (2n-1) * pad
         var pad = (inner - seps - firstSum - lastContent / 2) / (2 * n - 1);
         if (pad < 4) pad = 4;
         if (pad > 40) pad = 40;
@@ -622,15 +1018,16 @@ GAMEWEB-CONTRACT:
           var seg = segEls[d.key];
           if (!seg) return;
           seg.classList.toggle("is-set", set);
-          seg.querySelector("span").textContent = set ? sel.join("·") : d.label;
+          var text = set ? sel.join("·") : d.label;
+          var span = seg.querySelector("span");
+          if (span) span.textContent = text;
+          seg.setAttribute("aria-label", d.label + (set ? "：" + sel.join("·") : ""));
         });
         fab.classList.toggle("has-active", anyActive);
         fitBarCutoff();
       }
 
       /* ---------- 面板芯片渲染 ---------- */
-      // 面板目标高度的排数：优先用已渲染 DOM 的真实行数（打开时 chips 已渲染），
-      // 未渲染时按字符宽近似。真实行数在 assignRows 后缓存。
       var measuredRowCount = 0;
       function chipRows(dimKey) {
         if (measuredRowCount > 0) {
@@ -641,7 +1038,7 @@ GAMEWEB-CONTRACT:
         var opts = cfg.options[dimKey] || [];
         var rows = [[]];
         var width = 0;
-        var avail = Math.max(200, root.clientWidth - 16 * 2);
+        var avail = Math.max(120, (root.clientWidth || 320) - 32);
         opts.forEach(function (label) {
           var w = label.length * 16 + 60;
           if (width + w > avail && rows[rows.length - 1].length) {
@@ -659,19 +1056,24 @@ GAMEWEB-CONTRACT:
         var dimKey = state.dim;
         if (renderedDim === dimKey) return;
         renderedDim = dimKey;
-        // 芯片组重建后旧行数缓存失效，下次 targetGeom 会同步重测
         measuredRowCount = 0;
         var dim = cfg.dimensions.filter(function (d) { return d.key === dimKey; })[0];
-        sheetTitle.textContent = dim.sheetTitle || dim.label;
-        chipsBox.innerHTML = "";
+        var title = dim ? (dim.sheetTitle || dim.label) : "";
+        sheetTitle.textContent = title;
+        sheet.setAttribute("aria-label", title);
+        while (chipsBox.firstChild) chipsBox.removeChild(chipsBox.firstChild);
         (cfg.options[dimKey] || []).forEach(function (label) {
-          var chip = document.createElement("button");
+          var chip = el("button", "cs-chip");
           chip.type = "button";
-          chip.className = "cs-chip";
           chip.setAttribute("role", "radio");
           chip.setAttribute("data-label", label);
-          chip.innerHTML = '<span class="cs-chip-t"></span><span class="cs-chip-x" aria-hidden="true">×</span>';
-          chip.querySelector(".cs-chip-t").textContent = label;
+          var t = el("span", "cs-chip-t");
+          t.textContent = label;
+          var x = el("span", "cs-chip-x");
+          x.setAttribute("aria-hidden", "true");
+          x.textContent = "×";
+          chip.appendChild(t);
+          chip.appendChild(x);
           chipsBox.appendChild(chip);
         });
         paintChips();
@@ -679,10 +1081,11 @@ GAMEWEB-CONTRACT:
 
       function paintChips() {
         var dimKey = state.dim;
-        var sel = state.pending[dimKey];
+        var sel = state.pending[dimKey] || [];
         var dft = defaultsFor(dimKey);
         var nodes = chipsBox.querySelectorAll(".cs-chip");
-        nodes.forEach(function (chip) {
+        for (var i = 0; i < nodes.length; i++) {
+          var chip = nodes[i];
           var label = chip.getAttribute("data-label");
           var isSel = sel.indexOf(label) >= 0;
           var isDft = dft.indexOf(label) >= 0;
@@ -690,15 +1093,14 @@ GAMEWEB-CONTRACT:
           chip.tabIndex = isSel ? 0 : -1;
           chip.classList.toggle("is-user-sel", isSel && !isDft);
           chip.classList.toggle("is-default-sel", isSel && isDft);
-        });
-        var dirty = !sameSelection(state.pending[dimKey], state.applied[dimKey]);
+        }
+        var dirty = !sameSelection(sel, state.applied[dimKey] || []);
         applyBtn.classList.toggle("is-ready", dirty);
         applyBtn.disabled = !dirty;
         clearBtn.disabled = isDefault(dimKey, sel);
         clearBtn.textContent = cfg.clearLabel;
         applyBtn.textContent = cfg.applyLabel;
       }
-
       function sameSelection(a, b) {
         if (a.length !== b.length) return false;
         return a.every(function (v) { return b.indexOf(v) >= 0; });
@@ -710,6 +1112,12 @@ GAMEWEB-CONTRACT:
         if (state.raf) cancelAnimationFrame(state.raf);
         state.raf = 0;
         anim = null;
+      }
+      function noteFrame(startMs) {
+        var dur = performance.now() - startMs;
+        stats.frames++;
+        stats.lastFrameMs = dur;
+        if (dur > stats.maxFrameMs) stats.maxFrameMs = dur;
       }
 
       function geom() {
@@ -725,36 +1133,42 @@ GAMEWEB-CONTRACT:
         };
       }
 
-      /* 面板目标几何：宽 = 舞台宽；向上生长为主（约 3/4），向下为辅（约 1/4）。
-         高按内容（标题 + 芯片排数 + 按钮 + 余量）。 */
+      /* 面板目标几何：按 root 尺寸 clamp，四边始终在 root 内；必要时内容区滚动 */
       function targetGeom(g) {
-        var w = root.clientWidth;
-        // 面板 DOM 常驻（visibility 隐藏），行数过期时同步重测一次，
-        // 保证目标高度按真实行数；已测过则直接用缓存，不重复强制布局
+        var rootW = root.clientWidth;
+        var rootH = root.clientHeight;
+        var w = rootW;
         if (measuredRowCount === 0 && chipsBox.querySelector(".cs-chip")) assignRows();
         var rows = chipRows(state.dim).length;
-        var h = 16 + 20 + 10 + rows * 35 + (rows - 1) * 10 + 12 + 34 + 14 + 16;
+        var naturalH = 16 + 20 + 10 + rows * 35 + (rows - 1) * 10 + 12 + 34 + 14 + 16;
+        var maxH = rootH > 8 ? rootH - 8 : Math.max(0, rootH);
+        var h = Math.min(naturalH, maxH);
         var grow = h - g.height;
         var bottom = g.bottom + grow * 0.25;
-        var sceneH = root.clientHeight;
-        if (bottom > sceneH - 4) bottom = sceneH - 4;
+        if (bottom > rootH - 4) bottom = rootH - 4;
         var top = bottom - h;
         if (top < 4) { top = 4; bottom = top + h; }
-        return {
-          left: 0,
-          width: w,
-          bottom: bottom,
-          height: h,
-          top: top
-        };
+        if (bottom > rootH - 4) {
+          bottom = rootH - 4;
+          top = Math.max(4, bottom - h);
+          h = bottom - top;
+        }
+        if (top < 0) top = 0;
+        return { left: 0, width: w, bottom: bottom, height: h, top: top };
       }
 
       function setMorphBox(x) {
-        morph.style.left = x.left + "px";
-        morph.style.top = x.top + "px";
-        morph.style.width = x.width + "px";
-        morph.style.height = x.height + "px";
-        morph.style.borderRadius = x.radius + "px";
+        var rw = root.clientWidth;
+        var rh = root.clientHeight;
+        var w = Math.max(0, Math.min(x.width, rw));
+        var h = Math.max(0, Math.min(x.height, rh));
+        var left = Math.max(0, Math.min(x.left, Math.max(0, rw - w)));
+        var top = Math.max(0, Math.min(x.top, Math.max(0, rh - h)));
+        morph.style.left = left + "px";
+        morph.style.top = top + "px";
+        morph.style.width = w + "px";
+        morph.style.height = h + "px";
+        morph.style.borderRadius = (x.radius != null ? x.radius : 0) + "px";
       }
 
       function setScene(f) {
@@ -765,8 +1179,6 @@ GAMEWEB-CONTRACT:
           : "blur(" + blur.toFixed(2) + "px) brightness(" + bright.toFixed(3) + ")";
       }
 
-      // 行归属基于已渲染 DOM 一次性测量：先读全部 offsetTop（一次布局）再写 data-row。
-      // 调用方把测量安排在打开动画的第二帧，避免与首帧 DOM 构建挤在同一帧。
       function assignRows() {
         var chips = chipsBox.querySelectorAll(".cs-chip");
         var rowsSeen = [];
@@ -777,45 +1189,73 @@ GAMEWEB-CONTRACT:
           if (idx < 0) { rowsSeen.push(top); idx = rowsSeen.length - 1; }
           idxs.push(idx);
         }
-        for (var j = 0; j < chips.length; j++) chips[j].setAttribute("data-row", idxs[j]);
-        measuredRowCount = rowsSeen.length;
-        return rowsSeen.length;
+        for (var j = 0; j < chips.length; j++) chips[j].setAttribute("data-row", String(idxs[j]));
+        measuredRowCount = rowsSeen.length || 1;
+        return measuredRowCount;
       }
 
-      // 内容淡入按毫秒排布，与原帖时刻对齐：标题 30–90ms、第 1 排 60–140ms、
-      // 第 2 排 100–180ms、第 3 排 140–220ms、按钮 170–260ms，~300ms 全部可读
       function setContentOpacityMs(ms) {
-        sheetTitle.style.opacity = clamp01((ms - 30) / 60);
+        var m = cfg.motion;
+        sheetTitle.style.opacity = String(clamp01((ms - m.titleStartMs) / m.titleFadeMs));
         var chips = chipsBox.querySelectorAll(".cs-chip");
         for (var i = 0; i < chips.length; i++) {
-          var row = parseInt(chips[i].getAttribute("data-row") || "0", 10);
-          var start = 60 + row * 40;
-          chips[i].style.opacity = clamp01((ms - start) / 80);
+          var row = parseInt(chips[i].getAttribute("data-row") || "0", 10) || 0;
+          var start = m.chipsStartMs + row * m.rowStaggerMs;
+          chips[i].style.opacity = String(clamp01((ms - start) / m.chipsFadeMs));
         }
-        root.querySelector(".cs-actions").style.opacity = clamp01((ms - 170) / 90);
+        actions.style.opacity = String(clamp01((ms - m.actionsStartMs) / m.actionsFadeMs));
       }
-
       function setContentOpacity(t) {
-        setContentOpacityMs(t * 300);
+        setContentOpacityMs(t * cfg.motion.contentFadeMs);
       }
-
       function setContentOpacityTime(elapsedMs) {
         setContentOpacityMs(elapsedMs);
       }
 
-      function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
-
+      /* ---------- prefers-reduced-motion（双向切换） ---------- */
       var reducedMql = window.matchMedia("(prefers-reduced-motion: reduce)");
       function reduced() { return reducedMql.matches; }
+      function focusQuietly(node) {
+        if (!node) return;
+        try { node.focus({ preventScroll: true }); }
+        catch (e) { try { node.focus(); } catch (e2) {} }
+      }
       function onReducedChange() {
-        if (reduced() && state.phase !== "closed" && state.phase !== "open") {
-          cancelAnim();
-          if (state.phase === "opening") finishOpen();
-          else finishClose();
-        }
+        if (!reduced() || destroyed) return;
+        if (state.phase === "opening") snapOpenVisual();
+        else if (state.phase === "closing") snapClosedVisual();
+        else if (state.phase === "entering") finishEntry();
       }
       if (reducedMql.addEventListener) reducedMql.addEventListener("change", onReducedChange);
       else if (reducedMql.addListener) reducedMql.addListener(onReducedChange);
+
+      function snapOpenVisual() {
+        cancelAnim();
+        assignRows();
+        var g = geom();
+        var tg = targetGeom(g);
+        setMorphBox({ left: tg.left, top: tg.top, width: tg.width, height: tg.height, radius: cfg.motion.panelRadius });
+        setScene({ blur: 1, dim: 1 });
+        setContentOpacity(1);
+        dock.style.opacity = "0";
+        finishOpen();
+      }
+      function snapClosedVisual() {
+        cancelAnim();
+        morph.style.visibility = "hidden";
+        morph.style.opacity = "";
+        morph.classList.remove("is-open");
+        morph.setAttribute("aria-hidden", "true");
+        setScene({ blur: 0, dim: 0 });
+        dock.style.visibility = "";
+        dock.style.opacity = "1";
+        dock.style.transition = "";
+        sheetTitle.style.transition = "";
+        actions.style.transition = "";
+        var chipNodes = chipsBox.querySelectorAll(".cs-chip");
+        for (var j = 0; j < chipNodes.length; j++) chipNodes[j].style.transition = "";
+        state.phase = "closed";
+      }
 
       /* ---------- 展开 ---------- */
       function openSheet(dimKey) {
@@ -837,38 +1277,38 @@ GAMEWEB-CONTRACT:
         renderChips();
         paintChips();
         morph.style.visibility = "";
+        var checked = chipsBox.querySelector('[aria-checked="true"]');
+        focusQuietly(checked || sheet);
+
         var g = geom();
         var tg = targetGeom(g);
         state.phase = "opening";
 
         if (reduced()) {
-          assignRows();
-          setMorphBox({ left: tg.left, top: tg.top, width: tg.width, height: tg.height, radius: 23 });
-          setScene({ blur: 1, dim: 1 });
-          setContentOpacity(1);
-          dock.style.opacity = "0";
-          finishOpen();
+          snapOpenVisual();
           return;
         }
 
-        var box = { left: g.left, top: g.top, width: g.width, height: g.height, radius: 26 };
-        setMorphBox(box);
+        var m = cfg.motion;
+        var box = { left: g.left, top: g.top, width: g.width, height: g.height, radius: m.openRadius };
+        setMorphBox({ left: box.left, top: box.top, width: box.width, height: box.height, radius: box.radius });
         setContentOpacity(0);
         dock.style.opacity = "1";
         dock.style.transition = "opacity .1s linear";
 
+        var osp = m.openSprings;
         var springs = {
-          left:   makeSpring(box.left,   0.92, 13),
-          width:  makeSpring(box.width,  0.95, 13.5),
-          top:    makeSpring(box.top,    0.9, 12.5),
-          bottom: makeSpring(box.top + box.height, 0.9, 12.5),
-          radius: makeSpring(26, 1.0, 13)
+          left:   makeSpring(box.left, osp.left[0], osp.left[1]),
+          width:  makeSpring(box.width, osp.width[0], osp.width[1]),
+          top:    makeSpring(box.top, osp.top[0], osp.top[1]),
+          bottom: makeSpring(box.top + box.height, osp.bottom[0], osp.bottom[1]),
+          radius: makeSpring(m.openRadius, osp.radius[0], osp.radius[1])
         };
         springs.left.target = tg.left;
         springs.width.target = tg.width;
         springs.top.target = tg.top;
         springs.bottom.target = tg.bottom;
-        springs.radius.target = 23;
+        springs.radius.target = m.panelRadius;
 
         var sceneAnim = { blur: 0, dim: 0 };
         var t0 = performance.now();
@@ -879,19 +1319,19 @@ GAMEWEB-CONTRACT:
         anim = { kind: "open" };
         function frame(now) {
           if (destroyed || !anim || anim.kind !== "open") return;
+          var fs = performance.now();
           frameCount++;
-          // 行测量摊到第二个动画帧：首帧只做弹簧起步，不含强制布局读
           if (frameCount === 2) assignRows();
           var dt = Math.min(0.04, (now - last) / 1000);
           last = now;
           Object.keys(springs).forEach(function (k) { stepSpring(springs[k], dt); });
           var elapsed = now - t0;
-          sceneAnim.blur = clamp01(elapsed / 70);
-          sceneAnim.dim = clamp01(elapsed / 300);
+          sceneAnim.blur = clamp01(elapsed / m.openBlurMs);
+          sceneAnim.dim = clamp01(elapsed / m.openDimMs);
           setScene(sceneAnim);
           if (!dockFaded) {
-            dock.style.opacity = String(clamp01(1 - elapsed / 100));
-            if (elapsed > 100) { dock.style.visibility = "hidden"; dockFaded = true; }
+            dock.style.opacity = String(clamp01(1 - elapsed / m.openDockFadeMs));
+            if (elapsed > m.openDockFadeMs) { dock.style.visibility = "hidden"; dockFaded = true; }
           }
           var top = springs.top.x;
           var bot = springs.bottom.x;
@@ -906,13 +1346,15 @@ GAMEWEB-CONTRACT:
           var done = ["left", "width", "top", "bottom"].every(function (k) {
             return springDone(springs[k], 0.6, 2);
           });
-          if (done || elapsed > 900) {
-            setMorphBox({ left: tg.left, top: tg.top, width: tg.width, height: tg.height, radius: 23 });
+          if (done || elapsed > m.openDurationMs) {
+            setMorphBox({ left: tg.left, top: tg.top, width: tg.width, height: tg.height, radius: m.panelRadius });
             setScene({ blur: 1, dim: 1 });
             setContentOpacity(1);
             finishOpen();
+            noteFrame(fs);
             return;
           }
+          noteFrame(fs);
           state.raf = requestAnimationFrame(frame);
         }
         state.raf = requestAnimationFrame(frame);
@@ -933,52 +1375,48 @@ GAMEWEB-CONTRACT:
           state.applied[state.dim] = state.pending[state.dim].slice();
           paintBar();
           applyGrid();
-          live.textContent = "已应用 " + (cfg.dimensions.filter(function(d){return d.key===state.dim;})[0] || {}).label + " 筛选";
+          var dimObj = cfg.dimensions.filter(function (d) { return d.key === state.dim; })[0] || {};
+          live.textContent = "已应用 " + dimObj.label + " 筛选";
         } else {
           state.pending[state.dim] = state.applied[state.dim].slice();
         }
         state.phase = "closing";
 
-        var g = geom();
-        var home = { left: g.left, top: g.top, width: g.width, height: g.height, bottom: g.bottom, radius: 26 };
-        var tg = targetGeom(g);
+        var wasFocusInside = !!(document.activeElement && root.contains(document.activeElement));
 
         if (reduced()) {
-          morph.style.visibility = "hidden";
-          morph.classList.remove("is-open");
-          morph.setAttribute("aria-hidden", "true");
-          setScene({ blur: 0, dim: 0 });
-          dock.style.visibility = "";
-          dock.style.opacity = "1";
-          state.phase = "closed";
+          snapClosedVisual();
+          if (wasFocusInside && state.opener && state.opener.isConnected) focusQuietly(state.opener);
+          else if (wasFocusInside && segEls[state.dim]) focusQuietly(segEls[state.dim]);
           return;
         }
 
-        // 面板内容先整体淡出（~90ms）
-        // 面板内容直接隐藏（不用 CSS 过渡，避免盖住收回末段浮出的胶囊内容）
+        var m = cfg.motion;
+        var g = geom();
+        var home = { left: g.left, top: g.top, width: g.width, height: g.height, bottom: g.bottom, radius: m.homeRadius };
+        var tg = targetGeom(g);
+
         sheetTitle.style.opacity = "0";
-        root.querySelector(".cs-actions").style.opacity = "0";
+        actions.style.opacity = "0";
         var chipNodes = chipsBox.querySelectorAll(".cs-chip");
         for (var i = 0; i < chipNodes.length; i++) chipNodes[i].style.opacity = "0";
 
-        // 原帖收起宽度走弹簧（面板近似宽度守恒地收矮，无圆球中间态；
-        // 逐帧复核：f194-f207 宽 432→426、f208 起 369 为 FAB 贴合重叠，从未收成球）
+        var csp = m.closeSprings;
         var springs = {
-          left:   makeSpring(tg.left,   1.0, 30),
-          width:  makeSpring(tg.width,  1.0, 30),
-          top:    makeSpring(tg.top,    1.0, 30),
-          bottom: makeSpring(tg.bottom, 1.0, 30),
-          radius: makeSpring(23, 1.0, 24)
+          left:   makeSpring(tg.left, csp.left[0], csp.left[1]),
+          width:  makeSpring(tg.width, csp.width[0], csp.width[1]),
+          top:    makeSpring(tg.top, csp.top[0], csp.top[1]),
+          bottom: makeSpring(tg.bottom, csp.bottom[0], csp.bottom[1]),
+          radius: makeSpring(m.closeRadius, csp.radius[0], csp.radius[1])
         };
         springs.left.target = home.left;
         springs.width.target = home.width;
         springs.top.target = home.top;
         springs.bottom.target = home.bottom;
-        springs.radius.target = 26;
-        springs.top.v = (home.top - tg.top) * 1.6;
-        springs.bottom.v = (home.bottom - tg.bottom) * 0.9;
-        // 宽度额外向内初速度：冲过目标再回摆（原帖 459→412→459 的过冲性格）
-        springs.width.v = (home.width - tg.width) * 2.2 - 2000;
+        springs.radius.target = m.homeRadius;
+        springs.top.v = (home.top - tg.top) * m.closeTopVelocity;
+        springs.bottom.v = (home.bottom - tg.bottom) * m.closeBottomVelocity;
+        springs.width.v = (home.width - tg.width) * m.closeWidthVelocity - m.closeWidthImpulse;
 
         var sceneAnim = { blur: 1, dim: 1 };
         var t0 = performance.now();
@@ -991,12 +1429,13 @@ GAMEWEB-CONTRACT:
 
         function frame(now) {
           if (destroyed || !anim || anim.kind !== "close") return;
+          var fs = performance.now();
           var dt = Math.min(0.04, (now - last) / 1000);
           last = now;
           Object.keys(springs).forEach(function (k) { stepSpring(springs[k], dt); });
           var elapsed = now - t0;
-          sceneAnim.blur = clamp01(1 - elapsed / 90);
-          sceneAnim.dim = clamp01(1 - elapsed / 130);
+          sceneAnim.blur = clamp01(1 - elapsed / m.closeBlurMs);
+          sceneAnim.dim = clamp01(1 - elapsed / m.closeDimMs);
           setScene(sceneAnim);
           var top = springs.top.x;
           var bot = springs.bottom.x;
@@ -1007,53 +1446,38 @@ GAMEWEB-CONTRACT:
             height: Math.max(20, bot - top),
             radius: springs.radius.x
           });
-          // 胶囊内容在容器回弹未停时已可读：morph 从 t170 起 110ms 内淡出露出胶囊，
-          // 胶囊按时间淡入（t140 起 180ms 内完成），两者交叉期间胶囊文字逐步可读
-          dock.style.opacity = String(clamp01((elapsed - 140) / 180));
-          morph.style.opacity = String(1 - clamp01((elapsed - 170) / 110));
+          dock.style.opacity = String(clamp01((elapsed - m.closeDockInStartMs) / m.closeDockInDurMs));
+          morph.style.opacity = String(1 - clamp01((elapsed - m.closeMorphOutStartMs) / m.closeMorphOutDurMs));
           var done = ["left", "width", "top", "bottom"].every(function (k) {
             return springDone(springs[k], 0.5, 2);
           });
-          if (done || elapsed > 900) {
+          if (done || elapsed > m.closeDurationMs) {
             finishClose();
+            noteFrame(fs);
+            if (wasFocusInside && state.opener && state.opener.isConnected) focusQuietly(state.opener);
+            else if (wasFocusInside && segEls[state.dim]) focusQuietly(segEls[state.dim]);
             return;
           }
+          noteFrame(fs);
           state.raf = requestAnimationFrame(frame);
         }
         state.raf = requestAnimationFrame(frame);
       }
 
-      function fabWidth() {
-        return fab.getBoundingClientRect().width || 52;
-      }
-
       function finishClose() {
-        cancelAnim();
-        // 面板 DOM 常驻布局：收回后保持 visibility 隐藏而非 display:none，下次打开无需重建布局
-        morph.style.visibility = "hidden";
-        morph.classList.remove("is-open");
-        morph.setAttribute("aria-hidden", "true");
-        setScene({ blur: 0, dim: 0 });
-        dock.style.visibility = "";
-        dock.style.opacity = "1";
-        dock.style.transition = "";
-        sheetTitle.style.transition = "";
-        root.querySelector(".cs-actions").style.transition = "";
-        var chipNodes = chipsBox.querySelectorAll(".cs-chip");
-        for (var j = 0; j < chipNodes.length; j++) chipNodes[j].style.transition = "";
-        state.phase = "closed";
+        snapClosedVisual();
       }
 
-      /* ---------- 交互 ---------- */
+      /* ---------- 交互（仅绑定在组件内部元素） ---------- */
       on(fab, "click", function () {
         if (state.phase === "entering") finishEntry();
         if (state.phase === "open" || state.phase === "opening") closeSheet(false);
-        else openSheet(state.dim);
+        else { state.opener = fab; openSheet(state.dim); }
       });
 
       on(bar, "click", function (e) {
         if (state.phase === "entering") finishEntry();
-        var seg = e.target.closest(".cs-seg");
+        var seg = e.target && e.target.closest ? e.target.closest(".cs-seg") : null;
         if (!seg) return;
         var dimKey = seg.getAttribute("data-dim");
         if (state.phase === "open" || state.phase === "opening") {
@@ -1064,19 +1488,22 @@ GAMEWEB-CONTRACT:
             renderChips();
             paintChips();
             setContentOpacity(0.35);
+            var checked = chipsBox.querySelector('[aria-checked="true"]');
+            focusQuietly(checked || sheet);
           }
         } else {
+          state.opener = seg;
           openSheet(dimKey);
         }
       });
 
       on(chipsBox, "click", function (e) {
-        var xBtn = e.target.closest(".cs-chip-x");
-        var chip = e.target.closest(".cs-chip");
+        var xBtn = e.target && e.target.closest ? e.target.closest(".cs-chip-x") : null;
+        var chip = e.target && e.target.closest ? e.target.closest(".cs-chip") : null;
         if (!chip) return;
         var label = chip.getAttribute("data-label");
         var dimKey = state.dim;
-        var sel = state.pending[dimKey].slice();
+        var sel = (state.pending[dimKey] || []).slice();
         if (xBtn) {
           state.pending[dimKey] = defaultsFor(dimKey);
           paintChips();
@@ -1100,15 +1527,17 @@ GAMEWEB-CONTRACT:
         if (!dir && e.key !== "Home" && e.key !== "End") return;
         e.preventDefault();
         var opts = cfg.options[state.dim] || [];
-        var sel = state.pending[state.dim];
+        if (!opts.length) return;
+        var sel = state.pending[state.dim] || [];
         var cur = opts.indexOf(sel[sel.length - 1]);
+        if (cur < 0) cur = 0;
         if (e.key === "Home") cur = 0;
         else if (e.key === "End") cur = opts.length - 1;
         else cur = (cur + dir + opts.length) % opts.length;
         state.pending[state.dim] = [opts[cur]];
         paintChips();
         var checked = chipsBox.querySelector('[aria-checked="true"]');
-        if (checked) checked.focus();
+        if (checked) focusQuietly(checked);
       });
 
       on(clearBtn, "click", function () {
@@ -1118,17 +1547,13 @@ GAMEWEB-CONTRACT:
       on(applyBtn, "click", function () {
         if (applyBtn.classList.contains("is-ready")) closeSheet(true);
       });
-      on(sheet, "keydown", function (e) {
-        if (e.key === "Escape") {
-          e.preventDefault();
-          e.stopPropagation();
-          closeSheet(false);
-        }
-      });
-      on(document, "keydown", function (e) {
+
+      // Escape 只在组件 root 的 keydown 处理（焦点在 sheet/chip 上时冒泡到 root）
+      on(root, "keydown", function (e) {
         if (e.key !== "Escape") return;
         if (state.phase === "open" || state.phase === "opening") {
           e.preventDefault();
+          e.stopPropagation();
           closeSheet(false);
         }
       });
@@ -1139,14 +1564,9 @@ GAMEWEB-CONTRACT:
       renderBar();
       renderChips();
       paintChips();
-      // 布局完成后重算横滑暗示（首渲染时 CSS 未必已应用）
-      requestAnimationFrame(function () { if (!destroyed) fitBarCutoff(); });
 
-      /* ---------- 入场圆球编排 ----------
-         原帖：黑球（直径=胶囊高）从列表底部升起 → 静置 → 水平拉伸成胶囊，
-         胶囊内容淡入，FAB 最后从左侧滑入贴合。reduced-motion 直接终态。 */
+      /* ---------- 入场圆球编排 ---------- */
       function ballHome() {
-        // 胶囊条的静态几何（dock 常驻布局，visibility 不影响测量）
         var colRect = root.getBoundingClientRect();
         var barRect = bar.getBoundingClientRect();
         var fabRect = fab.getBoundingClientRect();
@@ -1158,66 +1578,59 @@ GAMEWEB-CONTRACT:
           barLeft: barRect.left - colRect.left
         };
       }
-      function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
-      function easeInOutCubic(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
 
       function entryIntro() {
         if (reduced()) { state.phase = "closed"; return; }
         if (state.phase !== "closed" && state.phase !== "entering") return;
         cancelAnim();
         state.phase = "entering";
+        var m = cfg.motion;
         var hm = ballHome();
         var d = hm.ballD;
-        // 升起时间轴（ms，按原帖 30fps 帧序实测）：f009 起播，
-        // f010 露头(333ms) → f016 正圆就位(533ms) → f019–f022 拉伸(633–733ms) →
-        // 文字 f023–f026 淡入(767–867ms) → f027–f033 FAB 左滑贴合(900–1100ms)，
-        // 总时长约 1130ms；落座后胶囊整体还有轻微回弹（f024–f033 宽 401→426），由 dock 布局自身承担。
-        var rise = 500, holdEnd = 633, stretchEnd = 733;
-        var textStart = 767, textEnd = 900;
-        var fabStart = 900, fabEnd = 1130;
-        var cyLocal = hm.top; // 球静置 top = 胶囊 top
+        var rise = m.introRiseMs, holdEnd = m.introHoldEndMs, stretchEnd = m.introStretchEndMs;
+        var textStart = m.introTextStartMs, textEnd = m.introTextEndMs;
+        var fabStart = m.introFabStartMs, fabEnd = m.introFabEndMs;
+        var cyLocal = hm.top;
         ball.style.width = d + "px";
         ball.style.height = d + "px";
         ball.style.opacity = "1";
         ball.style.visibility = "visible";
-        // dock 整体先藏（visibility 不影响 geom 测量）
         dock.style.visibility = "";
         bar.style.opacity = "0";
         fab.style.opacity = "0";
-        fab.style.transform = "translateX(-14px) scale(.8)";
+        fab.style.transform = "translateX(" + (m.introFabOffset * 0.5) + "px) scale(" + m.introFabScale + ")";
         bar.style.transition = "none";
         fab.style.transition = "none";
         var t0 = performance.now();
         anim = { kind: "enter" };
         function frame(now) {
           if (destroyed || !anim || anim.kind !== "enter") return;
+          var fs = performance.now();
           var elapsed = now - t0;
-          // 球几何：升起（y）+ 拉伸（w，沿胶囊轴线展开）
-          var riseT = clamp01(elapsed / rise);
-          var stretchT = clamp01((elapsed - holdEnd) / (stretchEnd - holdEnd));
-          var topNow = cyLocal + (1 - easeOutCubic(riseT)) * 34; // 从下方 34px 升上来
+          var riseT = clamp01(elapsed / Math.max(1, rise));
+          var stretchT = clamp01((elapsed - holdEnd) / Math.max(1, stretchEnd - holdEnd));
+          var topNow = cyLocal + (1 - easeOutCubic(riseT)) * m.introRiseOffset;
           var wNow = d + (hm.barW - d) * easeInOutCubic(stretchT);
           var cxNow = hm.cx;
           ball.style.left = (cxNow - wNow / 2) + "px";
           ball.style.top = topNow + "px";
           ball.style.width = wNow + "px";
-          // 胶囊条在球拉伸完成后淡入（球的形体就是它），球随之交出形体；
-          // FAB 最后从左侧滑入贴合（原帖 f027–f033）
-          ball.style.opacity = String(1 - clamp01((elapsed - textStart) / (textEnd - textStart)));
-          bar.style.opacity = String(clamp01((elapsed - textStart) / (textEnd - textStart)));
-          var fabT = easeOutCubic(clamp01((elapsed - fabStart) / (fabEnd - fabStart)));
+          ball.style.opacity = String(1 - clamp01((elapsed - textStart) / Math.max(1, textEnd - textStart)));
+          bar.style.opacity = String(clamp01((elapsed - textStart) / Math.max(1, textEnd - textStart)));
+          var fabT = easeOutCubic(clamp01((elapsed - fabStart) / Math.max(1, fabEnd - fabStart)));
           fab.style.opacity = String(clamp01((elapsed - fabStart) / 110));
-          fab.style.transform = "translateX(" + (-14 * (1 - fabT)).toFixed(2) + "px) scale(" + (0.8 + 0.2 * fabT).toFixed(3) + ")";
+          fab.style.transform = "translateX(" + (m.introFabOffset * (1 - fabT)).toFixed(2) + "px) scale(" + (m.introFabScale + (1 - m.introFabScale) * fabT).toFixed(3) + ")";
           if (elapsed >= fabEnd) {
             finishEntry();
+            noteFrame(fs);
             return;
           }
+          noteFrame(fs);
           state.raf = requestAnimationFrame(frame);
         }
         state.raf = requestAnimationFrame(frame);
       }
 
-      // 入场编排立即落到终态（用户在动画中操作时调用，保证交互不被动画期吃掉）
       function finishEntry() {
         if (state.phase !== "entering") return;
         cancelAnim();
@@ -1231,13 +1644,8 @@ GAMEWEB-CONTRACT:
         state.phase = "closed";
       }
 
-      // 入场播放控制：
-      // - cfg.entryIntro !== false（默认）时，挂载后自动播一次；
-      // - 长页里效果挂载时不在视口内（IntersectionObserver，视口 30% 可见阈值），
-      //   不空播：等它第一次进入视口才播。判断依据：球从列表底部升起，若播放时
-      //   用户看不到该区域，编排等于没播；进入视口再播才能保证「从无到有」被看到。
-      // - update({ action: "replayIntro" }) 可随时重播（面板开着则先收起）。
       var entryPlayed = false;
+      var io = null;
       function playEntryOnce() {
         if (entryPlayed || reduced()) { if (reduced()) state.phase = "closed"; return; }
         entryPlayed = true;
@@ -1249,12 +1657,12 @@ GAMEWEB-CONTRACT:
         var rect0 = root.getBoundingClientRect();
         var vh = window.innerHeight || document.documentElement.clientHeight;
         if (rect0.bottom > vh * 0.3 && rect0.top < vh) {
-          playEntryOnce(); // 挂载即在视口内（或大部分在内）：立即播
+          playEntryOnce();
         } else {
-          var io = new IntersectionObserver(function (entries) {
+          io = new IntersectionObserver(function (entries) {
             for (var i = 0; i < entries.length; i++) {
               if (entries[i].isIntersecting) {
-                io.disconnect();
+                if (io) { io.disconnect(); io = null; }
                 playEntryOnce();
                 break;
               }
@@ -1263,26 +1671,27 @@ GAMEWEB-CONTRACT:
           io.observe(root);
         }
       } else {
-        playEntryOnce(); // 无 IO 支持：直接播
+        playEntryOnce();
       }
 
       /* ---------- ResizeObserver ---------- */
       var ro = null;
       if (typeof ResizeObserver === "function") {
         ro = new ResizeObserver(function () {
+          if (destroyed) return;
           fitBarCutoff();
-          // 宽度变化会改变芯片换行，行数缓存作废，由 targetGeom 按需重测
           measuredRowCount = 0;
           if (state.phase === "open") {
             var g = geom();
             var tg = targetGeom(g);
-            setMorphBox({ left: tg.left, top: tg.top, width: tg.width, height: tg.height, radius: 23 });
+            setMorphBox({ left: tg.left, top: tg.top, width: tg.width, height: tg.height, radius: cfg.motion.panelRadius });
           }
         });
         ro.observe(root);
       }
 
       /* ---------- 接口 ---------- */
+      var handle = null;
       function destroy() {
         if (destroyed) return;
         destroyed = true;
@@ -1293,44 +1702,109 @@ GAMEWEB-CONTRACT:
         }
         listeners = [];
         if (ro) { ro.disconnect(); ro = null; }
+        if (io) { io.disconnect(); io = null; }
         if (reducedMql.removeEventListener) reducedMql.removeEventListener("change", onReducedChange);
         else if (reducedMql.removeListener) reducedMql.removeListener(onReducedChange);
         dimmer.style.filter = "";
         if (root.parentNode) root.parentNode.removeChild(root);
+        if (mountedInstances.get(container) === handle) mountedInstances.delete(container);
+      }
+
+      function getConfig() {
+        return deepClone(cfg);
+      }
+
+      function replayIntro() {
+        if (destroyed) return;
+        if (state.phase === "open" || state.phase === "opening" || state.phase === "closing") {
+          if (state.phase !== "closing") state.pending[state.dim] = state.applied[state.dim].slice();
+          snapClosedVisual();
+        }
+        if (state.phase === "entering") finishEntry();
+        if (reduced()) { state.phase = "closed"; return; }
+        entryPlayed = true;
+        entryIntro();
       }
 
       function update(next) {
         if (destroyed) return;
-        // 重播入场编排：面板开着先收起再播；reduced-motion 下重播也直接终态
         if (next && next.action === "replayIntro") {
-          if (state.phase === "open" || state.phase === "opening") closeSheet(false);
-          if (state.phase === "entering") finishEntry();
-          if (reduced()) { state.phase = "closed"; return; }
-          entryPlayed = true;
-          entryIntro();
+          replayIntro();
           return;
         }
-        cfg = Object.assign(cfg, next || {});
-        if (next && next.characters) { renderCards(); applyGrid(); }
-        if (next && (next.dimensions || next.options)) {
-          cfg.dimensions.forEach(function (d) {
-            if (!state.applied[d.key]) state.applied[d.key] = defaultsFor(d.key);
-            if (!state.pending[d.key]) state.pending[d.key] = defaultsFor(d.key);
-          });
-          renderBar();
+        cfg = applyConfig(cfg, next);
+        root.style.setProperty("--cs-accent", cfg.accent);
+
+        if (cfg.hint) {
+          if (!hint) {
+            hint = el("p", "cs-hint");
+            dimmer.insertBefore(hint, grid);
+          }
+          hint.textContent = cfg.hint;
+        } else if (hint) {
+          if (hint.parentNode) hint.parentNode.removeChild(hint);
+          hint = null;
         }
+
+        reconcileState();
+        renderedDim = null;
+        measuredRowCount = 0;
+        renderCards();
+        applyGrid();
+        renderBar();
         renderChips();
-        paintBar();
         paintChips();
-        if (hint && next && next.hint !== undefined) hint.textContent = next.hint;
+        if (state.phase === "open") {
+          var g = geom();
+          var tg = targetGeom(g);
+          setMorphBox({ left: tg.left, top: tg.top, width: tg.width, height: tg.height, radius: cfg.motion.panelRadius });
+          setContentOpacity(1);
+        }
       }
 
-      return { destroy: destroy, update: update };
+      function frameStats() {
+        return {
+          frames: stats.frames,
+          lastFrameMs: stats.lastFrameMs,
+          maxFrameMs: stats.maxFrameMs,
+          animating: !!(anim && state.raf)
+        };
+      }
+
+      handle = Object.freeze({
+        destroy: destroy,
+        update: update,
+        getConfig: getConfig,
+        replayIntro: replayIntro,
+        frameStats: frameStats
+      });
+      mountedInstances.set(container, handle);
+      return handle;
+    }
+
+    window.mountEffect = function (container, config) {
+      return createInstance(container, config, false);
     };
 
-    /* ---------- 独立打开自动挂载 ---------- */
-    var autoStage = document.querySelector(".effect-stage");
-    if (autoStage) window.mountEffect(autoStage);
+    /* ---------- 独立演示页自动挂载 ---------- */
+    function findStandaloneMarker() {
+      var body = document.body;
+      if (!body) return null;
+      var markers = document.querySelectorAll("[data-cs-standalone]");
+      if (markers.length !== 1) return null;
+      var marker = markers[0];
+      if (marker.parentNode !== body) return null;
+      var children = body.children;
+      for (var i = 0; i < children.length; i++) {
+        var ch = children[i];
+        if (ch === marker) continue;
+        if (ch.tagName === "SCRIPT") continue;
+        return null;
+      }
+      return marker;
+    }
+    var autoMarker = findStandaloneMarker();
+    if (autoMarker) createInstance(autoMarker, undefined, true);
   })();
   </script>
 </body>
