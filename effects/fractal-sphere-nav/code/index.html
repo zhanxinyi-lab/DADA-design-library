@@ -1,176 +1,717 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<!-- GAMEWEB-CONTRACT: DADA 分形球体导航(阿波罗尼圆堆积 + 液态高亮 + 拖拽旋转)
-  挂载: 单文件直接打开时自动挂载到页面 .effect-stage；嵌入时用
-    const handle = window.mountEffect(container, config)
-    返回 { destroy(), update(nextConfig), setActive(index) }
-    destroy() 取消 rAF、清理全部计时器、解绑 pointer/keyboard/matchMedia 监听、
-    断开 ResizeObserver / IntersectionObserver、移除组件创建的全部 DOM,重复调用安全;
-    同一容器多实例互不干扰,切路由零泄漏。
-  配置: window.EFFECT_CONFIG 或 mountEffect 第二参(后者优先),字段
-    title       主标题(默认 'DADA.'；showTitle=false 时忽略)
-    subtitle    副标题(默认 '探索未知的世界'；拉丁字母自动斜体,中文保持正体)
-    items       导航项数组 [{label, href, tone, mark}],分形结构固定 3 个种子圆,
-                只取前 3 项,多余忽略。tone: 'cool'|'warm'(默认 cool/cool/warm 顺序见源码);
-                mark: 'cross'|'dots'|'none';href 为空(默认)点击不跳转,有值点击才跳
-    autoCycle   自动循环高亮(默认 true)
-    cycleMs     每项停留毫秒(默认 1750)
-    background  背景色(默认 '#000')
-    dragRotate  拖拽旋转开关(默认 true)
-    showTitle   是否显示左上角标题(默认 true)
-    navLabel    导航组 aria-label(默认 '游戏导航')
-    onSelect    function(index, item) 用户选中回调;同时 container 派发
-                CustomEvent('effect:select', {detail:{index, item}})
-  交互: 鼠标/触屏统一 pointer 拖拽 —— 横向或绕圆心拖动整颗球 2D 旋转(带惯性衰减),
-    拖动阈值 6px,未超阈值视为点按选中该项;拖动期间暂停自动循环,松手 650ms 后恢复。
-    透明按钮跟随种子圆旋转,键盘 ←→↑↓ 切换、focus-visible 保留。
-  推荐容器: 宽 ≥ 320px,高 480–900px;方形或竖屏皆可,组件按容器短边自适应。
-  嵌入注意: 组件根节点 touch-action: pan-y —— 竖向滑动正常滚页面,横向拖动用于旋转;
-    不监听 wheel、不劫持滚动。prefers-reduced-motion: 不自动循环、无惯性、切换瞬移。
-  性能: 分形点阵预烘焙进离屏画布,旋转只做 drawImage 变换;液态光斑低分辨率光栅化 +
-    一次性盒式模糊柔边(无循环内 ctx.filter / shadowBlur),按内容指纹缓存,不变不重算。
+<!-- GAMEWEB-CONTRACT: DADA 熊猫家园 · 分形球体导航 (fractal-sphere-nav)
+  单文件、零外链、零依赖。可作为 gameweb 首屏 Section 嵌入，也可独立打开预览：
+    · 独立预览：直接打开本文件；仅当页面存在专属标记 [data-fsn-standalone]
+      且 body 除该标记与 script 外没有其它元素时自动挂载，并给 html 加
+      data-fsn-standalone、设置 document.title。
+    · 嵌入宿主：将本页样式与脚本放入宿主页面（或同源注入），调用
+      window.mountEffect(container, config)（container 可为元素或选择器）。
+      组件根 .fsn-root 为 position:relative;width:100%;height:100%;overflow:hidden，
+      不改动宿主 #app/body/html 样式，挂载会暂存容器原有子节点并在 destroy 恢复。
+    · 返回冻结句柄 { destroy(), update(nextConfig), setActive(index), getConfig(),
+      getMetrics(), resetMetrics(), frameStats(), replay() }。同一容器重复挂载先彻底销毁旧实例。
+
+  配置契约（CONFIG → window.EFFECT_CONFIG → mountEffect(container, config)）：
+    文案：pageTitle / title / subtitle / navLabel / canvasAria / cardLabel / items[{label,desc,href,tone,mark}]
+    配色：background / palette{cool,warm}{edge,mid,core} / text{title,inactive,activeCool,activeWarm,card,desc,index} / sphere 点线颜色
+    球体：sphere.radiusRatio / maxHeightRatio / centerY / seedRadius / seedAngles / maxCircles / minCircle / maxCircle / outerRing / shapes
+    动效：autoCycle / cycleMs / autoRotate / rotateSpeed / dragRotate / dragThreshold / resumeDelay / maxDpr
+    显示：showTitle / showCard / showLinks
+  所有字段逐字段校验，未知字段忽略，非法值回退默认/上一份有效值；仅接受 plain object。
+  安全：配置字符串只通过 textContent、ARIA 属性或已校验的十六进制颜色写入，不拼接 HTML。
+  交互：pointer 拖拽旋转带惯性（阈值 dragThreshold，未超阈值视为点按选中），松手 resumeDelay 后恢复自动循环；
+    导航按钮随种子圆旋转、文字保持正立；键盘 ←→↑↓ 切换；不监听 wheel / 不劫持宿主 Space / Enter / 滚动。
+    touch-action: pan-y，纵向触摸滚动交还宿主。prefers-reduced-motion: reduce 时停循环、无惯性、静态重绘；
+    运行期双向切换正常恢复/重绘。
+  性能：分形点阵预烘焙到离屏画布，旋转只做 drawImage；光斑低分辨率光栅化 + 一次性盒式模糊并按内容指纹缓存。
 -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>分形球体导航</title>
-  <style>
-    :root { color-scheme: dark; }
-    * { box-sizing: border-box; }
-    html, body { height: 100%; }
-    body {
+  <title>DADA 熊猫家园 · 分形球体导航</title>
+  <style data-fsn-style>
+    html[data-fsn-standalone],
+    html[data-fsn-standalone] body {
       margin: 0;
-      background: #000;
-      color: #f3f3f4;
-      font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
-    }
-    .effect-stage {
-      position: relative;
+      padding: 0;
       width: 100%;
       height: 100%;
-      min-height: 320px;
       overflow: hidden;
+      background: #000000;
+      color: #f3f3f4;
+    }
+    html[data-fsn-standalone] body {
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", sans-serif;
+    }
+    html[data-fsn-standalone] body > [data-fsn-standalone] {
+      width: 100%;
+      height: 100%;
+    }
+    .fsn-root,
+    .fsn-root *,
+    .fsn-root *::before,
+    .fsn-root *::after {
+      box-sizing: border-box;
+    }
+    .fsn-root {
+      position: relative;
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      isolation: isolate;
+      background: #000000;
+      color: #f3f3f4;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", sans-serif;
+      line-height: 1;
+      touch-action: pan-y;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html[data-fsn-standalone] .fsn-root.fsn-root--standalone {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+    }
+    .fsn-root .fsn-canvas {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: pan-y;
+    }
+    .fsn-root .fsn-nav {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .fsn-root .fsn-item {
+      position: absolute;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: transparent;
+      font-size: 0;
+      overflow: hidden;
+      cursor: pointer;
+      pointer-events: auto;
+      touch-action: pan-y;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .fsn-root .fsn-item:focus-visible {
+      outline: 2px solid rgba(255, 255, 255, 0.9);
+      outline-offset: 4px;
+    }
+    .fsn-root .fsn-title {
+      position: absolute;
+      z-index: 2;
+      top: clamp(18px, 4.5vh, 48px);
+      left: clamp(18px, 4vw, 52px);
+      margin: 0;
+      max-width: calc(100% - 36px);
+      pointer-events: none;
+      color: #f3f3f4;
+      line-height: 0.96;
+    }
+    .fsn-root .fsn-title-main,
+    .fsn-root .fsn-title-sub {
+      display: block;
+      font-family: inherit;
+      letter-spacing: -0.04em;
+      overflow-wrap: anywhere;
+    }
+    .fsn-root .fsn-title-main {
+      font-weight: 320;
+      font-size: clamp(32px, 6.2vh, 58px);
+    }
+    .fsn-root .fsn-title-sub {
+      font-weight: 320;
+      font-size: clamp(32px, 6.2vh, 58px);
+    }
+    .fsn-root .fsn-title-sub--latin {
+      font-style: italic;
+    }
+    .fsn-root .fsn-card {
+      position: absolute;
+      z-index: 2;
+      left: clamp(18px, 4vw, 52px);
+      bottom: clamp(18px, 4.5vh, 44px);
+      max-width: min(320px, calc(100% - 36px));
+      padding: 12px 14px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 12px;
+      background: rgba(8, 9, 11, 0.72);
+      pointer-events: none;
+      color: #f3f3f4;
+    }
+    .fsn-root .fsn-card-index {
+      display: block;
+      margin: 0 0 5px;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.4;
+      letter-spacing: 0.16em;
+      color: #b7bfc9;
+    }
+    .fsn-root .fsn-card-label {
+      display: block;
+      margin: 0;
+      font-size: 17px;
+      font-weight: 560;
+      line-height: 1.35;
+      letter-spacing: 0.02em;
+      color: #f4f6f8;
+    }
+    .fsn-root .fsn-card-desc {
+      display: block;
+      margin: 4px 0 0;
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 1.65;
+      color: #d2d8df;
+      overflow-wrap: anywhere;
+    }
+    .fsn-root .fsn-fallback {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      font-size: 13px;
+      line-height: 1.7;
+      color: #eef1f4;
+      background: #050608;
+    }
+    .fsn-root .fsn-fallback.fsn-show {
+      display: flex;
+    }
+    @media (max-width: 420px) {
+      .fsn-root .fsn-title {
+        top: 16px;
+        left: 16px;
+        max-width: calc(100% - 32px);
+      }
+      .fsn-root .fsn-title-main,
+      .fsn-root .fsn-title-sub {
+        font-size: clamp(28px, 5.2vh, 40px);
+      }
+      .fsn-root .fsn-card {
+        left: 16px;
+        right: 16px;
+        bottom: 16px;
+        max-width: none;
+        padding: 10px 12px;
+      }
+      .fsn-root .fsn-card-label {
+        font-size: 15px;
+      }
+      .fsn-root .fsn-card-desc {
+        font-size: 11px;
+      }
+    }
+    @media (max-height: 520px) {
+      .fsn-root .fsn-card {
+        display: none;
+      }
     }
   </style>
 </head>
-<body>
-  <div class="effect-stage"></div>
+<body data-fsn-standalone-page>
+  <div data-fsn-standalone></div>
   <script>
     (function () {
       'use strict';
 
-      var DEFAULTS = {
+      var CJK = /[\u2E80-\u9FFF\uF900-\uFAFF]/;
+      var FONT = '"PingFang SC","Microsoft YaHei","Noto Sans SC","Segoe UI",sans-serif';
+
+      var CONFIG = {
+        pageTitle: 'DADA 熊猫家园 · 分形球体导航',
         title: 'DADA.',
-        subtitle: '探索未知的世界',
+        subtitle: '探索熊猫家园',
+        navLabel: 'DADA 熊猫家园探索导航',
+        canvasAria: 'DADA 熊猫家园分形球体导航：角色、区域、章节三个探索节点，可拖拽旋转球体或使用方向键切换',
+        cardLabel: '探索节点',
+        fallbackText: '当前浏览器无法绘制分形球体导航。',
         items: [
-          { label: '角色', href: '', tone: 'cool', mark: 'cross' },
-          { label: '世界观', href: '', tone: 'warm', mark: 'none' },
-          { label: '预约', href: '', tone: 'cool', mark: 'dots' }
+          { label: '角色', desc: '认识竹海里的熊猫伙伴与守护者', href: '', tone: 'cool', mark: 'cross' },
+          { label: '区域', desc: '穿越竹林、雪岭与雾谷，点亮世界地图', href: '', tone: 'warm', mark: 'none' },
+          { label: '章节', desc: '沿主线章节探索熊猫家园的故事', href: '', tone: 'cool', mark: 'dots' }
         ],
+        background: '#000000',
+        showTitle: true,
+        showCard: true,
+        showLinks: true,
         autoCycle: true,
         cycleMs: 1750,
-        background: '#000',
+        autoRotate: true,
+        rotateSpeed: 0.035,
         dragRotate: true,
-        showTitle: true,
-        navLabel: '游戏导航',
-        onSelect: null
+        dragThreshold: 6,
+        resumeDelay: 650,
+        maxDpr: 2,
+        sphere: {
+          radiusRatio: 0.37,
+          maxHeightRatio: 0.325,
+          centerY: 0.56,
+          seedRadius: Math.sqrt(3) / (2 + Math.sqrt(3)),
+          seedAngles: [220, 340, 100],
+          maxCircles: 320,
+          minCircle: 0.006,
+          maxCircle: 0.42,
+          ringRadii: [1.14, 1.32],
+          dotsColor: [236, 238, 242],
+          ringColor: [210, 214, 220],
+          emblemColor: [214, 218, 224],
+          shapes: [
+            [
+              { x: 0.03, y: -0.05, s: 1.22 },
+              { x: 0.48, y: 0.16, s: 0.88 },
+              { x: -0.46, y: 0.08, s: 0.8 },
+              { x: 0.03, y: 0.46, s: 0.67 },
+              { x: -0.22, y: 0.97, s: 0.32 }
+            ],
+            [
+              { x: 0.03, y: -0.03, s: 1.24 },
+              { x: -0.49, y: 0.16, s: 0.78 },
+              { x: 0.51, y: 0.08, s: 0.7 },
+              { x: 0.05, y: 0.46, s: 0.62 },
+              { x: 0.03, y: 0.95, s: 0.31 }
+            ],
+            [
+              { x: -0.3, y: 0.03, s: 0.97 },
+              { x: 0.32, y: -0.03, s: 1.1 },
+              { x: 0.7, y: -0.14, s: 0.49 },
+              { x: -0.05, y: 0.35, s: 0.57 },
+              { x: 0.0, y: 0.78, s: 0.3 }
+            ]
+          ]
+        },
+        palette: {
+          cool: { edge: [255, 64, 150], mid: [92, 232, 184], core: [232, 252, 232] },
+          warm: { edge: [214, 42, 158], mid: [255, 132, 58], core: [255, 226, 178] }
+        },
+        text: {
+          title: '#f3f3f4',
+          inactive: '#c4cad3',
+          activeCool: '#0b1c17',
+          activeWarm: '#1c110a',
+          strokeLight: '#fff4df',
+          strokeDark: '#000000',
+          card: '#f4f6f8',
+          cardDesc: '#d2d8df',
+          cardIndex: '#b7bfc9'
+        }
       };
 
-      var CJK = /[⺀-鿿豈-﫿]/;
-      var FONT = '"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif';
+      function deepFreeze(o) {
+        if (o && typeof o === 'object' && !Object.isFrozen(o)) {
+          Object.freeze(o);
+          for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) deepFreeze(o[k]);
+        }
+        return o;
+      }
+      deepFreeze(CONFIG);
 
-      function mountEffect(container, config) {
-        var cfg = Object.assign({}, DEFAULTS, window.EFFECT_CONFIG || {}, config || {});
-        if (!container) throw new Error('mountEffect: container is required');
-
-        // ---- 固定 3 个种子圆:分形结构使然,只取前 3 项 ----
-        var items = (Array.isArray(cfg.items) && cfg.items.length ? cfg.items : DEFAULTS.items).slice(0, 3);
-        while (items.length < 3) items.push({ label: '', href: '', tone: 'cool', mark: 'none' });
-        var tones = items.map(function (it, i) { return it.tone === 'warm' ? 'warm' : 'cool'; });
-        var marks = items.map(function (it) { return it.mark === 'cross' || it.mark === 'dots' ? it.mark : 'none'; });
-
-        var angles = [220, 340, 100].map(function (d) { return d * Math.PI / 180; });
-        var shapes = [
-          [
-            { x: 0.02, y: -0.06, s: 0.92 },
-            { x: 0.36, y: 0.1, s: 0.68 },
-            { x: -0.34, y: 0.08, s: 0.58 },
-            { x: 0.02, y: 0.36, s: 0.5 },
-            { x: -0.12, y: 0.7, s: 0.26 }
-          ],
-          [
-            { x: 0.02, y: -0.04, s: 0.94 },
-            { x: -0.36, y: 0.1, s: 0.6 },
-            { x: 0.38, y: 0.04, s: 0.52 },
-            { x: 0.04, y: 0.34, s: 0.46 },
-            { x: 0.0, y: 0.68, s: 0.24 }
-          ],
-          [
-            { x: -0.24, y: 0.0, s: 0.74 },
-            { x: 0.24, y: -0.04, s: 0.82 },
-            { x: 0.5, y: -0.12, s: 0.36 },
-            { x: -0.02, y: 0.24, s: 0.42 },
-            { x: 0.02, y: 0.56, s: 0.22 }
-          ]
-        ];
-
-        // ---- DOM(全部由 JS 创建,挂在 container 下)----
-        var root = document.createElement('div');
-        root.className = 'fsn-root';
-        root.style.cssText = 'position:absolute;inset:0;overflow:hidden;touch-action:pan-y;background:' + cfg.background + ';';
-
-        var canvas = document.createElement('canvas');
-        canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;';
-        var ctx = canvas.getContext('2d');
-
-        var nav = document.createElement('div');
-        nav.setAttribute('role', 'group');
-        nav.setAttribute('aria-label', cfg.navLabel);
-        nav.style.cssText = 'position:absolute;inset:0;pointer-events:none;';
-
-        var titleEl = null;
-        root.appendChild(canvas);
-        root.appendChild(nav);
-        container.appendChild(root);
-        if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
-
-        var buttons = [];
-        function rebuildDom() {
-          nav.textContent = '';
-          buttons = items.map(function (it, i) {
-            var b = document.createElement('button');
-            b.type = 'button';
-            b.dataset.i = String(i);
-            b.setAttribute('aria-label', it.label);
-            b.setAttribute('aria-pressed', i === target ? 'true' : 'false');
-            b.style.cssText = 'position:absolute;margin:0;padding:0;border:0;border-radius:50%;background:transparent;color:transparent;cursor:pointer;pointer-events:auto;-webkit-tap-highlight-color:transparent;';
-            nav.appendChild(b);
-            return b;
+      function isPlainObject(v) {
+        return !!v && typeof v === 'object' && !Array.isArray(v);
+      }
+      function pickString(v, fallback, maxLen) {
+        if (typeof v !== 'string') return fallback;
+        var s = v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim();
+        if (!s) return fallback;
+        if (s.length > maxLen) s = s.slice(0, maxLen);
+        return s;
+      }
+      function pickNumber(v, fallback, min, max) {
+        if (typeof v !== 'number' || !isFinite(v)) return fallback;
+        if (v < min) return min;
+        if (v > max) return max;
+        return v;
+      }
+      function pickBool(v, fallback) {
+        return typeof v === 'boolean' ? v : fallback;
+      }
+      function pickColor(v, fallback) {
+        if (typeof v !== 'string') return fallback;
+        var s = v.trim();
+        if (/^#[0-9a-f]{3}$/i.test(s)) {
+          return '#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
+        }
+        if (/^#[0-9a-f]{6}$/i.test(s) || /^#[0-9a-f]{8}$/i.test(s)) return s;
+        return fallback;
+      }
+      function pickRgb(v, fallback) {
+        if (!Array.isArray(v) || v.length !== 3) return fallback.slice();
+        var out = [];
+        for (var i = 0; i < 3; i++) {
+          var n = v[i];
+          if (typeof n !== 'number' || !isFinite(n)) return fallback.slice();
+          out.push(Math.max(0, Math.min(255, Math.round(n))));
+        }
+        return out;
+      }
+      function pickHref(v) {
+        if (typeof v !== 'string') return '';
+        var s = v.trim();
+        if (!s || s.length > 300) return '';
+        if (/[\u0000-\u001F\u007F]/.test(s)) return '';
+        if (/^[a-z][a-z0-9+.-]*:/i.test(s) && !/^https?:/i.test(s)) return '';
+        if (/^\/\//.test(s)) return '';
+        return s;
+      }
+      function clonePlain(v) {
+        if (Array.isArray(v)) {
+          var arr = [];
+          for (var i = 0; i < v.length; i++) arr.push(clonePlain(v[i]));
+          return arr;
+        }
+        if (isPlainObject(v)) {
+          var out = {};
+          for (var k in v) if (Object.prototype.hasOwnProperty.call(v, k)) out[k] = clonePlain(v[k]);
+          return out;
+        }
+        return v;
+      }
+      function pickItems(v, fallback) {
+        var list = [];
+        var src = Array.isArray(v) ? v.slice(0, 3) : [];
+        var base = Array.isArray(fallback) ? fallback : CONFIG.items;
+        for (var i = 0; i < 3; i++) {
+          var s = isPlainObject(src[i]) ? src[i] : null;
+          var b = isPlainObject(base[i]) ? base[i] : { label: '', desc: '', href: '', tone: 'cool', mark: 'none' };
+          var label = s ? pickString(s.label, b.label || '', 24) : (b.label || '');
+          if (s && typeof s.label === 'string' && !s.label.trim()) label = '';
+          var tone = s && (s.tone === 'warm' || s.tone === 'cool') ? s.tone : (b.tone === 'warm' ? 'warm' : 'cool');
+          var mark = s && (s.mark === 'cross' || s.mark === 'dots' || s.mark === 'none') ? s.mark : (b.mark === 'cross' || b.mark === 'dots' ? b.mark : 'none');
+          list.push({
+            label: label,
+            desc: s ? pickString(s.desc, b.desc || '', 80) : (b.desc || ''),
+            href: s ? pickHref(s.href) : (b.href || ''),
+            tone: tone,
+            mark: mark
           });
-          if (titleEl) { titleEl.remove(); titleEl = null; }
-          if (cfg.showTitle) {
-            titleEl = document.createElement('div');
-            var latinSub = !CJK.test(cfg.subtitle);
-            titleEl.style.cssText = 'position:absolute;z-index:2;top:clamp(18px,4.5vh,48px);left:clamp(18px,4vw,52px);margin:0;pointer-events:none;color:#f3f3f4;line-height:0.96;';
-            var t1 = document.createElement('span');
-            t1.textContent = cfg.title;
-            t1.style.cssText = 'display:block;font-weight:460;font-size:clamp(30px,5.4vh,58px);letter-spacing:-0.035em;font-family:' + FONT + ';';
-            var t2 = document.createElement('span');
-            t2.textContent = cfg.subtitle;
-            t2.style.cssText = 'display:block;font-weight:430;font-size:clamp(30px,5.4vh,58px);letter-spacing:-0.035em;font-family:' + FONT + ';' + (latinSub ? 'font-style:italic;' : '');
-            titleEl.appendChild(t1);
-            titleEl.appendChild(t2);
-            root.appendChild(titleEl);
+        }
+        return list;
+      }
+      function pickTriplePalette(v, fallback) {
+        var base = isPlainObject(fallback) ? fallback : { edge: [255, 64, 150], mid: [86, 234, 190], core: [238, 255, 242] };
+        var src = isPlainObject(v) ? v : {};
+        return {
+          edge: pickRgb(src.edge, base.edge),
+          mid: pickRgb(src.mid, base.mid),
+          core: pickRgb(src.core, base.core)
+        };
+      }
+      function pickPalette(v, fallback) {
+        var src = isPlainObject(v) ? v : {};
+        var base = isPlainObject(fallback) ? fallback : CONFIG.palette;
+        return {
+          cool: pickTriplePalette(src.cool, base.cool),
+          warm: pickTriplePalette(src.warm, base.warm)
+        };
+      }
+      function pickShapes(v, fallback) {
+        var base = Array.isArray(fallback) ? fallback : CONFIG.sphere.shapes;
+        if (!Array.isArray(v)) return clonePlain(base);
+        var out = [];
+        for (var i = 0; i < 3; i++) {
+          var src = Array.isArray(v[i]) ? v[i] : [];
+          var b = Array.isArray(base[i]) ? base[i] : [];
+          var arr = [];
+          for (var k = 0; k < 5; k++) {
+            var s = isPlainObject(src[k]) ? src[k] : null;
+            var sb = isPlainObject(b[k]) ? b[k] : { x: 0, y: 0, s: 0 };
+            arr.push({
+              x: s ? pickNumber(s.x, sb.x, -1.3, 1.3) : sb.x,
+              y: s ? pickNumber(s.y, sb.y, -1.3, 1.3) : sb.y,
+              s: s ? pickNumber(s.s, sb.s, 0.08, 1.4) : sb.s
+            });
           }
+          out.push(arr);
+        }
+        return out;
+      }
+      function pickAngles(v, fallback) {
+        var base = Array.isArray(fallback) && fallback.length === 3 ? fallback : [220, 340, 100];
+        if (!Array.isArray(v) || v.length !== 3) return base.slice();
+        var out = [];
+        for (var i = 0; i < 3; i++) {
+          if (typeof v[i] !== 'number' || !isFinite(v[i])) return base.slice();
+          out.push(v[i]);
+        }
+        return out;
+      }
+      function pickRings(v, fallback) {
+        var base = Array.isArray(fallback) && fallback.length === 2 ? fallback : [1.14, 1.32];
+        if (!Array.isArray(v) || v.length !== 2) return base.slice();
+        return [
+          pickNumber(v[0], base[0], 1.02, 1.6),
+          pickNumber(v[1], base[1], 1.05, 1.9)
+        ];
+      }
+      function normalizeConfig(src, base) {
+        src = isPlainObject(src) ? src : {};
+        base = isPlainObject(base) ? base : CONFIG;
+        var baseSphere = isPlainObject(base.sphere) ? base.sphere : CONFIG.sphere;
+        var srcSphere = isPlainObject(src.sphere) ? src.sphere : {};
+        var baseText = isPlainObject(base.text) ? base.text : CONFIG.text;
+        var srcText = isPlainObject(src.text) ? src.text : {};
+        var baseItems = pickItems(base.items, CONFIG.items);
+        return {
+          pageTitle: pickString(src.pageTitle, base.pageTitle, 90),
+          title: pickString(src.title, base.title, 48),
+          subtitle: pickString(src.subtitle, base.subtitle, 48),
+          navLabel: pickString(src.navLabel, base.navLabel, 80),
+          canvasAria: pickString(src.canvasAria, base.canvasAria, 180),
+          cardLabel: pickString(src.cardLabel, base.cardLabel, 32),
+          fallbackText: pickString(src.fallbackText, base.fallbackText, 120),
+          items: pickItems(src.items, baseItems),
+          background: pickColor(src.background, base.background),
+          showTitle: pickBool(src.showTitle, base.showTitle),
+          showCard: pickBool(src.showCard, base.showCard),
+          showLinks: pickBool(src.showLinks, base.showLinks),
+          autoCycle: pickBool(src.autoCycle, base.autoCycle),
+          cycleMs: pickNumber(src.cycleMs, base.cycleMs, 300, 20000),
+          autoRotate: pickBool(src.autoRotate, base.autoRotate),
+          rotateSpeed: pickNumber(src.rotateSpeed, base.rotateSpeed, -0.5, 0.5),
+          dragRotate: pickBool(src.dragRotate, base.dragRotate),
+          dragThreshold: pickNumber(src.dragThreshold, base.dragThreshold, 2, 40),
+          resumeDelay: pickNumber(src.resumeDelay, base.resumeDelay, 0, 10000),
+          maxDpr: pickNumber(src.maxDpr, base.maxDpr, 1, 3),
+          sphere: {
+            radiusRatio: pickNumber(srcSphere.radiusRatio, baseSphere.radiusRatio, 0.2, 0.45),
+            maxHeightRatio: pickNumber(srcSphere.maxHeightRatio, baseSphere.maxHeightRatio, 0.18, 0.42),
+            centerY: pickNumber(srcSphere.centerY, baseSphere.centerY, 0.45, 0.68),
+            seedRadius: pickNumber(srcSphere.seedRadius, baseSphere.seedRadius, 0.3, 0.55),
+            seedAngles: pickAngles(srcSphere.seedAngles, baseSphere.seedAngles),
+            maxCircles: Math.round(pickNumber(srcSphere.maxCircles, baseSphere.maxCircles, 30, 420)),
+            minCircle: pickNumber(srcSphere.minCircle, baseSphere.minCircle, 0.004, 0.03),
+            maxCircle: pickNumber(srcSphere.maxCircle, baseSphere.maxCircle, 0.2, 0.48),
+            ringRadii: pickRings(srcSphere.ringRadii, baseSphere.ringRadii),
+            dotsColor: pickRgb(srcSphere.dotsColor, baseSphere.dotsColor || CONFIG.sphere.dotsColor),
+            ringColor: pickRgb(srcSphere.ringColor, baseSphere.ringColor || CONFIG.sphere.ringColor),
+            emblemColor: pickRgb(srcSphere.emblemColor, baseSphere.emblemColor || CONFIG.sphere.emblemColor),
+            shapes: pickShapes(srcSphere.shapes, baseSphere.shapes)
+          },
+          palette: pickPalette(src.palette, base.palette),
+          text: {
+            title: pickColor(srcText.title, baseText.title),
+            inactive: pickColor(srcText.inactive, baseText.inactive),
+            activeCool: pickColor(srcText.activeCool, baseText.activeCool),
+            activeWarm: pickColor(srcText.activeWarm, baseText.activeWarm),
+            strokeLight: pickColor(srcText.strokeLight, baseText.strokeLight),
+            strokeDark: pickColor(srcText.strokeDark, baseText.strokeDark),
+            card: pickColor(srcText.card, baseText.card),
+            cardDesc: pickColor(srcText.cardDesc, baseText.cardDesc),
+            cardIndex: pickColor(srcText.cardIndex, baseText.cardIndex)
+          }
+        };
+      }
+
+      var ROOT_CSS = [
+        '.fsn-root,.fsn-root *,.fsn-root *::before,.fsn-root *::after{box-sizing:border-box}',
+        '.fsn-root{position:relative;display:block;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;isolation:isolate;background:#000;color:#f3f3f4;font-family:' + FONT + ';line-height:1;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}',
+        'html[data-fsn-standalone] .fsn-root.fsn-root--standalone{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh}',
+        '.fsn-root .fsn-canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:pan-y}',
+        '.fsn-root .fsn-nav{position:absolute;inset:0;pointer-events:none}',
+        '.fsn-root .fsn-item{position:absolute;margin:0;padding:0;border:0;border-radius:999px;background:transparent;color:transparent;font-size:0;overflow:hidden;cursor:pointer;pointer-events:auto;touch-action:pan-y;-webkit-tap-highlight-color:transparent}',
+        '.fsn-root .fsn-item:focus-visible{outline:2px solid rgba(255,255,255,.9);outline-offset:4px}',
+        '.fsn-root .fsn-title{position:absolute;z-index:2;top:clamp(18px,4.5vh,48px);left:clamp(18px,4vw,52px);margin:0;max-width:calc(100% - 36px);pointer-events:none;color:#f3f3f4;line-height:0.96}',
+        '.fsn-root .fsn-title-main,.fsn-root .fsn-title-sub{display:block;font-family:inherit;letter-spacing:-0.04em;overflow-wrap:anywhere}',
+        '.fsn-root .fsn-title-main{font-weight:360;font-size:clamp(32px,6.2vh,58px)}',
+        '.fsn-root .fsn-title-sub{font-weight:340;font-size:clamp(32px,6.2vh,58px)}',
+        '.fsn-root .fsn-title-sub--latin{font-style:italic}',
+        '.fsn-root .fsn-card{position:absolute;z-index:2;left:clamp(18px,4vw,52px);bottom:clamp(18px,4.5vh,44px);max-width:min(320px,calc(100% - 36px));padding:12px 14px;border:1px solid rgba(255,255,255,.2);border-radius:12px;background:rgba(8,9,11,.72);pointer-events:none;color:#f3f3f4}',
+        '.fsn-root .fsn-card-index{display:block;margin:0 0 5px;font-size:11px;font-weight:600;line-height:1.4;letter-spacing:.16em;color:#b7bfc9}',
+        '.fsn-root .fsn-card-label{display:block;margin:0;font-size:17px;font-weight:560;line-height:1.35;letter-spacing:.02em;color:#f4f6f8}',
+        '.fsn-root .fsn-card-desc{display:block;margin:4px 0 0;font-size:12px;font-weight:400;line-height:1.65;color:#d2d8df;overflow-wrap:anywhere}',
+        '.fsn-root .fsn-fallback{position:absolute;inset:0;z-index:4;display:none;align-items:center;justify-content:center;padding:24px;text-align:center;font-size:13px;line-height:1.7;color:#eef1f4;background:#050608}',
+        '.fsn-root .fsn-fallback.fsn-show{display:flex}',
+        '@media (max-width:420px){.fsn-root .fsn-title{top:16px;left:16px;max-width:calc(100% - 32px)}.fsn-root .fsn-title-main,.fsn-root .fsn-title-sub{font-size:clamp(28px,5.2vh,40px)}.fsn-root .fsn-card{left:16px;right:16px;bottom:16px;max-width:none;padding:10px 12px}.fsn-root .fsn-card-label{font-size:15px}.fsn-root .fsn-card-desc{font-size:11px}}',
+        '@media (max-height:520px){.fsn-root .fsn-card{display:none}}'
+      ].join('\n');
+
+      var registry = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+      function resolveContainer(container) {
+        if (typeof container === 'string') {
+          var el = null;
+          try { el = document.querySelector(container); } catch (e) { el = null; }
+          if (!el) throw new TypeError('mountEffect: container not found: ' + container);
+          return el;
+        }
+        if (container && container.nodeType === 1) return container;
+        throw new TypeError('mountEffect: requires an element or selector');
+      }
+
+      function mountEffect(container, userConfig) {
+        var host = resolveContainer(container);
+        if (registry) {
+          var prev = registry.get(host);
+          if (prev && typeof prev.destroy === 'function') prev.destroy();
         }
 
-        // focus-visible 样式(一次性注入,随 root 一起移除)
-        var styleEl = document.createElement('style');
-        styleEl.textContent = '.fsn-root button:focus-visible{outline:2px solid rgba(255,255,255,0.9);outline-offset:4px;}';
-        root.appendChild(styleEl);
+        var initialBase = normalizeConfig(window.EFFECT_CONFIG, CONFIG);
+        var cfg = normalizeConfig(userConfig, initialBase);
+        var destroyed = false;
+        var standalone = false;
+        var prevTitle = null;
+
+        if (host.hasAttribute && host.hasAttribute('data-fsn-standalone') && document.documentElement) {
+          standalone = true;
+          document.documentElement.setAttribute('data-fsn-standalone', '');
+          prevTitle = document.title;
+          document.title = cfg.pageTitle;
+        }
+
+        // 暂存宿主容器原有子节点，destroy 时原样恢复。
+        var originalNodes = [];
+        while (host.firstChild) {
+          originalNodes.push(host.firstChild);
+          host.removeChild(host.firstChild);
+        }
+
+        var root = document.createElement('div');
+        root.className = 'fsn-root' + (standalone ? ' fsn-root--standalone' : '');
+        root.setAttribute('data-fsn-root', '');
+        root.style.backgroundColor = cfg.background;
+
+        var styleEl = null;
+        if (!document.querySelector('style[data-fsn-style]')) {
+          styleEl = document.createElement('style');
+          styleEl.setAttribute('data-fsn-style', '');
+          styleEl.textContent = ROOT_CSS;
+          root.appendChild(styleEl);
+        }
+
+        var canvas = document.createElement('canvas');
+        canvas.className = 'fsn-canvas';
+        canvas.setAttribute('role', 'img');
+        canvas.setAttribute('aria-label', cfg.canvasAria);
+        root.appendChild(canvas);
+
+        var nav = document.createElement('div');
+        nav.className = 'fsn-nav';
+        nav.setAttribute('role', 'group');
+        nav.setAttribute('aria-label', cfg.navLabel);
+        root.appendChild(nav);
+
+        var titleEl = null;
+        var titleMain = null;
+        var titleSub = null;
+        var cardEl = null;
+        var cardIndexEl = null;
+        var cardLabelEl = null;
+        var cardDescEl = null;
+        function createTitle() {
+          titleEl = document.createElement('div');
+          titleEl.className = 'fsn-title';
+          titleMain = document.createElement('span');
+          titleMain.className = 'fsn-title-main';
+          titleSub = document.createElement('span');
+          titleSub.className = 'fsn-title-sub';
+          titleEl.appendChild(titleMain);
+          titleEl.appendChild(titleSub);
+          root.appendChild(titleEl);
+        }
+        function createCard() {
+          cardEl = document.createElement('div');
+          cardEl.className = 'fsn-card';
+          cardEl.setAttribute('role', 'status');
+          cardEl.setAttribute('aria-live', 'polite');
+          cardIndexEl = document.createElement('span');
+          cardIndexEl.className = 'fsn-card-index';
+          cardLabelEl = document.createElement('span');
+          cardLabelEl.className = 'fsn-card-label';
+          cardDescEl = document.createElement('span');
+          cardDescEl.className = 'fsn-card-desc';
+          cardEl.appendChild(cardIndexEl);
+          cardEl.appendChild(cardLabelEl);
+          cardEl.appendChild(cardDescEl);
+          root.appendChild(cardEl);
+        }
+        if (cfg.showTitle) createTitle();
+        if (cfg.showCard) createCard();
+
+        var fallbackEl = document.createElement('div');
+        fallbackEl.className = 'fsn-fallback';
+        root.appendChild(fallbackEl);
+
+        host.appendChild(root);
+
+        var ctx = null;
+        try { ctx = canvas.getContext('2d'); } catch (e) { ctx = null; }
+        if (!ctx) {
+          fallbackEl.textContent = cfg.fallbackText;
+          fallbackEl.classList.add('fsn-show');
+        }
+
+        // ---- 固定 3 个种子圆 ----
+        var items = cfg.items;
+        var tones = [];
+        var marks = [];
+        var buttons = [];
+        var angles = [];
+
+        var weight = [1, 0, 0];
+        var target = 0;
+        var arrivedAt = performance.now();
+        var paused = false;
+        var rot = 0;
+        var rotVel = 0;
+        var dragging = false;
+        var dragMoved = false;
+        var dragPointer = -1;
+        var dragLastAngle = 0;
+        var dragLastTime = 0;
+        var dragStartX = 0;
+        var dragStartY = 0;
+        var dragPointerType = '';
+        var layout = null;
+        var blobKey = '';
+        var blobImage = null;
+        var shownTarget = -1;
+        var paintedRot = NaN;
+        var rafId = 0;
+        var running = false;
+        var resumeTimer = 0;
+        var last = performance.now();
+        var suppressClickUntil = 0;
+        var visible = true;
+        var inView = true;
+        var reduced = false;
+        var frameTimes = [];
+        var metrics = { frames: 0, sumMs: 0, maxMs: 0, p95Samples: [] };
+
+        var pack = document.createElement('canvas');
+        var pctx = pack.getContext('2d');
+        var blob = document.createElement('canvas');
+        var bctx = blob.getContext('2d', { willReadFrequently: true });
+
+        var circles = [];
+
+        function setupDerived() {
+          items = cfg.items;
+          tones = items.map(function (it) { return it.tone === 'warm' ? 'warm' : 'cool'; });
+          marks = items.map(function (it) { return it.mark === 'cross' || it.mark === 'dots' ? it.mark : 'none'; });
+          angles = cfg.sphere.seedAngles.map(function (d) { return d * Math.PI / 180; });
+          if (!circles.length) circles = packCircles();
+        }
 
         // ---- 分形圆堆积(只算一次)----
-        var seedR = Math.sqrt(3) / (2 + Math.sqrt(3));
         function cadd(a, b) { return { re: a.re + b.re, im: a.im + b.im }; }
         function cmul(a, b) { return { re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re }; }
         function cscale(a, s) { return { re: a.re * s, im: a.im * s }; }
@@ -208,7 +749,8 @@
           return out;
         }
         function accept(c, list) {
-          if (!Number.isFinite(c.x) || !Number.isFinite(c.y) || c.r < 0.009 || c.r > 0.42) return false;
+          var sp = cfg.sphere;
+          if (!Number.isFinite(c.x) || !Number.isFinite(c.y) || c.r < sp.minCircle || c.r > sp.maxCircle) return false;
           if (Math.hypot(c.x, c.y) + c.r > 1.004) return false;
           for (var i = 0; i < list.length; i++) {
             var o = list[i];
@@ -219,6 +761,8 @@
           return true;
         }
         function packCircles() {
+          var sp = cfg.sphere;
+          var seedR = sp.seedRadius;
           var d = 1 - seedR;
           var seeds = angles.map(function (a, i) {
             return { k: 1 / seedR, r: seedR, x: Math.cos(a) * d, y: Math.sin(a) * d, project: i };
@@ -233,7 +777,7 @@
             }
           }
           var guard = 0;
-          while (queue.length && list.length < 210 && guard < 4000) {
+          while (queue.length && list.length < sp.maxCircles && guard < 6000) {
             guard++;
             var triple = queue.shift();
             var a = triple[0], b = triple[1], c = triple[2];
@@ -247,75 +791,33 @@
           }
           return list;
         }
-        var circles = packCircles();
 
-        // ---- 状态 ----
-        var weight = [1, 0, 0];
-        var target = 0;
-        var arrivedAt = performance.now();
-        var paused = false;
-        var rot = 0;              // 球体旋转角度(rad)
-        var rotVel = 0;           // 惯性角速度(rad/ms)
-        var dragging = false;
-        var dragMoved = false;
-        var dragPointer = -1;
-        var dragLastAngle = 0;
-        var dragLastTime = 0;
-        var dragStartX = 0, dragStartY = 0;
-        var layout = null;
-        var blobKey = '';
-        var blobImage = null;
-        var shownLead = -1;
-        var paintedRot = NaN;
-        var rafId = 0;
-        var running = false;
-        var destroyed = false;
-        var resumeTimer = 0;
-        var last = performance.now();
-        var suppressClickUntil = 0; // tap 逻辑已处理本次点按后,拦截尾随的鼠标 click,防止重复派发
-        var visible = true;
-        var inView = true;
-
-        var pack = document.createElement('canvas');
-        var pctx = pack.getContext('2d');
-        var blob = document.createElement('canvas');
-        var bctx = blob.getContext('2d', { willReadFrequently: true });
-
-        var ballN = new Float32Array(64);
-        var ballCount = 0;
-        var boxL = 0, boxT = 0, boxR = 0, boxB = 0;
-        var fieldF = 0, fieldW = 0;
-        var toneR = 0, toneG = 0, toneB = 0;
-
-        // reduced-motion:读取并监听变化
-        var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-        var reduced = mq.matches;
-
-        // ---- 投影(含旋转)----
+        // ---- 投影与布局 ----
         function projectCenter(i, view, useRot) {
           var a = angles[i] + (useRot === false ? 0 : rot);
-          var d = (1 - seedR) * view.R;
+          var d = (1 - cfg.sphere.seedRadius) * view.R;
           return {
             x: view.cx + Math.cos(a) * d,
             y: view.cy + Math.sin(a) * d,
-            r: seedR * view.R
+            r: cfg.sphere.seedRadius * view.R
           };
         }
 
-        // ---- 布局 ----
         function resize() {
           if (destroyed) return;
-          var w = container.clientWidth;
-          var h = container.clientHeight;
+          var w = root.clientWidth;
+          var h = root.clientHeight;
           if (!w || !h) return;
-          var dpr = Math.min(2, window.devicePixelRatio || 1);
+          if (!ctx) return;
+          var dpr = Math.min(cfg.maxDpr, window.devicePixelRatio || 1);
           canvas.width = Math.max(1, Math.round(w * dpr));
           canvas.height = Math.max(1, Math.round(h * dpr));
           pack.width = canvas.width;
           pack.height = canvas.height;
-          var R = Math.min(w * 0.36, h * 0.34);
-          layout = { w: w, h: h, dpr: dpr, cx: w * 0.5, cy: h * 0.57, R: R };
-          var side = Math.round(Math.min(168, Math.max(96, R * 1.05)));
+          var sp = cfg.sphere;
+          var R = Math.min(w * sp.radiusRatio, h * sp.maxHeightRatio);
+          layout = { w: w, h: h, dpr: dpr, cx: w * 0.5, cy: h * sp.centerY, R: R };
+          var side = Math.round(Math.min(176, Math.max(96, R * 1.08)));
           if (blob.width !== side) {
             blob.width = side;
             blob.height = side;
@@ -325,12 +827,20 @@
           paintedRot = NaN;
           drawPack();
           paint(performance.now(), true);
+          if (!running && !reduced && layout) startLoop();
+        }
+
+        function dotColor(arr, alpha) {
+          return 'rgba(' + arr[0] + ',' + arr[1] + ',' + arr[2] + ',' + alpha + ')';
         }
 
         function drawPack() {
+          if (!layout || !ctx) return;
           var w = layout.w, h = layout.h, dpr = layout.dpr, cx = layout.cx, cy = layout.cy, R = layout.R;
+          var sp = cfg.sphere;
           pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           pctx.clearRect(0, 0, w, h);
+
           var glow = pctx.createRadialGradient(cx, cy, R * 0.15, cx, cy, R * 1.02);
           glow.addColorStop(0, 'rgba(255,255,255,0.035)');
           glow.addColorStop(0.7, 'rgba(255,255,255,0.012)');
@@ -342,7 +852,7 @@
 
           function dots(x, y, r, alpha, gap) {
             if (r < 1.2) return;
-            pctx.fillStyle = 'rgba(236,238,242,' + alpha + ')';
+            pctx.fillStyle = dotColor(sp.dotsColor, alpha);
             pctx.beginPath();
             var step = Math.min(gap, (Math.PI * 2) / 6);
             var n = Math.max(6, Math.floor((Math.PI * 2) / step));
@@ -356,11 +866,10 @@
           }
 
           dots(cx, cy, R, 0.78, 4.2 / R);
-          for (var ri = 0; ri < 2; ri++) {
-            var ring = ri === 0 ? 1.14 : 1.3;
-            var rr = R * ring;
+          for (var ri = 0; ri < sp.ringRadii.length; ri++) {
+            var rr = R * sp.ringRadii[ri];
             var n2 = Math.floor((Math.PI * 2 * rr) / 7);
-            pctx.fillStyle = 'rgba(210,214,220,0.22)';
+            pctx.fillStyle = dotColor(sp.ringColor, ri === 0 ? 0.22 : 0.16);
             pctx.beginPath();
             for (var i2 = 0; i2 < n2; i2++) {
               var a2 = (i2 / n2) * Math.PI * 2;
@@ -372,18 +881,25 @@
             pctx.fill();
           }
 
+          var seedR = sp.seedRadius;
           for (var ci = 0; ci < circles.length; ci++) {
             var c = circles[ci];
             var depth = Math.hypot(c.x, c.y);
             var shade = 0.42 + 0.58 * (1 - Math.min(1, depth));
             var alpha = (c.r > 0.2 ? 0.82 : 0.62) * shade;
             var gap = (c.r > 0.12 ? 3.6 : 2.8) / (R * c.r);
+            // 种子圆位置随旋转角度单独绘制更亮一层边线
             dots(cx + c.x * R, cy + c.y * R, c.r * R, alpha, gap);
           }
 
-          pctx.strokeStyle = 'rgba(214,218,224,0.4)';
-          pctx.lineWidth = 1;
-          var s = Math.max(5, R * 0.02);
+          // 中心几何标记
+          pctx.strokeStyle = dotColor(sp.emblemColor, 0.44);
+          pctx.lineWidth = Math.max(1, R * 0.006);
+          var s = Math.max(6, R * 0.03);
+          pctx.beginPath();
+          pctx.rect(cx - s * 0.72, cy - s * 0.72, s * 1.44, s * 1.44);
+          pctx.stroke();
+          pctx.strokeStyle = dotColor(sp.emblemColor, 0.6);
           pctx.beginPath();
           pctx.moveTo(cx, cy - s);
           pctx.lineTo(cx + s, cy);
@@ -391,6 +907,12 @@
           pctx.lineTo(cx - s, cy);
           pctx.closePath();
           pctx.stroke();
+          pctx.fillStyle = dotColor(sp.emblemColor, 0.55);
+          pctx.beginPath();
+          pctx.arc(cx, cy, Math.max(1, s * 0.16), 0, Math.PI * 2);
+          pctx.fill();
+          // 保持 seedR 引用，避免打包参数被误当作旋转中心
+          if (!layout.seedR) layout.seedR = seedR;
         }
 
         function placeButtons() {
@@ -398,10 +920,12 @@
           for (var i = 0; i < buttons.length; i++) {
             var p = projectCenter(i, layout);
             var btn = buttons[i];
-            btn.style.width = (p.r * 1.7) + 'px';
-            btn.style.height = (p.r * 1.7) + 'px';
-            btn.style.left = (p.x - p.r * 0.85) + 'px';
-            btn.style.top = (p.y - p.r * 0.85) + 'px';
+            var bw = Math.min(180, Math.max(96, p.r * 1.5));
+            var bh = Math.min(60, Math.max(44, p.r * 0.85));
+            btn.style.width = bw + 'px';
+            btn.style.height = bh + 'px';
+            btn.style.left = (p.x - bw * 0.5) + 'px';
+            btn.style.top = (p.y - bh * 0.5) + 'px';
           }
         }
 
@@ -425,20 +949,26 @@
           return lead;
         }
 
+        var ballN = new Float32Array(64 * 4);
+        var ballCount = 0;
+        var boxL = 0, boxT = 0, boxR = 0, boxB = 0;
+        var fieldF = 0, fieldW = 0;
+        var toneR = 0, toneG = 0, toneB = 0;
+
         function fillBalls(phase, originX, originY, map) {
           ballCount = 0;
           boxL = 1e9; boxT = 1e9; boxR = -1e9; boxB = -1e9;
           for (var i = 0; i < 3; i++) {
             var scale = smooth((weight[i] - 0.05) / 0.9);
             if (scale < 0.03) continue;
-            var p = projectCenter(i, layout, false); // 球体局部坐标(旋转由 drawImage 承担)
+            var p = projectCenter(i, layout, false);
             var wob = reduced ? 0 : Math.sin(phase / 680 + i) * 0.035;
             var wobY = reduced ? 0 : Math.cos(phase / 900 + i) * 0.03;
-            var shape = shapes[i];
+            var shape = cfg.sphere.shapes[i];
             for (var k = 0; k < shape.length; k++) {
               var sh = shape[k];
               var rad = p.r * sh.s * scale;
-              if (rad < 2 || ballCount >= 16) continue;
+              if (rad < 2 || ballCount >= 64) continue;
               var x = (p.x + (sh.x + wob) * p.r - originX) * map;
               var y = (p.y + (sh.y + wobY) * p.r - originY) * map;
               var reach = rad * map + 8;
@@ -480,13 +1010,12 @@
         }
 
         function tone(warm, u) {
-          var edge0 = warm ? 214 : 255, edge1 = warm ? 42 : 64, edge2 = warm ? 158 : 150;
-          var mid0 = warm ? 255 : 78, mid1 = warm ? 132 : 232, mid2 = warm ? 58 : 208;
-          var core0 = warm ? 255 : 232, core1 = warm ? 236 : 255, core2 = warm ? 196 : 248;
+          var pal = cfg.palette[warm ? 'warm' : 'cool'];
+          var edge = pal.edge, mid = pal.mid, core = pal.core;
           var t = u < 0.5 ? u / 0.5 : (u - 0.5) / 0.5;
-          var a0 = u < 0.5 ? edge0 : mid0, b0 = u < 0.5 ? mid0 : core0;
-          var a1 = u < 0.5 ? edge1 : mid1, b1 = u < 0.5 ? mid1 : core1;
-          var a2 = u < 0.5 ? edge2 : mid2, b2 = u < 0.5 ? mid2 : core2;
+          var a0 = u < 0.5 ? edge[0] : mid[0], b0 = u < 0.5 ? mid[0] : core[0];
+          var a1 = u < 0.5 ? edge[1] : mid[1], b1 = u < 0.5 ? mid[1] : core[1];
+          var a2 = u < 0.5 ? edge[2] : mid[2], b2 = u < 0.5 ? mid[2] : core[2];
           toneR = a0 + (b0 - a0) * t;
           toneG = a1 + (b1 - a1) * t;
           toneB = a2 + (b2 - a2) * t;
@@ -546,14 +1075,12 @@
                 data[o2 + 3] = (a * 235 + 0.5) | 0;
               }
             }
-            // 一次性 3x3 盒式模糊柔边(取代循环内 ctx.filter='blur(1px)',只对包围盒内像素)
             boxBlur(data, bw, x0, y0, x1, y1);
           }
           bctx.putImageData(blobImage, 0, 0);
         }
 
         function boxBlur(data, bw, x0, y0, x1, y1) {
-          // 单 pass 3x3 均值,先把源拷贝一份
           var w = x1 - x0 + 1, h = y1 - y0 + 1;
           if (w < 3 || h < 3) return;
           var src = new Uint8ClampedArray(w * h * 4);
@@ -574,7 +1101,6 @@
               data[o] = r / 9;
               data[o + 1] = g / 9;
               data[o + 2] = b / 9;
-              // alpha 模糊比例减半,保住主体不透明度
               data[o + 3] = src[(y * w + x) * 4 + 3] * 0.5 + (a / 9) * 0.5;
             }
           }
@@ -594,19 +1120,45 @@
           ctx.arc(cx, cy, R * 1.08, 0, Math.PI * 2);
           ctx.clip();
           ctx.imageSmoothingEnabled = true;
-          // 光斑与球体同一旋转:在旋转坐标系内按未旋转位置绘制
           ctx.drawImage(blob, cx - span / 2, cy - span / 2, span, span);
           ctx.restore();
+        }
+
+        function drawLinks() {
+          if (!cfg.showLinks || !layout) return;
+          var cx = layout.cx, cy = layout.cy;
+          for (var i = 0; i < 3; i++) {
+            if (weight[i] < 0.08) continue;
+            var p = projectCenter(i, layout);
+            var dx = p.x - cx, dy = p.y - cy;
+            var dist = Math.hypot(dx, dy) || 1;
+            var x0 = cx + (dx / dist) * layout.R * 0.08;
+            var y0 = cy + (dy / dist) * layout.R * 0.08;
+            var x1 = p.x - (dx / dist) * p.r * 0.86;
+            var y1 = p.y - (dy / dist) * p.r * 0.86;
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, weight[i]) * 0.34;
+            ctx.strokeStyle = tones[i] === 'warm'
+              ? 'rgb(' + cfg.palette.warm.mid[0] + ',' + cfg.palette.warm.mid[1] + ',' + cfg.palette.warm.mid[2] + ')'
+              : 'rgb(' + cfg.palette.cool.mid[0] + ',' + cfg.palette.cool.mid[1] + ',' + cfg.palette.cool.mid[2] + ')';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([2, 5]);
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+            ctx.stroke();
+            ctx.restore();
+          }
         }
 
         function drawLabels() {
           for (var i = 0; i < 3; i++) {
             var name = items[i].label;
             if (!name) continue;
-            var p = projectCenter(i, layout); // 含 rot,文字保持正立
+            var p = projectCenter(i, layout);
             var on = weight[i];
-            var lit = on > 0.45;
-            ctx.fillStyle = lit ? (tones[i] === 'warm' ? '#5c3018' : '#164840') : 'rgba(255,255,255,0.42)';
+            var active = on > 0.62;
+            var transitioning = on > 0.22 && !active;
             ctx.textBaseline = 'middle';
             ctx.textAlign = 'left';
             var size = Math.max(13, p.r * 0.36);
@@ -619,10 +1171,27 @@
             var gap = markSize ? size * 0.16 : 0;
             var x = p.x - (markSize + gap + textW) / 2;
             var y = p.y;
+
+            var fillStyle;
+            if (active) {
+              fillStyle = tones[i] === 'warm' ? cfg.text.activeWarm : cfg.text.activeCool;
+            } else {
+              fillStyle = cfg.text.inactive;
+            }
+            ctx.fillStyle = fillStyle;
+            ctx.strokeStyle = active ? cfg.text.strokeLight : (transitioning ? cfg.text.strokeDark : 'transparent');
+            ctx.lineWidth = active ? Math.max(1, size * 0.14) : (transitioning ? Math.max(1.4, size * 0.24) : 0);
+            ctx.globalAlpha = transitioning ? 1 : (active ? 1 : Math.min(1, 0.62 + on * 0.4));
+
+            function paintText(txt, tx, ty) {
+              if (ctx.lineWidth > 0) ctx.strokeText(txt, tx, ty);
+              ctx.fillText(txt, tx, ty);
+            }
+
             if (marks[i] === 'cross') {
               ctx.save();
               ctx.translate(x + size * 0.22, y);
-              ctx.strokeStyle = ctx.fillStyle;
+              ctx.strokeStyle = fillStyle;
               ctx.lineWidth = Math.max(1.4, size * 0.07);
               ctx.lineCap = 'round';
               ctx.beginPath();
@@ -632,9 +1201,15 @@
               ctx.lineTo(size * 0.16, -size * 0.08);
               ctx.stroke();
               ctx.restore();
+              // 恢复文字描边状态
+              ctx.globalAlpha = transitioning ? 1 : (active ? 1 : Math.min(1, 0.62 + on * 0.4));
+              ctx.strokeStyle = active ? cfg.text.strokeLight : (transitioning ? cfg.text.strokeDark : 'transparent');
+              ctx.lineWidth = active ? Math.max(1, size * 0.14) : (transitioning ? Math.max(1.4, size * 0.24) : 0);
+              ctx.fillStyle = fillStyle;
             } else if (marks[i] === 'dots') {
               var d = size * 0.2;
               var ox = x + d * 0.15;
+              ctx.fillStyle = fillStyle;
               for (var row = 0; row < 2; row++) {
                 for (var col = 0; col < 2; col++) {
                   ctx.beginPath();
@@ -643,17 +1218,31 @@
                 }
               }
             }
-            ctx.fillText(name, x + markSize + gap, y + size * 0.02);
+            ctx.fillStyle = fillStyle;
+            paintText(name, x + markSize + gap, y + size * 0.02);
+            ctx.globalAlpha = 1;
           }
         }
 
+        function syncCard() {
+          if (!cardEl) return;
+          var idx = target;
+          while (idx < 0) idx += 3;
+          idx = ((idx % 3) + 3) % 3;
+          var it = items[idx] || { label: '', desc: '' };
+          var idxText = cfg.cardLabel + ' 0' + (idx + 1) + ' / 03';
+          if (cardIndexEl.textContent !== idxText) cardIndexEl.textContent = idxText;
+          if (cardLabelEl.textContent !== it.label) cardLabelEl.textContent = it.label;
+          if (cardDescEl.textContent !== it.desc) cardDescEl.textContent = it.desc;
+          cardEl.setAttribute('data-node', String(idx));
+        }
+
         function paint(now, force) {
-          if (!layout) return;
+          if (!layout || !ctx) return;
           var w = layout.w, h = layout.h, dpr = layout.dpr, cx = layout.cx, cy = layout.cy;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.fillStyle = cfg.background;
           ctx.fillRect(0, 0, w, h);
-          // 整颗球(分形点阵 + 外圈点环)绕中心旋转:只做 drawImage 变换
           ctx.save();
           ctx.translate(cx, cy);
           ctx.rotate(rot);
@@ -661,36 +1250,34 @@
           ctx.drawImage(pack, 0, 0, pack.width, pack.height, 0, 0, w, h);
           drawBlob(now);
           ctx.restore();
+          drawLinks();
           drawLabels();
           placeButtons();
           paintedRot = rot;
-          var lead = leadIndex();
-          if (lead !== shownLead) {
-            shownLead = lead;
+          if (target !== shownTarget || force) {
+            shownTarget = target;
             for (var i = 0; i < buttons.length; i++) {
-              buttons[i].setAttribute('aria-pressed', i === lead ? 'true' : 'false');
+              buttons[i].setAttribute('aria-pressed', i === target ? 'true' : 'false');
             }
+            syncCard();
           }
         }
 
-        // ---- 帧循环(带计时探针,perf 验收用)----
-        var frameTimes = [];
         function frame(now) {
           rafId = 0;
           if (destroyed) return;
           var t0 = performance.now();
           var dt = Math.min(48, now - last);
           last = now;
-          // 惯性
-          if (!dragging && rotVel !== 0) {
-            if (reduced) { rotVel = 0; }
-            else {
-              rot += rotVel * dt;
-              rotVel *= Math.pow(0.002, dt / 1000);
-              if (Math.abs(rotVel) < 0.00002) rotVel = 0;
-            }
-          }
           if (!reduced) {
+            if (!dragging) {
+              if (cfg.autoRotate) rot += cfg.rotateSpeed * dt / 1000;
+              if (rotVel !== 0) {
+                rot += rotVel * dt;
+                rotVel *= Math.pow(0.002, dt / 1000);
+                if (Math.abs(rotVel) < 0.00002) rotVel = 0;
+              }
+            }
             var k = 1 - Math.pow(0.0015, dt / 760);
             for (var i = 0; i < 3; i++) weight[i] += ((i === target ? 1 : 0) - weight[i]) * k;
             var peak = Math.max(weight[0], weight[1], weight[2]);
@@ -699,14 +1286,20 @@
               if (!paused && cfg.autoCycle && now - arrivedAt > cfg.cycleMs) {
                 target = (target + 1) % 3;
                 arrivedAt = 0;
+                paint(now, true);
               }
             } else arrivedAt = 0;
           }
-          var dirty = rot !== paintedRot || blobStamp(now) !== blobKey || leadIndex() !== shownLead;
+          var dirty = rot !== paintedRot || blobStamp(now) !== blobKey || target !== shownTarget;
           if (dirty) paint(now);
           var t1 = performance.now();
-          if (frameTimes.length < 4000) frameTimes.push(t1 - t0);
-          if (!destroyed && visible && inView && document.hidden !== true) {
+          var dur = t1 - t0;
+          metrics.frames++;
+          metrics.sumMs += dur;
+          if (dur > metrics.maxMs) metrics.maxMs = dur;
+          if (metrics.p95Samples.length < 4000) metrics.p95Samples.push(dur);
+          if (frameTimes.length < 4000) frameTimes.push(dur);
+          if (!destroyed && visible && inView && !reduced) {
             rafId = requestAnimationFrame(frame);
           } else {
             running = false;
@@ -714,8 +1307,8 @@
         }
 
         function startLoop() {
-          if (destroyed || running) return;
-          if (!visible || !inView || document.hidden) return;
+          if (destroyed || running || reduced || !ctx) return;
+          if (!visible || !inView) return;
           running = true;
           last = performance.now();
           rafId = requestAnimationFrame(frame);
@@ -726,73 +1319,141 @@
           running = false;
         }
 
+        function ensureChrome() {
+          if (cfg.showTitle && !titleEl) createTitle();
+          else if (!cfg.showTitle && titleEl) { titleEl.remove(); titleEl = titleMain = titleSub = null; }
+          if (cfg.showCard && !cardEl) createCard();
+          else if (!cfg.showCard && cardEl) { cardEl.remove(); cardEl = cardIndexEl = cardLabelEl = cardDescEl = null; }
+        }
+
+        function applyConfig(refreshCircleGeometry) {
+          root.style.backgroundColor = cfg.background;
+          ensureChrome();
+          if (titleEl) {
+            titleMain.textContent = cfg.title;
+            titleMain.style.color = cfg.text.title;
+            titleSub.textContent = cfg.subtitle;
+            titleSub.style.color = cfg.text.title;
+            titleSub.className = 'fsn-title-sub' + (CJK.test(cfg.subtitle) ? '' : ' fsn-title-sub--latin');
+          }
+          if (cardEl) {
+            cardIndexEl.style.color = cfg.text.cardIndex;
+            cardLabelEl.style.color = cfg.text.card;
+            cardDescEl.style.color = cfg.text.cardDesc;
+          }
+          nav.setAttribute('aria-label', cfg.navLabel);
+          canvas.setAttribute('aria-label', cfg.canvasAria);
+          fallbackEl.textContent = cfg.fallbackText;
+          if (refreshCircleGeometry) {
+            circles = [];
+            angles = cfg.sphere.seedAngles.map(function (d) { return d * Math.PI / 180; });
+            setupDerived();
+            circles = packCircles();
+          } else {
+            setupDerived();
+          }
+          rebuildDom();
+        }
+
+        function rebuildDom() {
+          while (nav.firstChild) nav.removeChild(nav.firstChild);
+          buttons = [];
+          for (var i = 0; i < 3; i++) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'fsn-item';
+            b.setAttribute('data-index', String(i));
+            b.textContent = items[i].label || '';
+            b.setAttribute('aria-label', items[i].label || (cfg.cardLabel + ' ' + (i + 1)));
+            b.setAttribute('aria-pressed', i === target ? 'true' : 'false');
+            nav.appendChild(b);
+            buttons.push(b);
+          }
+          shownTarget = -1;
+          if (titleEl) {
+            titleMain.textContent = cfg.title;
+            titleSub.textContent = cfg.subtitle;
+            titleSub.className = 'fsn-title-sub' + (CJK.test(cfg.subtitle) ? '' : ' fsn-title-sub--latin');
+          }
+          if (cardEl) syncCard();
+        }
+
         function go(i, userInitiated) {
-          target = i;
+          target = Math.max(0, Math.min(2, i | 0));
           arrivedAt = 0;
           if (reduced) {
             weight[0] = weight[1] = weight[2] = 0;
-            weight[i] = 1;
+            weight[target] = 1;
           }
           if (userInitiated) {
-            var item = items[i];
+            var item = items[target];
             try {
-              container.dispatchEvent(new CustomEvent('effect:select', { detail: { index: i, item: item } }));
-            } catch (e) { /* CustomEvent 不可构造时忽略 */ }
-            if (typeof cfg.onSelect === 'function') cfg.onSelect(i, item);
+              root.dispatchEvent(new CustomEvent('effect:select', { detail: { index: target, item: item }, bubbles: true }));
+            } catch (e) { /* ignore */ }
+            if (typeof cfg.onSelect === 'function') cfg.onSelect(target, item);
           }
           paint(performance.now(), true);
+          if (!running && !reduced) startLoop();
         }
 
         function activate(i, userInitiated, navigate) {
           clearTimeout(resumeTimer);
           paused = true;
           go(i, userInitiated);
-          if (navigate && items[i].href) {
-            window.location.href = items[i].href;
+          if (navigate && items[target] && items[target].href) {
+            try { window.location.href = items[target].href; } catch (e) { /* ignore */ }
           }
         }
 
-        // ---- 事件(AbortController 一次性解绑)----
-        var ac = new AbortController();
-        var sig = { signal: ac.signal };
+        // ---- 事件(显式可解绑)----
+        var listeners = [];
+        function on(target, type, fn, opts) {
+          target.addEventListener(type, fn, opts);
+          listeners.push(function () { target.removeEventListener(type, fn, opts); });
+        }
 
         function scheduleResume() {
           clearTimeout(resumeTimer);
           resumeTimer = setTimeout(function () {
+            if (destroyed) return;
             if (nav.contains(document.activeElement)) return;
             paused = false;
             arrivedAt = performance.now();
-          }, 650);
+            if (!running) startLoop();
+          }, cfg.resumeDelay);
         }
 
-        // 按钮 hover / focus / 点击(事件委托)
-        nav.addEventListener('pointerover', function (e) {
-          var b = e.target.closest ? e.target.closest('button') : null;
+        function findButton(e) {
+          var t = e.target;
+          return t && t.closest ? t.closest('.fsn-item') : null;
+        }
+
+        on(nav, 'pointerover', function (e) {
+          var b = findButton(e);
           if (!b) return;
-          activate(Number(b.dataset.i), false, false); // hover 仅视觉预览,不派发 select
-        }, sig);
-        nav.addEventListener('focusin', function (e) {
-          var b = e.target.closest ? e.target.closest('button') : null;
+          if (e.pointerType === 'touch') return;
+          activate(Number(b.getAttribute('data-index')), false, false);
+        });
+        on(nav, 'focusin', function (e) {
+          var b = findButton(e);
           if (!b) return;
-          activate(Number(b.dataset.i), false, false); // focus 仅视觉预览,不派发 select
-        }, sig);
-        nav.addEventListener('click', function (e) {
-          var b = e.target.closest ? e.target.closest('button') : null;
+          activate(Number(b.getAttribute('data-index')), false, false);
+        });
+        on(nav, 'click', function (e) {
+          var b = findButton(e);
           if (!b) return;
-          // 拖拽开启时 pointer capture 通常把 click 重定向到 root,此监听本不触发;
-          // 但 capture 失败等边缘场景下 tap 逻辑已在 pointerup 派发过,这里按 detail 去重。
-          // detail===0 是键盘触发的 click,不拦截。
+          var idx = Number(b.getAttribute('data-index'));
           if (e.detail !== 0 && performance.now() < suppressClickUntil) return;
-          activate(Number(b.dataset.i), true, true);
-        }, sig);
-        nav.addEventListener('pointerleave', function () { scheduleResume(); }, sig);
-        nav.addEventListener('focusout', function (e) {
-          if (!e.currentTarget.contains(e.relatedTarget)) {
+          activate(idx, true, true);
+        });
+        on(nav, 'pointerleave', function () { scheduleResume(); });
+        on(nav, 'focusout', function (e) {
+          if (!nav.contains(e.relatedTarget)) {
             paused = false;
             arrivedAt = performance.now();
           }
-        }, sig);
-        nav.addEventListener('keydown', function (e) {
+        });
+        on(nav, 'keydown', function (e) {
           var dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
           if (!dir) return;
           e.preventDefault();
@@ -800,23 +1461,24 @@
           paused = true;
           go(next, true);
           if (buttons[next]) buttons[next].focus();
-        }, sig);
+        });
 
-        // ---- 拖拽旋转(统一 pointer,鼠标+触屏)----
-        function angleAt(e) {
+        function localPoint(e) {
           var rect = root.getBoundingClientRect();
-          var x = e.clientX - rect.left;
-          var y = e.clientY - rect.top;
-          return Math.atan2(y - layout.cy, x - layout.cx);
+          var sx = rect.width ? layout.w / rect.width : 1;
+          var sy = rect.height ? layout.h / rect.height : 1;
+          return { x: (e.clientX - rect.left) * sx, y: (e.clientY - rect.top) * sy };
+        }
+        function angleAt(e) {
+          var pt = localPoint(e);
+          return Math.atan2(pt.y - layout.cy, pt.x - layout.cx);
         }
         function nearestItem(e) {
-          var rect = root.getBoundingClientRect();
-          var x = e.clientX - rect.left;
-          var y = e.clientY - rect.top;
+          var pt = localPoint(e);
           var best = -1, bestD = Infinity;
           for (var i = 0; i < 3; i++) {
             var p = projectCenter(i, layout);
-            var d = Math.hypot(x - p.x, y - p.y);
+            var d = Math.hypot(pt.x - p.x, pt.y - p.y);
             if (d < bestD) { bestD = d; best = i; }
           }
           var p2 = projectCenter(best, layout);
@@ -824,11 +1486,12 @@
         }
 
         function onPointerDown(e) {
-          if (!cfg.dragRotate || !layout) return;
+          if (!layout) return;
           if (e.button !== undefined && e.button !== 0) return;
           dragging = true;
           dragMoved = false;
           dragPointer = e.pointerId;
+          dragPointerType = e.pointerType || '';
           dragStartX = e.clientX;
           dragStartY = e.clientY;
           dragLastAngle = angleAt(e);
@@ -838,13 +1501,14 @@
         }
         function onPointerMove(e) {
           if (!dragging || e.pointerId !== dragPointer || !layout) return;
+          if (!cfg.dragRotate) return;
           var dx = e.clientX - dragStartX;
           var dy = e.clientY - dragStartY;
-          if (!dragMoved && Math.hypot(dx, dy) < 6) return;
+          if (!dragMoved && Math.hypot(dx, dy) < cfg.dragThreshold) return;
           if (!dragMoved) {
             dragMoved = true;
             clearTimeout(resumeTimer);
-            paused = true; // 拖动期间暂停自动循环
+            paused = true;
           }
           var a = angleAt(e);
           var delta = a - dragLastAngle;
@@ -864,15 +1528,13 @@
           try { root.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
           dragPointer = -1;
           if (e.type === 'pointercancel') {
-            // 浏览器接管滚动等情况:只复位拖拽态,绝不当点按选中/跳转
             dragMoved = false;
             if (!reduced) rotVel = 0;
             scheduleResume();
             return;
           }
           if (!dragMoved) {
-            // 点按:命中按钮走按钮自己的 click(nav click 已处理),否则命中种子圆才选中
-            var onBtn = e.target && e.target.closest && e.target.closest('button');
+            var onBtn = findButton(e);
             var hit = onBtn ? -1 : nearestItem(e);
             if (hit >= 0) {
               activate(hit, true, true);
@@ -880,133 +1542,243 @@
             } else scheduleResume();
           } else {
             if (reduced) rotVel = 0;
-            scheduleResume(); // 松手 650ms 后恢复自动循环
+            scheduleResume();
           }
           dragMoved = false;
         }
-        root.addEventListener('pointerdown', onPointerDown, sig);
-        root.addEventListener('pointermove', onPointerMove, sig);
-        root.addEventListener('pointerup', onPointerUp, sig);
-        root.addEventListener('pointercancel', onPointerUp, sig);
+        on(root, 'pointerdown', onPointerDown);
+        on(root, 'pointermove', onPointerMove);
+        on(root, 'pointerup', onPointerUp);
+        on(root, 'pointercancel', onPointerUp);
 
-        // 键盘导航挂在 root 上时按钮在 nav 内,已由 nav 处理
-
-        // ---- 尺寸:DPR 变化 + ResizeObserver ----
-        var ro = new ResizeObserver(function () { resize(); });
-        ro.observe(container);
-
+        // ---- 尺寸与 DPR ----
+        var ro = null;
+        if (typeof ResizeObserver === 'function') {
+          ro = new ResizeObserver(function () { resize(); });
+          ro.observe(root);
+        }
         var dprMql = null;
+        var dprOnChange = function () { watchDpr(); resize(); };
         function watchDpr() {
-          if (dprMql) dprMql.removeEventListener('change', onDprChange);
+          if (dprMql) {
+            if (dprMql.removeEventListener) dprMql.removeEventListener('change', dprOnChange);
+            else if (dprMql.removeListener) dprMql.removeListener(dprOnChange);
+          }
           var d = window.devicePixelRatio || 1;
           dprMql = window.matchMedia('(resolution: ' + d + 'dppx)');
-          dprMql.addEventListener('change', onDprChange, sig);
+          if (dprMql.addEventListener) dprMql.addEventListener('change', dprOnChange);
+          else if (dprMql.addListener) dprMql.addListener(dprOnChange);
         }
-        function onDprChange() { watchDpr(); resize(); }
         watchDpr();
 
-        // ---- 可见性:不可见暂停 rAF ----
+        // ---- 可见性 ----
         var io = null;
-        if ('IntersectionObserver' in window) {
+        if (typeof IntersectionObserver === 'function') {
           io = new IntersectionObserver(function (entries) {
             inView = entries[0] ? entries[0].isIntersecting : true;
             if (inView) startLoop(); else stopLoop();
           });
           io.observe(root);
         }
-        document.addEventListener('visibilitychange', function onVis() {
-          if (destroyed) return;
-          if (document.hidden) stopLoop(); else startLoop();
-        }, sig);
 
-        // reduced-motion 变化
-        mq.addEventListener('change', function (e) {
-          reduced = e.matches;
+        // ---- reduced-motion 双向切换 ----
+        var mq = null;
+        var mqOnChange = function (ev) {
+          if (destroyed) return;
+          var next = !!(ev && ev.matches);
+          if (next === reduced) return;
+          reduced = next;
           if (reduced) {
             rotVel = 0;
+            stopLoop();
             weight[0] = weight[1] = weight[2] = 0;
             weight[target] = 1;
+            blobKey = '';
+            if (layout) paint(performance.now(), true);
+          } else {
+            last = performance.now();
+            if (layout) paint(performance.now(), true);
+            startLoop();
           }
-          blobKey = '';
-          paint(performance.now(), true);
-        }, sig);
+        };
+        if (typeof window.matchMedia === 'function') {
+          mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+          reduced = !!mq.matches;
+          if (mq.addEventListener) mq.addEventListener('change', mqOnChange);
+          else if (mq.addListener) mq.addListener(mqOnChange);
+        }
 
-        // ---- 初始 ----
-        rebuildDom();
-        resize();
+        // ---- 初始化 ----
+        setupDerived();
+        applyConfig(false);
         if (reduced) {
           weight[0] = 1; weight[1] = 0; weight[2] = 0;
-          paint(performance.now(), true);
+          weight[target] = 1;
         }
-        startLoop();
+        resize();
+        if (!running && !reduced) startLoop();
 
-        // ---- 公开句柄 ----
-        var handle = {
-          destroy: function () {
-            if (destroyed) return;
-            destroyed = true;
-            stopLoop();
-            clearTimeout(resumeTimer);
-            ac.abort();
-            if (ro) ro.disconnect();
-            if (io) io.disconnect();
-            dprMql = null; // change 监听已随 ac.abort() 解绑,不能重复 remove
-            canvas.width = 0;
-            canvas.height = 0;
-            pack.width = 0;
-            pack.height = 0;
-            blob.width = 0;
-            blob.height = 0;
-            root.remove();
-          },
-          update: function (next) {
-            if (destroyed) return handle;
-            cfg = Object.assign({}, cfg, next || {});
-            items = (Array.isArray(cfg.items) && cfg.items.length ? cfg.items : DEFAULTS.items).slice(0, 3);
-            while (items.length < 3) items.push({ label: '', href: '', tone: 'cool', mark: 'none' });
-            tones = items.map(function (it) { return it.tone === 'warm' ? 'warm' : 'cool'; });
-            marks = items.map(function (it) { return it.mark === 'cross' || it.mark === 'dots' ? it.mark : 'none'; });
-            nav.setAttribute('aria-label', cfg.navLabel);
-            root.style.background = cfg.background;
-            rebuildDom();
-            blobKey = '';
-            shownLead = -1;
-            resize();
-            return handle;
-          },
-          setActive: function (i) {
-            if (destroyed) return;
-            var idx = Math.max(0, Math.min(2, i | 0));
-            paused = true;
-            go(idx, false);
-            scheduleResume();
-          },
-          // perf 验收探针:返回 {count, avg, p95, max} 并清零
-          frameStats: function () {
-            var arr = frameTimes.slice();
-            frameTimes.length = 0;
-            if (!arr.length) return { count: 0, avg: 0, p95: 0, max: 0 };
-            arr.sort(function (a, b) { return a - b; });
-            var sum = 0;
-            for (var i = 0; i < arr.length; i++) sum += arr[i];
-            return {
-              count: arr.length,
-              avg: sum / arr.length,
-              p95: arr[Math.min(arr.length - 1, Math.floor(arr.length * 0.95))],
-              max: arr[arr.length - 1]
-            };
-          },
-          // 测试探针:当前旋转角
-          _state: function () { return { rot: rot, target: target, reduced: reduced }; }
+        function update(nextConfig) {
+          if (destroyed) return handle;
+          if (!isPlainObject(nextConfig)) return handle;
+          cfg = normalizeConfig(nextConfig, cfg);
+          var geometryChanged = nextConfig.sphere && isPlainObject(nextConfig.sphere) && (
+            Object.prototype.hasOwnProperty.call(nextConfig.sphere, 'seedAngles') ||
+            Object.prototype.hasOwnProperty.call(nextConfig.sphere, 'seedRadius') ||
+            Object.prototype.hasOwnProperty.call(nextConfig.sphere, 'maxCircles') ||
+            Object.prototype.hasOwnProperty.call(nextConfig.sphere, 'minCircle') ||
+            Object.prototype.hasOwnProperty.call(nextConfig.sphere, 'maxCircle')
+          );
+          applyConfig(geometryChanged);
+          if (standalone) document.title = cfg.pageTitle;
+          blobKey = '';
+          paintedRot = NaN;
+          resize();
+          if (reduced && layout) paint(performance.now(), true);
+          if (!reduced && !running) startLoop();
+          return handle;
+        }
+
+        function destroy() {
+          if (destroyed) return;
+          destroyed = true;
+          stopLoop();
+          clearTimeout(resumeTimer);
+          if (ro) { try { ro.disconnect(); } catch (e) {} ro = null; }
+          if (io) { try { io.disconnect(); } catch (e) {} io = null; }
+          if (dprMql) {
+            if (dprMql.removeEventListener) dprMql.removeEventListener('change', dprOnChange);
+            else if (dprMql.removeListener) dprMql.removeListener(dprOnChange);
+            dprMql = null;
+          }
+          if (mq) {
+            if (mq.removeEventListener) mq.removeEventListener('change', mqOnChange);
+            else if (mq.removeListener) mq.removeListener(mqOnChange);
+            mq = null;
+          }
+          for (var i = 0; i < listeners.length; i++) {
+            try { listeners[i](); } catch (e) {}
+          }
+          listeners.length = 0;
+          canvas.width = 0;
+          canvas.height = 0;
+          pack.width = 0;
+          pack.height = 0;
+          blob.width = 0;
+          blob.height = 0;
+          if (root.parentNode) root.parentNode.removeChild(root);
+          while (host.firstChild) host.removeChild(host.firstChild);
+          for (var j = 0; j < originalNodes.length; j++) host.appendChild(originalNodes[j]);
+          originalNodes.length = 0;
+          if (standalone) {
+            if (document.documentElement) document.documentElement.removeAttribute('data-fsn-standalone');
+            if (prevTitle !== null) document.title = prevTitle;
+            standalone = false;
+          }
+          if (registry) {
+            var cur = registry.get(host);
+            if (cur === handle) registry.delete(host);
+          }
+          blobImage = null;
+          circles = [];
+          frameTimes.length = 0;
+          metrics.p95Samples.length = 0;
+        }
+
+        var handle = {};
+        handle.destroy = destroy;
+        handle.update = update;
+        handle.setActive = function (i) {
+          if (destroyed) return handle;
+          paused = true;
+          go(Math.max(0, Math.min(2, i | 0)), false);
+          scheduleResume();
+          return handle;
         };
+        handle.replay = function () {
+          if (destroyed) return handle;
+          target = 0;
+          weight[0] = 1; weight[1] = 0; weight[2] = 0;
+          rot = 0; rotVel = 0; paused = false;
+          blobKey = ''; paintedRot = NaN;
+          if (layout) paint(performance.now(), true);
+          if (!reduced) startLoop();
+          return handle;
+        };
+        handle.getConfig = function () { return clonePlain(cfg); };
+        handle.getMetrics = function () {
+          var arr = metrics.p95Samples.slice().sort(function (a, b) { return a - b; });
+          var p95 = 0;
+          if (arr.length) p95 = arr[Math.min(arr.length - 1, Math.floor(arr.length * 0.95))];
+          var anchors = [];
+          if (layout) {
+            for (var i = 0; i < 3; i++) {
+              var p = projectCenter(i, layout);
+              anchors.push({ x: p.x, y: p.y, r: p.r });
+            }
+          }
+          return {
+            frames: metrics.frames,
+            avgMs: metrics.frames ? metrics.sumMs / metrics.frames : 0,
+            p95Ms: p95,
+            maxMs: metrics.maxMs,
+            lastMs: metrics.p95Samples.length ? metrics.p95Samples[metrics.p95Samples.length - 1] : 0,
+            rafActive: !!running,
+            reducedMotion: reduced,
+            rot: rot,
+            target: target,
+            width: layout ? layout.w : 0,
+            height: layout ? layout.h : 0,
+            dpr: layout ? layout.dpr : 1,
+            anchors: anchors
+          };
+        };
+        handle.resetMetrics = function () {
+          metrics.frames = 0;
+          metrics.sumMs = 0;
+          metrics.maxMs = 0;
+          metrics.p95Samples.length = 0;
+          frameTimes.length = 0;
+          return handle;
+        };
+        handle.frameStats = function () {
+          var arr = frameTimes.slice().sort(function (a, b) { return a - b; });
+          frameTimes.length = 0;
+          if (!arr.length) return { count: 0, avg: 0, p95: 0, max: 0 };
+          var sum = 0;
+          for (var i = 0; i < arr.length; i++) sum += arr[i];
+          return {
+            count: arr.length,
+            avg: sum / arr.length,
+            p95: arr[Math.min(arr.length - 1, Math.floor(arr.length * 0.95))],
+            max: arr[arr.length - 1]
+          };
+        };
+        handle._state = function () {
+          return { rot: rot, target: target, reduced: reduced, root: root };
+        };
+        Object.freeze(handle);
+        if (registry) registry.set(host, handle);
         return handle;
       }
 
       window.mountEffect = mountEffect;
+      window.DEFAULT_CONFIG = CONFIG;
+      window.FRACTAL_SPHERE_DEFAULT_CONFIG = CONFIG;
 
-      // 独立打开自动挂载
-      if (document.querySelector('.effect-stage')) {
-        window.__fsnHandle = mountEffect(document.querySelector('.effect-stage'), window.EFFECT_CONFIG);
+      // 独立演示页：仅当存在专属标记且 body 没有其它非 script 元素时自动挂载。
+      var marker = document.querySelector('[data-fsn-standalone]');
+      if (marker && !window.EFFECT_DISABLE_AUTOMOUNT) {
+        var others = [];
+        for (var i = 0; i < document.body.children.length; i++) {
+          var child = document.body.children[i];
+          if (child === marker) continue;
+          if (child.tagName === 'SCRIPT') continue;
+          others.push(child);
+        }
+        if (!others.length) {
+          try { window.__fsnHandle = mountEffect(marker, window.EFFECT_CONFIG); } catch (e) { /* 自动挂载失败不抛全局 */ }
+        }
       }
     })();
   </script>
