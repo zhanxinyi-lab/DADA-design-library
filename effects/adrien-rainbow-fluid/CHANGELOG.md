@@ -7,4 +7,5 @@
 - 交互与可用性：`.effect-stage` 改为 `touch-action: pan-y` 避免锁死移动端纵滚；补齐 `prefers-reduced-motion` 运行期切换、`document.hidden` / 离屏停帧、360–430px 移动端防重叠排版。
 - 审查返工：WebGL shader 编译/链接失败与 `webglcontextlost` 时释放 GL 资源并重建全新 canvas 降级 Canvas 2D；同一容器重复挂载自动销毁旧实例；`mountEffect` 合并 `window.EFFECT_CONFIG` 且 `null`/`undefined` 回退默认值；README 嵌入样式作用域说明。
 - 复审返工：挂载时始终更换全新 canvas 再初始化 WebGL，既有 `.effect-stage`+canvas 重挂载/重复挂载不再永久降级 2D；减弱动态静态像素对比改用截图比对。
+- 二审修复：WebGL 主路径 metaball 坐标改为与 shader 一致的 y 向下物理像素（修正指针跟随 Y 轴上下镜像），并补充 WebGL/Canvas2D 双向跟随质心断言。
 - 关联 #327。
