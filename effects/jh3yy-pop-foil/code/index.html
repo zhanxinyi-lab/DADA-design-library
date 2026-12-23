@@ -34,7 +34,7 @@
 -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DADA PANDA WORLD · 流动镭射金属字</title>
+  <title>DADA 熊猫 JOY · 流动镭射金属字</title>
   <style>
     html[data-pf-standalone] {
       height: 100%;
@@ -165,16 +165,16 @@
     var DEFAULTS = {
       copy: {
         line1: "DADA",
-        line2Ink: "PANDA",
-        line2Foil: "WORLD",
-        title: "DADA PANDA WORLD",
-        description: "黑色背景上的两行大字：DADA 与 PANDA 为实心白字，WORLD 内部是流动的彩虹镭射金属箔面。指针靠近或键盘聚焦时，颜色在 WORLD 字样内部搅动；方向键移动搅动中心，回车或空格沿字样搅动一次再退去。",
-        ariaLabel: "DADA PANDA WORLD，流动镭射金属字；悬停、触摸或聚焦可搅动 WORLD 里的虹彩",
-        srHint: "搅动 WORLD 里的镭射流光",
-        focusText: "聚焦，WORLD 里的虹彩开始搅动",
+        line2Ink: "熊猫",
+        line2Foil: "JOY",
+        title: "DADA 熊猫 JOY",
+        description: "黑色背景上的两行大字：DADA 与熊猫为实心白字，JOY 内部是流动的彩虹镭射金属箔面。指针靠近或键盘聚焦时，颜色在 JOY 字样内部搅动；方向键移动搅动中心，回车或空格沿字样搅动一次再退去。",
+        ariaLabel: "DADA 熊猫 JOY，流动镭射金属字；悬停、触摸或聚焦可搅动 JOY 里的虹彩",
+        srHint: "搅动 JOY 里的镭射流光",
+        focusText: "聚焦，JOY 里的虹彩开始搅动",
         focusReduceText: "减少动态，箔面停住；方向键移动圆标",
-        pulseText: "沿 WORLD 字样搅动一次",
-        pulseReduceText: "已沿 WORLD 字样搅动并退去",
+        pulseText: "沿 JOY 字样搅动一次",
+        pulseReduceText: "已沿 JOY 字样搅动并退去",
         arrowText: "搅动中心移向",
         arrowReduceText: "搅动中心：",
         reducedFocusText: "聚焦，搅动位置已标出"
@@ -189,7 +189,7 @@
         hueShift: 0.0,
         saturation: 1.0,
         contrast: 1.0,
-        glow: 0.32
+        glow: 0.42
       },
       foil: {
         speed: 1.0,
@@ -338,9 +338,22 @@
       "  vec3 rgb = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);",
       "  return val * mix(vec3(1.0), rgb, s);",
       "}",
+      "float hueMap(float u){",
+      "  u = fract(u);",
+      "  if (u < 0.10) return u / 0.10 * 0.159;",
+      "  if (u < 0.20) return 0.159 + (u - 0.10) / 0.10 * 0.063;",
+      "  if (u < 0.30) return 0.222 + (u - 0.20) / 0.10 * 0.103;",
+      "  if (u < 0.40) return 0.325 + (u - 0.30) / 0.10 * 0.104;",
+      "  if (u < 0.50) return 0.429 + (u - 0.40) / 0.10 * 0.041;",
+      "  if (u < 0.60) return 0.470 + (u - 0.50) / 0.10 * 0.091;",
+      "  if (u < 0.70) return 0.561 + (u - 0.60) / 0.10 * 0.176;",
+      "  if (u < 0.80) return 0.737 + (u - 0.70) / 0.10 * 0.093;",
+      "  if (u < 0.90) return 0.830 + (u - 0.80) / 0.10 * 0.069;",
+      "  return 0.899 + (u - 0.90) / 0.10 * 0.101;",
+      "}",
       "void main(){",
-      "  float popA = smoothstep(0.25, 0.66, texture2D(uPop, v).a);",
-      "  float inkA = smoothstep(0.25, 0.66, texture2D(uInk, v).a);",
+      "  float popA = smoothstep(0.40, 0.60, texture2D(uPop, v).a);",
+      "  float inkA = smoothstep(0.40, 0.60, texture2D(uInk, v).a);",
       "  float halo = texture2D(uGlowTex, v).a;",
       "  if (popA < 0.003 && inkA < 0.003 && halo < 0.008) { gl_FragColor = vec4(uBg, 1.0); return; }",
       "  vec2 pix = vec2(v.x * uRes.x, (1.0 - v.y) * uRes.y);",
@@ -357,29 +370,37 @@
       "  q += radial * stir * 0.045 * uStirStrength * sin(dist * 9.0 - t * 2.2);",
       "  q += vec2(0.045 * sin(t * 0.23), -t * 0.055);",
       "  q.x += 0.02 * sin(q.y * 2.5 + t * 0.31);",
-      "  float w1 = fbm3(q * 0.62 + vec2(0.0, t * 0.015));",
-      "  float w2 = fbm3(q * 1.02 + vec2(w1 * 0.55 + 2.2, -w1 * 0.35 + t * 0.01));",
-      "  float field = fbm3(q * 0.74 + vec2(w2 * 0.45, w1 * 0.35));",
-      "  float phase = field * 2.6 + w1 * 1.1 + q.x * 0.85 + q.y * 0.55 + t * 0.035;",
-      "  phase += stir * sin(atan(d.y, d.x) + t * 1.4) * 0.18;",
-      "  float hue = fract(uHueShift + phase * 0.52 + field * 0.25);",
-      "  float sheen = fbm3(q * 0.45 + vec2(1.3, -t * 0.02));",
-      "  float band = sin(phase * 6.28318 + field * 1.2);",
+      "  float w1 = fbm3(q * 0.40 + vec2(0.0, t * 0.012));",
+      "  float w2 = fbm3(q * 0.68 + vec2(w1 * 0.45 + 2.2, -w1 * 0.28 + t * 0.009));",
+      "  float field = fbm3(q * 0.52 + vec2(w2 * 0.38, w1 * 0.30));",
+      "  float phase = field * 2.6 + w1 * 1.0 + q.x * 2.4 + q.y * 1.2 + t * 0.08;",
+      "  phase += stir * sin(atan(d.y, d.x) + t * 1.3) * 0.22;",
+      "  float rawHue = 0.10 + q.x * 3.20 + q.y * 1.40 + field * 2.40 + w1 * 0.90 + t * 0.12;",
+      "  float hue = fract(hueMap(rawHue) + uHueShift);",
+      "  float sheen = fbm3(q * 0.30 + vec2(1.7, -t * 0.018));",
+      "  float band = sin(phase * 6.28318 + field * 0.9);",
       "  float light = 0.5 + 0.5 * band;",
-      "  float sheenMix = sheen * 0.40 + light * 0.60;",
-      "  float lum = 0.28 + 0.72 * smoothstep(0.12, 0.80, sheenMix);",
-      "  float sat = mix(0.42, 1.0, smoothstep(0.22, 0.78, sheen)) * uSat;",
+      "  float sheenMix = sheen * 0.42 + light * 0.58;",
+      "  float lum = 0.45 + 0.38 * smoothstep(0.14, 0.86, sheenMix);",
+      "  float sat = mix(0.58, 0.96, smoothstep(0.20, 0.80, sheen)) * uSat;",
       "  vec3 col = hsv(hue, sat, lum);",
-      "  float caustic = smoothstep(0.80, 0.99, band);",
-      "  float rim = smoothstep(0.965, 1.0, sin(phase * 12.56636 + w1 * 3.0));",
-      "  col += vec3(0.85, 0.98, 1.0) * caustic * 0.42;",
-      "  col += vec3(1.0, 0.96, 0.90) * rim * 0.18;",
-      "  float hot = exp(-dist * dist * 95.0) * stir;",
-      "  col += vec3(0.92, 0.99, 1.0) * hot * 0.55;",
+      "  float gloss = fbm3(q * 0.22 + vec2(4.1, -t * 0.03));",
+      "  float hotSheen = smoothstep(0.68, 0.92, sheenMix);",
+      "  float hotStreak = smoothstep(0.86, 0.97, band);",
+      "  float whiteAmt = clamp(hotSheen * 0.56 + hotStreak * 0.95 + smoothstep(0.66, 0.88, gloss) * 0.50 + hotSheen * hotStreak * 0.18, 0.0, 0.97);",
+      "  col = mix(col, vec3(1.0, 0.98, 0.95), whiteAmt);",
+      "  col += vec3(0.05, 0.055, 0.06) * hotSheen;",
+      "  vec3 linCol = pow(max(col, vec3(0.0)), vec3(2.2));",
+      "  float Ylin = dot(linCol, vec3(0.2126, 0.7152, 0.0722));",
+      "  float lift = clamp((0.19 - Ylin) * 2.2, 0.0, 0.65);",
+      "  col = mix(col, vec3(1.0, 0.985, 0.96), lift);",
+      "  float hot = exp(-dist * dist * 90.0) * stir;",
+      "  col = mix(col, vec3(1.0, 0.99, 0.97), clamp(hot * 0.6, 0.0, 0.8));",
       "  col = clamp((col - 0.5) * uContrast + 0.5, 0.0, 1.0);",
       "  float cover = max(popA, inkA);",
       "  vec3 inkCol = mix(uInkColor, col, popA);",
-      "  vec3 outCol = mix(uBg, col, clamp(halo * uGlowStrength, 0.0, 1.0));",
+      "  vec3 haloCol = mix(col, vec3(1.0, 0.98, 0.96), 0.18);",
+      "  vec3 outCol = mix(uBg, haloCol, clamp(halo * uGlowStrength, 0.0, 1.0));",
       "  outCol = mix(outCol, inkCol, cover);",
       "  gl_FragColor = vec4(clamp(outCol, 0.0, 1.0), 1.0);",
       "}"
@@ -537,6 +558,9 @@
         root.style.setProperty("--pf-mark", CONFIG.palette.markStroke);
         root.style.setProperty("--pf-mark-shadow", CONFIG.palette.markShadow);
         root.style.setProperty("--pf-status", CONFIG.palette.statusText);
+        root.style.fontFamily = CONFIG.font.family;
+        status.style.fontFamily = CONFIG.font.family;
+        status.style.fontWeight = String(CONFIG.font.weight);
         inkRgb = parseColor(CONFIG.palette.ink, [1, 1, 1]);
         bgRgb = parseColor(CONFIG.palette.background, [0, 0, 0]);
         title.textContent = CONFIG.copy.title;
@@ -647,7 +671,7 @@
         glowCanvas.height = h;
         glowCtx.clearRect(0, 0, w, h);
         try {
-          glowCtx.filter = "blur(" + Math.max(2, Math.round(Math.min(w, h) * 0.012)) + "px)";
+          glowCtx.filter = "blur(" + Math.max(2, Math.round(Math.min(w, h) * 0.024)) + "px)";
           glowCtx.drawImage(popCanvas, 0, 0);
           glowCtx.filter = "none";
         } catch (err) {
@@ -693,6 +717,20 @@
           Math.round(255 * val * (1 - s + s * g)),
           Math.round(255 * val * (1 - s + s * b))
         ];
+      }
+
+      function hueMapCpu(u) {
+        u = ((u % 1) + 1) % 1;
+        if (u < 0.10) return u / 0.10 * 0.159;
+        if (u < 0.20) return 0.159 + (u - 0.10) / 0.10 * 0.063;
+        if (u < 0.30) return 0.222 + (u - 0.20) / 0.10 * 0.103;
+        if (u < 0.40) return 0.325 + (u - 0.30) / 0.10 * 0.104;
+        if (u < 0.50) return 0.429 + (u - 0.40) / 0.10 * 0.041;
+        if (u < 0.60) return 0.470 + (u - 0.50) / 0.10 * 0.091;
+        if (u < 0.70) return 0.561 + (u - 0.60) / 0.10 * 0.176;
+        if (u < 0.80) return 0.737 + (u - 0.70) / 0.10 * 0.093;
+        if (u < 0.90) return 0.830 + (u - 0.80) / 0.10 * 0.069;
+        return 0.899 + (u - 0.90) / 0.10 * 0.101;
       }
 
       function buildNoise() {
@@ -878,6 +916,13 @@
         cpuCtx.fillRect(0, 0, w, h);
         cpuCtx.drawImage(inkCanvas, 0, 0);
         if (!layout || !layout.popBox.w || !layout.popBox.h) return;
+        if (CONFIG.palette.glow > 0) {
+          cpuCtx.save();
+          cpuCtx.globalCompositeOperation = "lighter";
+          cpuCtx.globalAlpha = Math.min(1, 0.55 * CONFIG.palette.glow);
+          cpuCtx.drawImage(glowCanvas, 0, 0);
+          cpuCtx.restore();
+        }
         var box = layout.popBox;
         var scale = Math.min(1, 420 / Math.max(box.w, 1));
         var bw = Math.max(2, Math.round(box.w * scale));
@@ -910,34 +955,54 @@
             qx += 0.045 * Math.sin(t * 0.23);
             qy += -t * 0.055;
             qx += 0.02 * Math.sin(qy * 2.5 + t * 0.31);
-            var w1 = fbmCpu(qx * 0.62, qy * 0.62 + t * 0.015);
-            var w2 = fbmCpu(qx * 1.02 + w1 * 0.55 + 2.2, qy * 1.02 - w1 * 0.35 + t * 0.01);
-            var field = fbmCpu(qx * 0.74 + w2 * 0.45, qy * 0.74 + w1 * 0.35);
-            var phase = field * 2.6 + w1 * 1.1 + qx * 0.85 + qy * 0.55 + t * 0.035;
-            phase += local * Math.sin(Math.atan2(dy, dx) + t * 1.4) * 0.18;
-            var hue = (CONFIG.palette.hueShift + phase * 0.52 + field * 0.25) % 1;
+            var w1 = fbmCpu(qx * 0.40, qy * 0.40 + t * 0.012);
+            var w2 = fbmCpu(qx * 0.68 + w1 * 0.45 + 2.2, qy * 0.68 - w1 * 0.28 + t * 0.009);
+            var field = fbmCpu(qx * 0.52 + w2 * 0.38, qy * 0.52 + w1 * 0.30);
+            var phase = field * 2.6 + w1 * 1.0 + qx * 2.4 + qy * 1.2 + t * 0.08;
+            phase += local * Math.sin(Math.atan2(dy, dx) + t * 1.3) * 0.22;
+            var rawHue = 0.10 + qx * 3.20 + qy * 1.40 + field * 2.40 + w1 * 0.90 + t * 0.12;
+            var hue = (hueMapCpu(rawHue) + CONFIG.palette.hueShift) % 1;
             if (hue < 0) hue += 1;
-            var sheen = fbmCpu(qx * 0.45 + 1.3, qy * 0.45 - t * 0.02);
-            var band = Math.sin(phase * 6.28318 + field * 1.2);
+            var sheen = fbmCpu(qx * 0.30 + 1.7, qy * 0.30 - t * 0.018);
+            var band = Math.sin(phase * 6.28318 + field * 0.9);
             var light = 0.5 + 0.5 * band;
-            var sheenMix = sheen * 0.40 + light * 0.60;
-            var lm = clamp((sheenMix - 0.12) / 0.68, 0, 1);
+            var sheenMix = sheen * 0.42 + light * 0.58;
+            var lm = clamp((sheenMix - 0.10) / 0.74, 0, 1);
             lm = lm * lm * (3 - 2 * lm);
-            var lum = 0.28 + 0.72 * lm;
-            var sm = clamp((sheen - 0.22) / 0.56, 0, 1);
+            var lum = 0.45 + 0.38 * lm;
+            var sm = clamp((sheen - 0.20) / 0.60, 0, 1);
             sm = sm * sm * (3 - 2 * sm);
-            var sat = (0.42 + 0.58 * sm) * CONFIG.palette.saturation;
+            var sat = (0.58 + 0.38 * sm) * CONFIG.palette.saturation;
             var col = hsvCpu(hue, sat, lum);
-            var caustic = clamp((band - 0.80) / 0.19, 0, 1);
-            var rim = clamp((Math.sin(phase * 12.56636 + w1 * 3) - 0.965) / 0.035, 0, 1);
-            var hot = Math.exp(-dist * dist * 95) * local;
-            var addR = (0.85 * caustic * 0.42 + 1.0 * rim * 0.18 + 0.92 * hot * 0.55) * 255;
-            var addG = (0.98 * caustic * 0.42 + 0.96 * rim * 0.18 + 0.99 * hot * 0.55) * 255;
-            var addB = (1.0 * caustic * 0.42 + 0.90 * rim * 0.18 + 1.0 * hot * 0.55) * 255;
+            var gloss = fbmCpu(qx * 0.22 + 4.1, qy * 0.22 - t * 0.03);
+            var hotSheen = clamp((sheenMix - 0.68) / 0.24, 0, 1);
+            hotSheen = hotSheen * hotSheen * (3 - 2 * hotSheen);
+            var hotStreak = clamp((band - 0.86) / 0.11, 0, 1);
+            hotStreak = hotStreak * hotStreak * (3 - 2 * hotStreak);
+            var gm = clamp((gloss - 0.66) / 0.22, 0, 1);
+            gm = gm * gm * (3 - 2 * gm);
+            var whiteAmt = clamp(hotSheen * 0.56 + hotStreak * 0.95 + hotSheen * hotStreak * 0.18 + gm * 0.50, 0, 0.97);
+            col[0] = col[0] + (255 - col[0]) * whiteAmt;
+            col[1] = col[1] + (250 - col[1]) * whiteAmt;
+            col[2] = col[2] + (242 - col[2]) * whiteAmt;
+            col[0] = Math.min(255, col[0] + 0.05 * hotSheen * 255);
+            col[1] = Math.min(255, col[1] + 0.055 * hotSheen * 255);
+            col[2] = Math.min(255, col[2] + 0.06 * hotSheen * 255);
+            var cr = Math.max(0, col[0]) / 255, cg = Math.max(0, col[1]) / 255, cb = Math.max(0, col[2]) / 255;
+            var Ylin = 0.2126 * Math.pow(cr, 2.2) + 0.7152 * Math.pow(cg, 2.2) + 0.0722 * Math.pow(cb, 2.2);
+            var lift = clamp((0.19 - Ylin) * 2.2, 0, 0.65);
+            col[0] = col[0] + (255 - col[0]) * lift;
+            col[1] = col[1] + (251 - col[1]) * lift;
+            col[2] = col[2] + (245 - col[2]) * lift;
+            var hot = Math.exp(-dist * dist * 90) * local;
+            var hotMix = clamp(hot * 0.6, 0, 0.8);
+            col[0] = col[0] + (255 - col[0]) * hotMix;
+            col[1] = col[1] + (252 - col[1]) * hotMix;
+            col[2] = col[2] + (247 - col[2]) * hotMix;
             var contrast = CONFIG.palette.contrast;
-            col[0] = clamp(Math.round(((clamp(col[0] + addR, 0, 255) / 255 - 0.5) * contrast + 0.5) * 255), 0, 255);
-            col[1] = clamp(Math.round(((clamp(col[1] + addG, 0, 255) / 255 - 0.5) * contrast + 0.5) * 255), 0, 255);
-            col[2] = clamp(Math.round(((clamp(col[2] + addB, 0, 255) / 255 - 0.5) * contrast + 0.5) * 255), 0, 255);
+            col[0] = clamp(Math.round(((clamp(col[0], 0, 255) / 255 - 0.5) * contrast + 0.5) * 255), 0, 255);
+            col[1] = clamp(Math.round(((clamp(col[1], 0, 255) / 255 - 0.5) * contrast + 0.5) * 255), 0, 255);
+            col[2] = clamp(Math.round(((clamp(col[2], 0, 255) / 255 - 0.5) * contrast + 0.5) * 255), 0, 255);
             var p = (y * bw + x) * 4;
             data[p] = col[0];
             data[p + 1] = col[1];
@@ -950,11 +1015,6 @@
         flatCanvas.height = h;
         flatCtx.setTransform(1, 0, 0, 1, 0, 0);
         flatCtx.clearRect(0, 0, w, h);
-        if (CONFIG.palette.glow > 0) {
-          flatCtx.globalAlpha = 0.55;
-          flatCtx.drawImage(glowCanvas, 0, 0);
-          flatCtx.globalAlpha = 1;
-        }
         flatCtx.drawImage(foilCanvas, box.x, box.y, box.w, box.h);
         flatCtx.globalCompositeOperation = "destination-in";
         flatCtx.drawImage(popCanvas, 0, 0);
@@ -1313,7 +1373,7 @@
           resizeObserver.observe(root);
         } catch (err) { resizeObserver = null; }
       }
-      listen(window, "resize", onResize, { passive: true });
+      if (!resizeObserver) listen(window, "resize", onResize, { passive: true });
 
       buildNoise();
       if (initGl()) mode = "gl";
