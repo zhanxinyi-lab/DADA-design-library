@@ -430,13 +430,13 @@ GAMEWEB-CONTRACT: halftone-horizon (DADA 熊猫家园 · 云海晨曦半调光�
     '  if (age < 0.0 || age > uRippleDur) return vec2(0.0);',
     '  float d = length(frag - rp.xy);',
     '  float rad = age * minDim * 0.32;',
-    '  float width = minDim * (0.026 + age * 0.032);',
+    '  float width = minDim * (0.020 + age * 0.026);',
     '  float x = (d - rad) / max(width, 1.0);',
     '  float ring = exp(-x * x);',
     '  float att = pow(max(0.0, 1.0 - age / uRippleDur), 1.8);',
-    '  float wake = smoothstep(rad, rad * 0.25, d) * 0.05;',
+    '  float wake = smoothstep(rad, rad * 0.25, d) * 0.02;',
     '  float v = att * (ring + wake);',
-    '  return vec2(v * 0.42, v * 0.05);',
+    '  return vec2(v * 3.0, v * 0.04);',
     '}',
     'void main(){',
     '  vec2 frag = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);',
@@ -453,17 +453,17 @@ GAMEWEB-CONTRACT: halftone-horizon (DADA 熊猫家园 · 云海晨曦半调光�
     '  if (uPointerOn > 0.5) {',
     '    float d = length(frag - uPointer) / max(uLensR, 1.0);',
     '    float lens = 1.0 - smoothstep(0.35, 1.0, d);',
-    '    boostR += lens * uLensStrength * 1.18 * boostTaper;',
-    '    boostC += lens * uLensStrength * 0.17 * boostTaper;',
+    '    boostR += lens * uLensStrength * 1.15 * boostTaper;',
+    '    boostC += lens * uLensStrength * 0.16 * boostTaper;',
     '  }',
     '  float trailV = texture2D(uTrail, uv).r;',
-    '  boostR += trailV * 0.95 * boostTaper;',
-    '  boostC += trailV * 0.10 * boostTaper;',
+    '  boostR += trailV * 1.10 * boostTaper;',
+    '  boostC += trailV * 0.06 * boostTaper;',
     '  vec2 p0 = rippleBoost(uR0, frag, uTime, minDim);',
     '  vec2 p1 = rippleBoost(uR1, frag, uTime, minDim);',
     '  vec2 p2 = rippleBoost(uR2, frag, uTime, minDim);',
     '  vec2 p3 = rippleBoost(uR3, frag, uTime, minDim);',
-    '  float bloomCap = mix(0.09, 0.22, 1.0 - smoothstep(0.26, 0.50, t));',
+    '  float bloomCap = mix(0.06, 0.22, 1.0 - smoothstep(0.26, 0.50, t));',
     '  boostC = min(boostC, bloomCap);',
     '  boostR += (p0.x + p1.x + p2.x + p3.x) * mix(0.55, 1.0, boostTaper);',
     '  boostC += (p0.y + p1.y + p2.y + p3.y) * mix(0.45, 1.0, boostTaper);',
@@ -471,7 +471,7 @@ GAMEWEB-CONTRACT: halftone-horizon (DADA 熊猫家园 · 云海晨曦半调光�
     '  float tc = clamp(t, 0.0, 1.0);',
     '  float baseRatio = mix(0.08, 0.50, smoothstep(0.04, 0.72, tc));',
     '  float solidFactor = smoothstep(0.78, 0.88, tc);',
-    '  float ratio = mix(min(baseRatio * (1.0 + boostR), 0.43), 0.96, solidFactor);',
+    '  float ratio = mix(min(baseRatio * (1.0 + boostR), max(baseRatio, 0.35)), 0.96, solidFactor);',
     '  vec2 cell = mod(frag, uPitch) - 0.5 * uPitch;',
     '  float dist = length(cell);',
     '  float rad = ratio * uPitch;',
@@ -483,7 +483,7 @@ GAMEWEB-CONTRACT: halftone-horizon (DADA 熊猫家园 · 云海晨曦半调光�
     '  float bgFactor = mix(0.06, 0.84, smoothstep(0.22, 0.48, t));',
     '  bgFactor = mix(bgFactor, 0.92, smoothstep(0.48, 0.70, t));',
     '  bgFactor = mix(bgFactor, 1.0, solidFactor);',
-    '  vec3 bgColor = ramp(clamp(t + boostC * 0.20, 0.0, 1.0)) * bgFactor;',
+    '  vec3 bgColor = ramp(clamp(t, 0.0, 1.0)) * bgFactor;',
     '  vec3 col = mix(bgColor, dotColor, ink);',
     '  gl_FragColor = vec4(col, 1.0);',
     '}'
@@ -811,16 +811,20 @@ GAMEWEB-CONTRACT: halftone-horizon (DADA 熊猫家园 · 云海晨曦半调光�
     }
 
     function paintPointer(u, v) {
-      var amount = 1.0;
       if (!lastStamp) {
-        stamp(u, v, amount);
-      } else {
-        var distCss = Math.hypot((u - lastStamp[0]) * widthCss, (v - lastStamp[1]) * heightCss);
-        var steps = Math.max(1, Math.ceil(distCss / 8));
-        for (var s = 1; s <= steps; s++) {
-          var k = s / steps;
-          stamp(lastStamp[0] + (u - lastStamp[0]) * k, lastStamp[1] + (v - lastStamp[1]) * k, amount);
-        }
+        lastStamp = [u, v];
+        return;
+      }
+      var amount = 0.9;
+      var distCss = Math.hypot((u - lastStamp[0]) * widthCss, (v - lastStamp[1]) * heightCss);
+      if (distCss < 1.5) {
+        lastStamp = [u, v];
+        return;
+      }
+      var steps = Math.max(1, Math.ceil(distCss / 8));
+      for (var s = 1; s <= steps; s++) {
+        var k = s / steps;
+        stamp(lastStamp[0] + (u - lastStamp[0]) * k, lastStamp[1] + (v - lastStamp[1]) * k, amount);
       }
       lastStamp = [u, v];
     }
@@ -1063,7 +1067,7 @@ GAMEWEB-CONTRACT: halftone-horizon (DADA 熊猫家园 · 云海晨曦半调光�
       pointer[0] = p.x;
       pointer[1] = p.y;
       pointerOn = 1;
-      paintPointer(p.u, p.v);
+      lastStamp = [p.u, p.v];
       var isTouch = e.pointerType === 'touch';
       if (isTouch) {
         touchPending = { id: e.pointerId, x: p.x, y: p.y, cssX: p.cssX, cssY: p.cssY };
