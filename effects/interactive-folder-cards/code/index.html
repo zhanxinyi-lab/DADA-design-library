@@ -1,212 +1,1016 @@
 <!doctype html>
-<html lang="zh">
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>交互文件夹卡片</title>
+  <title>DADA 机密档案 · 熊猫游戏嘉年华</title>
   <style>
-    :root { --page: #f1f1f2; --ink: #1c1c1c; --muted: #8a8a8a; }
-    * { box-sizing: border-box; }
-    html, body { height: 100%; margin: 0; }
-    body { background: var(--page); color: var(--ink); font-family: "Segoe UI", system-ui, sans-serif; }
-    .defs { position: absolute; width: 0; height: 0; }
-    .stage { min-height: 100%; display: grid; place-items: center; padding: 120px 28px 72px; }
-    .board { display: grid; grid-template-columns: repeat(2, 252px); column-gap: 72px; row-gap: 64px; }
-    .folder { position: relative; z-index: 0; width: 252px; height: 168px; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow: visible; }
-    .folder[data-state="peek"], .folder[data-state="open"] { z-index: 4; }
-    .folder:focus-visible .pocket { outline: 2px solid var(--ink); outline-offset: 6px; }
-    .back, .plate { position: absolute; inset: 0; clip-path: url(#folderClip); }
-    .back { background: #ececee; opacity: 0; transform: translateY(-14px); transition: opacity .35s ease, transform .45s cubic-bezier(.2,.8,.2,1); }
-    .folder[data-tone="dark"] .back { background: #9b9ba0; opacity: 1; transform: translateY(-22px); }
-    .folder[data-state="open"] .back { opacity: 1; }
-    .folder[data-tone="light"][data-state="open"] .back { background: #f6f6f7; transform: translateY(-12px); }
-    .pocket { position: absolute; inset: 0; z-index: 2; }
-    .plate { background: rgba(255,255,255,.58); transition: background .35s ease; filter: drop-shadow(0 16px 28px rgba(20,20,20,.10)); }
-    .folder[data-tone="dark"] .plate { background: rgba(22,22,24,.55); }
-    .folder[data-state="open"][data-tone="light"] .plate { background: #fff; }
-    .folder[data-state="open"][data-tone="dark"] .plate { background: #1c1c1f; }
-    .window { position: absolute; inset: 7px; clip-path: url(#folderClip); transition: opacity .35s ease; }
-    .folder[data-state="open"] .window { opacity: 0; }
-    .ghost { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-    .folder[data-tone="dark"] .ghost { filter: brightness(.62) saturate(.82); }
-    .frost { position: absolute; inset: 0; backdrop-filter: blur(4px) saturate(1.2); background: linear-gradient(to top, rgba(255,255,255,.9) 0%, rgba(255,255,255,.5) 26%, rgba(255,255,255,.08) 58%, rgba(255,255,255,0) 100%); }
-    .folder[data-tone="dark"] .frost { backdrop-filter: blur(5px) saturate(1.05); background: linear-gradient(to top, rgba(10,10,12,.88) 0%, rgba(10,10,12,.45) 30%, rgba(10,10,12,.1) 62%, rgba(10,10,12,0) 100%); }
-    .folder[data-state="peek"] .frost { backdrop-filter: blur(2px) saturate(1.15); background: linear-gradient(to top, rgba(255,255,255,.55) 0%, rgba(255,255,255,.12) 40%, rgba(255,255,255,0) 100%); }
-    .stack { position: absolute; z-index: 1; left: 26px; bottom: 18px; width: 200px; height: 126px; }
-    .sheet { position: absolute; inset: 0; padding: 4px; border-radius: 18px; background: #fff; box-shadow: 0 14px 28px rgba(20,20,20,.16); transform-origin: 50% 120%; opacity: 0; transform: translate(calc(var(--rest-x, 0) * 1px), calc(var(--rest-y, 0) * 1px)) rotate(calc(var(--rest-r, 0) * 1deg)); transition: transform .58s cubic-bezier(.2,.85,.2,1), opacity .35s ease; z-index: var(--i); }
-    .sheet img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 14px; }
-    .folder[data-count="3"] .sheet:nth-child(1) { --i: 1; --peek-x: -34; --peek-y: -42; --peek-r: -10; --open-x: -84; --open-y: -78; --open-r: -14; }
-    .folder[data-count="3"] .sheet:nth-child(2) { --i: 2; --peek-x: -12; --peek-y: -64; --peek-r: -3; --open-x: 2; --open-y: -118; --open-r: -2; }
-    .folder[data-count="3"] .sheet:nth-child(3) { --i: 3; --peek-x: 12; --peek-y: -92; --peek-r: 4; --open-x: 52; --open-y: -86; --open-r: 9; }
-    .folder[data-count="4"] .sheet:nth-child(1) { --i: 1; --peek-x: -40; --peek-y: -36; --peek-r: -12; --open-x: -102; --open-y: -68; --open-r: -16; }
-    .folder[data-count="4"] .sheet:nth-child(2) { --i: 2; --peek-x: -18; --peek-y: -54; --peek-r: -6; --open-x: -36; --open-y: -108; --open-r: -7; }
-    .folder[data-count="4"] .sheet:nth-child(3) { --i: 3; --peek-x: 2; --peek-y: -74; --peek-r: 1; --open-x: 22; --open-y: -124; --open-r: 2; }
-    .folder[data-count="4"] .sheet:nth-child(4) { --i: 4; --peek-x: 16; --peek-y: -96; --peek-r: 5; --open-x: 70; --open-y: -84; --open-r: 12; }
-    .folder[data-tone="dark"][data-state="rest"] .sheet:nth-child(2) { --rest-y: -14; --rest-x: 0; --rest-r: 0; opacity: 1; clip-path: inset(0 0 90% 0); } .folder[data-state="peek"] .sheet, .folder[data-state="open"] .sheet { opacity: 1; clip-path: none; }
-    .folder[data-state="peek"] .sheet { transform: translate(calc(var(--peek-x) * 1px), calc(var(--peek-y) * 1px)) rotate(calc(var(--peek-r) * 1deg)); }
-    .folder[data-state="open"] .sheet { transform: translate(calc(var(--open-x) * 1px), calc(var(--open-y) * 1px)) rotate(calc(var(--open-r) * 1deg)); }
-    .meta { position: absolute; z-index: 3; left: 20px; right: 14px; bottom: 14px; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
-    .name, .count { display: block; }
-    .name { font-size: 15px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
-    .count { margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.2; }
-    .folder[data-tone="dark"] .name { color: #fff; }
-    .folder[data-tone="dark"] .count { color: rgba(255,255,255,.74); }
-    .mark { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none; }
-    .folder[data-icon="plus"] .mark { background: #111; color: #fff; }
-    .folder[data-icon="more"] .mark { background: rgba(255,255,255,.72); color: #222; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); } .folder[data-state="open"][data-icon="more"] .mark { background: #fff; box-shadow: inset 0 0 0 1px rgba(0,0,0,.16); }
-    .ico { display: none; }
-    .folder[data-icon="plus"]:not([data-state="open"]) .ico-plus,
-    .folder[data-icon="more"]:not([data-state="open"]) .ico-more,
-    .folder[data-state="open"] .ico-x { display: block; }
-    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
-    @media (max-width: 640px) {
-      .stage { padding: 96px 16px 56px; }
-      .board { grid-template-columns: minmax(0, 252px); row-gap: 84px; }
-      .folder[data-count="3"] .sheet:nth-child(1) { --open-x: -64; --open-r: -12; }
-      .folder[data-count="3"] .sheet:nth-child(3) { --open-x: 38; --open-r: 8; }
-      .folder[data-count="4"] .sheet:nth-child(1) { --open-x: -76; --open-r: -14; }
-      .folder[data-count="4"] .sheet:nth-child(4) { --open-x: 50; --open-r: 10; }
+    .fc-root {
+      --fc-f: 164px;
+      --fc-gap: 18px;
+      --fc-rg: 68px;
+      --fc-pt: 150px;
+      --fc-pb: 10px;
+      --fc-mark: 28px;
+      position: relative;
+      width: 100%;
+      color: #1c1c1c;
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      -webkit-tap-highlight-color: transparent;
     }
-    @media (prefers-reduced-motion: reduce) { .sheet, .back, .window, .plate { transition: none; } }
+    .fc-root, .fc-root * { box-sizing: border-box; }
+    .fc-root.fc-standalone {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      min-height: 100vh;
+      overflow-x: hidden;
+      background: #f1f1f2;
+    }
+    .fc-root .fc-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+    .fc-root .fc-stage {
+      position: relative;
+      width: 100%;
+      padding: var(--fc-pt) 0 var(--fc-pb);
+      display: flex;
+      justify-content: center;
+    }
+    .fc-root .fc-board {
+      display: grid;
+      grid-template-columns: repeat(2, var(--fc-f));
+      column-gap: var(--fc-gap);
+      row-gap: var(--fc-rg);
+      justify-content: center;
+    }
+    .fc-root.fc-mobile .fc-board {
+      grid-template-columns: var(--fc-f);
+      column-gap: 0;
+    }
+    .fc-root .fc-folder {
+      position: relative;
+      z-index: 0;
+      width: var(--fc-f);
+      height: calc(var(--fc-f) * 0.67);
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+      overflow: visible;
+      touch-action: pan-y;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    .fc-root .fc-folder[data-state="peek"],
+    .fc-root .fc-folder[data-state="open"] { z-index: 4; }
+    .fc-root .fc-folder:focus { outline: none; }
+    .fc-root .fc-folder:focus-visible .fc-pocket {
+      outline: 2px solid #1c1c1c;
+      outline-offset: 6px;
+    }
+    .fc-root .fc-back,
+    .fc-root .fc-plate {
+      position: absolute;
+      inset: 0;
+      clip-path: var(--fc-clip);
+    }
+    .fc-root .fc-back {
+      background: #e7e7e9;
+      opacity: 0;
+      transform: translateY(calc(var(--fc-f) * -0.03));
+      transition: opacity 300ms ease, transform 360ms cubic-bezier(.2,.8,.2,1);
+    }
+    .fc-root .fc-folder[data-tone="dark"] .fc-back {
+      background: #232327;
+      opacity: 1;
+      transform: translateY(calc(var(--fc-f) * -0.06));
+    }
+    .fc-root .fc-folder[data-state="open"] .fc-back { opacity: 1; }
+    .fc-root .fc-pocket {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+    }
+    .fc-root .fc-plate {
+      z-index: 0;
+      background: rgba(255,255,255,.58);
+      transition: background 300ms ease;
+      filter: drop-shadow(0 calc(var(--fc-f) * 0.05) calc(var(--fc-f) * 0.09) rgba(20,20,20,.10));
+    }
+    .fc-root .fc-folder[data-tone="dark"] .fc-plate { background: rgba(24,24,27,.62); }
+    .fc-root .fc-folder[data-state="open"][data-tone="light"] .fc-plate { background: #fff; }
+    .fc-root .fc-folder[data-state="open"][data-tone="dark"] .fc-plate { background: #1c1c1f; }
+    .fc-root .fc-window {
+      position: absolute;
+      inset: calc(var(--fc-f) * 0.028);
+      z-index: 1;
+      clip-path: var(--fc-clip);
+      overflow: hidden;
+    }
+    .fc-root .fc-ghost {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+      pointer-events: none;
+      transition: opacity 250ms ease;
+    }
+    .fc-root .fc-folder[data-tone="dark"] .fc-ghost { filter: brightness(.72) saturate(.86); }
+    .fc-root .fc-folder[data-state="peek"] .fc-ghost,
+    .fc-root .fc-folder[data-state="open"] .fc-ghost { opacity: 0; }
+    .fc-root .fc-frost {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 19%;
+      bottom: 0;
+      pointer-events: none;
+      backdrop-filter: blur(7px) saturate(1.2);
+      -webkit-backdrop-filter: blur(7px) saturate(1.2);
+      background: linear-gradient(to top, rgba(255,255,255,.9) 0%, rgba(255,255,255,.48) 32%, rgba(255,255,255,.08) 68%, rgba(255,255,255,0) 100%);
+      -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,.5) 22%, #000 54%);
+      mask-image: linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,.5) 22%, #000 54%);
+    }
+    .fc-root .fc-folder[data-tone="dark"] .fc-frost {
+      backdrop-filter: blur(8px) saturate(1.05);
+      -webkit-backdrop-filter: blur(8px) saturate(1.05);
+      background: linear-gradient(to top, rgba(10,10,12,.88) 0%, rgba(10,10,12,.44) 36%, rgba(10,10,12,.08) 72%, rgba(10,10,12,0) 100%);
+    }
+    .fc-root .fc-stack {
+      position: absolute;
+      z-index: 1;
+      left: 50%;
+      top: 0;
+      width: calc(var(--fc-f) * 0.83);
+      height: calc(var(--fc-f) * 0.59);
+      margin-left: calc(var(--fc-f) * -0.415);
+      margin-top: calc(var(--fc-f) * -0.295);
+      pointer-events: none;
+    }
+    .fc-root .fc-folder[data-state="open"] .fc-stack { z-index: 3; }
+    .fc-root .fc-sheet {
+      position: absolute;
+      inset: 0;
+      z-index: var(--i, 1);
+      padding: calc(var(--fc-f) * 0.016);
+      border-radius: calc(var(--fc-f) * 0.07);
+      background: #fff;
+      box-shadow: 0 calc(var(--fc-f) * 0.04) calc(var(--fc-f) * 0.08) rgba(20,20,20,.16);
+      opacity: 0;
+      transform: translate(calc(var(--fc-f) * 0.02), calc(var(--fc-f) * 0.06)) rotate(0deg);
+      transition: transform 360ms cubic-bezier(.2,.8,.2,1), opacity 300ms ease;
+      pointer-events: none;
+    }
+    .fc-root .fc-sheet img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: calc(var(--fc-f) * 0.05);
+      pointer-events: none;
+    }
+    .fc-root .fc-folder[data-state="peek"] .fc-sheet,
+    .fc-root .fc-folder[data-state="open"] .fc-sheet { opacity: 1; }
+    .fc-root .fc-folder {
+      --peek-front-y: -0.0637;
+    }
+    .fc-root .fc-folder[data-id="dossier"] {
+      --peek-front-y: -0.1337;
+    }
+    .fc-root .fc-folder[data-count="3"] .fc-sheet:nth-child(1) {
+      --i: 1; --peek-x: -0.065; --peek-yd: 0.044; --peek-r: -5;
+      --open-x: -0.31; --open-y: -0.48; --open-r: -8;
+    }
+    .fc-root .fc-folder[data-count="3"] .fc-sheet:nth-child(2) {
+      --i: 2; --peek-x: -0.03; --peek-yd: 0.018; --peek-r: -1;
+      --open-x: 0; --open-y: -0.55; --open-r: 0;
+    }
+    .fc-root .fc-folder[data-count="3"] .fc-sheet:nth-child(3) {
+      --i: 3; --peek-x: 0.03; --peek-yd: 0; --peek-r: 3;
+      --open-x: 0.31; --open-y: -0.48; --open-r: 8;
+    }
+    .fc-root .fc-folder[data-count="4"] .fc-sheet:nth-child(1) {
+      --i: 1; --peek-x: -0.065; --peek-yd: 0.059; --peek-r: -5;
+      --open-x: -0.40; --open-y: -0.465; --open-r: -12;
+    }
+    .fc-root .fc-folder[data-count="4"] .fc-sheet:nth-child(2) {
+      --i: 2; --peek-x: -0.04; --peek-yd: 0.039; --peek-r: -3;
+      --open-x: -0.13; --open-y: -0.56; --open-r: -4;
+    }
+    .fc-root .fc-folder[data-count="4"] .fc-sheet:nth-child(3) {
+      --i: 3; --peek-x: -0.005; --peek-yd: 0.019; --peek-r: 0;
+      --open-x: 0.13; --open-y: -0.56; --open-r: 4;
+    }
+    .fc-root .fc-folder[data-count="4"] .fc-sheet:nth-child(4) {
+      --i: 4; --peek-x: 0.03; --peek-yd: 0; --peek-r: 3;
+      --open-x: 0.40; --open-y: -0.465; --open-r: 12;
+    }
+    .fc-root .fc-folder[data-state="peek"] .fc-sheet {
+      transform: translate(
+        calc(var(--fc-f) * var(--peek-x)),
+        calc(var(--fc-f) * (var(--peek-front-y) + var(--peek-yd)))
+      ) rotate(calc(var(--peek-r) * 1deg));
+    }
+    .fc-root .fc-folder[data-state="open"] .fc-sheet {
+      transform: translate(
+        calc(var(--fc-f) * var(--open-x)),
+        calc(var(--fc-f) * var(--open-y))
+      ) rotate(calc(var(--open-r) * 1deg));
+    }
+    .fc-root .fc-meta {
+      position: absolute;
+      z-index: 5;
+      left: max(14px, calc(var(--fc-f) * 0.08));
+      right: max(10px, calc(var(--fc-f) * 0.055));
+      bottom: max(10px, calc(var(--fc-f) * 0.06));
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      pointer-events: none;
+    }
+    .fc-root .fc-copy {
+      display: block;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .fc-root .fc-name {
+      display: block;
+      font-size: clamp(13px, calc(var(--fc-f) * 0.095), 17px);
+      font-weight: 700;
+      letter-spacing: -.02em;
+      line-height: 1.15;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .fc-root .fc-count {
+      display: block;
+      margin-top: 2px;
+      color: #8a8a8a;
+      font-size: clamp(11px, calc(var(--fc-f) * 0.07), 13px);
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .fc-root .fc-folder[data-tone="dark"] .fc-name { color: #fff; }
+    .fc-root .fc-folder[data-tone="dark"] .fc-count { color: rgba(255,255,255,.74); }
+    .fc-root .fc-mark {
+      width: var(--fc-mark);
+      height: var(--fc-mark);
+      border-radius: 50%;
+      display: grid;
+      flex: none;
+      margin-top: auto;
+    }
+    .fc-root .fc-folder[data-icon="plus"] .fc-mark { background: #111; color: #fff; }
+    .fc-root .fc-folder[data-icon="more"] .fc-mark {
+      background: rgba(255,255,255,.72);
+      color: #222;
+      box-shadow: inset 0 0 0 1px rgba(0,0,0,.08);
+    }
+    .fc-root .fc-folder[data-state="open"][data-icon="more"] .fc-mark {
+      background: #fff;
+      box-shadow: inset 0 0 0 1px rgba(0,0,0,.16);
+    }
+    .fc-root .fc-ico { display: none; width: 46%; height: 46%; margin: auto; }
+    .fc-root .fc-folder[data-icon="plus"]:not([data-state="open"]) .fc-ico-plus,
+    .fc-root .fc-folder[data-icon="more"]:not([data-state="open"]) .fc-ico-more,
+    .fc-root .fc-folder[data-state="open"] .fc-ico-x { display: block; }
+    .fc-root .fc-sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0,0,0,0);
+      white-space: nowrap;
+      border: 0;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .fc-root .fc-sheet,
+      .fc-root .fc-back,
+      .fc-root .fc-ghost,
+      .fc-root .fc-plate { transition: none; }
+    }
+    .fc-root.fc-reduced *,
+    .fc-root.fc-reduced *::before,
+    .fc-root.fc-reduced *::after {
+      transition: none !important;
+      animation: none !important;
+    }
   </style>
 </head>
 <body>
-  <svg class="defs" width="0" height="0" aria-hidden="true">
-    <clipPath id="folderClip" clipPathUnits="objectBoundingBox">
-      <path d="M0.07 0 H0.40 Q0.47 0 0.47 0.09 V0.11 Q0.47 0.18 0.55 0.18 H0.93 Q1 0.18 1 0.28 V0.90 Q1 1 0.90 1 H0.10 Q0 1 0 0.90 V0.10 Q0 0 0.07 0 Z"/>
-    </clipPath>
-  </svg>
-  <div class="stage">
-    <div class="board">
-      <button type="button" class="folder" data-id="files" data-tone="light" data-icon="plus" data-count="3" data-state="rest" aria-expanded="false">
-        <span class="back" aria-hidden="true"></span>
-        <span class="stack" aria-hidden="true">
-          <span class="sheet"><img src="files-1.jpg" alt=""></span>
-          <span class="sheet"><img src="files-2.jpg" alt=""></span>
-          <span class="sheet"><img src="files-3.jpg" alt=""></span>
-        </span>
-        <span class="pocket">
-          <span class="plate"></span>
-          <span class="window"><img class="ghost" src="files-3.jpg" alt=""><span class="frost"></span></span>
-          <span class="meta">
-            <span class="copy"><span class="name">My Files</span><span class="count">3 items</span></span>
-            <span class="mark" aria-hidden="true">
-              <svg class="ico ico-plus" viewBox="0 0 24 24" width="16" height="16"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-              <svg class="ico ico-more" viewBox="0 0 24 24" width="16" height="16"><circle cx="6" cy="12" r="1.45" fill="currentColor"/><circle cx="12" cy="12" r="1.45" fill="currentColor"/><circle cx="18" cy="12" r="1.45" fill="currentColor"/></svg>
-              <svg class="ico ico-x" viewBox="0 0 24 24" width="15" height="15"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-            </span>
-          </span>
-        </span>
-      </button>
-      <button type="button" class="folder" data-id="archives" data-tone="light" data-icon="more" data-count="4" data-state="rest" aria-expanded="false">
-        <span class="back" aria-hidden="true"></span>
-        <span class="stack" aria-hidden="true">
-          <span class="sheet"><img src="archives-1.jpg" alt=""></span>
-          <span class="sheet"><img src="archives-2.jpg" alt=""></span>
-          <span class="sheet"><img src="archives-3.jpg" alt=""></span>
-          <span class="sheet"><img src="archives-4.jpg" alt=""></span>
-        </span>
-        <span class="pocket">
-          <span class="plate"></span>
-          <span class="window"><img class="ghost" src="archives-4.jpg" alt=""><span class="frost"></span></span>
-          <span class="meta">
-            <span class="copy"><span class="name">Archives</span><span class="count">4 items</span></span>
-            <span class="mark" aria-hidden="true">
-              <svg class="ico ico-plus" viewBox="0 0 24 24" width="16" height="16"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-              <svg class="ico ico-more" viewBox="0 0 24 24" width="16" height="16"><circle cx="6" cy="12" r="1.45" fill="currentColor"/><circle cx="12" cy="12" r="1.45" fill="currentColor"/><circle cx="18" cy="12" r="1.45" fill="currentColor"/></svg>
-              <svg class="ico ico-x" viewBox="0 0 24 24" width="15" height="15"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-            </span>
-          </span>
-        </span>
-      </button>
-      <button type="button" class="folder" data-id="studio" data-tone="dark" data-icon="plus" data-count="3" data-state="rest" aria-expanded="false">
-        <span class="back" aria-hidden="true"></span>
-        <span class="stack" aria-hidden="true">
-          <span class="sheet"><img src="studio-1.jpg" alt=""></span>
-          <span class="sheet"><img src="studio-2.jpg" alt=""></span>
-          <span class="sheet"><img src="studio-3.jpg" alt=""></span>
-        </span>
-        <span class="pocket">
-          <span class="plate"></span>
-          <span class="window"><img class="ghost" src="studio-3.jpg" alt=""><span class="frost"></span></span>
-          <span class="meta">
-            <span class="copy"><span class="name">Studio</span><span class="count">3 items</span></span>
-            <span class="mark" aria-hidden="true">
-              <svg class="ico ico-plus" viewBox="0 0 24 24" width="16" height="16"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-              <svg class="ico ico-more" viewBox="0 0 24 24" width="16" height="16"><circle cx="6" cy="12" r="1.45" fill="currentColor"/><circle cx="12" cy="12" r="1.45" fill="currentColor"/><circle cx="18" cy="12" r="1.45" fill="currentColor"/></svg>
-              <svg class="ico ico-x" viewBox="0 0 24 24" width="15" height="15"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-            </span>
-          </span>
-        </span>
-      </button>
-      <button type="button" class="folder" data-id="collection" data-tone="light" data-icon="more" data-count="3" data-state="rest" aria-expanded="false">
-        <span class="back" aria-hidden="true"></span>
-        <span class="stack" aria-hidden="true">
-          <span class="sheet"><img src="collection-1.jpg" alt=""></span>
-          <span class="sheet"><img src="collection-2.jpg" alt=""></span>
-          <span class="sheet"><img src="collection-3.jpg" alt=""></span>
-        </span>
-        <span class="pocket">
-          <span class="plate"></span>
-          <span class="window"><img class="ghost" src="collection-3.jpg" alt=""><span class="frost"></span></span>
-          <span class="meta">
-            <span class="copy"><span class="name">Collection</span><span class="count">3 items</span></span>
-            <span class="mark" aria-hidden="true">
-              <svg class="ico ico-plus" viewBox="0 0 24 24" width="16" height="16"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-              <svg class="ico ico-more" viewBox="0 0 24 24" width="16" height="16"><circle cx="6" cy="12" r="1.45" fill="currentColor"/><circle cx="12" cy="12" r="1.45" fill="currentColor"/><circle cx="18" cy="12" r="1.45" fill="currentColor"/></svg>
-              <svg class="ico ico-x" viewBox="0 0 24 24" width="15" height="15"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-            </span>
-          </span>
-        </span>
-      </button>
-    </div>
-  </div>
-  <p id="live" class="sr-only" aria-live="polite"></p>
+  <div id="dada-folder-cards-standalone" data-dada-standalone></div>
   <script>
-    const folders = [...document.querySelectorAll(".folder")];
-    const live = document.getElementById("live");
-    const fine = matchMedia("(hover: hover) and (pointer: fine)");
-    const say = { files: "My Files", archives: "Archives", studio: "Studio", collection: "Collection" };
-    function setState(folder, state) {
-      folder.dataset.state = state;
-      folder.setAttribute("aria-expanded", state === "open" ? "true" : "false");
+  (function () {
+    "use strict";
+
+    var DEFAULTS = {
+      pageTitle: "DADA 机密档案 · 熊猫游戏嘉年华",
+      boardLabel: "DADA 游戏档案文件夹",
+      folders: [
+        { name: "机密档案", meta: "3 份", tone: "light", icon: "plus" },
+        { name: "角色档案", meta: "4 份", tone: "light", icon: "more" },
+        { name: "绝密档案", meta: "3 份", tone: "dark", icon: "plus" },
+        { name: "限定藏品", meta: "3 份", tone: "light", icon: "more" }
+      ]
+    };
+    var LIMITS = { pageTitle: 60, boardLabel: 40, name: 12, meta: 8 };
+    var IDS = ["dossier", "roster", "lore", "relic"];
+    var COUNTS = [3, 4, 3, 3];
+    var CLIP_D = "M0.07 0 H0.40 Q0.47 0 0.47 0.09 V0.11 Q0.47 0.18 0.55 0.18 H0.93 Q1 0.18 1 0.28 V0.90 Q1 1 0.90 1 H0.10 Q0 1 0 0.90 V0.10 Q0 0 0.07 0 Z";
+    var instances = new WeakMap();
+    var instanceCounter = 0;
+    var activeInstances = 0;
+    var originalTitle = null;
+
+    function isPlainObject(value) {
+      if (!value || typeof value !== "object") return false;
+      var proto = Object.getPrototypeOf(value);
+      return proto === Object.prototype || proto === null;
     }
-    function announce(folder, state) {
-      const name = say[folder.dataset.id] || "文件夹";
-      const count = folder.dataset.count;
-      if (state === "open") live.textContent = name + " 摊开，" + count + " 张卡片。";
-      else if (state === "peek") live.textContent = name + " 抽出一沓卡片。";
-      else live.textContent = name + " 合上。";
+
+    function validString(value, max) {
+      if (typeof value !== "string") return null;
+      if (/[\u0000-\u001f\u007f<>]/.test(value)) return null;
+      var trimmed = value.trim();
+      if (!trimmed || trimmed.length > max) return null;
+      return trimmed;
     }
-    for (const folder of folders) {
-      folder.addEventListener("pointerenter", () => {
-        if (fine.matches && folder.dataset.state !== "open") setState(folder, "peek");
-      });
-      folder.addEventListener("pointerleave", () => {
-        if (folder.dataset.state === "peek") setState(folder, "rest");
-      });
-      folder.addEventListener("focus", () => {
-        if (folder.dataset.state === "rest") setState(folder, "peek");
-      });
-      folder.addEventListener("blur", () => {
-        if (folder.dataset.state === "peek") setState(folder, "rest");
-      });
-      folder.addEventListener("click", () => {
-        const open = folder.dataset.state === "open";
-        for (const other of folders) {
-          if (other !== folder && other.dataset.state === "open") setState(other, "rest");
+
+    function cloneFolder(item) {
+      return { name: item.name, meta: item.meta, tone: item.tone, icon: item.icon };
+    }
+
+    function defaultFolders() {
+      var out = [];
+      for (var i = 0; i < DEFAULTS.folders.length; i++) out.push(cloneFolder(DEFAULTS.folders[i]));
+      return out;
+    }
+
+    function resolveFolders(raw) {
+      if (!Array.isArray(raw) || raw.length !== 4) return defaultFolders();
+      var out = [];
+      for (var i = 0; i < 4; i++) {
+        var def = DEFAULTS.folders[i];
+        var item = raw[i];
+        if (!isPlainObject(item)) {
+          out.push(cloneFolder(def));
+          continue;
         }
-        const next = open ? (fine.matches ? "peek" : "rest") : "open";
-        setState(folder, next);
-        announce(folder, next);
-      });
+        out.push({
+          name: validString(item.name, LIMITS.name) || def.name,
+          meta: validString(item.meta, LIMITS.meta) || def.meta,
+          tone: item.tone === "light" || item.tone === "dark" ? item.tone : def.tone,
+          icon: item.icon === "plus" || item.icon === "more" ? item.icon : def.icon
+        });
+      }
+      return out;
     }
-    const pose = new URLSearchParams(location.search).get("pose");
-    if (pose) {
-      const parts = pose.split(":");
-      const folder = folders.find((item) => item.dataset.id === parts[0]);
-      if (folder && (parts[1] === "peek" || parts[1] === "open")) setState(folder, parts[1]);
+
+    function resolveConfig(opts) {
+      var external = isPlainObject(window.EFFECT_CONFIG) ? window.EFFECT_CONFIG : null;
+      var overrides = isPlainObject(opts) ? opts : null;
+      function pick(key) {
+        if (overrides && Object.prototype.hasOwnProperty.call(overrides, key)) {
+          return { has: true, value: overrides[key] };
+        }
+        if (external && Object.prototype.hasOwnProperty.call(external, key)) {
+          return { has: true, value: external[key] };
+        }
+        return { has: false, value: undefined };
+      }
+      var titlePick = pick("pageTitle");
+      var boardPick = pick("boardLabel");
+      var foldersPick = pick("folders");
+      return {
+        pageTitle: titlePick.has
+          ? (validString(titlePick.value, LIMITS.pageTitle) || DEFAULTS.pageTitle)
+          : DEFAULTS.pageTitle,
+        boardLabel: boardPick.has
+          ? (validString(boardPick.value, LIMITS.boardLabel) || DEFAULTS.boardLabel)
+          : DEFAULTS.boardLabel,
+        folders: foldersPick.has ? resolveFolders(foldersPick.value) : defaultFolders()
+      };
     }
+
+    function svgEl(name) {
+      return document.createElementNS("http://www.w3.org/2000/svg", name);
+    }
+
+    function buildIcon(kind) {
+      var svg = svgEl("svg");
+      svg.setAttribute("class", "fc-ico fc-ico-" + kind);
+      svg.setAttribute("aria-hidden", "true");
+      svg.setAttribute("focusable", "false");
+      if (kind === "plus") {
+        svg.setAttribute("viewBox", "0 0 24 24");
+        var p = svgEl("path");
+        p.setAttribute("d", "M12 5v14M5 12h14");
+        p.setAttribute("fill", "none");
+        p.setAttribute("stroke", "currentColor");
+        p.setAttribute("stroke-width", "2.2");
+        p.setAttribute("stroke-linecap", "round");
+        svg.appendChild(p);
+      } else if (kind === "more") {
+        svg.setAttribute("viewBox", "0 0 24 24");
+        var xs = [6, 12, 18];
+        for (var i = 0; i < xs.length; i++) {
+          var c = svgEl("circle");
+          c.setAttribute("cx", String(xs[i]));
+          c.setAttribute("cy", "12");
+          c.setAttribute("r", "1.45");
+          c.setAttribute("fill", "currentColor");
+          svg.appendChild(c);
+        }
+      } else {
+        svg.setAttribute("viewBox", "0 0 24 24");
+        var x = svgEl("path");
+        x.setAttribute("d", "M7 7l10 10M17 7L7 17");
+        x.setAttribute("fill", "none");
+        x.setAttribute("stroke", "currentColor");
+        x.setAttribute("stroke-width", "2.2");
+        x.setAttribute("stroke-linecap", "round");
+        svg.appendChild(x);
+      }
+      return svg;
+    }
+
+    function mountEffect(containerOrSelector, opts) {
+      var container = containerOrSelector;
+      if (typeof containerOrSelector === "string") {
+        try { container = document.querySelector(containerOrSelector); }
+        catch (err) { container = null; }
+      }
+      if (!container || container.nodeType !== 1) {
+        throw new TypeError("mountEffect: 需要有效的挂载容器或选择器");
+      }
+
+      var existing = instances.get(container);
+      if (existing && typeof existing.destroy === "function") {
+        existing.destroy();
+      }
+
+      var rawOpts = isPlainObject(opts) ? Object.assign({}, opts) : {};
+      var config = resolveConfig(rawOpts);
+      var destroyed = false;
+      var standalone = container.hasAttribute("data-dada-standalone");
+      var uid = ++instanceCounter;
+      var clipId = "fc-clip-" + uid;
+      var motionMedia = window.matchMedia("(prefers-reduced-motion: reduce)");
+      var fineMedia = window.matchMedia("(hover: hover) and (pointer: fine)");
+      var reduced = motionMedia.matches;
+      var cleanups = [];
+      var timers = new Set();
+      var recs = [];
+      var lastWidth = -1;
+      var lastHeight = -1;
+      var resizeObserver = null;
+
+      if (activeInstances === 0) originalTitle = document.title;
+      activeInstances++;
+      document.title = config.pageTitle;
+
+      function listen(target, type, fn, options) {
+        target.addEventListener(type, fn, options);
+        cleanups.push(function () { target.removeEventListener(type, fn, options); });
+      }
+
+      function later(fn, ms) {
+        var id = setTimeout(function () {
+          timers.delete(id);
+          fn();
+        }, ms);
+        timers.add(id);
+        return id;
+      }
+
+      function cancelTimer(id) {
+        if (id === null || id === undefined) return;
+        clearTimeout(id);
+        timers.delete(id);
+      }
+
+      var root = document.createElement("div");
+      root.className = "fc-root" + (standalone ? " fc-standalone" : "") + (reduced ? " fc-reduced" : "");
+      root.setAttribute("data-fc-instance", String(uid));
+      root.setAttribute("role", "region");
+      root.setAttribute("aria-label", config.boardLabel);
+      root.style.setProperty("--fc-clip", "url(#" + clipId + ")");
+
+      var defs = svgEl("svg");
+      defs.setAttribute("class", "fc-defs");
+      defs.setAttribute("width", "0");
+      defs.setAttribute("height", "0");
+      defs.setAttribute("aria-hidden", "true");
+      var clip = svgEl("clipPath");
+      clip.setAttribute("id", clipId);
+      clip.setAttribute("clipPathUnits", "objectBoundingBox");
+      var clipPath = svgEl("path");
+      clipPath.setAttribute("d", CLIP_D);
+      clip.appendChild(clipPath);
+      defs.appendChild(clip);
+
+      var stage = document.createElement("div");
+      stage.className = "fc-stage";
+      var board = document.createElement("div");
+      board.className = "fc-board";
+      board.setAttribute("role", "group");
+      board.setAttribute("aria-label", config.boardLabel);
+      stage.appendChild(board);
+
+      var live = document.createElement("p");
+      live.className = "fc-sr-only";
+      live.setAttribute("aria-live", "polite");
+
+      function buildFolder(index) {
+        var folderCfg = config.folders[index];
+        var id = IDS[index];
+        var count = COUNTS[index];
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "fc-folder";
+        btn.setAttribute("data-id", id);
+        btn.setAttribute("data-tone", folderCfg.tone);
+        btn.setAttribute("data-icon", folderCfg.icon);
+        btn.setAttribute("data-count", String(count));
+        btn.setAttribute("data-state", "rest");
+        btn.setAttribute("aria-expanded", "false");
+        btn.setAttribute("aria-label", folderCfg.name + "，" + folderCfg.meta);
+
+        var back = document.createElement("span");
+        back.className = "fc-back";
+        back.setAttribute("aria-hidden", "true");
+
+        var stack = document.createElement("span");
+        stack.className = "fc-stack";
+        stack.setAttribute("aria-hidden", "true");
+        for (var s = 1; s <= count; s++) {
+          var sheet = document.createElement("span");
+          sheet.className = "fc-sheet";
+          var img = document.createElement("img");
+          img.alt = "";
+          img.draggable = false;
+          img.src = id + "-" + s + ".jpg";
+          sheet.appendChild(img);
+          stack.appendChild(sheet);
+        }
+
+        var pocket = document.createElement("span");
+        pocket.className = "fc-pocket";
+        var plate = document.createElement("span");
+        plate.className = "fc-plate";
+        plate.setAttribute("aria-hidden", "true");
+        var win = document.createElement("span");
+        win.className = "fc-window";
+        win.setAttribute("aria-hidden", "true");
+        var ghost = document.createElement("img");
+        ghost.className = "fc-ghost";
+        ghost.alt = "";
+        ghost.draggable = false;
+        ghost.src = id + "-" + count + ".jpg";
+        var frost = document.createElement("span");
+        frost.className = "fc-frost";
+        win.appendChild(ghost);
+        win.appendChild(frost);
+        pocket.appendChild(plate);
+        pocket.appendChild(win);
+
+        var meta = document.createElement("span");
+        meta.className = "fc-meta";
+        var copy = document.createElement("span");
+        copy.className = "fc-copy";
+        var nameEl = document.createElement("span");
+        nameEl.className = "fc-name";
+        var countEl = document.createElement("span");
+        countEl.className = "fc-count";
+        copy.appendChild(nameEl);
+        copy.appendChild(countEl);
+        var mark = document.createElement("span");
+        mark.className = "fc-mark";
+        mark.setAttribute("aria-hidden", "true");
+        mark.appendChild(buildIcon("plus"));
+        mark.appendChild(buildIcon("more"));
+        mark.appendChild(buildIcon("x"));
+        meta.appendChild(copy);
+        meta.appendChild(mark);
+        pocket.appendChild(meta);
+
+        btn.appendChild(back);
+        btn.appendChild(stack);
+        btn.appendChild(pocket);
+        board.appendChild(btn);
+
+        var rec = {
+          index: index,
+          id: id,
+          el: btn,
+          nameEl: nameEl,
+          countEl: countEl,
+          state: "rest",
+          press: null,
+          pressTimer: null,
+          suppressClick: false,
+          suppressTimer: null,
+          ignoreFocusUntil: 0
+        };
+        recs.push(rec);
+        bindFolder(rec);
+      }
+
+      function announceState(rec, state) {
+        var folderCfg = config.folders[rec.index];
+        if (state === "open") live.textContent = folderCfg.name + " 摊开，" + folderCfg.meta + "。";
+        else if (state === "peek") live.textContent = folderCfg.name + " 抽出一沓卡片。";
+        else live.textContent = folderCfg.name + " 合上。";
+      }
+
+      function applyState(rec, state, announce) {
+        if (rec.state === state) return;
+        rec.state = state;
+        rec.el.setAttribute("data-state", state);
+        rec.el.setAttribute("aria-expanded", state === "open" ? "true" : "false");
+        if (announce) announceState(rec, state);
+      }
+
+      function setExclusive(rec, state, announce) {
+        if (state !== "rest") {
+          for (var i = 0; i < recs.length; i++) {
+            if (recs[i] !== rec && recs[i].state !== "rest") applyState(recs[i], "rest", false);
+          }
+        }
+        applyState(rec, state, announce);
+      }
+
+      function closeAll() {
+        for (var i = 0; i < recs.length; i++) {
+          if (recs[i].state !== "rest") applyState(recs[i], "rest", false);
+        }
+      }
+
+      function clearPress(rec) {
+        if (rec.pressTimer !== null) {
+          cancelTimer(rec.pressTimer);
+          rec.pressTimer = null;
+        }
+        rec.press = null;
+      }
+
+      function clearSuppress(rec) {
+        if (rec.suppressTimer !== null) {
+          cancelTimer(rec.suppressTimer);
+          rec.suppressTimer = null;
+        }
+        rec.suppressClick = false;
+      }
+
+      function armSuppress(rec) {
+        rec.suppressClick = true;
+        if (rec.suppressTimer !== null) cancelTimer(rec.suppressTimer);
+        rec.suppressTimer = later(function () {
+          rec.suppressTimer = null;
+          rec.suppressClick = false;
+        }, 400);
+      }
+
+      function bindFolder(rec) {
+        var el = rec.el;
+        listen(el, "pointerenter", function (e) {
+          if (destroyed) return;
+          if (e.pointerType && e.pointerType !== "mouse") return;
+          if (!fineMedia.matches) return;
+          if (rec.state === "open") return;
+          setExclusive(rec, "peek", true);
+        });
+        listen(el, "pointerleave", function (e) {
+          if (destroyed) return;
+          if (e.pointerType && e.pointerType !== "mouse") return;
+          if (rec.state === "peek") applyState(rec, "rest", true);
+        });
+        listen(el, "pointerdown", function (e) {
+          if (destroyed) return;
+          if (e.pointerType === "mouse") return;
+          clearPress(rec);
+          clearSuppress(rec);
+          rec.ignoreFocusUntil = performance.now() + 700;
+          rec.press = {
+            id: e.pointerId,
+            x: e.clientX,
+            y: e.clientY,
+            moved: false,
+            long: false,
+            previewed: false,
+            stateBefore: rec.state
+          };
+          rec.pressTimer = later(function () {
+            rec.pressTimer = null;
+            var press = rec.press;
+            if (destroyed || !press || press.moved) return;
+            press.long = true;
+            if (rec.state !== "open") {
+              setExclusive(rec, "peek", true);
+              press.previewed = true;
+            }
+          }, 280);
+        });
+        listen(el, "pointermove", function (e) {
+          if (destroyed || !rec.press || e.pointerId !== rec.press.id) return;
+          var press = rec.press;
+          var dx = e.clientX - press.x;
+          var dy = e.clientY - press.y;
+          if (dx * dx + dy * dy > 64) {
+            press.moved = true;
+            if (rec.pressTimer !== null) {
+              cancelTimer(rec.pressTimer);
+              rec.pressTimer = null;
+            }
+            if (press.long && press.previewed && rec.state === "peek") {
+              applyState(rec, "rest", true);
+              press.previewed = false;
+            }
+            armSuppress(rec);
+          }
+        });
+        listen(el, "pointerup", function (e) {
+          if (destroyed || !rec.press || e.pointerId !== rec.press.id) return;
+          var press = rec.press;
+          if (rec.pressTimer !== null) {
+            cancelTimer(rec.pressTimer);
+            rec.pressTimer = null;
+          }
+          rec.press = null;
+          if (press.long) {
+            armSuppress(rec);
+            if (press.previewed && rec.state === "peek") applyState(rec, "rest", true);
+          } else if (press.moved) {
+            armSuppress(rec);
+          }
+        });
+        listen(el, "pointercancel", function (e) {
+          if (!rec.press || (e.pointerId !== undefined && e.pointerId !== rec.press.id)) return;
+          var press = rec.press;
+          if (rec.pressTimer !== null) {
+            cancelTimer(rec.pressTimer);
+            rec.pressTimer = null;
+          }
+          rec.press = null;
+          if (press.long && press.previewed && rec.state === "peek") applyState(rec, "rest", true);
+          armSuppress(rec);
+        });
+        listen(el, "click", function () {
+          if (destroyed) return;
+          if (rec.suppressClick) {
+            clearSuppress(rec);
+            return;
+          }
+          if (rec.state === "open") setExclusive(rec, "rest", true);
+          else setExclusive(rec, "open", true);
+        });
+        listen(el, "focus", function () {
+          if (destroyed) return;
+          if (performance.now() < rec.ignoreFocusUntil) return;
+          if (rec.state === "rest") setExclusive(rec, "peek", true);
+        });
+        listen(el, "blur", function () {
+          if (destroyed) return;
+          if (rec.state !== "rest") applyState(rec, "rest", false);
+        });
+      }
+
+      function build() {
+        while (board.firstChild) board.removeChild(board.firstChild);
+        recs = [];
+        for (var i = 0; i < 4; i++) buildFolder(i);
+      }
+
+      function applyConfig() {
+        document.title = config.pageTitle;
+        root.setAttribute("aria-label", config.boardLabel);
+        board.setAttribute("aria-label", config.boardLabel);
+        for (var i = 0; i < recs.length; i++) {
+          var rec = recs[i];
+          var folderCfg = config.folders[i];
+          rec.el.setAttribute("data-tone", folderCfg.tone);
+          rec.el.setAttribute("data-icon", folderCfg.icon);
+          rec.el.setAttribute("aria-label", folderCfg.name + "，" + folderCfg.meta);
+          rec.nameEl.textContent = folderCfg.name;
+          rec.countEl.textContent = folderCfg.meta;
+        }
+      }
+
+      function applyLayout(force) {
+        var width = standalone ? window.innerWidth : (root.clientWidth || container.clientWidth || 720);
+        var height = standalone ? window.innerHeight : 0;
+        if (!force && width === lastWidth && height === lastHeight) return;
+        lastWidth = width;
+        lastHeight = height;
+        var f;
+        var gap;
+        var rowGap;
+        var padTop;
+        var padBottom;
+        if (width <= 640) {
+          f = Math.min(252, Math.max(120, (width - 16) / 1.734));
+          gap = 0;
+          rowGap = Math.max(84, f);
+          padTop = f * 0.90 + 2;
+          padBottom = 24;
+          root.classList.add("fc-mobile");
+        } else {
+          var wLimit = (width - 16) / 2.844;
+          var hLimit = height > 0 ? (height - 2) / 2.74 : 320;
+          f = Math.max(120, Math.min(252, wLimit, hLimit));
+          gap = f * 0.11;
+          rowGap = f * 0.42;
+          padTop = f * 0.92;
+          padBottom = f * 0.06;
+          root.classList.remove("fc-mobile");
+        }
+        var mark = Math.max(26, Math.min(34, f * 0.16));
+        root.style.setProperty("--fc-f", f.toFixed(3) + "px");
+        root.style.setProperty("--fc-gap", gap.toFixed(3) + "px");
+        root.style.setProperty("--fc-rg", rowGap.toFixed(3) + "px");
+        root.style.setProperty("--fc-pt", padTop.toFixed(3) + "px");
+        root.style.setProperty("--fc-pb", padBottom.toFixed(3) + "px");
+        root.style.setProperty("--fc-mark", mark.toFixed(3) + "px");
+      }
+
+      function onDocumentPointerDown(e) {
+        if (destroyed) return;
+        var target = e.target;
+        var folderEl = target && typeof target.closest === "function" ? target.closest(".fc-folder") : null;
+        if (folderEl && root.contains(folderEl)) return;
+        closeAll();
+      }
+
+      function onDocumentKeyDown(e) {
+        if (destroyed) return;
+        if (e.key === "Escape" || e.key === "Esc") closeAll();
+      }
+
+      function onResize() {
+        if (destroyed) return;
+        applyLayout(false);
+      }
+
+      function onMotionChange() {
+        if (destroyed) return;
+        reduced = motionMedia.matches;
+        root.classList.toggle("fc-reduced", reduced);
+      }
+
+      function onHoverChange() { /* availability checked per event */ }
+
+      function onVisibilityChange() {
+        if (destroyed) return;
+        if (document.hidden) {
+          for (var i = 0; i < recs.length; i++) {
+            var rec = recs[i];
+            if (rec.press) {
+              var press = rec.press;
+              clearPress(rec);
+              if (press.long && press.previewed && rec.state === "peek") applyState(rec, "rest", false);
+            }
+          }
+        } else {
+          applyLayout(false);
+        }
+      }
+
+      build();
+      root.appendChild(defs);
+      root.appendChild(stage);
+      root.appendChild(live);
+      container.appendChild(root);
+      applyConfig();
+      applyLayout(true);
+
+      listen(document, "pointerdown", onDocumentPointerDown, true);
+      listen(document, "keydown", onDocumentKeyDown);
+      listen(document, "visibilitychange", onVisibilityChange);
+      listen(window, "resize", onResize);
+      listen(motionMedia, "change", onMotionChange);
+      listen(fineMedia, "change", onHoverChange);
+
+      if (typeof ResizeObserver !== "undefined") {
+        resizeObserver = new ResizeObserver(function () {
+          if (!destroyed) applyLayout(false);
+        });
+        resizeObserver.observe(standalone ? root : container);
+      }
+
+      if (standalone) {
+        var pose = null;
+        try { pose = new URLSearchParams(window.location.search).get("pose"); }
+        catch (err) { pose = null; }
+        if (pose) {
+          var parts = pose.split(":");
+          for (var pi = 0; pi < recs.length; pi++) {
+            if (recs[pi].id === parts[0] && (parts[1] === "peek" || parts[1] === "open")) {
+              applyState(recs[pi], parts[1], false);
+              break;
+            }
+          }
+        }
+      }
+
+      var handle = {
+        destroy: function () {
+          if (destroyed) return;
+          destroyed = true;
+          for (var i = 0; i < recs.length; i++) {
+            clearPress(recs[i]);
+            clearSuppress(recs[i]);
+          }
+          timers.forEach(function (id) { clearTimeout(id); });
+          timers.clear();
+          while (cleanups.length) {
+            var fn = cleanups.pop();
+            try { fn(); } catch (err) { /* ignore */ }
+          }
+          if (resizeObserver) {
+            try { resizeObserver.disconnect(); } catch (err) { /* ignore */ }
+            resizeObserver = null;
+          }
+          if (root.parentNode) root.parentNode.removeChild(root);
+          if (instances.get(container) === handle) instances.delete(container);
+          activeInstances = Math.max(0, activeInstances - 1);
+          if (activeInstances === 0) {
+            if (originalTitle !== null) document.title = originalTitle;
+            originalTitle = null;
+          }
+          if (window.__effectInstance === handle) {
+            try { delete window.__effectInstance; }
+            catch (err) { window.__effectInstance = undefined; }
+          }
+          handle.destroy = function () {};
+        },
+        update: function (nextOpts) {
+          if (destroyed) return;
+          if (isPlainObject(nextOpts)) rawOpts = Object.assign({}, rawOpts, nextOpts);
+          config = resolveConfig(rawOpts);
+          applyConfig();
+          applyLayout(false);
+        },
+        getState: function () {
+          var states = {};
+          var folders = [];
+          for (var i = 0; i < recs.length; i++) {
+            var rec = recs[i];
+            var folderCfg = config.folders[rec.index];
+            states[rec.id] = rec.state;
+            folders.push({
+              id: rec.id,
+              state: rec.state,
+              count: COUNTS[rec.index],
+              name: folderCfg.name,
+              meta: folderCfg.meta,
+              tone: folderCfg.tone,
+              icon: folderCfg.icon
+            });
+          }
+          return {
+            destroyed: destroyed,
+            reduce: reduced,
+            standalone: standalone,
+            config: {
+              pageTitle: config.pageTitle,
+              boardLabel: config.boardLabel,
+              folders: config.folders.map(cloneFolder)
+            },
+            states: states,
+            folders: folders
+          };
+        }
+      };
+
+      instances.set(container, handle);
+      return handle;
+    }
+
+    window.mountEffect = mountEffect;
+
+    function autoMount() {
+      var host = document.querySelector("#dada-folder-cards-standalone[data-dada-standalone]");
+      if (!host) return;
+      window.__effectInstance = mountEffect(host);
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", autoMount, { once: true });
+    } else {
+      autoMount();
+    }
+  })();
   </script>
 </body>
 </html>
