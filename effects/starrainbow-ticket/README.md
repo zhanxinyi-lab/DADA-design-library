@@ -1,17 +1,14 @@
-# StarRainbow Ticket / 全息票卡
+# 全息彩虹票券 / DADA 游戏嘉年华门票
 <!-- SNAPSHOT:BEGIN -->
 
 ![效果快照](snapshot.webp)
 
 <!-- SNAPSHOT:END -->
 
-
-
-
 - 作者：Acream (@acream_1)
 - 分类：品牌 · 网页交互
 - 状态：ai_recreated
-- 版本：1.0.1
+- 版本：1.1.0
 - 原文：https://x.com/acream_1/status/2118353894506180923
 - 素材 ID：2118353894506180923
 
@@ -19,19 +16,46 @@
 
 ## 复刻说明
 
-自包含单文件，无外链，也不嵌入原片。对照的是原帖 1920×1080、2.9 秒成片（30fps），不是站点上那条 76KB 的低清预览。作者在 acreamstudio.com 把这件个人作品称为 StarRainbow Ticket，并说明画的是全息卡的虹彩，以及流体渐变随着角度不断换位。
+自包含单文件，无外链，也不嵌入原片。以原帖 1280×720、2.9 秒循环、30fps 的成片为基准逐帧对照。
 
-浅色画布中央是一块边缘发虚的圆角色面。左半以蓝色为主，右侧偏紫，中间偏右有一条青色流光，并带一小块品红。色面在 2.9 秒里循环：大约 0.7 秒和 1.8 秒各向中间收一次，然后再铺开。平均色相只在蓝紫之间小幅漂移。
+版式：
 
-能稳定读出的字：
+- 页面是浅紫白渐变底，带大面积柔和淡紫、淡蓝光晕，不再铺整块横向色面。
+- 左栏约 x=13%~35%：顶部黑色圆标（内含白色花瓣星形）与品牌字；中部活动名、时间行、地点行；底部竖条条形码与票号小字。左栏文字在卡片旋转时保持静止可读。
+- 约 x=37% 处一条竖向浅色虚线撕口。
+- 右侧约 x=46%~78%、垂直居中一块竖向 4:5 圆角全息卡：白色圆角边、柔和光晕；卡面以粉/洋红为主，左上蓝紫、顶部青色、右下粉紫、左下薄荷白，内部流体折射色团随循环缓慢流动；叠加缓存好的细白线框（两个小框、连线与圆点节点）、少量白色星点、两个小标签与细微颗粒纸感；斜向高光带随倾斜与指针扫过卡面。
 
-- 上方短词。0.0 秒拆开是 C、O、T；0.8 秒连成 COTA。页面按 COTA 排。
-- StarRainbow
-- Start Time: 8:00 A.M.
-- End Time: 11:00 A.M.
+运动（2.9 秒循环）：
 
-左下还有一行很小的票号，逐帧识别不稳定，所以不编一串假数字。右侧两个小亮点会被识别器读成 “Object”，位置和大小都不像正文，没有画成标签。成片里没有光标，也没有点击，所以色带自己循环，不另做悬停剧本。
+- 卡片绕 Y 轴透视旋转并带轻微 rotateZ 倾斜：0.0s 近正面，0.6~0.8s 窄到接近侧立（宽度约为正面 0.28），1.2s 回到约 0.7，1.4~1.6s 基本回正，1.6~2.4s 正面展示，2.8s 再次开始收窄。
+- 3D 倾斜由卡片容器的 CSS `perspective` / `rotateY` / `rotateZ` / `scale` 施加，卡面 canvas 只负责全息色团、高光与静态线框/星点/颗粒层。
 
-系统开启减少动态效果时停在 0 秒那一帧（字最清楚）。页面上的暂停只控制这段循环。
+DADA 票面文案与配置：
 
-`preview.webm` 是打开 `code/index.html` 后让页面自己的色带循环走了两轮录下的（1280×720、vp9、25fps、实测 7.20 秒），不是把原片 `preview.mp4` 重编码。每轮约 2.9 秒，色带向中间收一次再铺开。`duration_s` 按这段时长四舍五入记为 7。
+- 页面标题：`DADA 全息门票 · 熊猫游戏嘉年华`。
+- 默认值：brand=`DADA`，eventName=`熊猫游戏嘉年华`，dateTime=`2026.12.20 10:00`，venue=`主会场 · 测试资格票`，ticketNo=`No. 0001-2026-1220`，cardLabelA=`展区 A`，cardLabelB=`展区 B`。
+- 配置来源与优先级：`DEFAULTS ← window.EFFECT_CONFIG（仅普通对象）← opts（仅普通对象）` 浅合并。每个字段独立校验：必须为 string，trim 后非空且不超过上限，不得含控制字符（U+0000–U+001F、U+007F）或 `<`、`>`；非法即回退该字段默认值，不影响其他字段。
+- 字段上限：brand 20、eventName 32、dateTime 28、venue 28、ticketNo 32、cardLabelA 10、cardLabelB 10。
+- 所有动态文本只用 `createElement` / `createTextNode` / `textContent` 写入。条形码由 ticketNo 经确定性哈希生成，同一票号图案稳定，换票号图案变化，不依赖外部库。
+
+交互与无障碍：
+
+- 鼠标在卡片上 pointerenter / pointermove 产生轻微倾斜与扫光跟随，pointerleave 平滑归零回到自动循环。
+- 触摸在卡片上 pointerdown / pointermove 拖出扫光与轻微倾斜，pointerup / pointercancel 释放复位；卡片与根容器 `touch-action: pan-y`，不拦截纵向滚动，不调用 `preventDefault()`。
+- 暂停/播放按钮为原生 button，触控尺寸不小于 44×44px，Tab 可达，Enter/Space 可切换，`:focus-visible` 有可见焦点；按钮默认“暂停”，暂停态显示“播放”，`aria-pressed` 与播放态同步，live region（`aria-live=polite`）随播放/暂停/减少动态更新。
+- 卡片 canvas `aria-hidden=true`，票券容器 `aria-label` 由字段拼出，默认包含 DADA、活动名、时间、地点、票号。
+- 360~430px 窄屏改为纵向堆叠（信息区 + 卡片 + 条形码），无横向溢出、文字与卡片不重叠；页面允许纵向滚动但不劫持。
+- `prefers-reduced-motion: reduce`：初始不自动播放，停在可读正面帧（t≈2.15s），按钮显示“播放”；用户可手动点按播放/暂停；运行期切到 reduce 会立即停 rAF 并停在可读帧，切回 no-preference 且非用户手动暂停时恢复自动播放。
+- `document.hidden` 时暂停 rAF，可见后按播放状态恢复；resize 用 ResizeObserver 与 resize 监听并在 destroy 时移除；DPR 上限 2。
+
+宿主契约：
+
+- 暴露 `window.mountEffect(el, opts)`，接受 Element 或可命中选择器字符串，非法容器抛 `TypeError`；返回 `{ destroy(), update(opts), seek(seconds), pause(), play(), getState() }`，`destroy` 幂等。
+- 每次 mount 生成独立实例，全部 DOM/CSS 作用域在唯一根 `.sr-root`（带唯一 `data-sr-instance`），不写全局 html/body 选择器，不查询、不修改、不移位宿主 `#app`，保留容器内其他兄弟节点；重复 mount 同一容器先销毁旧实例，多容器互不干扰。
+- 仅当页面存在专用挂载标记 `#dada-holo-ticket-standalone[data-dada-standalone]` 时自动 mount；无该标记的嵌入宿主只暴露 `window.mountEffect`，不自动挂载。独立页使用固定全屏样式，不依赖全局 body reset。
+- `destroy()` 取消 rAF、移除全部 pointer/resize/matchMedia change/visibilitychange/click 监听、断开 ResizeObserver、移除创建的 DOM 与实例标记，重复调用安全。
+
+性能与证据：
+
+- Canvas 每帧绘制不使用 `filter` 与 `shadowBlur`，静态线框/星点/颗粒层在尺寸变化时缓存，流体色团在 300×375 缓冲绘制后放大，DPR 上限 2。
+- 本地自动化包装 rAF 回调采样单帧耗时，并逐帧对照原片 0~2.8s 画面（原帖以粉/洋红为主，避免偏成蓝紫主导）；详细对照表、截图与日志保存在仓库外 QA 目录（不提交 git）。
