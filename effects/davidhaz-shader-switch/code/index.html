@@ -1,371 +1,1453 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<!-- AI 复刻：WebGL / WebGPU 切换时代码先故障再写清。clean-room，不是原站源码。 -->
+<!doctype html>
+<html lang="zh-CN" data-dss-standalone>
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WebGL / WebGPU 切换</title>
-<style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { height: 100%; background: #090909; color: #d4d4d4; }
-  body {
-    padding: 14px;
-    font-family: system-ui, sans-serif;
-  }
-  .panel {
-    width: 100%;
-    height: 100%;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    border-radius: 22px;
-    background: #0b0b0b;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    overflow: hidden;
-    position: relative;
-  }
-  .switch {
-    margin-top: 22px;
-    display: flex;
-    gap: 2px;
-    padding: 4px;
-    border-radius: 999px;
-    background: #1a1a1a;
-    border: 1px solid #2a2a2a;
-  }
-  .switch button {
-    appearance: none;
-    border: 0;
-    background: transparent;
-    color: #8a8a8a;
-    border-radius: 999px;
-    padding: 7px 16px;
-    font: 500 13px/1 system-ui, sans-serif;
-    letter-spacing: 0.01em;
-    cursor: pointer;
-  }
-  .switch button[aria-pressed="true"] {
-    background: #2c2c2c;
-    color: #f3f3f3;
-  }
-  .switch button:hover { color: #f3f3f3; }
-  .switch button:focus-visible { outline: 2px solid #9adfff; outline-offset: 2px; }
-  .stage {
-    position: relative;
-    flex: 1;
-    width: 100%;
-    min-height: 0;
-  }
-  canvas {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-  .scan {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    opacity: 0;
-    background: repeating-linear-gradient(
-      to bottom,
-      transparent 0 2px,
-      rgba(0, 0, 0, 0.28) 2px 3px
-    );
-    mix-blend-mode: multiply;
-  }
-  .scan.on { opacity: 0.8; }
-  .live {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: pre;
-    border: 0;
-  }
-  @media (max-width: 640px) {
-    body { padding: 8px; }
-    .panel { border-radius: 16px; min-height: 0; }
-    .switch { margin-top: 14px; }
-    .switch button { padding: 7px 12px; }
-  }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>文字故障色差重写 · DADA 熊猫家园</title>
+  <style>
+    html[data-dss-standalone] {
+      --dss-bg: #070807;
+      --dss-text: #e9e9e6;
+    }
+    html[data-dss-standalone],
+    html[data-dss-standalone] body {
+      width: 100%;
+      min-height: 100%;
+      margin: 0;
+      padding: 0;
+      background: var(--dss-bg);
+      color: var(--dss-text);
+      color-scheme: dark;
+      -webkit-text-size-adjust: 100%;
+    }
+    html[data-dss-standalone] .dss-standalone-host {
+      width: 100%;
+      min-height: 100vh;
+    }
+    .dss-root,
+    .dss-root *,
+    .dss-root *::before,
+    .dss-root *::after {
+      box-sizing: border-box;
+    }
+    .dss-root {
+      --dss-bg: #070807;
+      --dss-panel: #0b0c0b;
+      --dss-panel-border: #262b26;
+      --dss-panel-glow: #0c1719;
+      --dss-track: #181b18;
+      --dss-track-border: #232823;
+      --dss-control-border: #333933;
+      --dss-control-bg: #101310;
+      --dss-control-hover: #1c211c;
+      --dss-tab: #101210;
+      --dss-tab-hover: #1f241f;
+      --dss-tab-selected: #2a322b;
+      --dss-tab-text: #c9d2cb;
+      --dss-tab-selected-text: #ffffff;
+      --dss-text: #e9e9e6;
+      --dss-dim: #9aa39c;
+      --dss-line-no: #8f9790;
+      --dss-comment: #93a89b;
+      --dss-cyan: #7fe9ff;
+      --dss-red: #ff4d6d;
+      --dss-bloom: #4cc7e6;
+      --dss-caption: #a7b0a9;
+      --dss-focus: #9adfff;
+      --dss-scan: #000000;
+      --dss-scan-opacity: 0.62;
+      position: relative;
+      width: 100%;
+      min-width: 0;
+      height: 100%;
+      min-height: 420px;
+      margin: 0;
+      padding: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      background: var(--dss-bg);
+      color: var(--dss-text);
+      border: 0;
+      border-radius: 0;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+      line-height: 1.35;
+      text-align: left;
+      -webkit-font-smoothing: antialiased;
+      isolation: isolate;
+    }
+    .dss-root.dss-standalone {
+      height: 100vh;
+      min-height: 100vh;
+      border-radius: 0;
+      padding: 12px;
+    }
+    .dss-root.dss-standalone .dss-shell {
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--dss-panel-border);
+      border-radius: 22px;
+      background:
+        radial-gradient(120% 90% at 50% 0%, var(--dss-panel-glow), transparent 62%),
+        var(--dss-panel);
+      overflow: hidden;
+      position: relative;
+    }
+    .dss-root:not(.dss-standalone) .dss-shell {
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--dss-panel-border);
+      border-radius: 20px;
+      background:
+        radial-gradient(120% 90% at 50% 0%, var(--dss-panel-glow), transparent 62%),
+        var(--dss-panel);
+      overflow: hidden;
+      position: relative;
+    }
+    .dss-root .dss-topbar {
+      position: relative;
+      flex: 0 0 auto;
+      width: 100%;
+      min-height: 58px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px 56px 4px;
+    }
+    .dss-root .dss-tabs {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      max-width: 100%;
+      padding: 4px;
+      border-radius: 999px;
+      background: var(--dss-track);
+      border: 1px solid var(--dss-track-border);
+    }
+    .dss-root .dss-tab {
+      appearance: none;
+      -webkit-appearance: none;
+      border: 0;
+      margin: 0;
+      min-height: 32px;
+      padding: 7px 15px;
+      border-radius: 999px;
+      background: var(--dss-tab);
+      color: var(--dss-tab-text);
+      font: 500 13px/1.15 "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+    .dss-root .dss-tab:hover {
+      background: var(--dss-tab-hover);
+      color: var(--dss-tab-selected-text);
+    }
+    .dss-root .dss-tab[aria-selected="true"] {
+      background: var(--dss-tab-selected);
+      color: var(--dss-tab-selected-text);
+    }
+    .dss-root .dss-tab:focus-visible,
+    .dss-root .dss-full:focus-visible {
+      outline: 2px solid var(--dss-focus);
+      outline-offset: 2px;
+    }
+    .dss-root .dss-full {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--dss-control-border);
+      border-radius: 10px;
+      background: var(--dss-control-bg);
+      color: var(--dss-dim);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .dss-root .dss-full:hover {
+      color: var(--dss-text);
+      background: var(--dss-control-hover);
+    }
+    .dss-root .dss-full svg {
+      width: 16px;
+      height: 16px;
+      display: block;
+    }
+    .dss-root .dss-stage {
+      position: relative;
+      flex: 1 1 auto;
+      width: 100%;
+      min-width: 0;
+      min-height: 240px;
+      margin: 0;
+      touch-action: pan-y;
+    }
+    .dss-root .dss-canvas {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: pan-y;
+    }
+    .dss-root .dss-scan {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0 2px,
+        var(--dss-scan) 2px 3px
+      );
+    }
+    .dss-root .dss-scan.is-glitching {
+      opacity: var(--dss-scan-opacity);
+    }
+    .dss-root.dss-reduced .dss-scan {
+      opacity: 0;
+    }
+    .dss-root .dss-footer {
+      flex: 0 0 auto;
+      width: 100%;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 18px 12px;
+      font-size: 11px;
+      line-height: 1.3;
+      letter-spacing: 0.02em;
+      color: var(--dss-caption);
+    }
+    .dss-root .dss-brand {
+      color: var(--dss-text);
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .dss-root .dss-caption {
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: right;
+    }
+    .dss-root .dss-sr {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: pre;
+      border: 0;
+    }
+    .dss-root:fullscreen {
+      width: 100vw;
+      height: 100vh;
+      border-radius: 0;
+      padding: 12px;
+      background: var(--dss-bg);
+    }
+    .dss-root.dss-narrow {
+      padding: 8px;
+    }
+    .dss-root.dss-narrow .dss-shell {
+      border-radius: 16px;
+    }
+    .dss-root.dss-narrow .dss-topbar {
+      min-height: 52px;
+      padding: 10px 46px 2px;
+    }
+    .dss-root.dss-narrow .dss-tabs {
+      padding: 3px;
+    }
+    .dss-root.dss-narrow .dss-tab {
+      min-height: 34px;
+      padding: 7px 11px;
+      font-size: 12px;
+    }
+    .dss-root.dss-narrow .dss-full {
+      top: 10px;
+      right: 10px;
+      width: 32px;
+      height: 32px;
+    }
+    .dss-root.dss-narrow .dss-footer {
+      padding: 4px 12px 9px;
+      font-size: 10px;
+      gap: 6px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .dss-root .dss-tab,
+      .dss-root .dss-full {
+        transition: none;
+      }
+    }
+  </style>
 </head>
 <body>
-  <div class="panel">
-    <div class="switch" role="group" aria-label="着色器后端">
-      <button type="button" id="btn-gl" aria-pressed="true">WebGL</button>
-      <button type="button" id="btn-gpu" aria-pressed="false">WebGPU</button>
-    </div>
-    <div class="stage">
-      <canvas id="view" aria-hidden="true"></canvas>
-      <div class="scan" id="scan"></div>
-    </div>
-  </div>
-  <pre class="live" id="live" aria-live="polite"></pre>
-<script>
-'use strict';
-(function () {
-  var FAMILY = '"Cascadia Mono", "Segoe UI Mono", Consolas, ui-monospace, monospace';
-  var GLYPHS = '#@%&+=*x/<>{}[]~^01';
-  var GL = [
-    '#version 300 es',
-    'precision highp float;',
-    'uniform sampler2D page;',
-    'uniform float split;',
-    'in vec2 uv;',
-    'out vec4 color;',
-    '',
-    'void main() {',
-    '  vec2 offset = vec2(split, 0.0);',
-    '  float r = texture(page, uv + offset).r;',
-    '  float g = texture(page, uv).g;',
-    '  float b = texture(page, uv - offset).b;',
-    '  color = vec4(r, g, b, 1.0);',
-    '}'
-  ].join('\n');
-  var GPU = [
-    '@group(0) @binding(0) var page: texture_2d<f32>;',
-    '@group(0) @binding(1) var samp: sampler;',
-    '@group(0) @binding(2) var<uniform> split: f32;',
-    '',
-    '@fragment',
-    'fn main(@location(0) uv: vec2f)',
-    '    -> @location(0) vec4f {',
-    '  let offset = vec2f(split, 0.0);',
-    '  let r = textureSample(page, samp, uv + offset).r;',
-    '  let g = textureSample(page, samp, uv).g;',
-    '  let b = textureSample(page, samp, uv - offset).b;',
-    '  return vec4f(r, g, b, 1.0);',
-    '}'
-  ].join('\n');
+  <div id="stage" class="dss-standalone-host" data-effect-standalone data-dss-standalone></div>
+  <script>
+  'use strict';
+  (function () {
+    var FAMILY = '"Cascadia Mono", "JetBrains Mono", Consolas, "Courier New", ui-monospace, monospace';
+    var GLYPHS = '#@%&+=*x/<>{}[]~^01;:';
+    var MODE_KEYS = ['archive', 'live'];
 
-  var canvas = document.getElementById('view');
-  var scan = document.getElementById('scan');
-  var live = document.getElementById('live');
-  var btnGl = document.getElementById('btn-gl');
-  var btnGpu = document.getElementById('btn-gpu');
-  var buf = document.createElement('canvas');
-  var ctx = canvas.getContext('2d');
-  var bctx = buf.getContext('2d');
-  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
-  var mode = 'gl';
-  var shown = GL;
-  var animating = false;
-  var pending = null;
-  var auto = !reduce.matches;
-  var autoTimer = 0;
-  var raf = 0;
-
-  function hash(a, b, c) {
-    var n = Math.imul(a + 1, 374761393) + Math.imul(b + 1, 668265263) + Math.imul((c || 0) + 1, 1440671489);
-    n = Math.imul(n ^ (n >>> 13), 1274126177);
-    return (n >>> 0) / 4294967295;
-  }
-
-  function sourceOf(name) { return name === 'gpu' ? GPU : GL; }
-
-  function fit(lines, maxW) {
-    var longest = 8;
-    for (var i = 0; i < lines.length; i++) longest = Math.max(longest, lines[i].length + 5);
-    var size = 20;
-    while (size > 10) {
-      bctx.font = size + 'px ' + FAMILY;
-      if (bctx.measureText('0').width * longest < maxW) break;
-      size -= 1;
-    }
-    return size;
-  }
-
-  function maskFor(line, i, amount, tick) {
-    var mask = [];
-    var run = 0;
-    for (var c = 0; c < line.length; c++) {
-      if (line.charAt(c) === ' ') { mask.push(0); continue; }
-      if (run > 0) { mask.push(1); run -= 1; continue; }
-      var bias = (c + 1) / Math.max(1, line.length);
-      if (amount > 0.12 && hash(tick, i, c) < amount * (0.02 + bias * 0.62)) {
-        run = 1 + ((hash(tick, i, c + 5) * (2 + bias * 8)) | 0);
-        mask.push(1);
-        run -= 1;
-      } else mask.push(0);
-    }
-    return mask;
-  }
-
-  function paint(text, amount, tick) {
-    var lines = text.split('\n');
-    var dpr = Math.min(2, window.devicePixelRatio || 1);
-    var rect = canvas.getBoundingClientRect();
-    var w = Math.max(2, Math.round(rect.width * dpr));
-    var h = Math.max(2, Math.round(rect.height * dpr));
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-      buf.width = w;
-      buf.height = h;
-    }
-    var size = Math.round(fit(lines, (rect.width || w) * 0.84) * dpr);
-    var lh = size * 1.58;
-    bctx.setTransform(1, 0, 0, 1, 0, 0);
-    bctx.clearRect(0, 0, w, h);
-    bctx.font = size + 'px ' + FAMILY;
-    bctx.textBaseline = 'middle';
-    var charW = bctx.measureText('0').width;
-    var gutter = charW * 3.4;
-    var maxChars = 0;
-    for (var n = 0; n < lines.length; n++) maxChars = Math.max(maxChars, lines[n].length);
-    var blockW = gutter + maxChars * charW;
-    var blockH = lines.length * lh;
-    var x0 = Math.round((w - blockW) / 2);
-    var y0 = Math.round((h - blockH) / 2 + lh * 0.5);
-    var split = amount * size * 0.42;
-
-    for (var i = 0; i < lines.length; i++) {
-      var line = lines[i];
-      var jitter = 0;
-      if (amount > 0.2 && hash(tick, i, 1) < 0.4) {
-        jitter = Math.round((hash(tick, i, 2) - 0.5) * amount * size * 0.85);
-      }
-      var fade = amount > 0.3 && hash(tick, i, 4) < 0.16 ? 0.35 : 1;
-      var mask = maskFor(line, i, amount, tick);
-      bctx.globalAlpha = fade;
-      bctx.textAlign = 'right';
-      bctx.fillStyle = amount > 0.2 ? 'rgba(150, 220, 230, 0.9)' : 'rgba(88, 88, 88, 0.95)';
-      bctx.fillText(String(i + 1), x0 + gutter - charW * 0.85 + jitter, y0 + i * lh);
-      bctx.textAlign = 'left';
-      for (var c = 0; c < line.length; c++) {
-        var raw = line.charAt(c);
-        if (raw === ' ') continue;
-        var noisy = mask[c] === 1;
-        var glyph = noisy ? GLYPHS.charAt((hash(tick, i, c + 9) * GLYPHS.length) | 0) : raw;
-        var x = x0 + gutter + jitter + c * charW;
-        var y = y0 + i * lh;
-        if (amount > 0.06) {
-          bctx.fillStyle = 'rgba(255, 64, 92, ' + (0.38 * amount).toFixed(3) + ')';
-          bctx.fillText(glyph, x + split, y);
-          bctx.fillStyle = 'rgba(80, 236, 255, ' + (0.72 * amount).toFixed(3) + ')';
-          bctx.fillText(glyph, x - split, y);
+    var CONFIG = {
+      pageTitle: '文字故障色差重写 · DADA 熊猫家园',
+      regionLabel: 'DADA 熊猫家园 · 着色器双模式文字故障演示',
+      brand: 'DADA 熊猫家园',
+      caption: '双模式着色器 · 技术档案 / 实时渲染',
+      tabsLabel: 'DADA 着色器双模式切换',
+      initialMode: 'archive',
+      autoPlay: true,
+      holdMs: 950,
+      transitionMs: 1000,
+      modes: {
+        archive: {
+          label: 'GLSL 技术档案',
+          ariaLabel: '切换到 GLSL 技术档案',
+          code: [
+            '#version 300 es',
+            'precision highp float;',
+            '// DADA 熊猫家园 · 竹林雾',
+            'uniform sampler2D uScene;',
+            'uniform vec2 uSplit;',
+            'uniform float uMist;',
+            'in vec2 vUv;',
+            'out vec4 oColor;',
+            'void main() {',
+            '  vec3 base = texture(uScene, vUv).rgb;',
+            '  float fog = smoothstep(.2, .9, uMist);',
+            '  vec3 tint = vec3(.62, .95, .78);',
+            '  vec3 sep = vec3(1., .35, .62)*uSplit.x;',
+            '  vec3 lit = mix(base, tint, fog) + sep;',
+            '  oColor = vec4(lit, 1.0);',
+            '}'
+          ].join('\n')
+        },
+        live: {
+          label: 'WGSL 实时渲染',
+          ariaLabel: '切换到 WGSL 实时渲染',
+          code: [
+            '@group(0) @binding(0) var t: texture_2d<f32>;',
+            '@group(0) @binding(1) var s: sampler;',
+            '@group(0) @binding(2) var<uniform> sep: vec2f;',
+            '',
+            '// DADA 熊猫家园 · 家园渲染',
+            '@fragment',
+            'fn main(@location(0) uv: vec2f) -> @location(0) vec4f {',
+            '  let base = textureSample(t, s, uv).rgb;',
+            '  let fog = smoothstep(.2, .9, uv.y);',
+            '  let tint = vec3f(.62, .95, .78);',
+            '  let rgb = vec3f(1., .35, .62) * sep.x;',
+            '  let lit = mix(base, tint, fog) + rgb;',
+            '  return vec4f(lit, 1.0);',
+            '}'
+          ].join('\n')
         }
-        if (noisy) bctx.fillStyle = '#e9fdff';
-        else if (amount > 0.04) bctx.fillStyle = 'rgb(150, 214, 226)';
-        else bctx.fillStyle = '#d0d0d0';
-        bctx.fillText(glyph, x, y);
+      },
+      glitch: {
+        splitRatio: 0.18,
+        bandCount: 14,
+        bandShiftRatio: 0.78,
+        glyphRate: 0.44,
+        ticksPerSec: 18,
+        bloomAlpha: 0.55,
+        scanOpacity: 0.62
+      },
+      colors: {
+        bg: '#070807',
+        panel: '#0b0c0b',
+        panelBorder: '#262b26',
+        panelGlow: '#0c1719',
+        track: '#181b18',
+        trackBorder: '#232823',
+        controlBorder: '#333933',
+        controlBg: '#101310',
+        controlHover: '#1c211c',
+        tab: '#101210',
+        tabHover: '#1f241f',
+        tabSelected: '#2a322b',
+        tabText: '#c9d2cb',
+        tabSelectedText: '#ffffff',
+        text: '#e9e9e6',
+        dim: '#9aa39c',
+        lineNo: '#8f9790',
+        comment: '#93a89b',
+        cyan: '#7fe9ff',
+        red: '#ff4d6d',
+        bloom: '#4cc7e6',
+        caption: '#a7b0a9',
+        focus: '#9adfff',
+        scan: '#000000'
+      },
+      typography: {
+        maxFontPx: 20,
+        minFontPx: 9,
+        lineHeight: 1.58,
+        gutterChars: 3.4,
+        maxWidthRatio: 0.84,
+        narrowMaxWidthRatio: 0.94,
+        narrowPx: 520
+      },
+      motionNote: '系统开启减少动态效果时，切换会直接显示完整代码，不播放故障闪烁。',
+      fullscreenLabel: '全屏查看效果',
+      exitFullscreenLabel: '退出全屏'
+    };
+    var DEFAULTS = CONFIG;
+
+    var HEX_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+    var instances = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+    function isPlainObject(v) {
+      if (!v || typeof v !== 'object') return false;
+      var proto = Object.getPrototypeOf(v);
+      return proto === Object.prototype || proto === null;
+    }
+    function clone(v) {
+      if (Array.isArray(v)) return v.map(clone);
+      if (isPlainObject(v)) {
+        var out = {};
+        Object.keys(v).forEach(function (k) {
+          if (k === '__proto__' || k === 'constructor' || k === 'prototype') return;
+          out[k] = clone(v[k]);
+        });
+        return out;
       }
+      return v;
     }
-    bctx.globalAlpha = 1;
-
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    if (amount < 0.05) {
-      ctx.drawImage(buf, 0, 0);
-      scan.classList.remove('on');
-      return;
+    function mergeKnown(base, raw) {
+      var out = clone(base);
+      if (!isPlainObject(raw)) return out;
+      Object.keys(raw).forEach(function (k) {
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') return;
+        var rv = raw[k];
+        if (isPlainObject(rv) && isPlainObject(out[k])) out[k] = mergeKnown(out[k], rv);
+        else if (rv !== undefined) out[k] = clone(rv);
+      });
+      return out;
     }
-    scan.classList.add('on');
-    var slice = Math.max(3 * dpr, Math.round(size * 0.72));
-    for (var y = 0; y < h; y += slice) {
-      var band = Math.min(slice, h - y);
-      var kick = hash(tick, y, 7) < 0.18 ? Math.round((hash(tick, y, 8) - 0.5) * amount * size * 0.7) : 0;
-      ctx.drawImage(buf, 0, y, w, band, kick, y, w, band);
+    function safeText(v, fallback, maxLen, allowNewline) {
+      if (typeof v !== 'string') return fallback;
+      var s = v.replace(/\r\n?/g, '\n');
+      if (!allowNewline) s = s.replace(/\s+/g, ' ').trim();
+      else s = s.replace(/^[ \t]*\n+|\n+[ \t]*$/g, '');
+      if (!s) return fallback;
+      if (s.length > maxLen) return fallback;
+      if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(s)) return fallback;
+      if (allowNewline) {
+        if (/\t/.test(s)) return fallback;
+      } else if (/[\r\n\t]/.test(s)) return fallback;
+      if (/[<>]/.test(s)) return fallback;
+      return s;
     }
-    ctx.save();
-    ctx.filter = 'blur(' + (1 + amount * 5).toFixed(1) + 'px)';
-    ctx.globalCompositeOperation = 'screen';
-    ctx.globalAlpha = 0.55 * amount;
-    ctx.drawImage(buf, 0, 0);
-    ctx.restore();
-  }
-
-  function setPressed(name) {
-    btnGl.setAttribute('aria-pressed', name === 'gl' ? 'true' : 'false');
-    btnGpu.setAttribute('aria-pressed', name === 'gpu' ? 'true' : 'false');
-  }
-
-  function finish() {
-    animating = false;
-    shown = sourceOf(mode);
-    live.textContent = shown;
-    paint(shown, 0, 0);
-    if (pending && pending !== mode) {
-      var next = pending;
-      pending = null;
-      start(next);
-      return;
+    function safeCode(v, fallback) {
+      if (typeof v !== 'string') return fallback;
+      var s = v.replace(/\r\n?/g, '\n').replace(/^[ \t]*\n+|\n+[ \t]*$/g, '');
+      if (!s || s.length > 2000) return fallback;
+      if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\t]/.test(s)) return fallback;
+      var lines = s.split('\n');
+      if (!lines.length || lines.length > 24) return fallback;
+      for (var i = 0; i < lines.length; i++) {
+        if (lines[i].length > 84) return fallback;
+      }
+      return s;
     }
-    pending = null;
-    queueAuto();
-  }
-
-  function start(next) {
-    if (reduce.matches) {
-      mode = next;
-      setPressed(mode);
-      finish();
-      return;
+    function safeNumber(v, fallback, min, max) {
+      if (typeof v !== 'number' || !isFinite(v)) return fallback;
+      if (v < min || v > max) return fallback;
+      return v;
     }
-    var from = shown;
-    mode = next;
-    setPressed(mode);
-    var to = sourceOf(mode);
-    animating = true;
-    scan.classList.add('on');
-    var t0 = 0;
-    var dur = 980;
-    cancelAnimationFrame(raf);
-    function step(now) {
-      if (!t0) t0 = now;
-      var u = Math.min(1, (now - t0) / dur);
-      var corrupt = u < 0.4 ? u / 0.4 : 1 - (u - 0.4) / 0.6;
-      var text = u < 0.46 ? from : to;
-      var tick = (now / 48) | 0;
-      paint(text, corrupt, tick);
-      if (u < 1) raf = requestAnimationFrame(step);
-      else finish();
+    function safeBool(v, fallback) {
+      return typeof v === 'boolean' ? v : fallback;
     }
-    raf = requestAnimationFrame(step);
-  }
-
-  function go(next) {
-    if (animating) {
-      pending = next;
-      return;
+    function safeColor(v, fallback) {
+      return typeof v === 'string' && HEX_RE.test(v) ? v : fallback;
     }
-    if (next === mode) return;
-    clearTimeout(autoTimer);
-    start(next);
-  }
+    function normalizeConfig(raw) {
+      var r = isPlainObject(raw) ? raw : {};
+      var d = DEFAULTS;
+      var out = {};
+      out.pageTitle = safeText(r.pageTitle, d.pageTitle, 100, false);
+      out.regionLabel = safeText(r.regionLabel, d.regionLabel, 120, false);
+      out.brand = safeText(r.brand, d.brand, 48, false);
+      out.caption = safeText(r.caption, d.caption, 80, false);
+      out.tabsLabel = safeText(r.tabsLabel, d.tabsLabel, 60, false);
+      out.motionNote = safeText(r.motionNote, d.motionNote, 140, false);
+      out.fullscreenLabel = safeText(r.fullscreenLabel, d.fullscreenLabel, 40, false);
+      out.exitFullscreenLabel = safeText(r.exitFullscreenLabel, d.exitFullscreenLabel, 40, false);
+      out.initialMode = (r.initialMode === 'live' || r.initialMode === 'archive') ? r.initialMode : d.initialMode;
+      out.autoPlay = safeBool(r.autoPlay, d.autoPlay);
+      out.holdMs = safeNumber(r.holdMs, d.holdMs, 200, 5000);
+      out.transitionMs = safeNumber(r.transitionMs, d.transitionMs, 200, 3000);
 
-  function queueAuto() {
-    if (!auto || reduce.matches) return;
-    clearTimeout(autoTimer);
-    autoTimer = setTimeout(function () {
-      go(mode === 'gl' ? 'gpu' : 'gl');
-    }, 1250);
-  }
+      var modesRaw = isPlainObject(r.modes) ? r.modes : {};
+      out.modes = {};
+      MODE_KEYS.forEach(function (key) {
+        var mr = isPlainObject(modesRaw[key]) ? modesRaw[key] : {};
+        var def = d.modes[key];
+        out.modes[key] = {
+          label: safeText(mr.label, def.label, 32, false),
+          ariaLabel: safeText(mr.ariaLabel, def.ariaLabel, 60, false),
+          code: safeCode(mr.code, def.code)
+        };
+      });
 
-  btnGl.addEventListener('click', function () { auto = false; clearTimeout(autoTimer); go('gl'); });
-  btnGpu.addEventListener('click', function () { auto = false; clearTimeout(autoTimer); go('gpu'); });
-  window.addEventListener('resize', function () {
-    if (!animating) paint(shown, 0, 0);
-  });
-  if (reduce.addEventListener) {
-    reduce.addEventListener('change', function () {
-      if (reduce.matches) {
-        auto = false;
+      var gr = isPlainObject(r.glitch) ? r.glitch : {};
+      var gd = d.glitch;
+      out.glitch = {
+        splitRatio: safeNumber(gr.splitRatio, gd.splitRatio, 0, 0.5),
+        bandCount: Math.round(safeNumber(gr.bandCount, gd.bandCount, 2, 40)),
+        bandShiftRatio: safeNumber(gr.bandShiftRatio, gd.bandShiftRatio, 0, 2),
+        glyphRate: safeNumber(gr.glyphRate, gd.glyphRate, 0, 1),
+        ticksPerSec: safeNumber(gr.ticksPerSec, gd.ticksPerSec, 4, 30),
+        bloomAlpha: safeNumber(gr.bloomAlpha, gd.bloomAlpha, 0, 1),
+        scanOpacity: safeNumber(gr.scanOpacity, gd.scanOpacity, 0, 1)
+      };
+
+      var cr = isPlainObject(r.colors) ? r.colors : {};
+      var cd = d.colors;
+      out.colors = {};
+      Object.keys(cd).forEach(function (k) {
+        out.colors[k] = safeColor(cr[k], cd[k]);
+      });
+
+      var tr = isPlainObject(r.typography) ? r.typography : {};
+      var td = d.typography;
+      out.typography = {
+        maxFontPx: safeNumber(tr.maxFontPx, td.maxFontPx, 12, 40),
+        minFontPx: safeNumber(tr.minFontPx, td.minFontPx, 8, 20),
+        lineHeight: safeNumber(tr.lineHeight, td.lineHeight, 1.2, 2.0),
+        gutterChars: safeNumber(tr.gutterChars, td.gutterChars, 2, 6),
+        maxWidthRatio: safeNumber(tr.maxWidthRatio, td.maxWidthRatio, 0.5, 0.98),
+        narrowMaxWidthRatio: safeNumber(tr.narrowMaxWidthRatio, td.narrowMaxWidthRatio, 0.5, 0.98),
+        narrowPx: safeNumber(tr.narrowPx, td.narrowPx, 300, 900)
+      };
+      if (out.typography.minFontPx > out.typography.maxFontPx) {
+        out.typography.minFontPx = Math.min(out.typography.minFontPx, out.typography.maxFontPx);
+      }
+      return out;
+    }
+
+    function hash(a, b, c) {
+      var n = Math.imul((a | 0) + 1, 374761393) ^ Math.imul((b | 0) + 1, 668265263) ^ Math.imul((c | 0) + 1, 1440671489);
+      n = Math.imul(n ^ (n >>> 13), 1274126177);
+      return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+    }
+    function smoothstep(a, b, x) {
+      var t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    }
+    function makeCanvas(w, h) {
+      var c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(w));
+      c.height = Math.max(1, Math.round(h));
+      return c;
+    }
+
+    function mountEffect(containerOrSelector, opts) {
+      var container = containerOrSelector;
+      if (typeof container === 'string') {
+        try { container = document.querySelector(container); }
+        catch (e) { throw new TypeError('mountEffect: 无效的容器选择器'); }
+      }
+      if (!container || typeof container.appendChild !== 'function') {
+        throw new TypeError('mountEffect: 需要有效的挂载容器或元素选择器');
+      }
+      if (instances && instances.has(container)) {
+        var old = instances.get(container);
+        if (old && typeof old.destroy === 'function') old.destroy();
+      }
+
+      var standalone = container.hasAttribute('data-effect-standalone') || container.hasAttribute('data-dss-standalone');
+      var globalRaw = isPlainObject(window.EFFECT_CONFIG) ? window.EFFECT_CONFIG : {};
+      var raw = mergeKnown(mergeKnown(DEFAULTS, globalRaw), isPlainObject(opts) ? opts : {});
+      var cfg = normalizeConfig(raw);
+      var reduced = false;
+      var destroyed = false;
+      var activeMode = cfg.initialMode;
+      var transFrom = null;
+      var transTo = null;
+      var transStart = 0;
+      var animating = false;
+      var pendingMode = null;
+      var raf = 0;
+      var autoTimer = 0;
+      var resizeRaf = 0;
+      var resizeObserver = null;
+      var lastTick = -1;
+      var autoEnabled = cfg.autoPlay;
+      var userLocked = false;
+      var stateW = 0;
+      var stateH = 0;
+      var builtCssW = 0;
+      var builtCssH = 0;
+      var dpr = 1;
+      var buffers = null;
+      var layout = null;
+      var workFrame = null;
+      var workBloom = null;
+      var metrics = { avgMs: 0, maxMs: 0, lastMs: 0, frames: 0, totalMs: 0 };
+
+      var measureCanvas = document.createElement('canvas');
+      measureCanvas.width = 8;
+      measureCanvas.height = 8;
+      var measureCtx = measureCanvas.getContext('2d');
+
+      var root = document.createElement('div');
+      root.className = 'dss-root' + (standalone ? ' dss-standalone' : '');
+      root.setAttribute('role', 'region');
+      root.setAttribute('aria-label', cfg.regionLabel);
+      root.setAttribute('aria-description', cfg.motionNote);
+
+      var shell = document.createElement('div');
+      shell.className = 'dss-shell';
+      root.appendChild(shell);
+
+      var topbar = document.createElement('div');
+      topbar.className = 'dss-topbar';
+      shell.appendChild(topbar);
+
+      var tabs = document.createElement('div');
+      tabs.className = 'dss-tabs';
+      tabs.setAttribute('role', 'tablist');
+      tabs.setAttribute('aria-label', cfg.tabsLabel);
+      topbar.appendChild(tabs);
+
+      var tabButtons = [];
+      var tabHandlers = [];
+      MODE_KEYS.forEach(function (key) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'dss-tab';
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', 'false');
+        btn.setAttribute('data-dss-mode', key);
+        btn.tabIndex = -1;
+        var handler = function () {
+          userLocked = true;
+          autoEnabled = false;
+          clearTimeout(autoTimer);
+          autoTimer = 0;
+          requestSwitch(key);
+        };
+        btn.addEventListener('click', handler);
+        tabHandlers.push({ btn: btn, handler: handler });
+        tabs.appendChild(btn);
+        tabButtons.push(btn);
+      });
+
+      function onTabsKeydown(e) {
+        var key = e.key;
+        if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return;
+        var currentIdx = MODE_KEYS.indexOf(activeMode);
+        if (currentIdx < 0) currentIdx = 0;
+        var nextIdx = currentIdx;
+        if (key === 'ArrowLeft') nextIdx = (currentIdx + MODE_KEYS.length - 1) % MODE_KEYS.length;
+        else if (key === 'ArrowRight') nextIdx = (currentIdx + 1) % MODE_KEYS.length;
+        else if (key === 'Home') nextIdx = 0;
+        else if (key === 'End') nextIdx = MODE_KEYS.length - 1;
+        e.preventDefault();
+        userLocked = true;
+        autoEnabled = false;
         clearTimeout(autoTimer);
-        cancelAnimationFrame(raf);
-        finish();
+        autoTimer = 0;
+        requestSwitch(MODE_KEYS[nextIdx]);
+        if (tabButtons[nextIdx]) tabButtons[nextIdx].focus();
       }
-    });
-  }
+      tabs.addEventListener('keydown', onTabsKeydown);
 
-  live.textContent = shown;
-  paint(shown, 0, 0);
-  queueAuto();
-})();
-</script>
+      var fullBtn = document.createElement('button');
+      fullBtn.type = 'button';
+      fullBtn.className = 'dss-full';
+      var NS = 'http://www.w3.org/2000/svg';
+      var svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 16 16');
+      svg.setAttribute('aria-hidden', 'true');
+      var path = document.createElementNS(NS, 'path');
+      path.setAttribute('d', 'M2 6V2h4M14 10v4h-4M2 2l5 5M14 14l-5-5');
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', 'currentColor');
+      path.setAttribute('stroke-width', '1.4');
+      path.setAttribute('stroke-linecap', 'round');
+      path.setAttribute('stroke-linejoin', 'round');
+      svg.appendChild(path);
+      fullBtn.appendChild(svg);
+      topbar.appendChild(fullBtn);
+
+      var stage = document.createElement('div');
+      stage.className = 'dss-stage';
+      shell.appendChild(stage);
+      var canvas = document.createElement('canvas');
+      canvas.className = 'dss-canvas';
+      canvas.setAttribute('aria-hidden', 'true');
+      stage.appendChild(canvas);
+      var scan = document.createElement('div');
+      scan.className = 'dss-scan';
+      scan.setAttribute('aria-hidden', 'true');
+      stage.appendChild(scan);
+      var ctx = canvas.getContext('2d');
+
+      var footer = document.createElement('div');
+      footer.className = 'dss-footer';
+      const brandEl = document.createElement('span');
+      brandEl.className = 'dss-brand';
+      const captionEl = document.createElement('span');
+      captionEl.className = 'dss-caption';
+      footer.appendChild(brandEl);
+      footer.appendChild(captionEl);
+      shell.appendChild(footer);
+
+      var sr = document.createElement('pre');
+      sr.className = 'dss-sr';
+      sr.setAttribute('aria-live', 'polite');
+      root.appendChild(sr);
+
+      container.appendChild(root);
+
+      function onFullClick() {
+        if (document.fullscreenElement === root) {
+          if (document.exitFullscreen) {
+            try { var p = document.exitFullscreen(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+          }
+        } else if (root.requestFullscreen) {
+          try { var q = root.requestFullscreen(); if (q && q.catch) q.catch(function () {}); } catch (e) {}
+        }
+      }
+      fullBtn.addEventListener('click', onFullClick);
+      function onFullscreenChange() {
+        var expanded = document.fullscreenElement === root;
+        fullBtn.setAttribute('aria-label', expanded ? cfg.exitFullscreenLabel : cfg.fullscreenLabel);
+        fullBtn.setAttribute('title', expanded ? cfg.exitFullscreenLabel : cfg.fullscreenLabel);
+      }
+      document.addEventListener('fullscreenchange', onFullscreenChange);
+
+      function applyCssVars() {
+        var map = {
+          bg: '--dss-bg', panel: '--dss-panel', panelBorder: '--dss-panel-border',
+          track: '--dss-track', tab: '--dss-tab', tabHover: '--dss-tab-hover',
+          tabSelected: '--dss-tab-selected', tabText: '--dss-tab-text',
+          tabSelectedText: '--dss-tab-selected-text', text: '--dss-text',
+          dim: '--dss-dim', lineNo: '--dss-line-no', comment: '--dss-comment',
+          cyan: '--dss-cyan', red: '--dss-red', bloom: '--dss-bloom',
+          panelGlow: '--dss-panel-glow', trackBorder: '--dss-track-border',
+          controlBorder: '--dss-control-border', controlBg: '--dss-control-bg',
+          controlHover: '--dss-control-hover',
+          caption: '--dss-caption', focus: '--dss-focus', scan: '--dss-scan'
+        };
+        Object.keys(map).forEach(function (k) {
+          root.style.setProperty(map[k], cfg.colors[k]);
+        });
+        root.style.setProperty('--dss-scan-opacity', String(cfg.glitch.scanOpacity));
+        if (standalone) {
+          document.documentElement.style.setProperty('--dss-bg', cfg.colors.bg);
+          document.documentElement.style.setProperty('--dss-text', cfg.colors.text);
+        }
+      }
+      function updateDomText() {
+        root.setAttribute('aria-label', cfg.regionLabel);
+        root.setAttribute('aria-description', cfg.motionNote);
+        tabs.setAttribute('aria-label', cfg.tabsLabel);
+        tabButtons.forEach(function (btn, i) {
+          var key = MODE_KEYS[i];
+          btn.textContent = cfg.modes[key].label;
+          btn.setAttribute('aria-label', cfg.modes[key].ariaLabel);
+        });
+        brandEl.textContent = cfg.brand;
+        captionEl.textContent = cfg.caption;
+        onFullscreenChange();
+      }
+      function updateTabs() {
+        tabButtons.forEach(function (btn, i) {
+          var selected = MODE_KEYS[i] === activeMode;
+          btn.setAttribute('aria-selected', selected ? 'true' : 'false');
+          btn.tabIndex = selected ? 0 : -1;
+        });
+      }
+      function updateSrText() {
+        sr.textContent = cfg.modes[activeMode].label + '\n' + cfg.modes[activeMode].code;
+      }
+
+      function computeLayout(allLines, W, H, narrow) {
+        var typ = cfg.typography;
+        var maxSize = typ.maxFontPx * dpr;
+        var minSize = typ.minFontPx * dpr;
+        var ratio = narrow ? typ.narrowMaxWidthRatio : typ.maxWidthRatio;
+        var maxW = W * ratio;
+        var maxH = H * (narrow ? 0.88 : 0.84);
+        var rows = 1;
+        for (var r = 0; r < allLines.length; r++) rows = Math.max(rows, allLines[r].length);
+        var step = Math.max(0.5, dpr * 0.5);
+        var chosen = null;
+        for (var size = maxSize; size >= minSize - 0.001; size -= step) {
+          var font = size + 'px ' + FAMILY;
+          measureCtx.font = font;
+          var charW = measureCtx.measureText('0').width;
+          var gutterW = charW * typ.gutterChars;
+          var maxLineW = 0;
+          for (var i = 0; i < allLines.length; i++) {
+            for (var j = 0; j < allLines[i].length; j++) {
+              var lw = measureCtx.measureText(allLines[i][j]).width;
+              if (lw > maxLineW) maxLineW = lw;
+            }
+          }
+          var lineH = size * typ.lineHeight;
+          var blockW = gutterW + maxLineW;
+          var blockH = rows * lineH;
+          if (blockW <= maxW && blockH <= maxH) {
+            chosen = { size: size, font: font, charW: charW, gutterW: gutterW, lineH: lineH, blockW: blockW, blockH: blockH };
+            break;
+          }
+        }
+        if (!chosen) {
+          var s2 = minSize;
+          var f2 = s2 + 'px ' + FAMILY;
+          measureCtx.font = f2;
+          var cw = measureCtx.measureText('0').width;
+          var gw = cw * typ.gutterChars;
+          var mlw = 0;
+          for (var a = 0; a < allLines.length; a++) {
+            for (var b = 0; b < allLines[a].length; b++) mlw = Math.max(mlw, measureCtx.measureText(allLines[a][b]).width);
+          }
+          var lh = s2 * typ.lineHeight;
+          chosen = { size: s2, font: f2, charW: cw, gutterW: gw, lineH: lh, blockW: gw + mlw, blockH: rows * lh };
+        }
+        return {
+          fontPx: chosen.size,
+          font: chosen.font,
+          charW: chosen.charW,
+          gutterW: chosen.gutterW,
+          lineH: chosen.lineH,
+          blockW: chosen.blockW,
+          blockH: chosen.blockH,
+          rows: rows,
+          x0: Math.round((W - chosen.blockW) / 2),
+          y0: Math.round((H - chosen.blockH) / 2 + chosen.lineH * 0.55)
+        };
+      }
+
+      function buildLineData(lines, layout) {
+        measureCtx.font = layout.font;
+        var out = [];
+        for (var n = 0; n < lines.length; n++) {
+          var text = lines[n];
+          var chars = [];
+          var x = 0;
+          for (var c = 0; c < text.length; c++) {
+            var ch = text.charAt(c);
+            var w = measureCtx.measureText(ch).width;
+            chars.push({ ch: ch, x: x, w: w });
+            x += w;
+          }
+          out.push({ text: text, chars: chars, width: x });
+        }
+        return out;
+      }
+
+      function buildSegments(line) {
+        var commentAt = line.indexOf('//');
+        if (commentAt >= 0) {
+          var seg = [];
+          if (commentAt > 0) seg.push({ start: 0, end: commentAt, color: 'text' });
+          seg.push({ start: commentAt, end: line.length, color: 'comment' });
+          return seg;
+        }
+        if (line.indexOf('#version') === 0) {
+          return [{ start: 0, end: 8, color: 'dim' }, { start: 8, end: line.length, color: 'text' }];
+        }
+        return [{ start: 0, end: line.length, color: 'text' }];
+      }
+
+      function buildRuns(text, corrupt, tick, row) {
+        var runs = [];
+        var len = text.length;
+        var c = 0;
+        while (c < len) {
+          var ch = text.charAt(c);
+          if (ch === ' ') { c++; continue; }
+          var bias = (c + 1) / Math.max(1, len);
+          var p = corrupt * cfg.glitch.glyphRate * (0.03 + bias * 0.8);
+          if (hash(tick, row, c) < p) {
+            var runLen = 1 + Math.floor(hash(tick, row, c + 17) * (1 + bias * 7 * corrupt));
+            if (c + runLen > len) runLen = len - c;
+            var glyphs = '';
+            for (var k = 0; k < runLen; k++) {
+              glyphs += GLYPHS.charAt(Math.floor(hash(tick, row, c + k + 31) * GLYPHS.length));
+            }
+            runs.push({
+              start: c,
+              end: c + runLen,
+              glyphs: glyphs,
+              color: hash(tick, row, c + 47) < 0.46 ? 'cyan' : 'text'
+            });
+            c += runLen;
+          } else {
+            c++;
+          }
+        }
+        return runs;
+      }
+
+      function paintStatic(targetCanvas, layout, buf) {
+        var bctx = targetCanvas.getContext('2d');
+        if (!bctx) return;
+        var W = targetCanvas.width;
+        var H = targetCanvas.height;
+        bctx.setTransform(1, 0, 0, 1, 0, 0);
+        bctx.globalCompositeOperation = 'source-over';
+        bctx.globalAlpha = 1;
+        bctx.clearRect(0, 0, W, H);
+        bctx.textBaseline = 'middle';
+        bctx.font = layout.font;
+        var codeX = layout.x0 + layout.gutterW;
+        for (var i = 0; i < buf.lines.length; i++) {
+          var line = buf.lines[i];
+          var ld = buf.lineData[i];
+          var y = layout.y0 + i * layout.lineH;
+          bctx.textAlign = 'right';
+          bctx.fillStyle = cfg.colors.lineNo;
+          bctx.fillText(String(i + 1), layout.x0 + layout.gutterW - layout.charW * 0.75, y);
+          bctx.textAlign = 'left';
+          var segs = buildSegments(line);
+          for (var s = 0; s < segs.length; s++) {
+            var seg = segs[s];
+            if (seg.end <= seg.start) continue;
+            bctx.fillStyle = cfg.colors[seg.color];
+            bctx.fillText(line.slice(seg.start, seg.end), codeX + ld.chars[seg.start].x, y);
+          }
+        }
+      }
+
+      function buildTransitionPlan(u, tick, oldBuf, newBuf) {
+        var reveal = smoothstep(0.04, 0.38, u);
+        var boundary = reveal * (layout.rows + 0.9);
+        var oldCorrupt = Math.min(1, 0.28 + u * 3.6);
+        var newCorrupt = 1 - smoothstep(0.16, 0.88, u);
+        var plan = [];
+        for (var i = 0; i < layout.rows; i++) {
+          var inNew = i < newBuf.lines.length;
+          var inOld = i < oldBuf.lines.length;
+          var nb = boundary + (hash(tick, i, 71) - 0.5) * 1.25;
+          var passed = nb > i + 0.1;
+          var which = null;
+          if (passed && inNew) which = 'new';
+          else if (!passed && inOld) which = 'old';
+          else continue;
+          var src = which === 'new' ? newBuf : oldBuf;
+          var text = src.lines[i];
+          var chars = src.lineData[i].chars;
+          var corrupt = which === 'new' ? newCorrupt * (0.72 + 0.28 * hash(tick, i, 3)) : oldCorrupt;
+          if (corrupt > 1) corrupt = 1;
+          var alpha = which === 'new' ? smoothstep(0.04, 0.22, u) : (0.82 - 0.18 * smoothstep(0.3, 0.62, u));
+          plan.push({
+            row: i,
+            text: text,
+            chars: chars,
+            segments: buildSegments(text),
+            runs: corrupt > 0.02 ? buildRuns(text, corrupt, tick, i) : [],
+            alpha: alpha,
+            corrupt: corrupt
+          });
+        }
+        return plan;
+      }
+
+      function paintPlanLayer(bctx, plan, pass, offX) {
+        bctx.save();
+        bctx.translate(offX, 0);
+        bctx.globalCompositeOperation = pass === 'main' ? 'source-over' : 'lighter';
+        bctx.textBaseline = 'middle';
+        bctx.font = layout.font;
+        var passColor = pass === 'red' ? cfg.colors.red : pass === 'cyan' ? cfg.colors.cyan : null;
+        var passAlpha = pass === 'red' ? 0.6 : pass === 'cyan' ? 0.88 : 1;
+        var codeX = layout.x0 + layout.gutterW;
+        for (var i = 0; i < plan.length; i++) {
+          var item = plan[i];
+          var y = layout.y0 + item.row * layout.lineH;
+          bctx.globalAlpha = item.alpha * passAlpha;
+          var mainCyan = !passColor && item.corrupt > 0.48;
+          bctx.textAlign = 'right';
+          bctx.fillStyle = passColor || (mainCyan ? cfg.colors.cyan : cfg.colors.lineNo);
+          bctx.fillText(String(item.row + 1), layout.x0 + layout.gutterW - layout.charW * 0.75, y);
+          bctx.textAlign = 'left';
+          var text = item.text;
+          var chars = item.chars;
+          var runs = item.runs;
+          var segs = item.segments;
+          var len = text.length;
+          var c = 0;
+          var r = 0;
+          var sIdx = 0;
+          while (c < len) {
+            if (r < runs.length && c === runs[r].start) {
+              var run = runs[r];
+              bctx.fillStyle = passColor || (mainCyan ? cfg.colors.cyan : cfg.colors[run.color]);
+              bctx.fillText(run.glyphs, codeX + chars[c].x, y);
+              c = run.end;
+              r++;
+              continue;
+            }
+            while (sIdx < segs.length && segs[sIdx].end <= c) sIdx++;
+            var seg = sIdx < segs.length ? segs[sIdx] : { end: len, color: 'text' };
+            var stop = Math.min(seg.end, len);
+            if (r < runs.length && runs[r].start > c && runs[r].start < stop) stop = runs[r].start;
+            bctx.fillStyle = passColor || (mainCyan ? cfg.colors.cyan : cfg.colors[seg.color]);
+            bctx.fillText(text.slice(c, stop), codeX + chars[c].x, y);
+            c = stop;
+          }
+        }
+        bctx.restore();
+      }
+
+      function paintTransitionFrame(u, tick, oldBuf, newBuf) {
+        var plan = buildTransitionPlan(u, tick, oldBuf, newBuf);
+        var fctx = workFrame.getContext('2d');
+        if (!fctx) return;
+        fctx.setTransform(1, 0, 0, 1, 0, 0);
+        fctx.globalCompositeOperation = 'source-over';
+        fctx.globalAlpha = 1;
+        fctx.clearRect(0, 0, stateW, stateH);
+        var env = Math.sin(Math.PI * u);
+        var split = cfg.glitch.splitRatio * layout.fontPx * (0.25 + 0.75 * env);
+        paintPlanLayer(fctx, plan, 'red', -split);
+        paintPlanLayer(fctx, plan, 'cyan', split);
+        paintPlanLayer(fctx, plan, 'main', 0);
+        var bctx = workBloom.getContext('2d');
+        if (bctx) {
+          var bw = workBloom.width;
+          var bh = workBloom.height;
+          bctx.setTransform(1, 0, 0, 1, 0, 0);
+          bctx.globalCompositeOperation = 'source-over';
+          bctx.globalAlpha = 1;
+          bctx.clearRect(0, 0, bw, bh);
+          bctx.drawImage(workFrame, 0, 0, bw, bh);
+          bctx.globalCompositeOperation = 'source-in';
+          bctx.fillStyle = cfg.colors.bloom;
+          bctx.fillRect(0, 0, bw, bh);
+          bctx.globalCompositeOperation = 'source-over';
+        }
+      }
+
+      function buildBuffers() {
+        if (!ctx) return;
+        var rect = stage.getBoundingClientRect();
+        var cssW = Math.max(1, rect.width || root.clientWidth || 320);
+        var cssH = Math.max(1, rect.height || 420);
+        dpr = Math.min(1.5, window.devicePixelRatio || 1);
+        var W = Math.max(2, Math.round(cssW * dpr));
+        var H = Math.max(2, Math.round(cssH * dpr));
+        stateW = W;
+        stateH = H;
+        builtCssW = cssW;
+        builtCssH = cssH;
+        canvas.width = W;
+        canvas.height = H;
+        var narrow = cssW <= cfg.typography.narrowPx;
+        root.classList.toggle('dss-narrow', narrow);
+        var allLines = [cfg.modes.archive.code.split('\n'), cfg.modes.live.code.split('\n')];
+        layout = computeLayout(allLines, W, H, narrow);
+        buffers = {};
+        MODE_KEYS.forEach(function (key, idx) {
+          var lines = allLines[idx];
+          var buf = {
+            lines: lines,
+            lineData: buildLineData(lines, layout),
+            clean: makeCanvas(W, H)
+          };
+          paintStatic(buf.clean, layout, buf);
+          buffers[key] = buf;
+        });
+        workFrame = makeCanvas(W, H);
+        workBloom = makeCanvas(Math.max(1, Math.round(W / 4)), Math.max(1, Math.round(H / 4)));
+        lastTick = -1;
+      }
+
+      function paintClean(modeKey) {
+        if (!buffers || !buffers[modeKey] || !ctx) return;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+        ctx.clearRect(0, 0, stateW, stateH);
+        ctx.drawImage(buffers[modeKey].clean, 0, 0);
+        scan.classList.remove('is-glitching');
+      }
+
+      function recordFrame(ms) {
+        metrics.lastMs = ms;
+        metrics.frames += 1;
+        metrics.totalMs += ms;
+        metrics.avgMs = metrics.totalMs / metrics.frames;
+        if (ms > metrics.maxMs) metrics.maxMs = ms;
+      }
+
+      function renderTransition(now) {
+        var u = Math.min(1, (now - transStart) / cfg.transitionMs);
+        if (u >= 1) {
+          finishTransition();
+          return;
+        }
+        var oldBuf = buffers[transFrom];
+        var newBuf = buffers[transTo];
+        if (!oldBuf || !newBuf) {
+          finishTransition();
+          return;
+        }
+        var env = Math.sin(Math.PI * u);
+        var tick = Math.floor((now / 1000) * cfg.glitch.ticksPerSec);
+        if (lastTick !== tick) {
+          lastTick = tick;
+          paintTransitionFrame(u, tick, oldBuf, newBuf);
+        }
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+        ctx.clearRect(0, 0, stateW, stateH);
+        var amp = cfg.glitch.bandShiftRatio * layout.fontPx * Math.min(1, env * 1.15);
+        var bands = cfg.glitch.bandCount;
+        var y = 0;
+        for (var b = 0; b < bands && y < stateH; b++) {
+          var h = b === bands - 1 ? stateH - y : Math.max(2, Math.round((stateH / bands) * (0.55 + hash(tick, b, 11) * 0.9)));
+          if (y + h > stateH) h = stateH - y;
+          if (h <= 0) break;
+          var dx = 0;
+          if (hash(tick, b, 23) < 0.62) dx = (hash(tick, b, 29) * 2 - 1) * amp;
+          ctx.drawImage(workFrame, 0, y, stateW, h, dx, y, stateW, h);
+          y += h;
+        }
+        var bloomA = cfg.glitch.bloomAlpha * env;
+        if (bloomA > 0.005) {
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = bloomA;
+          ctx.drawImage(workBloom, 0, 0, stateW, stateH);
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      function finishTransition() {
+        animating = false;
+        raf = 0;
+        transFrom = null;
+        transTo = null;
+        transStart = 0;
+        lastTick = -1;
+        paintClean(activeMode);
+        updateSrText();
+        if (pendingMode && pendingMode !== activeMode) {
+          var next = pendingMode;
+          pendingMode = null;
+          startSwitch(next);
+          return;
+        }
+        pendingMode = null;
+        queueAuto();
+      }
+
+      function step(now) {
+        raf = 0;
+        if (destroyed || reduced || !animating) return;
+        if (!transStart) transStart = now;
+        var t0 = performance.now();
+        renderTransition(now);
+        recordFrame(performance.now() - t0);
+        if (animating && !raf && !destroyed && !reduced) raf = requestAnimationFrame(step);
+      }
+
+      function startSwitch(nextMode) {
+        if (!buffers || !buffers[nextMode]) return;
+        if (reduced) {
+          clearTimeout(autoTimer);
+          autoTimer = 0;
+          if (raf) cancelAnimationFrame(raf);
+          raf = 0;
+          animating = false;
+          pendingMode = null;
+          transFrom = null;
+          transTo = null;
+          activeMode = nextMode;
+          updateTabs();
+          paintClean(activeMode);
+          updateSrText();
+          return;
+        }
+        if (animating) {
+          pendingMode = nextMode;
+          return;
+        }
+        if (activeMode === nextMode) return;
+        clearTimeout(autoTimer);
+        autoTimer = 0;
+        transFrom = activeMode;
+        activeMode = nextMode;
+        transTo = activeMode;
+        transStart = 0;
+        lastTick = -1;
+        animating = true;
+        scan.classList.add('is-glitching');
+        updateTabs();
+        if (!raf) raf = requestAnimationFrame(step);
+      }
+
+      function requestSwitch(nextMode) {
+        if (nextMode !== 'archive' && nextMode !== 'live') return;
+        startSwitch(nextMode);
+      }
+
+      function queueAuto() {
+        clearTimeout(autoTimer);
+        autoTimer = 0;
+        if (destroyed || reduced || !cfg.autoPlay || !autoEnabled) return;
+        autoTimer = setTimeout(function () {
+          autoTimer = 0;
+          if (destroyed || reduced || !autoEnabled) return;
+          var next = activeMode === 'archive' ? 'live' : 'archive';
+          startSwitch(next);
+        }, cfg.holdMs);
+      }
+
+      var mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+      reduced = mq ? !!mq.matches : false;
+      function onMotionChange() {
+        if (destroyed) return;
+        var nextReduced = mq ? !!mq.matches : false;
+        if (nextReduced === reduced) return;
+        reduced = nextReduced;
+        root.classList.toggle('dss-reduced', reduced);
+        if (reduced) {
+          clearTimeout(autoTimer);
+          autoTimer = 0;
+          if (raf) cancelAnimationFrame(raf);
+          raf = 0;
+          animating = false;
+          pendingMode = null;
+          transFrom = null;
+          transTo = null;
+          transStart = 0;
+          paintClean(activeMode);
+          updateSrText();
+        } else {
+          paintClean(activeMode);
+          if (autoEnabled) queueAuto();
+        }
+      }
+      if (mq) {
+        if (mq.addEventListener) mq.addEventListener('change', onMotionChange);
+        else if (mq.addListener) mq.addListener(onMotionChange);
+      }
+
+      function scheduleResize() {
+        if (destroyed || resizeRaf) return;
+        resizeRaf = requestAnimationFrame(function () {
+          resizeRaf = 0;
+          if (destroyed) return;
+          var rect = stage.getBoundingClientRect();
+          var w = Math.max(1, rect.width || root.clientWidth || 320);
+          var h = Math.max(1, rect.height || 420);
+          if (Math.abs(w - builtCssW) < 0.5 && Math.abs(h - builtCssH) < 0.5) return;
+          var wasAnimating = animating;
+          var from = transFrom;
+          var to = transTo;
+          var pending = pendingMode;
+          if (raf) cancelAnimationFrame(raf);
+          raf = 0;
+          buildBuffers();
+          if (wasAnimating && !reduced && from && to && buffers[from] && buffers[to]) {
+            transFrom = from;
+            transTo = to;
+            transStart = 0;
+            pendingMode = pending;
+            animating = true;
+            lastTick = -1;
+            scan.classList.add('is-glitching');
+            if (!raf) raf = requestAnimationFrame(step);
+          } else {
+            animating = false;
+            paintClean(activeMode);
+          }
+        });
+      }
+      window.addEventListener('resize', scheduleResize, { passive: true });
+      if (typeof ResizeObserver === 'function') {
+        resizeObserver = new ResizeObserver(scheduleResize);
+        resizeObserver.observe(root);
+      }
+
+      applyCssVars();
+      updateDomText();
+      updateTabs();
+      root.classList.toggle('dss-reduced', reduced);
+      buildBuffers();
+      paintClean(activeMode);
+      updateSrText();
+      if (!reduced && autoEnabled) queueAuto();
+
+      function destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        clearTimeout(autoTimer);
+        autoTimer = 0;
+        if (raf) cancelAnimationFrame(raf);
+        raf = 0;
+        if (resizeRaf) cancelAnimationFrame(resizeRaf);
+        resizeRaf = 0;
+        if (resizeObserver) {
+          resizeObserver.disconnect();
+          resizeObserver = null;
+        }
+        window.removeEventListener('resize', scheduleResize);
+        if (mq) {
+          if (mq.removeEventListener) mq.removeEventListener('change', onMotionChange);
+          else if (mq.removeListener) mq.removeListener(onMotionChange);
+        }
+        document.removeEventListener('fullscreenchange', onFullscreenChange);
+        tabs.removeEventListener('keydown', onTabsKeydown);
+        fullBtn.removeEventListener('click', onFullClick);
+        tabHandlers.forEach(function (item) {
+          item.btn.removeEventListener('click', item.handler);
+        });
+        if (root.parentNode) root.parentNode.removeChild(root);
+        if (ctx) {
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+        buffers = null;
+        ctx = null;
+        if (instances && instances.get(container) === handle) instances.delete(container);
+        if (standalone) {
+          document.documentElement.style.removeProperty('--dss-bg');
+          document.documentElement.style.removeProperty('--dss-text');
+          if (window.__dssInstance === handle) window.__dssInstance = null;
+        }
+      }
+
+      function applyConfig(nextCfg) {
+        var wasMode = activeMode;
+        cfg = nextCfg;
+        autoEnabled = cfg.autoPlay && !userLocked;
+        applyCssVars();
+        updateDomText();
+        updateTabs();
+        root.classList.toggle('dss-reduced', reduced);
+        if (standalone) document.title = cfg.pageTitle;
+        clearTimeout(autoTimer);
+        autoTimer = 0;
+        if (raf) cancelAnimationFrame(raf);
+        raf = 0;
+        animating = false;
+        pendingMode = null;
+        transFrom = null;
+        transTo = null;
+        transStart = 0;
+        activeMode = wasMode;
+        buildBuffers();
+        paintClean(activeMode);
+        updateSrText();
+        if (!reduced && autoEnabled) queueAuto();
+      }
+
+      var handle = {
+        destroy: destroy,
+        getConfig: function () { return clone(cfg); },
+        update: function (next) {
+          if (destroyed) return handle;
+          if (!isPlainObject(next)) return handle;
+          if (Object.prototype.hasOwnProperty.call(next, 'autoPlay') && next.autoPlay === true) userLocked = false;
+          var merged = mergeKnown(cfg, next);
+          applyConfig(normalizeConfig(merged));
+          return handle;
+        },
+        replay: function () {
+          if (destroyed) return handle;
+          clearTimeout(autoTimer);
+          autoTimer = 0;
+          if (raf) cancelAnimationFrame(raf);
+          raf = 0;
+          animating = false;
+          pendingMode = null;
+          transFrom = null;
+          transTo = null;
+          transStart = 0;
+          activeMode = cfg.initialMode;
+          updateTabs();
+          paintClean(activeMode);
+          updateSrText();
+          userLocked = false;
+          autoEnabled = cfg.autoPlay;
+          if (!reduced && autoEnabled) queueAuto();
+          return handle;
+        },
+        resetMetrics: function () {
+          metrics.avgMs = 0;
+          metrics.maxMs = 0;
+          metrics.lastMs = 0;
+          metrics.frames = 0;
+          metrics.totalMs = 0;
+          return handle;
+        },
+        getMetrics: function () {
+          return {
+            avgMs: metrics.avgMs,
+            maxMs: metrics.maxMs,
+            lastMs: metrics.lastMs,
+            frames: metrics.frames,
+            width: stateW,
+            height: stateH,
+            mode: activeMode,
+            reduced: reduced,
+            animating: animating,
+            rafActive: !!raf,
+            timerActive: !!autoTimer,
+            progress: animating && transStart ? Math.min(1, Math.max(0, (performance.now() - transStart) / cfg.transitionMs)) : 0
+          };
+        }
+      };
+      if (instances) instances.set(container, handle);
+      if (standalone) {
+        window.__dssInstance = handle;
+        if (cfg.pageTitle) document.title = cfg.pageTitle;
+      }
+      onFullscreenChange();
+      return handle;
+    }
+
+    window.DEFAULT_CONFIG = clone(CONFIG);
+    window.mountEffect = mountEffect;
+
+    function autoMount() {
+      if (!document.documentElement.hasAttribute('data-dss-standalone')) return;
+      var stageEl = document.querySelector('#stage[data-effect-standalone][data-dss-standalone]');
+      if (!stageEl) return;
+      try {
+        var g = isPlainObject(window.EFFECT_CONFIG) ? window.EFFECT_CONFIG : {};
+        mountEffect(stageEl, g);
+      } catch (e) {}
+    }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', autoMount, { once: true });
+    } else {
+      autoMount();
+    }
+  })();
+  </script>
 </body>
 </html>
