@@ -27,6 +27,7 @@
 <title>玻璃场景卡片 · DADA 场景光照</title>
 </head>
 <body>
+<div id="app" data-effect-standalone></div>
 <script>
 'use strict';
 (function () {
@@ -110,6 +111,16 @@
     return out;
   }
   var ICONS = ['sun', 'gamepad', 'sunset', 'moon'];
+  function sceneValue(v, fb) {
+    if (typeof v === 'number') return Number.isFinite(v) ? v : fb;
+    if (typeof v === 'string') {
+      var s = v.trim();
+      if (!s) return fb;
+      var n = Number(s);
+      return Number.isFinite(n) ? n : fb;
+    }
+    return fb;
+  }
   function mergeScene(base, given, index) {
     var src = isObj(given) ? given : {};
     var id = str(src.id, base.id || ('scene' + index));
@@ -117,8 +128,7 @@
       id: id,
       name: str(src.name, base.name || id),
       sub: str(src.sub, base.sub || ''),
-      value: (typeof src.value === 'number' && isFinite(src.value)) || (typeof src.value === 'string' && src.value.trim() !== '' && isFinite(parseFloat(src.value)))
-        ? Number(src.value) : base.value,
+      value: sceneValue(src.value, base.value),
       unit: str(src.unit, base.unit || '% 光感'),
       icon: ICONS.indexOf(src.icon) >= 0 ? src.icon : base.icon || 'sun',
       theme: mergeTheme(base.theme, src.theme)
@@ -139,7 +149,7 @@
     if (Array.isArray(src.scenes) && src.scenes.length) {
       var valid = [];
       var seen = {};
-      for (var i = 0; i < src.scenes.length && valid.length < 6; i++) {
+      for (var i = 0; i < src.scenes.length && valid.length < 32; i++) {
         var item = src.scenes[i];
         if (!isObj(item)) continue;
         var wantedId = str(item.id, '');
@@ -562,34 +572,34 @@
 
   window.mountEffect = mountEffect;
 
+  function standaloneHost() {
+    if (typeof document === 'undefined' || !document.body) return null;
+    var marker = document.querySelector('#app[data-effect-standalone]');
+    if (!marker || marker.children.length > 0) return null;
+    // 只有纯独立页（body 里除专属标记容器和脚本外没有宿主内容）才自动挂载，
+    // 宿主已有的 #app 或 load 后主动 mountEffect 的嵌入页一律不抢先挂载、也不移动宿主节点。
+    for (var i = 0; i < document.body.children.length; i++) {
+      var child = document.body.children[i];
+      if (child === marker || child.tagName === 'SCRIPT') continue;
+      return null;
+    }
+    return marker;
+  }
   function autoMount() {
     if (typeof document === 'undefined') return;
     if (document.querySelector('.fx-gsc-root')) return;
-    var host = document.querySelector('#app');
-    var createdHost = false;
-    if (!host) {
-      host = document.createElement('div');
-      host.id = 'app';
-      createdHost = true;
-    }
-    // 独立打开时给根容器计算一个抵消 body 默认外边距的内联偏移，不修改 body/html 样式。
+    var host = standaloneHost();
+    if (!host) return;
+    // 独立打开时给根容器计算一个抵消 body 默认外边距的内联偏移，不修改 body/html 样式，也不移动宿主节点。
     var root = document.createElement('div');
     root.className = 'fx-gsc-standalone';
     root.style.cssText = 'position:relative;display:block;width:100vw;height:100vh;height:100dvh;';
-    if (createdHost) {
-      var cs = window.getComputedStyle(document.body);
-      root.style.marginLeft = '-' + cs.marginLeft;
-      root.style.marginTop = '-' + cs.marginTop;
-      root.style.marginRight = '-' + cs.marginRight;
-      root.style.marginBottom = '-' + cs.marginBottom;
-      document.body.appendChild(host);
-      host.appendChild(root);
-    } else {
-      document.body.appendChild(host);
-      root.style.width = '100%';
-      root.style.height = '100%';
-      host.appendChild(root);
-    }
+    var cs = window.getComputedStyle(document.body);
+    root.style.marginLeft = '-' + cs.marginLeft;
+    root.style.marginTop = '-' + cs.marginTop;
+    root.style.marginRight = '-' + cs.marginRight;
+    root.style.marginBottom = '-' + cs.marginBottom;
+    host.appendChild(root);
     mountEffect(root, window.EFFECT_CONFIG || undefined);
   }
 
