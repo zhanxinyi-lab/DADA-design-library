@@ -1,4 +1,4 @@
-# pop 字母镭射渐变
+# DADA 流动镭射金属字
 <!-- SNAPSHOT:BEGIN -->
 
 ![效果快照](snapshot.webp)
@@ -13,24 +13,37 @@
 - 状态：video_recreated
 - 原文：https://x.com/jh3yy/status/2120984619621269553
 - 素材 ID：2120984619621269553
-- 版本：1.0.3
+- 版本：2.0.0
 
 ## 复刻说明
 
-自包含单文件，无外链。原帖正文是 “make it pop: 002”，没有代码、字体或许可证。这里不嵌入原视频，也不使用原站素材。
+自包含单文件，无外链、零 CDN。原帖正文是 “make it pop: 002”，没有代码、字体或许可证。这里不嵌入原视频，也不使用原站素材。
 
-对照的是本地预览片：720×720、30fps、约 8 秒。片头是浏览器窗口，效果本身是黑底上的两行字。
+对照本地预览片（720×720、30fps、约 8 秒）逐帧核对：原片是黑底两行大字，第一行和第二行前半是实心白字，第二行末词内部是一层光滑的彩虹镭射金属箔面。箔面有大幅平滑虹彩带、光泽明暗、白热高光细纹和柔和彩色泛光；指针靠近末词时，颜色沿指针径向和切向搅动并点亮局部高光，离开后回落，字母里的流动继续。
 
-“make”和“it”是实心白字。“pop”三个字母内部是一层流动的彩虹镭射，有亮纹，也有接近黑的色谷，不是整屏背景。指针靠近“pop”时，颜色绕着指针搅动，并在最近的笔画上亮一块。指针离开后搅动退去，字母里的流动还在。
+按 DADA / 熊猫世界观游戏官网语境，默认两行字改为 **DADA / PANDA WORLD**（末词 WORLD 为镭射箔面），标题与无障碍文案同步改为 DADA 熊猫世界语境。所有展示文案、颜色、箔面参数、字体排版和动作节奏统一收口在 `window.EFFECT_CONFIG` / `mountEffect(container, config)` 的 `CONFIG` 中；配置字段只通过 `textContent` 与 DOM API 写入，不拼接 `innerHTML`，避免 XSS。
 
-键盘可以 Tab 到整组字，焦点有白环。聚焦后进入搅动；方向键移动搅动中心，用的是和指针相同的距离；回车或空格沿字母搅动一次再退去。
+组件契约：`window.mountEffect(container, config)` 返回 `{ destroy(), update(nextConfig) }`。独立打开时自动挂载到 `.pf-standalone-host`；嵌入任意宿主容器时不会修改宿主 `html`/`body`/`#app` 样式，也不会在 `window`/`document` 上监听或劫持键盘和滚动。所有 CSS 选择器都限定在 `.pf-root` 或 `html[data-pf-standalone]` 前缀内。同一容器重复挂载会先彻底销毁旧实例（rAF、定时器、事件监听、ResizeObserver、matchMedia、WebGL 上下文与自建 DOM）；`destroy()` 可重复调用且无残留。
 
-字用系统字体（Arial Black 及其回退），不引外链字体。窄屏把整组字缩进视口，仍然是两行。系统开启减少动态效果时，停在一帧静态镭射，指针不再搅动。这时键盘聚焦会亮出白色圆标和底部文字，方向键移动圆标，回车或空格改成「已沿字母搅动并退去」，不另开流动。圆标连同描边留在画面内，距边缘约 5px；窗口变了大小也会再收一次。
+交互与多端：指针与触摸坐标都按容器实际矩形映射到画布像素，无偏移、无 Y 轴镜像；`touch-action: pan-y` 保留页面自然纵滚。键盘 Tab 可聚焦整组字，焦点有白色焦点环；方向键移动搅动中心，回车/空格沿 WORD 扫描搅动一次再退去，按钮之外的键盘与滚动不受影响。窄屏（360 / 390 / 430px）按容器比例缩放，不横向溢出、不裁切文案。`prefers-reduced-motion: reduce ↔ no-preference` 双向切换时，停帧/恢复流动、圆标与状态文字随之切换并重绘。
 
-画布上下文丢失时改用同一套二维绘制；恢复后回到着色器。减少动态时丢失或恢复都只补那一帧，不另开循环。
+渲染与性能：WebGL 着色器使用平滑低/中频流场、三段 fbm 噪声和泛光贴图；稳态单帧主线程渲染耗时远低于 8ms。WebGL 上下文丢失时降级为同一套 Canvas 2D 画面，恢复后回到着色器。减少动态时停在固定一帧静态镭射，指针不再搅动，键盘聚焦显示白色圆标与底部状态文字，方向键移动圆标，回车/空格改为「已沿 WORLD 字样搅动并退去」。
+
+## 配置字段
+
+- `copy`：`line1` / `line2Ink` / `line2Foil` / `title` / `description` / `ariaLabel` / `srHint` 及聚焦、搅动、方向键、减少动态的状态文案。
+- `palette`：`background` / `ink` / `focusRing` / `markStroke` / `markShadow` / `statusText` 六色，以及 `hueShift` / `saturation` / `contrast` / `glow` 箔面调色。
+- `foil`：`speed` 流速、`stirRadius` 搅动半径、`stirStrength` 搅动强度。
+- `font`：`family` / `weight` / `tracking` / `lineGap` / `wordGap`。
+- `layout`：`maxWidthRatio` / `maxHeightRatio` / `padding` / `minSize`。
+- `motion`：`pointerFollow` / `nearFollow` / `pulseMs` / `pulseFadeMs`。
 
 ## 自查
 
-- [x] 本地打开 code/index.html，对照原片看过静止流动、靠近搅动和离开后回落
-- [x] README 版本是 1.0.3，CHANGELOG.md 有这一节
-- [x] 没有引用外网资源（CDN、字体、图片）
+- [x] 对照原片抽取多帧做同阶段 side-by-side 与 3× 局部放大核验，修正旧版高频火焰噪点与偏暗的箔面
+- [x] 默认文案改为 DADA / PANDA WORLD 语境，配置字段全部通过 textContent / DOM API 写入
+- [x] 断网加载零外链、零控制台报错；CSSOM 逐选择器前缀检查全部通过
+- [x] 鼠标与触摸指针坐标实测偏差 0px；嵌入宿主不污染样式、不劫持空格/回车/滚动
+- [x] 重复挂载只保留一个实例；destroy 后无残留监听、rAF、DOM
+- [x] prefers-reduced-motion 双向切换正常；WebGL 丢失时 2D 降级正常
+- [x] README 版本 2.0.0，CHANGELOG.md 有对应小节，snapshot.webp 为最新 1280×720 首帧

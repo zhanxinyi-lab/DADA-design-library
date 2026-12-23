@@ -1,129 +1,500 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-pf-standalone>
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>pop 字母镭射渐变</title>
-<style>
-  html, body {
-    margin: 0;
-    height: 100%;
-    background: #000;
-    color: #fff;
-  }
-  body {
-    height: 100dvh;
-    overflow: hidden;
-  }
-  #frame {
-    position: relative;
-    display: block;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: inherit;
-    appearance: none;
-    cursor: default;
-    touch-action: none;
-  }
-  #frame:focus { outline: none; }
-  #frame:focus-visible {
-    outline: 2px solid #fff;
-    outline-offset: -8px;
-  }
-  #frame.is-pulsed:focus-visible { outline-width: 4px; }
-  #mark {
-    position: absolute;
-    z-index: 2;
-    width: 18px;
-    height: 18px;
-    margin: -11px 0 0 -11px;
-    border: 2px solid #fff;
-    border-radius: 50%;
-    box-shadow: 0 0 0 1px #000;
-    pointer-events: none;
-  }
-  .status {
-    position: absolute;
-    z-index: 3;
-    left: 16px;
-    right: 16px;
-    bottom: 16px;
-    margin: 0;
-    color: #fff;
-    font: 600 14px/1.3 system-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-    text-align: center;
-    pointer-events: none;
-  }
-  canvas {
-    position: absolute;
-    inset: 0;
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-  #cpu { visibility: hidden; }
-  #cpu.live { visibility: visible; }
-  .sr {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-  @media (forced-colors: active) {
-    #frame:focus-visible { outline: 2px solid Highlight; }
-  }
-</style>
+<!-- GAMEWEB-CONTRACT: DADA 流动镭射金属字(按原帖逐帧重做)
+  原帖: https://x.com/jh3yy/status/2120984619621269553 — 黑底两行大字，第一行实心白字，
+  第二行前半实心白字、后半字内部是流动的彩虹镭射金属箔面。
+  挂载: 单文件直接打开时自动挂载到 .pf-standalone-host；嵌入任意宿主容器时用
+    const handle = window.mountEffect(container, config)
+    返回 { destroy(), update(nextConfig) }。destroy() 取消 rAF/定时器、解绑 pointer/
+    keydown/focus/blur/resize/matchMedia 事件与 ResizeObserver、释放 WebGL 上下文并移除
+    自建 DOM，可重复调用；同一容器重复挂载会先彻底销毁旧实例。嵌入页不会改动宿主
+    html/body/#app 样式，也不会在 window/document 上监听或劫持键盘与滚动。
+  渲染与交互(对照原帖帧分析):
+    1) 两行粗体字居中；第一行与第二行前半为实心墨色字，第二行末词为流动彩虹镭射箔面。
+    2) 箔面为低/中频平滑流场映射的彩虹色带 + 光泽明暗 + 白热高光细纹，外围带柔和彩色
+       泛光；色带缓慢倾斜流动，不是整屏背景。
+    3) 指针/触摸靠近末词时，颜色沿指针径向与切向搅动并点亮局部高光；离开后回落，
+       箔面继续流动。触摸竖向滑动保持页面自然滚动(touch-action: pan-y)。
+    4) 键盘: 整组字是一个可聚焦按钮，Tab 聚焦有焦点环；聚焦后方向键移动搅动中心，
+       回车/空格沿末词扫描搅动一次后退去；不会劫持按钮外的空格/回车/滚动。
+  配置: window.EFFECT_CONFIG 或 mountEffect 第二参；默认值见 CONFIG:
+    copy    { line1, line2Ink, line2Foil, title, description, ariaLabel, srHint,
+              focusText, focusReduceText, pulseText, pulseReduceText, arrowText,
+              arrowReduceText, reducedFocusText } 全部展示与无障碍文案
+    palette { background, ink, focusRing, markStroke, markShadow, statusText,
+              hueShift, saturation, contrast, glow } 颜色与箔面调色
+    foil    { speed, stirRadius, stirStrength } 箔面流速、搅动半径/强度
+    font    { family, weight, tracking, lineGap, wordGap } 字体与排版
+    layout  { maxWidthRatio, maxHeightRatio, padding, minSize } 容器内自适应比例
+    motion  { pointerFollow, nearFollow, pulseMs, pulseFadeMs } 平滑与键盘扫描节奏
+  推荐容器尺寸: 不小于 320×240，组件充满容器并随容器尺寸重排；无外链、零 CDN。
+  降级: WebGL 不可用/上下文丢失时改用同一套二维绘制；prefers-reduced-motion: reduce
+    时停在一帧静态镭射，指针不再搅动，键盘聚焦显示白色圆标与状态文字。
+-->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DADA PANDA WORLD · 流动镭射金属字</title>
+  <style>
+    html[data-pf-standalone] {
+      height: 100%;
+      background: #000;
+    }
+    html[data-pf-standalone] body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+    }
+    html[data-pf-standalone] .pf-standalone-host {
+      position: relative;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+    }
+
+    .pf-root {
+      position: relative;
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-height: 240px;
+      overflow: hidden;
+      background: var(--pf-bg, #000);
+      color: var(--pf-ink, #fff);
+      font-family: "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    .pf-root *,
+    .pf-root *::before,
+    .pf-root *::after {
+      box-sizing: border-box;
+    }
+    .pf-root .pf-frame {
+      position: relative;
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-height: 240px;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: inherit;
+      appearance: none;
+      -webkit-appearance: none;
+      cursor: default;
+      touch-action: pan-y;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .pf-root .pf-frame:focus {
+      outline: none;
+    }
+    .pf-root .pf-frame:focus-visible {
+      outline: 2px solid var(--pf-focus, #fff);
+      outline-offset: -8px;
+    }
+    .pf-root .pf-frame.is-pulsed:focus-visible {
+      outline-width: 4px;
+    }
+    .pf-root .pf-canvas {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .pf-root .pf-cpu {
+      visibility: hidden;
+    }
+    .pf-root .pf-cpu.is-live {
+      visibility: visible;
+    }
+    .pf-root .pf-mark {
+      position: absolute;
+      z-index: 2;
+      width: 22px;
+      height: 22px;
+      margin: -11px 0 0 -11px;
+      border: 2px solid var(--pf-mark, #fff);
+      border-radius: 50%;
+      box-shadow: 0 0 0 1px var(--pf-mark-shadow, #000);
+      pointer-events: none;
+    }
+    .pf-root .pf-status {
+      position: absolute;
+      z-index: 3;
+      left: 16px;
+      right: 16px;
+      bottom: 16px;
+      margin: 0;
+      padding: 0;
+      color: var(--pf-status, #fff);
+      font: 600 14px/1.3 "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+      text-align: center;
+      pointer-events: none;
+    }
+    .pf-root .pf-sr {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    @media (forced-colors: active) {
+      .pf-root .pf-frame:focus-visible {
+        outline: 2px solid Highlight;
+      }
+    }
+  </style>
 </head>
 <body>
-  <h1 class="sr">make it pop</h1>
-  <p class="sr" id="how">黑色背景上两行字。make 和 it 是白色。pop 三个字母里面是流动的彩虹镭射。指针靠近，或用键盘聚焦后，颜色在字母内部搅动。方向键移动搅动中心，回车或空格沿字母搅动一次再退去。</p>
-  <button type="button" id="frame" aria-describedby="how">
-    <span class="sr">悬停或聚焦时搅动字母里的虹彩</span>
-    <canvas id="stage" aria-hidden="true"></canvas>
-    <canvas id="cpu" aria-hidden="true"></canvas>
-    <span id="mark" hidden></span>
-  </button>
-  <p class="status" id="status" hidden></p>
-  <p class="sr" id="live" aria-live="polite"></p>
+  <div class="pf-standalone-host"></div>
   <script>
-    (function () {
-      var frame = document.getElementById('frame');
-      var canvas = document.getElementById('stage');
-      var cpu = document.getElementById('cpu');
-      var cpuCtx = cpu.getContext('2d');
-      var reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  (function () {
+    "use strict";
+
+    var DEFAULTS = {
+      copy: {
+        line1: "DADA",
+        line2Ink: "PANDA",
+        line2Foil: "WORLD",
+        title: "DADA PANDA WORLD",
+        description: "黑色背景上的两行大字：DADA 与 PANDA 为实心白字，WORLD 内部是流动的彩虹镭射金属箔面。指针靠近或键盘聚焦时，颜色在 WORLD 字样内部搅动；方向键移动搅动中心，回车或空格沿字样搅动一次再退去。",
+        ariaLabel: "DADA PANDA WORLD，流动镭射金属字；悬停、触摸或聚焦可搅动 WORLD 里的虹彩",
+        srHint: "搅动 WORLD 里的镭射流光",
+        focusText: "聚焦，WORLD 里的虹彩开始搅动",
+        focusReduceText: "减少动态，箔面停住；方向键移动圆标",
+        pulseText: "沿 WORLD 字样搅动一次",
+        pulseReduceText: "已沿 WORLD 字样搅动并退去",
+        arrowText: "搅动中心移向",
+        arrowReduceText: "搅动中心：",
+        reducedFocusText: "聚焦，搅动位置已标出"
+      },
+      palette: {
+        background: "#000000",
+        ink: "#ffffff",
+        focusRing: "#ffffff",
+        markStroke: "#ffffff",
+        markShadow: "#000000",
+        statusText: "#ffffff",
+        hueShift: 0.0,
+        saturation: 1.0,
+        contrast: 1.0,
+        glow: 0.32
+      },
+      foil: {
+        speed: 1.0,
+        stirRadius: 0.58,
+        stirStrength: 1.0
+      },
+      font: {
+        family: '"Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif',
+        weight: 700,
+        tracking: -0.035,
+        lineGap: 0.08,
+        wordGap: -0.015
+      },
+      layout: {
+        maxWidthRatio: 0.80,
+        maxHeightRatio: 0.66,
+        padding: 0.06,
+        minSize: 16
+      },
+      motion: {
+        pointerFollow: 0.2,
+        nearFollow: 0.14,
+        pulseMs: 1100,
+        pulseFadeMs: 420
+      }
+    };
+
+    function isObj(v) { return !!v && typeof v === "object" && !Array.isArray(v); }
+    function num(v, fallback, min, max) {
+      var n = Number(v);
+      if (!isFinite(n)) return fallback;
+      if (min != null && n < min) n = min;
+      if (max != null && n > max) n = max;
+      return n;
+    }
+    function str(v, fallback) { return v == null ? fallback : String(v); }
+    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+    function copyObj(o) {
+      var out = {};
+      for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) out[k] = o[k];
+      return out;
+    }
+
+    function normalizeConfig(src, base) {
+      var s = isObj(src) ? src : {};
+      var b = isObj(base) ? base : DEFAULTS;
+      var copy = {};
+      for (var ck in DEFAULTS.copy) copy[ck] = str(s.copy && s.copy[ck], b.copy[ck]);
+      var palette = {};
+      for (var pk in DEFAULTS.palette) {
+        if (pk === "hueShift" || pk === "saturation" || pk === "contrast" || pk === "glow") {
+          palette[pk] = num(s.palette && s.palette[pk], b.palette[pk], pk === "saturation" || pk === "contrast" ? 0 : -2, 2);
+        } else {
+          palette[pk] = str(s.palette && s.palette[pk], b.palette[pk]);
+        }
+      }
+      palette.glow = num(palette.glow, 0.55, 0, 1.5);
+      var foil = {
+        speed: num(s.foil && s.foil.speed, b.foil.speed, 0, 4),
+        stirRadius: num(s.foil && s.foil.stirRadius, b.foil.stirRadius, 0.05, 2),
+        stirStrength: num(s.foil && s.foil.stirStrength, b.foil.stirStrength, 0, 3)
+      };
+      var font = {
+        family: str(s.font && s.font.family, b.font.family),
+        weight: num(s.font && s.font.weight, b.font.weight, 100, 900),
+        tracking: num(s.font && s.font.tracking, b.font.tracking, -0.2, 0.2),
+        lineGap: num(s.font && s.font.lineGap, b.font.lineGap, -0.2, 1),
+        wordGap: num(s.font && s.font.wordGap, b.font.wordGap, -0.2, 0.5)
+      };
+      var layout = {
+        maxWidthRatio: num(s.layout && s.layout.maxWidthRatio, b.layout.maxWidthRatio, 0.2, 1),
+        maxHeightRatio: num(s.layout && s.layout.maxHeightRatio, b.layout.maxHeightRatio, 0.2, 1),
+        padding: num(s.layout && s.layout.padding, b.layout.padding, 0, 0.3),
+        minSize: num(s.layout && s.layout.minSize, b.layout.minSize, 8, 96)
+      };
+      var motion = {
+        pointerFollow: num(s.motion && s.motion.pointerFollow, b.motion.pointerFollow, 0.02, 1),
+        nearFollow: num(s.motion && s.motion.nearFollow, b.motion.nearFollow, 0.02, 1),
+        pulseMs: num(s.motion && s.motion.pulseMs, b.motion.pulseMs, 100, 5000),
+        pulseFadeMs: num(s.motion && s.motion.pulseFadeMs, b.motion.pulseFadeMs, 0, 3000)
+      };
+      return { copy: copy, palette: palette, foil: foil, font: font, layout: layout, motion: motion };
+    }
+
+    function mergeConfig(prev, src) {
+      var next = copyObj(src || {});
+      var nested = ["copy", "palette", "foil", "font", "layout", "motion"];
+      for (var i = 0; i < nested.length; i++) {
+        var key = nested[i];
+        if (isObj(prev[key]) || isObj(src && src[key])) {
+          next[key] = Object.assign({}, isObj(prev[key]) ? prev[key] : {}, isObj(src && src[key]) ? src[key] : {});
+        }
+      }
+      return normalizeConfig(next, DEFAULTS);
+    }
+
+    function parseColor(c, fallback) {
+      var s = String(c == null ? "" : c).trim();
+      var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(s);
+      if (m) {
+        var h = m[1];
+        if (h.length === 3) h = h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
+        return [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255];
+      }
+      var rgb = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(s);
+      if (rgb) return [clamp(Number(rgb[1]) / 255, 0, 1), clamp(Number(rgb[2]) / 255, 0, 1), clamp(Number(rgb[3]) / 255, 0, 1)];
+      return fallback || [0, 0, 0];
+    }
+
+    var VERT = [
+      "attribute vec2 a;",
+      "varying vec2 v;",
+      "void main(){",
+      "  v = a * 0.5 + 0.5;",
+      "  gl_Position = vec4(a, 0.0, 1.0);",
+      "}"
+    ].join("\n");
+
+    var FRAG = [
+      "precision highp float;",
+      "uniform sampler2D uNoise;",
+      "uniform sampler2D uPop;",
+      "uniform sampler2D uInk;",
+      "uniform sampler2D uGlowTex;",
+      "uniform vec2 uRes;",
+      "uniform vec2 uPointer;",
+      "uniform float uTime;",
+      "uniform float uNear;",
+      "uniform float uHueShift;",
+      "uniform float uSat;",
+      "uniform float uContrast;",
+      "uniform float uGlowStrength;",
+      "uniform float uStirRadius;",
+      "uniform float uStirStrength;",
+      "uniform vec3 uBg;",
+      "uniform vec3 uInkColor;",
+      "varying vec2 v;",
+      "float ntex(vec2 p){ return texture2D(uNoise, fract(p)).r; }",
+      "float fbm3(vec2 p){",
+      "  float a = 0.50 * ntex(p); p = p * 2.03 + vec2(1.7, 9.2);",
+      "  a += 0.25 * ntex(p); p = p * 2.01 + vec2(8.3, 2.8);",
+      "  a += 0.125 * ntex(p);",
+      "  return a / 0.875;",
+      "}",
+      "vec3 hsv(float h, float s, float val){",
+      "  vec3 rgb = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);",
+      "  return val * mix(vec3(1.0), rgb, s);",
+      "}",
+      "void main(){",
+      "  float popA = smoothstep(0.25, 0.66, texture2D(uPop, v).a);",
+      "  float inkA = smoothstep(0.25, 0.66, texture2D(uInk, v).a);",
+      "  float halo = texture2D(uGlowTex, v).a;",
+      "  if (popA < 0.003 && inkA < 0.003 && halo < 0.008) { gl_FragColor = vec4(uBg, 1.0); return; }",
+      "  vec2 pix = vec2(v.x * uRes.x, (1.0 - v.y) * uRes.y);",
+      "  vec2 p = (pix - 0.5 * uRes) / max(uRes.y, 1.0);",
+      "  vec2 m = (uPointer - 0.5 * uRes) / max(uRes.y, 1.0);",
+      "  vec2 d = p - m;",
+      "  float dist = length(d);",
+      "  float stir = uNear * (1.0 - smoothstep(0.0, uStirRadius, dist));",
+      "  vec2 radial = dist > 0.0008 ? d / dist : vec2(0.0, 1.0);",
+      "  vec2 tangent = vec2(-radial.y, radial.x);",
+      "  float t = uTime;",
+      "  vec2 q = p;",
+      "  q += tangent * stir * 0.11 * uStirStrength;",
+      "  q += radial * stir * 0.045 * uStirStrength * sin(dist * 9.0 - t * 2.2);",
+      "  q += vec2(0.045 * sin(t * 0.23), -t * 0.055);",
+      "  q.x += 0.02 * sin(q.y * 2.5 + t * 0.31);",
+      "  float w1 = fbm3(q * 0.62 + vec2(0.0, t * 0.015));",
+      "  float w2 = fbm3(q * 1.02 + vec2(w1 * 0.55 + 2.2, -w1 * 0.35 + t * 0.01));",
+      "  float field = fbm3(q * 0.74 + vec2(w2 * 0.45, w1 * 0.35));",
+      "  float phase = field * 2.6 + w1 * 1.1 + q.x * 0.85 + q.y * 0.55 + t * 0.035;",
+      "  phase += stir * sin(atan(d.y, d.x) + t * 1.4) * 0.18;",
+      "  float hue = fract(uHueShift + phase * 0.52 + field * 0.25);",
+      "  float sheen = fbm3(q * 0.45 + vec2(1.3, -t * 0.02));",
+      "  float band = sin(phase * 6.28318 + field * 1.2);",
+      "  float light = 0.5 + 0.5 * band;",
+      "  float sheenMix = sheen * 0.40 + light * 0.60;",
+      "  float lum = 0.28 + 0.72 * smoothstep(0.12, 0.80, sheenMix);",
+      "  float sat = mix(0.42, 1.0, smoothstep(0.22, 0.78, sheen)) * uSat;",
+      "  vec3 col = hsv(hue, sat, lum);",
+      "  float caustic = smoothstep(0.80, 0.99, band);",
+      "  float rim = smoothstep(0.965, 1.0, sin(phase * 12.56636 + w1 * 3.0));",
+      "  col += vec3(0.85, 0.98, 1.0) * caustic * 0.42;",
+      "  col += vec3(1.0, 0.96, 0.90) * rim * 0.18;",
+      "  float hot = exp(-dist * dist * 95.0) * stir;",
+      "  col += vec3(0.92, 0.99, 1.0) * hot * 0.55;",
+      "  col = clamp((col - 0.5) * uContrast + 0.5, 0.0, 1.0);",
+      "  float cover = max(popA, inkA);",
+      "  vec3 inkCol = mix(uInkColor, col, popA);",
+      "  vec3 outCol = mix(uBg, col, clamp(halo * uGlowStrength, 0.0, 1.0));",
+      "  outCol = mix(outCol, inkCol, cover);",
+      "  gl_FragColor = vec4(clamp(outCol, 0.0, 1.0), 1.0);",
+      "}"
+    ].join("\n");
+
+    var instances = new WeakMap();
+    var uid = 0;
+
+    function seedRandom(seed) {
+      var s = seed >>> 0;
+      return function () {
+        s = (s + 0x6D2B79F5) >>> 0;
+        var t = s;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function mountEffect(containerOrSelector, opts) {
+      var container = typeof containerOrSelector === "string" ? document.querySelector(containerOrSelector) : containerOrSelector;
+      if (!container || container.nodeType !== 1) throw new TypeError("mountEffect: 需要有效的挂载容器或元素选择器");
+
+      var old = instances.get(container);
+      if (old) {
+        try { old.destroy(); } catch (err) {}
+      }
+
+      var ext = null;
+      try { ext = window.EFFECT_CONFIG; } catch (err) { ext = null; }
+      var CONFIG = normalizeConfig(DEFAULTS, DEFAULTS);
+      if (isObj(ext)) CONFIG = mergeConfig(CONFIG, ext);
+      if (isObj(opts)) CONFIG = mergeConfig(CONFIG, opts);
+
+      var standalone = false;
+      try { standalone = document.documentElement.hasAttribute("data-pf-standalone"); } catch (err) { standalone = false; }
+
+      var idNum = ++uid;
+      var descId = "pf-desc-" + idNum;
+      var liveId = "pf-live-" + idNum;
+
+      var root = document.createElement("div");
+      root.className = "pf-root" + (standalone ? " pf-root-standalone" : " pf-root-embedded");
+      root.setAttribute("data-pf-root", "");
+
+      var frame = document.createElement("button");
+      frame.type = "button";
+      frame.className = "pf-frame";
+      frame.setAttribute("aria-describedby", descId);
+
+      var glCanvas = document.createElement("canvas");
+      glCanvas.className = "pf-canvas pf-gl";
+      glCanvas.setAttribute("aria-hidden", "true");
+      var cpuCanvas = document.createElement("canvas");
+      cpuCanvas.className = "pf-canvas pf-cpu";
+      cpuCanvas.setAttribute("aria-hidden", "true");
+      var mark = document.createElement("span");
+      mark.className = "pf-mark";
+      mark.setAttribute("aria-hidden", "true");
+      mark.hidden = true;
+      var srHint = document.createElement("span");
+      srHint.className = "pf-sr";
+      var status = document.createElement("p");
+      status.className = "pf-status";
+      status.hidden = true;
+      var live = document.createElement("p");
+      live.className = "pf-sr pf-live";
+      live.setAttribute("aria-live", "polite");
+      live.id = liveId;
+      var title = document.createElement("h1");
+      title.className = "pf-sr pf-title";
+      var desc = document.createElement("p");
+      desc.className = "pf-sr pf-desc";
+      desc.id = descId;
+
+      frame.appendChild(srHint);
+      frame.appendChild(glCanvas);
+      frame.appendChild(cpuCanvas);
+      frame.appendChild(mark);
+      root.appendChild(frame);
+      root.appendChild(status);
+      root.appendChild(live);
+      root.appendChild(title);
+      root.appendChild(desc);
+
+      var cpuCtx = cpuCanvas.getContext("2d");
+      var reduceQuery = null;
+      try { reduceQuery = window.matchMedia("(prefers-reduced-motion: reduce)"); } catch (err) { reduceQuery = null; }
+
       var gl = null;
-      var mode = '2d';
+      var mode = "2d";
       var program = null;
       var noiseTex = null;
       var popTex = null;
       var inkTex = null;
-      var buffers = null;
+      var glowTex = null;
       var locs = null;
       var noisePx = null;
       var noiseSize = 256;
-      var inkCanvas = document.createElement('canvas');
-      var popCanvas = document.createElement('canvas');
-      var foilCanvas = document.createElement('canvas');
-      var flatCanvas = document.createElement('canvas');
-      var inkCtx = inkCanvas.getContext('2d', { willReadFrequently: true });
-      var popCtx = popCanvas.getContext('2d', { willReadFrequently: true });
-      var foilCtx = foilCanvas.getContext('2d', { willReadFrequently: true });
-      var flatCtx = flatCanvas.getContext('2d');
+      var inkCanvas = document.createElement("canvas");
+      var popCanvas = document.createElement("canvas");
+      var glowCanvas = document.createElement("canvas");
+      var foilCanvas = document.createElement("canvas");
+      var flatCanvas = document.createElement("canvas");
+      var inkCtx = inkCanvas.getContext("2d", { willReadFrequently: true });
+      var popCtx = popCanvas.getContext("2d", { willReadFrequently: true });
+      var glowCtx = glowCanvas.getContext("2d");
+      var foilCtx = foilCanvas.getContext("2d", { willReadFrequently: true });
+      var flatCtx = flatCanvas.getContext("2d");
       var layout = null;
       var raf = 0;
+      var pulseRaf = 0;
+      var timers = new Set();
       var running = false;
+      var destroyed = false;
       var tx = 0;
       var ty = 0;
       var px = 0;
@@ -135,96 +506,59 @@
       var keyY = 0;
       var pulse = 0;
       var pulsing = false;
-      var mark = document.getElementById('mark');
-      var live = document.getElementById('live');
-      var status = document.getElementById('status');
+      var resizeObserver = null;
+      var cleanupFns = [];
+      var inkRgb = [1, 1, 1];
+      var bgRgb = [0, 0, 0];
 
-      var VERT = [
-        'attribute vec2 a;',
-        'varying vec2 v;',
-        'void main(){',
-        '  v = a * 0.5 + 0.5;',
-        '  gl_Position = vec4(a, 0.0, 1.0);',
-        '}'
-      ].join('\n');
+      function listen(target, type, fn, options) {
+        target.addEventListener(type, fn, options);
+        cleanupFns.push(function () { target.removeEventListener(type, fn, options); });
+      }
+      function later(fn, ms) {
+        var id = window.setTimeout(function () {
+          timers.delete(id);
+          if (!destroyed) fn();
+        }, ms);
+        timers.add(id);
+        return id;
+      }
+      function clearTimers() {
+        timers.forEach(function (id) { window.clearTimeout(id); });
+        timers.clear();
+      }
 
-      var FRAG = [
-        'precision mediump float;',
-        'uniform sampler2D uNoise;',
-        'uniform sampler2D uPop;',
-        'uniform sampler2D uInk;',
-        'uniform vec2 uRes;',
-        'uniform float uTime;',
-        'uniform vec2 uPointer;',
-        'uniform float uNear;',
-        'varying vec2 v;',
-        'float ntex(vec2 p){ return texture2D(uNoise, fract(p)).r; }',
-        'float fbm(vec2 p){',
-        '  float v = 0.0;',
-        '  v += 0.50 * ntex(p); p = p * 2.02 + vec2(1.7, 9.2);',
-        '  v += 0.25 * ntex(p); p = p * 2.03 + vec2(8.3, 2.8);',
-        '  v += 0.125 * ntex(p); p = p * 2.01 + vec2(3.1, 7.7);',
-        '  v += 0.0625 * ntex(p);',
-        '  return v;',
-        '}',
-        'vec3 hsv(float h, float s, float val){',
-        '  vec3 rgb = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);',
-        '  return val * mix(vec3(1.0), rgb, s);',
-        '}',
-        'void main(){',
-        '  float popA = smoothstep(0.28, 0.62, texture2D(uPop, v).a);',
-        '  float inkA = smoothstep(0.28, 0.62, texture2D(uInk, v).a);',
-        '  if (popA < 0.004 && inkA < 0.004) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }',
-        '  vec2 pix = vec2(v.x * uRes.x, (1.0 - v.y) * uRes.y);',
-        '  vec2 p = (pix - 0.5 * uRes) / max(uRes.y, 1.0);',
-        '  vec2 m = (uPointer - 0.5 * uRes) / max(uRes.y, 1.0);',
-        '  vec2 d = p - m;',
-        '  float dist = length(d);',
-        '  float stir = uNear * (1.0 - smoothstep(0.0, 0.58, dist));',
-        '  vec2 radial = dist > 0.0008 ? d / dist : vec2(0.0, 1.0);',
-        '  vec2 tangent = vec2(-radial.y, radial.x);',
-        '  vec2 q = p + tangent * stir * 0.09;',
-        '  q += radial * stir * 0.035 * sin(dist * 8.0 - uTime * 2.2);',
-        '  q += vec2(0.04 * sin(uTime * 0.55), -uTime * 0.085);',
-        '  float n1 = fbm(q * 0.72 + vec2(0.0, uTime * 0.012));',
-        '  float n2 = fbm(q * 1.15 + vec2(n1 * 0.85, -n1 * 0.4) + vec2(2.2, 0.4));',
-        '  vec2 warp = vec2(',
-        '    fbm(q * 0.9 + vec2(n2, uTime * 0.02)),',
-        '    fbm(q * 0.9 + vec2(3.2, n2) - vec2(0.0, uTime * 0.03))',
-        '  );',
-        '  float field = fbm(q * 0.8 + warp * (0.65 + stir * 1.5));',
-        '  float drip = fbm(vec2(q.x * 1.8 + n1, q.y * 0.42 - uTime * 0.1));',
-        '  float phase = field * 3.3 + drip * 1.6 + n2 * 0.85 + stir * sin(atan(d.y, d.x) + uTime) * 0.08;',
-        '  float band = sin(phase * 6.28318);',
-        '  float hue = fract(0.08 + phase * 0.28 + q.x * 1.15 + drip * 0.45);',
-        '  float light = smoothstep(-0.25, 0.92, band);',
-        '  float caustic = smoothstep(0.78, 0.98, band);',
-        '  vec3 col = hsv(hue, 0.9, mix(0.02, 1.0, light));',
-        '  col += vec3(0.75, 0.98, 1.0) * caustic * 0.75;',
-        '  float hot = exp(-dist * dist * 90.0) * uNear;',
-        '  col += vec3(0.9, 0.98, 1.0) * hot * 0.55;',
-        '  col = clamp(col, 0.0, 1.0);',
-        '  float cover = max(popA, inkA);',
-        '  vec3 letter = mix(vec3(1.0), col, popA);',
-        '  gl_FragColor = vec4(letter * cover, 1.0);',
-        '}'
-      ].join('\n');
+      function reduced() { return !!(reduceQuery && reduceQuery.matches); }
 
-      function reduced() { return reduceQuery.matches; }
-
-      function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+      function applyConfig() {
+        root.style.setProperty("--pf-bg", CONFIG.palette.background);
+        root.style.setProperty("--pf-ink", CONFIG.palette.ink);
+        root.style.setProperty("--pf-focus", CONFIG.palette.focusRing);
+        root.style.setProperty("--pf-mark", CONFIG.palette.markStroke);
+        root.style.setProperty("--pf-mark-shadow", CONFIG.palette.markShadow);
+        root.style.setProperty("--pf-status", CONFIG.palette.statusText);
+        inkRgb = parseColor(CONFIG.palette.ink, [1, 1, 1]);
+        bgRgb = parseColor(CONFIG.palette.background, [0, 0, 0]);
+        title.textContent = CONFIG.copy.title;
+        desc.textContent = CONFIG.copy.description;
+        frame.setAttribute("aria-label", CONFIG.copy.ariaLabel);
+        srHint.textContent = CONFIG.copy.srHint;
+        if (standalone) {
+          try { document.title = CONFIG.copy.title; } catch (err) {}
+        }
+      }
 
       function applyFont(ctx, size) {
-        ctx.font = '900 ' + size.toFixed(2) + 'px "Arial Black", "Segoe UI", Impact, sans-serif';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'alphabetic';
-        ctx.fillStyle = '#fff';
-        if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+        ctx.font = CONFIG.font.weight + " " + size.toFixed(2) + "px " + CONFIG.font.family;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+        ctx.fillStyle = CONFIG.palette.ink;
+        if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
       }
 
       function measureRun(ctx, text, size) {
         applyFont(ctx, size);
-        var tracking = -size * 0.055;
+        var tracking = size * CONFIG.font.tracking;
         var widths = [];
         var w = 0;
         var ascent = 0;
@@ -237,6 +571,7 @@
           descent = Math.max(descent, m.actualBoundingBoxDescent || 0);
         }
         if (text.length > 1) w += tracking * (text.length - 1);
+        if (text.length === 0) w = 0;
         if (ascent <= 0) ascent = size * 0.76;
         if (descent <= 0) descent = size * 0.02;
         return { text: text, w: w, widths: widths, tracking: tracking, ascent: ascent, descent: descent };
@@ -250,15 +585,28 @@
         }
       }
 
+      function measureBlock(size) {
+        var make = measureRun(inkCtx, CONFIG.copy.line1, size);
+        var it = measureRun(inkCtx, CONFIG.copy.line2Ink, size);
+        var pop = measureRun(inkCtx, CONFIG.copy.line2Foil, size);
+        var gapX = size * CONFIG.font.wordGap;
+        var gapY = size * CONFIG.font.lineGap;
+        var width = Math.max(make.w, it.w + (pop.text ? gapX + pop.w : 0));
+        var height = make.ascent + make.descent + gapY + Math.max(it.ascent, pop.ascent) + Math.max(it.descent, pop.descent);
+        return { size: size, make: make, it: it, pop: pop, gapX: gapX, gapY: gapY, w: width, h: height };
+      }
+
       function fit(w, h) {
-        var pad = clamp(Math.min(w, h) * 0.06, 12, 56);
-        var lo = 18;
-        var hi = Math.min(w, h);
+        var pad = clamp(Math.min(w, h) * CONFIG.layout.padding, 8, 56);
+        var maxW = Math.max(40, (w - pad * 2) * CONFIG.layout.maxWidthRatio);
+        var maxH = Math.max(40, (h - pad * 2) * CONFIG.layout.maxHeightRatio);
+        var lo = CONFIG.layout.minSize;
+        var hi = Math.max(lo, Math.min(w, h) * 1.5);
         var best = measureBlock(lo);
-        for (var i = 0; i < 16; i++) {
+        for (var i = 0; i < 20; i++) {
           var mid = (lo + hi) * 0.5;
           var block = measureBlock(mid);
-          if (block.w <= w - pad * 2 && block.h <= h - pad * 2) {
+          if (block.w <= maxW && block.h <= maxH) {
             best = block;
             lo = mid;
           } else {
@@ -268,8 +616,8 @@
         best.x = (w - best.w) * 0.5;
         best.y = (h - best.h) * 0.5;
         best.base1 = best.y + best.make.ascent;
-        best.base2 = best.base1 + best.make.descent + best.gapY + best.pop.ascent;
-        best.popX = best.x + best.it.w + best.gapX;
+        best.base2 = best.base1 + best.make.descent + best.gapY + Math.max(best.it.ascent, best.pop.ascent);
+        best.popX = best.x + best.it.w + (best.pop.text ? best.gapX : 0);
         best.popBox = {
           x: best.popX,
           y: best.base2 - best.pop.ascent,
@@ -279,20 +627,9 @@
         return best;
       }
 
-      function measureBlock(size) {
-        var make = measureRun(inkCtx, 'make', size);
-        var it = measureRun(inkCtx, 'it', size);
-        var pop = measureRun(inkCtx, 'pop', size);
-        var gapX = -size * 0.02;
-        var gapY = size * 0.07;
-        var width = Math.max(make.w, it.w + gapX + pop.w);
-        var height = make.ascent + make.descent + gapY + pop.ascent + Math.max(it.descent, pop.descent);
-        return { size: size, make: make, it: it, pop: pop, gapX: gapX, gapY: gapY, w: width, h: height };
-      }
-
       function paintMasks() {
-        var w = canvas.width;
-        var h = canvas.height;
+        var w = glCanvas.width;
+        var h = glCanvas.height;
         inkCanvas.width = w;
         inkCanvas.height = h;
         popCanvas.width = w;
@@ -305,6 +642,18 @@
         fillRun(inkCtx, layout.make, layout.x, layout.base1);
         fillRun(inkCtx, layout.it, layout.x, layout.base2);
         fillRun(popCtx, layout.pop, layout.popX, layout.base2);
+
+        glowCanvas.width = w;
+        glowCanvas.height = h;
+        glowCtx.clearRect(0, 0, w, h);
+        try {
+          glowCtx.filter = "blur(" + Math.max(2, Math.round(Math.min(w, h) * 0.012)) + "px)";
+          glowCtx.drawImage(popCanvas, 0, 0);
+          glowCtx.filter = "none";
+        } catch (err) {
+          glowCtx.filter = "none";
+          glowCtx.drawImage(popCanvas, 0, 0);
+        }
       }
 
       function sampleNoise(u, v) {
@@ -316,29 +665,29 @@
         var y0 = Math.floor(fy) % noiseSize;
         var x1 = (x0 + 1) % noiseSize;
         var y1 = (y0 + 1) % noiseSize;
-        var tx = fx - Math.floor(fx);
-        var ty = fy - Math.floor(fy);
+        var tx2 = fx - Math.floor(fx);
+        var ty2 = fy - Math.floor(fy);
         function at(ix, iy) { return noisePx[(iy * noiseSize + ix) * 4] / 255; }
         var a = at(x0, y0);
         var b = at(x1, y0);
         var c = at(x0, y1);
         var d = at(x1, y1);
-        return a * (1 - tx) * (1 - ty) + b * tx * (1 - ty) + c * (1 - tx) * ty + d * tx * ty;
+        return a * (1 - tx2) * (1 - ty2) + b * tx2 * (1 - ty2) + c * (1 - tx2) * ty2 + d * tx2 * ty2;
       }
 
       function fbmCpu(x, y) {
-        var v = 0;
-        v += 0.5 * sampleNoise(x, y); x = x * 2.02 + 1.7; y = y * 2.02 + 9.2;
-        v += 0.25 * sampleNoise(x, y); x = x * 2.03 + 8.3; y = y * 2.03 + 2.8;
-        v += 0.125 * sampleNoise(x, y); x = x * 2.01 + 3.1; y = y * 2.01 + 7.7;
-        v += 0.0625 * sampleNoise(x, y);
-        return v;
+        var v = 0.5 * sampleNoise(x, y);
+        x = x * 2.03 + 1.7; y = y * 2.03 + 9.2;
+        v += 0.25 * sampleNoise(x, y);
+        x = x * 2.01 + 8.3; y = y * 2.01 + 2.8;
+        v += 0.125 * sampleNoise(x, y);
+        return v / 0.875;
       }
 
       function hsvCpu(h, s, val) {
-        var r = Math.min(1, Math.max(0, Math.abs((h * 6) % 6 - 3) - 1));
-        var g = Math.min(1, Math.max(0, Math.abs((h * 6 + 4) % 6 - 3) - 1));
-        var b = Math.min(1, Math.max(0, Math.abs((h * 6 + 2) % 6 - 3) - 1));
+        var r = clamp(Math.abs((h * 6) % 6 - 3) - 1, 0, 1);
+        var g = clamp(Math.abs((h * 6 + 4) % 6 - 3) - 1, 0, 1);
+        var b = clamp(Math.abs((h * 6 + 2) % 6 - 3) - 1, 0, 1);
         return [
           Math.round(255 * val * (1 - s + s * r)),
           Math.round(255 * val * (1 - s + s * g)),
@@ -347,9 +696,10 @@
       }
 
       function buildNoise() {
-        var cells = 6;
+        var cells = 7;
         var lattice = new Float32Array(cells * cells);
-        for (var i = 0; i < lattice.length; i++) lattice[i] = Math.random();
+        var rnd = seedRandom(2120984619621269553);
+        for (var i = 0; i < lattice.length; i++) lattice[i] = rnd();
         noisePx = new Uint8Array(noiseSize * noiseSize * 4);
         function fade(t) { return t * t * (3 - 2 * t); }
         for (var y = 0; y < noiseSize; y++) {
@@ -360,16 +710,18 @@
             var y0 = Math.floor(fy) % cells;
             var x1 = (x0 + 1) % cells;
             var y1 = (y0 + 1) % cells;
-            var tx = fade(fx - Math.floor(fx));
-            var ty = fade(fy - Math.floor(fy));
+            var tx2 = fade(fx - Math.floor(fx));
+            var ty2 = fade(fy - Math.floor(fy));
             var a = lattice[y0 * cells + x0];
             var b = lattice[y0 * cells + x1];
             var c = lattice[y1 * cells + x0];
             var d = lattice[y1 * cells + x1];
-            var val = a * (1 - tx) * (1 - ty) + b * tx * (1 - ty) + c * (1 - tx) * ty + d * tx * ty;
+            var val = a * (1 - tx2) * (1 - ty2) + b * tx2 * (1 - ty2) + c * (1 - tx2) * ty2 + d * tx2 * ty2;
             var p = (y * noiseSize + x) * 4;
             var byte = Math.max(0, Math.min(255, Math.round(val * 255)));
-            noisePx[p] = noisePx[p + 1] = noisePx[p + 2] = byte;
+            noisePx[p] = byte;
+            noisePx[p + 1] = byte;
+            noisePx[p + 2] = byte;
             noisePx[p + 3] = 255;
           }
         }
@@ -386,6 +738,7 @@
       }
 
       function uploadCanvas(tex, source) {
+        if (!tex || !gl || gl.isContextLost()) return;
         gl.bindTexture(gl.TEXTURE_2D, tex);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
@@ -403,14 +756,16 @@
       }
 
       function initGl() {
-        gl = canvas.getContext('webgl', {
-          alpha: false,
-          antialias: false,
-          depth: false,
-          stencil: false,
-          preserveDrawingBuffer: false,
-          failIfMajorPerformanceCaveat: false
-        });
+        try {
+          gl = glCanvas.getContext("webgl", {
+            alpha: false,
+            antialias: false,
+            depth: false,
+            stencil: false,
+            preserveDrawingBuffer: false,
+            failIfMajorPerformanceCaveat: false
+          }) || glCanvas.getContext("experimental-webgl");
+        } catch (err) { gl = null; }
         if (!gl) return false;
         var vs = compile(gl.VERTEX_SHADER, VERT);
         var fs = compile(gl.FRAGMENT_SHADER, FRAG);
@@ -418,18 +773,27 @@
         program = gl.createProgram();
         gl.attachShader(program, vs);
         gl.attachShader(program, fs);
-        gl.bindAttribLocation(program, 0, 'a');
+        gl.bindAttribLocation(program, 0, "a");
         gl.linkProgram(program);
         if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return false;
         gl.useProgram(program);
         locs = {
-          noise: gl.getUniformLocation(program, 'uNoise'),
-          pop: gl.getUniformLocation(program, 'uPop'),
-          ink: gl.getUniformLocation(program, 'uInk'),
-          res: gl.getUniformLocation(program, 'uRes'),
-          time: gl.getUniformLocation(program, 'uTime'),
-          pointer: gl.getUniformLocation(program, 'uPointer'),
-          near: gl.getUniformLocation(program, 'uNear')
+          noise: gl.getUniformLocation(program, "uNoise"),
+          pop: gl.getUniformLocation(program, "uPop"),
+          ink: gl.getUniformLocation(program, "uInk"),
+          glow: gl.getUniformLocation(program, "uGlowTex"),
+          res: gl.getUniformLocation(program, "uRes"),
+          pointer: gl.getUniformLocation(program, "uPointer"),
+          time: gl.getUniformLocation(program, "uTime"),
+          near: gl.getUniformLocation(program, "uNear"),
+          hueShift: gl.getUniformLocation(program, "uHueShift"),
+          sat: gl.getUniformLocation(program, "uSat"),
+          contrast: gl.getUniformLocation(program, "uContrast"),
+          glowStrength: gl.getUniformLocation(program, "uGlowStrength"),
+          stirRadius: gl.getUniformLocation(program, "uStirRadius"),
+          stirStrength: gl.getUniformLocation(program, "uStirStrength"),
+          bg: gl.getUniformLocation(program, "uBg"),
+          inkColor: gl.getUniformLocation(program, "uInkColor")
         };
         var buf = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -440,16 +804,17 @@
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, noiseSize, noiseSize, 0, gl.RGBA, gl.UNSIGNED_BYTE, noisePx);
         popTex = makeTex(gl.CLAMP_TO_EDGE);
         inkTex = makeTex(gl.CLAMP_TO_EDGE);
-        buffers = true;
+        glowTex = makeTex(gl.CLAMP_TO_EDGE);
         gl.disable(gl.DEPTH_TEST);
         gl.disable(gl.BLEND);
         return true;
       }
 
       function uploadMasks() {
-        if (mode !== 'gl' || !gl || gl.isContextLost()) return;
+        if (mode !== "gl" || !gl || gl.isContextLost()) return;
         uploadCanvas(popTex, popCanvas);
         uploadCanvas(inkTex, inkCanvas);
+        uploadCanvas(glowTex, glowCanvas);
       }
 
       function proximity(x, y) {
@@ -458,13 +823,15 @@
         var dx = Math.max(b.x - x, 0, x - (b.x + b.w));
         var dy = Math.max(b.y - y, 0, y - (b.y + b.h));
         var dist = Math.hypot(dx, dy);
-        var reach = Math.max(b.h * 0.95, 72);
+        var reach = Math.max(b.h * 0.95, 72 * canvasDpr());
         return clamp(1 - dist / reach, 0, 1);
       }
 
+      function canvasDpr() { return Math.min(window.devicePixelRatio || 1, 2); }
+
       function drawGl(time, pointerX, pointerY, stir) {
         if (!gl || gl.isContextLost() || !program) return false;
-        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.viewport(0, 0, glCanvas.width, glCanvas.height);
         gl.useProgram(program);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, noiseTex);
@@ -475,31 +842,42 @@
         gl.activeTexture(gl.TEXTURE2);
         gl.bindTexture(gl.TEXTURE_2D, inkTex);
         gl.uniform1i(locs.ink, 2);
-        gl.uniform2f(locs.res, canvas.width, canvas.height);
+        gl.activeTexture(gl.TEXTURE3);
+        gl.bindTexture(gl.TEXTURE_2D, glowTex);
+        gl.uniform1i(locs.glow, 3);
+        gl.uniform2f(locs.res, glCanvas.width, glCanvas.height);
         gl.uniform1f(locs.time, time);
         gl.uniform2f(locs.pointer, pointerX, pointerY);
         gl.uniform1f(locs.near, stir);
+        gl.uniform1f(locs.hueShift, CONFIG.palette.hueShift);
+        gl.uniform1f(locs.sat, CONFIG.palette.saturation);
+        gl.uniform1f(locs.contrast, CONFIG.palette.contrast);
+        gl.uniform1f(locs.glowStrength, CONFIG.palette.glow);
+        gl.uniform1f(locs.stirRadius, CONFIG.foil.stirRadius);
+        gl.uniform1f(locs.stirStrength, CONFIG.foil.stirStrength);
+        gl.uniform3f(locs.bg, bgRgb[0], bgRgb[1], bgRgb[2]);
+        gl.uniform3f(locs.inkColor, inkRgb[0], inkRgb[1], inkRgb[2]);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         return true;
       }
 
       function showCpu(on) {
-        if (on) cpu.classList.add('live');
-        else cpu.classList.remove('live');
+        if (on) cpuCanvas.classList.add("is-live");
+        else cpuCanvas.classList.remove("is-live");
       }
 
       function draw2d(time, pointerX, pointerY, stir) {
-        var w = canvas.width;
-        var h = canvas.height;
-        if (cpu.width !== w || cpu.height !== h) {
-          cpu.width = w;
-          cpu.height = h;
+        var w = glCanvas.width;
+        var h = glCanvas.height;
+        if (cpuCanvas.width !== w || cpuCanvas.height !== h) {
+          cpuCanvas.width = w;
+          cpuCanvas.height = h;
         }
         cpuCtx.setTransform(1, 0, 0, 1, 0, 0);
-        cpuCtx.fillStyle = '#000';
+        cpuCtx.fillStyle = CONFIG.palette.background;
         cpuCtx.fillRect(0, 0, w, h);
         cpuCtx.drawImage(inkCanvas, 0, 0);
-        if (!layout) return;
+        if (!layout || !layout.popBox.w || !layout.popBox.h) return;
         var box = layout.popBox;
         var scale = Math.min(1, 420 / Math.max(box.w, 1));
         var bw = Math.max(2, Math.round(box.w * scale));
@@ -509,6 +887,7 @@
         var img = foilCtx.createImageData(bw, bh);
         var data = img.data;
         var resY = Math.max(h, 1);
+        var t = time;
         for (var y = 0; y < bh; y++) {
           for (var x = 0; x < bw; x++) {
             var pixX = box.x + (x + 0.5) / bw * box.w;
@@ -520,32 +899,45 @@
             var dx = pxx - mx;
             var dy = pyy - my;
             var dist = Math.hypot(dx, dy) || 0.0001;
-            var local = stir * clamp(1 - dist / 0.58, 0, 1);
+            var local = stir * clamp(1 - dist / CONFIG.foil.stirRadius, 0, 1);
             var rx = dx / dist;
             var ry = dy / dist;
-            var qx = pxx + (-ry) * local * 0.09;
-            var qy = pyy + rx * local * 0.09;
-            qx += rx * local * 0.035 * Math.sin(dist * 8 - time * 2.2);
-            qy += ry * local * 0.035 * Math.sin(dist * 8 - time * 2.2);
-            qx += 0.04 * Math.sin(time * 0.55);
-            qy += -time * 0.085;
-            var n1 = fbmCpu(qx * 0.72, qy * 0.72 + time * 0.012);
-            var n2 = fbmCpu(qx * 1.15 + n1 * 0.85 + 2.2, qy * 1.15 - n1 * 0.4 + 0.4);
-            var warpX = fbmCpu(qx * 0.9 + n2, qy * 0.9 + time * 0.02);
-            var warpY = fbmCpu(qx * 0.9 + 3.2, qy * 0.9 + n2 - time * 0.03);
-            var field = fbmCpu(qx * 0.8 + warpX * (0.65 + local * 1.5), qy * 0.8 + warpY * (0.65 + local * 1.5));
-            var drip = fbmCpu(qx * 1.8 + n1, qy * 0.42 - time * 0.1);
-            var phase = field * 3.3 + drip * 1.6 + n2 * 0.85 + local * Math.sin(Math.atan2(dy, dx) + time) * 0.08;
-            var band = Math.sin(phase * 6.28318);
-            var hue = (0.08 + phase * 0.28 + qx * 1.15 + drip * 0.45) % 1;
+            var stirF = CONFIG.foil.stirStrength;
+            var qx = pxx + (-ry) * local * 0.11 * stirF;
+            var qy = pyy + rx * local * 0.11 * stirF;
+            qx += rx * local * 0.045 * stirF * Math.sin(dist * 9 - t * 2.2);
+            qy += ry * local * 0.045 * stirF * Math.sin(dist * 9 - t * 2.2);
+            qx += 0.045 * Math.sin(t * 0.23);
+            qy += -t * 0.055;
+            qx += 0.02 * Math.sin(qy * 2.5 + t * 0.31);
+            var w1 = fbmCpu(qx * 0.62, qy * 0.62 + t * 0.015);
+            var w2 = fbmCpu(qx * 1.02 + w1 * 0.55 + 2.2, qy * 1.02 - w1 * 0.35 + t * 0.01);
+            var field = fbmCpu(qx * 0.74 + w2 * 0.45, qy * 0.74 + w1 * 0.35);
+            var phase = field * 2.6 + w1 * 1.1 + qx * 0.85 + qy * 0.55 + t * 0.035;
+            phase += local * Math.sin(Math.atan2(dy, dx) + t * 1.4) * 0.18;
+            var hue = (CONFIG.palette.hueShift + phase * 0.52 + field * 0.25) % 1;
             if (hue < 0) hue += 1;
-            var light = clamp((band + 0.25) / 1.17, 0, 1);
-            var caustic = clamp((band - 0.78) / 0.2, 0, 1);
-            var col = hsvCpu(hue, 0.9, 0.02 + 0.98 * light);
-            var hot = Math.exp(-dist * dist * 90) * stir;
-            col[0] = Math.min(255, col[0] + (0.75 * caustic * 0.75 + 0.9 * hot * 0.55) * 255);
-            col[1] = Math.min(255, col[1] + (0.98 * caustic * 0.75 + 0.98 * hot * 0.55) * 255);
-            col[2] = Math.min(255, col[2] + (1 * caustic * 0.75 + 1 * hot * 0.55) * 255);
+            var sheen = fbmCpu(qx * 0.45 + 1.3, qy * 0.45 - t * 0.02);
+            var band = Math.sin(phase * 6.28318 + field * 1.2);
+            var light = 0.5 + 0.5 * band;
+            var sheenMix = sheen * 0.40 + light * 0.60;
+            var lm = clamp((sheenMix - 0.12) / 0.68, 0, 1);
+            lm = lm * lm * (3 - 2 * lm);
+            var lum = 0.28 + 0.72 * lm;
+            var sm = clamp((sheen - 0.22) / 0.56, 0, 1);
+            sm = sm * sm * (3 - 2 * sm);
+            var sat = (0.42 + 0.58 * sm) * CONFIG.palette.saturation;
+            var col = hsvCpu(hue, sat, lum);
+            var caustic = clamp((band - 0.80) / 0.19, 0, 1);
+            var rim = clamp((Math.sin(phase * 12.56636 + w1 * 3) - 0.965) / 0.035, 0, 1);
+            var hot = Math.exp(-dist * dist * 95) * local;
+            var addR = (0.85 * caustic * 0.42 + 1.0 * rim * 0.18 + 0.92 * hot * 0.55) * 255;
+            var addG = (0.98 * caustic * 0.42 + 0.96 * rim * 0.18 + 0.99 * hot * 0.55) * 255;
+            var addB = (1.0 * caustic * 0.42 + 0.90 * rim * 0.18 + 1.0 * hot * 0.55) * 255;
+            var contrast = CONFIG.palette.contrast;
+            col[0] = clamp(Math.round(((clamp(col[0] + addR, 0, 255) / 255 - 0.5) * contrast + 0.5) * 255), 0, 255);
+            col[1] = clamp(Math.round(((clamp(col[1] + addG, 0, 255) / 255 - 0.5) * contrast + 0.5) * 255), 0, 255);
+            col[2] = clamp(Math.round(((clamp(col[2] + addB, 0, 255) / 255 - 0.5) * contrast + 0.5) * 255), 0, 255);
             var p = (y * bw + x) * 4;
             data[p] = col[0];
             data[p + 1] = col[1];
@@ -558,33 +950,38 @@
         flatCanvas.height = h;
         flatCtx.setTransform(1, 0, 0, 1, 0, 0);
         flatCtx.clearRect(0, 0, w, h);
+        if (CONFIG.palette.glow > 0) {
+          flatCtx.globalAlpha = 0.55;
+          flatCtx.drawImage(glowCanvas, 0, 0);
+          flatCtx.globalAlpha = 1;
+        }
         flatCtx.drawImage(foilCanvas, box.x, box.y, box.w, box.h);
-        flatCtx.globalCompositeOperation = 'destination-in';
+        flatCtx.globalCompositeOperation = "destination-in";
         flatCtx.drawImage(popCanvas, 0, 0);
-        flatCtx.globalCompositeOperation = 'source-over';
+        flatCtx.globalCompositeOperation = "source-over";
         cpuCtx.drawImage(flatCanvas, 0, 0);
       }
 
       function draw(time, pointerX, pointerY, stir) {
-        if (mode === 'gl' && drawGl(time, pointerX, pointerY, stir)) {
+        if (mode === "gl" && drawGl(time, pointerX, pointerY, stir)) {
           showCpu(false);
           return;
         }
-        mode = '2d';
+        mode = "2d";
         showCpu(true);
         draw2d(time, pointerX, pointerY, stir);
       }
 
       function drawStill() {
         var box = layout && layout.popBox;
-        var cx = box ? box.x + box.w * 0.5 : canvas.width * 0.5;
-        var cy = box ? box.y + box.h * 0.5 : canvas.height * 0.5;
+        var cx = box ? box.x + box.w * 0.5 : glCanvas.width * 0.5;
+        var cy = box ? box.y + box.h * 0.5 : glCanvas.height * 0.5;
         draw(0.42, cx, cy, 0);
       }
 
       function rebuild() {
-        var w = canvas.width;
-        var h = canvas.height;
+        var w = glCanvas.width;
+        var h = glCanvas.height;
         layout = fit(w, h);
         if (!pointerSeen && layout) {
           tx = px = layout.popBox.x + layout.popBox.w * 0.5;
@@ -595,17 +992,18 @@
       }
 
       function resize() {
+        if (destroyed) return;
         var rect = frame.getBoundingClientRect();
-        var cssW = rect.width || window.innerWidth || 2;
-        var cssH = rect.height || window.innerHeight || 2;
-        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var cssW = rect.width || container.clientWidth || window.innerWidth || 2;
+        var cssH = rect.height || container.clientHeight || window.innerHeight || 2;
+        var dpr = canvasDpr();
         var w = Math.max(2, Math.round(cssW * dpr));
         var h = Math.max(2, Math.round(cssH * dpr));
-        var same = w === canvas.width && h === canvas.height && layout;
+        var same = w === glCanvas.width && h === glCanvas.height && layout;
         if (!same) {
-          canvas.width = w;
-          canvas.height = h;
-          if (mode === 'gl' && gl && !gl.isContextLost()) gl.viewport(0, 0, w, h);
+          glCanvas.width = w;
+          glCanvas.height = h;
+          if (mode === "gl" && gl && !gl.isContextLost()) gl.viewport(0, 0, w, h);
           rebuild();
           if (reduced()) drawStill();
         }
@@ -613,24 +1011,29 @@
       }
 
       function tick(now) {
-        if (!running) return;
+        if (!running || destroyed) return;
         raf = window.requestAnimationFrame(tick);
-        px += (tx - px) * 0.2;
-        py += (ty - py) * 0.2;
-        near += (nearTarget - near) * 0.14;
-        draw((now || 0) / 1000, px, py, near);
+        px += (tx - px) * CONFIG.motion.pointerFollow;
+        py += (ty - py) * CONFIG.motion.pointerFollow;
+        near += (nearTarget - near) * CONFIG.motion.nearFollow;
+        var time = (now || 0) / 1000 * CONFIG.foil.speed;
+        draw(time, px, py, near);
       }
 
       function start() {
-        if (running || reduced()) return;
+        if (running || reduced() || destroyed) return;
         running = true;
         raf = window.requestAnimationFrame(tick);
       }
 
-      function stopStill() {
+      function stopLoop() {
         running = false;
         if (raf) window.cancelAnimationFrame(raf);
         raf = 0;
+      }
+
+      function stopStill() {
+        stopLoop();
         drawStill();
       }
 
@@ -646,8 +1049,8 @@
         if (!layout) return;
         var rect = frame.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
-        keyX = (clientX - rect.left) * (canvas.width / rect.width);
-        keyY = (clientY - rect.top) * (canvas.height / rect.height);
+        keyX = (clientX - rect.left) * (glCanvas.width / rect.width);
+        keyY = (clientY - rect.top) * (glCanvas.height / rect.height);
         aim(keyX, keyY);
         if (reduced() && document.activeElement === frame) showMark();
       }
@@ -659,35 +1062,36 @@
           status.textContent = text;
         } else {
           status.hidden = true;
+          status.textContent = "";
         }
       }
 
       function clampToMark(canvasX, canvasY) {
         var rect = frame.getBoundingClientRect();
-        if (!rect.width || !rect.height || !canvas.width || !canvas.height) {
+        if (!rect.width || !rect.height || !glCanvas.width || !glCanvas.height) {
           return { x: canvasX, y: canvasY };
         }
         var inset = 16;
         var maxX = rect.width - inset;
         var maxY = rect.height - inset;
-        var cssX = canvasX * rect.width / canvas.width;
-        var cssY = canvasY * rect.height / canvas.height;
+        var cssX = canvasX * rect.width / glCanvas.width;
+        var cssY = canvasY * rect.height / glCanvas.height;
         if (maxX < inset) cssX = rect.width * 0.5;
         else cssX = clamp(cssX, inset, maxX);
         if (maxY < inset) cssY = rect.height * 0.5;
         else cssY = clamp(cssY, inset, maxY);
         return {
-          x: cssX * canvas.width / rect.width,
-          y: cssY * canvas.height / rect.height
+          x: cssX * glCanvas.width / rect.width,
+          y: cssY * glCanvas.height / rect.height
         };
       }
 
       function reclampKeyboard() {
-        if (!layout) return;
+        if (!layout || destroyed) return;
         var held = clampToMark(keyX, keyY);
         keyX = held.x;
         keyY = held.y;
-        var keyboard = document.activeElement === frame && frame.matches(':focus-visible');
+        var keyboard = document.activeElement === frame && frame.matches(":focus-visible");
         if (keyboard && !pulsing) aim(keyX, keyY);
         if (reduced()) showMark();
       }
@@ -698,16 +1102,27 @@
           return;
         }
         var rect = frame.getBoundingClientRect();
-        if (!rect.width || !rect.height || !canvas.width || !canvas.height) return;
+        if (!rect.width || !rect.height || !glCanvas.width || !glCanvas.height) return;
         var held = clampToMark(tx, ty);
         mark.hidden = false;
-        mark.style.left = (held.x * rect.width / canvas.width) + 'px';
-        mark.style.top = (held.y * rect.height / canvas.height) + 'px';
+        mark.style.left = (held.x * rect.width / glCanvas.width) + "px";
+        mark.style.top = (held.y * rect.height / glCanvas.height) + "px";
       }
 
       function popCenter() {
         var box = layout.popBox;
         return { x: box.x + box.w * 0.5, y: box.y + box.h * 0.5 };
+      }
+
+      function cancelPulse() {
+        if (pulseRaf) {
+          window.cancelAnimationFrame(pulseRaf);
+          pulseRaf = 0;
+        }
+        if (!pulsing) return;
+        pulse += 1;
+        pulsing = false;
+        frame.classList.remove("is-pulsed");
       }
 
       function playPulse() {
@@ -718,81 +1133,91 @@
         var y = box.y + box.h * 0.5;
         var id = ++pulse;
         pulsing = true;
-        frame.classList.add('is-pulsed');
+        frame.classList.add("is-pulsed");
         if (reduced()) {
           var held = clampToMark(toX, y);
           keyX = held.x;
           keyY = held.y;
           aim(keyX, keyY);
           showMark();
-          say('已沿字母搅动并退去');
+          say(CONFIG.copy.pulseReduceText);
           pulsing = false;
+          frame.classList.remove("is-pulsed");
           return;
         }
         var t0 = performance.now();
-        var dur = 1100;
+        var dur = CONFIG.motion.pulseMs;
         function step(now) {
-          if (id !== pulse) return;
+          if (id !== pulse || destroyed) return;
           var t = Math.min(1, (now - t0) / dur);
           aim(fromX + (toX - fromX) * t, y);
           if (t < 1) {
-            window.requestAnimationFrame(step);
+            pulseRaf = window.requestAnimationFrame(step);
             return;
           }
+          pulseRaf = 0;
           nearTarget = 0;
-          window.setTimeout(function () {
+          later(function () {
             if (id !== pulse) return;
             pulsing = false;
-            frame.classList.remove('is-pulsed');
+            frame.classList.remove("is-pulsed");
             if (document.activeElement === frame) aim(keyX, keyY);
-          }, 420);
+          }, CONFIG.motion.pulseFadeMs);
         }
-        say('沿字母搅动一次');
-        window.requestAnimationFrame(step);
+        say(CONFIG.copy.pulseText);
+        pulseRaf = window.requestAnimationFrame(step);
       }
 
-      function cancelPulse() {
-        if (!pulsing) return;
-        pulse += 1;
-        pulsing = false;
-        frame.classList.remove('is-pulsed');
-      }
-
-      frame.addEventListener('pointermove', function (event) {
+      listen(frame, "pointermove", function (event) {
         cancelPulse();
         setPointer(event.clientX, event.clientY);
       });
-      frame.addEventListener('pointerdown', function (event) {
+      listen(frame, "pointerdown", function (event) {
         cancelPulse();
         setPointer(event.clientX, event.clientY);
       });
-      frame.addEventListener('pointerleave', function () {
+      listen(frame, "pointerup", function (event) {
+        if (event.pointerType !== "mouse") {
+          if (document.activeElement === frame && frame.matches(":focus-visible")) return;
+          nearTarget = 0;
+        }
+      });
+      listen(frame, "pointercancel", function () {
         if (pulsing) return;
-        if (document.activeElement === frame && frame.matches(':focus-visible')) return;
+        if (document.activeElement === frame && frame.matches(":focus-visible")) return;
         nearTarget = 0;
       });
-      frame.addEventListener('focus', function () {
+      listen(frame, "pointerleave", function () {
+        if (pulsing) return;
+        if (document.activeElement === frame && frame.matches(":focus-visible")) return;
+        nearTarget = 0;
+      });
+      listen(frame, "focus", function () {
         if (!layout) return;
-        if (!frame.matches(':focus-visible')) return;
+        if (!frame.matches(":focus-visible")) return;
         var center = popCenter();
         keyX = center.x;
         keyY = center.y;
         aim(keyX, keyY);
         showMark();
-        say(reduced() ? '聚焦，搅动位置已标出' : '聚焦，字母里的虹彩开始搅动');
+        say(reduced() ? CONFIG.copy.reducedFocusText : CONFIG.copy.focusText);
       });
-      frame.addEventListener('blur', function () {
+      listen(frame, "blur", function () {
         pulse += 1;
+        if (pulseRaf) {
+          window.cancelAnimationFrame(pulseRaf);
+          pulseRaf = 0;
+        }
         pulsing = false;
-        frame.classList.remove('is-pulsed');
+        frame.classList.remove("is-pulsed");
         nearTarget = 0;
         mark.hidden = true;
-        say('');
+        say("");
       });
-      frame.addEventListener('keydown', function (event) {
+      listen(frame, "keydown", function (event) {
         var key = event.key;
-        var arrows = key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown';
-        var pulseKey = key === 'Enter' || key === ' ' || key === 'Spacebar';
+        var arrows = key === "ArrowLeft" || key === "ArrowRight" || key === "ArrowUp" || key === "ArrowDown";
+        var pulseKey = key === "Enter" || key === " " || key === "Spacebar";
         if (!arrows && !pulseKey) return;
         event.preventDefault();
         if (!layout) return;
@@ -805,9 +1230,9 @@
         var box = layout.popBox;
         var step = Math.max(18, Math.min(box.w, box.h) * 0.12);
         var pad = Math.max(box.h, 72);
-        if (key === 'ArrowLeft') keyX -= step;
-        else if (key === 'ArrowRight') keyX += step;
-        else if (key === 'ArrowUp') keyY -= step;
+        if (key === "ArrowLeft") keyX -= step;
+        else if (key === "ArrowRight") keyX += step;
+        else if (key === "ArrowUp") keyY -= step;
         else keyY += step;
         keyX = clamp(keyX, box.x - pad, box.x + box.w + pad);
         keyY = clamp(keyY, box.y - pad, box.y + box.h + pad);
@@ -816,57 +1241,155 @@
         keyY = held.y;
         aim(keyX, keyY);
         showMark();
-        var name = key === 'ArrowLeft' ? '左' : key === 'ArrowRight' ? '右' : key === 'ArrowUp' ? '上' : '下';
-        say(reduced() ? '搅动中心：' + name : '搅动中心移向' + name);
+        var name = key === "ArrowLeft" ? "左" : key === "ArrowRight" ? "右" : key === "ArrowUp" ? "上" : "下";
+        var text = reduced() ? CONFIG.copy.arrowReduceText + name : CONFIG.copy.arrowText + name;
+        say(text);
       });
-      canvas.addEventListener('webglcontextlost', function (event) {
+      listen(glCanvas, "webglcontextlost", function (event) {
         event.preventDefault();
-        mode = '2d';
+        mode = "2d";
         showCpu(true);
         gl = null;
         if (reduced()) drawStill();
       });
-      canvas.addEventListener('webglcontextrestored', function () {
+      listen(glCanvas, "webglcontextrestored", function () {
         if (initGl()) {
-          mode = 'gl';
+          mode = "gl";
           showCpu(false);
           uploadMasks();
         } else {
-          mode = '2d';
+          mode = "2d";
           showCpu(true);
         }
         if (reduced()) drawStill();
       });
 
-      if (typeof reduceQuery.addEventListener === 'function') {
-        reduceQuery.addEventListener('change', function () {
-          pulse += 1;
-          pulsing = false;
-          frame.classList.remove('is-pulsed');
-          if (reduced()) {
-            nearTarget = 0;
-            stopStill();
-            if (document.activeElement === frame) {
-              showMark();
-              say('减少动态，虹彩停住。方向键移动标记。');
-            }
-            return;
+      var onMotionChange = function () {
+        if (destroyed) return;
+        pulse += 1;
+        if (pulseRaf) {
+          window.cancelAnimationFrame(pulseRaf);
+          pulseRaf = 0;
+        }
+        pulsing = false;
+        frame.classList.remove("is-pulsed");
+        clearTimers();
+        if (reduced()) {
+          nearTarget = 0;
+          near = 0;
+          stopStill();
+          if (document.activeElement === frame) {
+            showMark();
+            say(CONFIG.copy.focusReduceText);
+          } else {
+            mark.hidden = true;
+            status.hidden = true;
+            status.textContent = "";
+            live.textContent = "";
           }
-          mark.hidden = true;
-          status.hidden = true;
-          if (document.activeElement === frame) aim(keyX, keyY);
-          start();
-        });
+          return;
+        }
+        mark.hidden = true;
+        status.hidden = true;
+        status.textContent = "";
+        if (document.activeElement === frame) aim(keyX, keyY);
+        drawStill();
+        start();
+      };
+      if (reduceQuery) {
+        if (typeof reduceQuery.addEventListener === "function") {
+          reduceQuery.addEventListener("change", onMotionChange);
+          cleanupFns.push(function () { reduceQuery.removeEventListener("change", onMotionChange); });
+        } else if (typeof reduceQuery.addListener === "function") {
+          reduceQuery.addListener(onMotionChange);
+          cleanupFns.push(function () { reduceQuery.removeListener(onMotionChange); });
+        }
       }
 
+      var onResize = function () { resize(); };
+      if (typeof window.ResizeObserver === "function") {
+        try {
+          resizeObserver = new window.ResizeObserver(onResize);
+          resizeObserver.observe(root);
+        } catch (err) { resizeObserver = null; }
+      }
+      listen(window, "resize", onResize, { passive: true });
+
       buildNoise();
-      if (initGl()) mode = 'gl';
-      window.addEventListener('resize', resize);
-      if (typeof window.ResizeObserver === 'function') new window.ResizeObserver(resize).observe(document.body);
+      if (initGl()) mode = "gl";
+      applyConfig();
+      container.appendChild(root);
       resize();
       if (reduced()) drawStill();
       else start();
-    })();
+
+      var handle = {
+        destroy: function () {
+          if (destroyed) return;
+          destroyed = true;
+          stopLoop();
+          pulse += 1;
+          if (pulseRaf) {
+            window.cancelAnimationFrame(pulseRaf);
+            pulseRaf = 0;
+          }
+          clearTimers();
+          if (resizeObserver) {
+            try { resizeObserver.disconnect(); } catch (err) {}
+            resizeObserver = null;
+          }
+          for (var i = 0; i < cleanupFns.length; i++) {
+            try { cleanupFns[i](); } catch (err) {}
+          }
+          cleanupFns = [];
+          try {
+            if (gl && !gl.isContextLost()) {
+              var lose = gl.getExtension("WEBGL_lose_context");
+              if (lose) lose.loseContext();
+            }
+          } catch (err) {}
+          gl = null;
+          program = null;
+          if (root.parentNode) root.parentNode.removeChild(root);
+          if (instances.get(container) === handle) instances.delete(container);
+        },
+        update: function (nextConfig) {
+          if (destroyed) return;
+          CONFIG = mergeConfig(CONFIG, nextConfig);
+          applyConfig();
+          pointerSeen = false;
+          rebuild();
+          if (reduced()) drawStill();
+          else if (document.activeElement === frame) aim(keyX, keyY);
+        }
+      };
+      instances.set(container, handle);
+      return handle;
+    }
+
+    window.mountEffect = mountEffect;
+
+    function autoMount() {
+      var standalone = false;
+      try { standalone = document.documentElement.hasAttribute("data-pf-standalone"); } catch (err) { standalone = false; }
+      if (!standalone) return;
+      var host = document.querySelector(".pf-standalone-host");
+      if (!host) return;
+      var cfg = null;
+      try { cfg = window.EFFECT_CONFIG; } catch (err) { cfg = null; }
+      window.__pfInstance = mountEffect(host, isObj(cfg) ? cfg : undefined);
+    }
+
+    var standaloneDoc = false;
+    try { standaloneDoc = document.documentElement.hasAttribute("data-pf-standalone"); } catch (err) { standaloneDoc = false; }
+    if (standaloneDoc) {
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", autoMount, { once: true });
+      } else {
+        autoMount();
+      }
+    }
+  })();
   </script>
 </body>
 </html>

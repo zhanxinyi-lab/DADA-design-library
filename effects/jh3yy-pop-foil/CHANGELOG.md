@@ -1,5 +1,13 @@
 # 更新记录
 
+## 2.0.0 — 2026-12-23
+
+- 按原帖预览片逐帧复查并重做箔面：去掉旧版高频火焰噪点，改为平滑大幅彩虹镭射流光、光泽明暗、白热高光细纹与柔和彩色泛光，整体亮度与饱和度对齐原片；加入 2D 泛光贴图与确定性噪声。
+- 默认展示词与全部辅助文案改为 DADA / PANDA WORLD 游戏官网语境；所有文案、颜色、箔面参数、字体排版、动作节奏收口到 `CONFIG`，只通过 `textContent` / DOM API 写入，杜绝配置注入 `innerHTML`。
+- 接入统一组件契约：`window.mountEffect(container, config)` 返回 `{ destroy(), update() }`；独立页自动挂载，嵌入页不触碰宿主 `html`/`body`/`#app`，CSS 选择器全部限定在 `.pf-root` / `html[data-pf-standalone]` 前缀内；重复挂载先清理旧实例，destroy 清理 rAF、定时器、监听、ResizeObserver、matchMedia、WebGL 上下文与自建 DOM。
+- 指针与触摸坐标按容器矩形映射，实测无偏移无 Y 镜像；`touch-action: pan-y` 保留自然纵滚；键盘监听仅限组件按钮内部，不劫持宿主空格/回车/滚动。
+- 窄屏自适应与 `prefers-reduced-motion` 双向切换修正；稳态单帧渲染耗时远低于 8ms；刷新 1280×720 `snapshot.webp` 与说明文档。
+
 ## 1.0.3 — 2026-11-28
 
 - 减少动态时，回车或空格的结束位置、方向键累加后的位置，都把白色圆标收进画面内，连描边离边缘约 5px。窗口改变大小后再收一次。
