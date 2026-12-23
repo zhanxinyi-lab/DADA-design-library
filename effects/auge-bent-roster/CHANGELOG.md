@@ -1,5 +1,13 @@
 # 更新记录
 
+## 1.1.2 — 2026-12-23
+
+- 修复复审 H2 触摸拖动松手被清空：touchend 改为按 changedTouches 落点调用 releaseAtPoint，落在名单项上保持该项，只有真正落在名单/卡片空白或外部才收回；touchcancel 才按取消规则收回；touch 监听在 Pointer Events 接管时不再重复选择。
+- 修复复审 H3 鼠标离开卡片后 localPull 扭曲残留：pointerleave 时归零 pull 并立即重绘一次，不启动 rAF；H1 空闲 rAF 为 0 的结论保持。
+- 底边弧度对齐原帖实测：宽屏垂直透视系数收到 0.05，顶边近平直、底边约 1–2px 轻弧，bbox 高度比约 0.365、中心 x≈0.50。
+- 独立页 `update({title})` 同步 `document.title`（`syncDocumentTitle` 仅自动挂载实例启用，多实例页面不受影响）。
+- 补充对应复测数据与证据。
+
 ## 1.1.1 — 2026-12-23
 
 - 修复空闲 rAF 永不停：无选中项时不再按指针位置维持 pull 动画，离名单直接收敛到静止态，指针在卡内空白不再触发循环。

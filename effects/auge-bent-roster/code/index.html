@@ -229,6 +229,7 @@
   function mountEffect(el, opts) {
     if (!el || el.nodeType !== 1) throw new Error("mountEffect(el, opts): el must be an element");
     var globalCfg = (typeof window !== "undefined" && window.EFFECT_CONFIG && typeof window.EFFECT_CONFIG === "object") ? window.EFFECT_CONFIG : {};
+    var syncDocumentTitle = !!(opts && opts.syncDocumentTitle);
     var config = mergeConfig(mergeConfig(DEFAULTS, globalCfg), opts || {});
 
     var destroyed = false;
@@ -279,7 +280,7 @@
     var dragging = false;
     var dragId = null;
     var dragType = "";
-    var touchStartX = 0, touchStartY = 0;
+    var pointerSelecting = false;
     var looping = false;
     var rafId = 0;
     var lastTick = 0;
@@ -308,6 +309,7 @@
       rosterEl.setAttribute("aria-label", config.ariaLabel);
       card.setAttribute("aria-label", config.ariaLabel);
       card.setAttribute("role", "group");
+      if (syncDocumentTitle && typeof document !== "undefined") document.title = config.title;
     }
 
     function paintAt(drawFn) {
@@ -494,7 +496,7 @@
 
     function planeRect() {
       if (narrow) return { cx: cssW * 0.5, cy: cssH * 0.22, w: cssW * 0.86, h: cssH * 0.24 };
-      return { cx: cssW * 0.50, cy: cssH * 0.4714, w: cssW * 0.40, h: cssH * 0.3427 };
+      return { cx: cssW * 0.50, cy: cssH * 0.4890, w: cssW * 0.40, h: cssH * 0.3631 };
     }
 
     function nameAnchor() { return cssH * 0.46; }
@@ -512,7 +514,7 @@
       var baseY = topY + v * rect.h * sy;
       var lp = localPull(baseX, baseY);
       // 顶边锚定近直；透视放大只向下展开，形成底边弧线与中心透视
-      var persp = 1 + z * (0.55 + lp * 0.45);
+      var persp = 1 + z * (0.05 + lp * 0.35);
       var x = rect.cx + (Math.sin(theta) / half) * rect.w * 0.5 * sx * (1 + lp * 0.12);
       var y = topY + v * rect.h * sy * persp;
       return [x, y, 0.42 - z * 0.4 - lp * 0.08, warp(u, Math.min(sx, sy)), warp(v, sy)];
@@ -1098,6 +1100,7 @@
       dragType = e.pointerType || "mouse";
       dragId = e.pointerId != null ? e.pointerId : null;
       dragging = true;
+      pointerSelecting = true;
       hoverGate.on = false;
       var i = buttonIndexFromTarget(e.target);
       if (i < 0) i = buttonAtPoint(e.clientX, e.clientY);
@@ -1123,6 +1126,7 @@
       if (e && dragId != null && e.pointerId != null && e.pointerId !== dragId) return;
       var type = (e && e.pointerType) || dragType;
       dragging = false;
+      pointerSelecting = false;
       dragId = null;
       dragType = "";
       hoverGate.on = false;
@@ -1138,6 +1142,11 @@
       if (destroyed) return;
       pointer.inside = false;
       hoverGate.on = false;
+      if (!reduce && active >= 0) {
+        // 指针离开卡片：立即收纳 localPull 并重绘一次，避免扭曲残留；不启动 rAF
+        pull = 0;
+        draw();
+      }
     }
 
     function onRosterPointerOut(e) {
@@ -1148,32 +1157,39 @@
       clearActive();
     }
 
+    // Pointer Events 已接管当前手势时，touch 事件只作降级兜底，避免重复选择
     function onTouchStart(e) {
-      if (destroyed || !e.touches || !e.touches.length) return;
+      if (destroyed || dragging || pointerSelecting) return;
+      if (!e.touches || !e.touches.length) return;
       var t = e.touches[0];
-      touchStartX = t.clientX;
-      touchStartY = t.clientY;
       selectAtPoint(t.clientX, t.clientY);
     }
 
     function onTouchMove(e) {
-      if (destroyed || reduce) return;
+      if (destroyed || reduce || dragging || pointerSelecting) return;
       if (!e.touches || !e.touches.length) return;
       var t = e.touches[0];
       selectAtPoint(t.clientX, t.clientY);
     }
 
     function onTouchEnd(e) {
-      if (destroyed) return;
+      if (destroyed || dragging || pointerSelecting) return;
       if (e.touches && e.touches.length) return;
       if (e.changedTouches && e.changedTouches.length) {
         var t = e.changedTouches[0];
-        var dx = t.clientX - touchStartX;
-        var dy = t.clientY - touchStartY;
-        // 滑动页面滚动的触摸：松手视为滚动，不保留选中
-        if (dx * dx + dy * dy > 144) clearActive();
-        else releaseAtPoint(t.clientX, t.clientY);
+        // 松手落在名单项上保持该项；真正落在名单/卡片空白或外部才收回
+        releaseAtPoint(t.clientX, t.clientY);
       }
+    }
+
+    function onTouchCancel(e) {
+      if (destroyed) return;
+      if (e.touches && e.touches.length) return;
+      dragging = false;
+      pointerSelecting = false;
+      dragId = null;
+      dragType = "";
+      clearActive();
     }
 
     function onClick(e) {
@@ -1276,12 +1292,12 @@
       listen(rosterEl, "touchstart", onTouchStart, { passive: true });
       listen(rosterEl, "touchmove", onTouchMove, { passive: true });
       listen(rosterEl, "touchend", onTouchEnd, { passive: true });
-      listen(rosterEl, "touchcancel", onTouchEnd, { passive: true });
+      listen(rosterEl, "touchcancel", onTouchCancel, { passive: true });
       listen(window, "pointermove", onWindowPointerMove);
       listen(window, "pointerup", onPointerUp);
       listen(window, "pointercancel", onPointerCancel);
       listen(window, "resize", onResize);
-      listen(window, "blur", function () { dragging = false; hoverGate.on = false; });
+      listen(window, "blur", function () { dragging = false; pointerSelecting = false; hoverGate.on = false; });
       if (motion.addEventListener) listen(motion, "change", onMotionHandler);
       else if (motion.addListener) {
         motion.addListener(onMotionHandler);
@@ -1364,6 +1380,7 @@
       pointer.inside = false;
       hoverGate.on = false;
       dragging = false;
+      pointerSelecting = false;
       syncButtons();
       select(0);
       if (reduce) { snapState(); step(0); draw(); }
@@ -1398,9 +1415,10 @@
     var host = document.querySelector("[data-effect-auto]");
     if (!host) return;
     var cfg = window.EFFECT_CONFIG && typeof window.EFFECT_CONFIG === "object" ? window.EFFECT_CONFIG : {};
-    var inst = mountEffect(host, cfg);
-    var cfgOut = inst.getConfig();
-    document.title = cfgOut.title;
+    var merged = {};
+    for (var k in cfg) if (Object.prototype.hasOwnProperty.call(cfg, k)) merged[k] = cfg[k];
+    merged.syncDocumentTitle = true;
+    var inst = mountEffect(host, merged);
     window.__effectInstance = inst;
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", autoMount, { once: true });
