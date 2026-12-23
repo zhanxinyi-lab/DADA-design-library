@@ -79,13 +79,13 @@ DADA · 熊猫家园游戏官网活动页彩蛋「预约报名 / 分享后折纸
 
 Playwright 无头 Chromium（系统 Chrome）1280×720，通过 `mountEffect` + `replay()` 连续测量 rAF 内绘制耗时（本地 QA 证据 `perf.json`）：
 
-- 帧数：277；绘制 avg 1.13ms / p95 1.70ms / max 2.30ms（要求 max ≤8ms）
+- 前次测量帧数：277；绘制 avg 1.13ms / p95 1.70ms / max 2.30ms（要求 max ≤8ms）
 - 动画结束与空闲后 `rafActive=false`，idle rAF=0
 - 外链 0、console/pageerror 0
 
 ## 自动化验证摘要
 
-本地 QA 自动化共 58 项全部通过，覆盖：mount/destroy 幂等、重复 mount、旧 handle 不影响新实例、双容器独立、宿主 `#app` 与 `html/body` 未污染、CSS 前缀作用域、宿主键盘/纵向滚动不被劫持、360/390/430 独立与嵌入无溢出、触摸点击与拖拽阈值、`?at` 阶段与嵌入态忽略 `at`、CONFIG 合法/非法回退与 XSS payload、`DEFAULT_CONFIG` 不可重写、独立根标记与 title 恢复、ResizeObserver 重绘与 disconnect、无 `innerHTML`、无 filter/shadow、reduce 运行期双向同步、外链 0、console/pageerror 0。证据（原始帧、拼图、3× 局部对比图、截图、`automation_results.json`、`perf.json`、报告）保存在仓库根本地 QA 证据目录，不随 PR 提交。
+本地 QA 自动化覆盖以下场景：mount/destroy 幂等、重复 mount、旧 handle 不影响新实例、双容器独立、宿主 `#app` 与 `html/body` 未污染、逐条检查 CSS 根前缀、挂载前后宿主同名元素的样式和尺寸不变、宿主键盘/纵向滚动不被劫持、360/390/430 独立与嵌入无溢出、触摸点击与拖拽阈值、`?at` 阶段与嵌入态忽略 `at`、CONFIG 合法/非法回退与 XSS payload、`DEFAULT_CONFIG` 不可重写、独立根标记与 title 恢复、ResizeObserver 重绘与 disconnect、无 `innerHTML`、无 filter/shadow、reduce 运行期双向同步、外链 0、console/pageerror 0。证据（原始帧、拼图、3× 局部对比图、截图、`automation_results.json`、`perf.json`、报告）保存在仓库根本地 QA 证据目录，不随 PR 提交。
 
 ## 更新记录
 
