@@ -64,13 +64,13 @@ var LiquidGlass = (function (exports) {
   function scopeSelector(sel) {
     var s = String(sel || '').trim();
     if (!s) return s;
-    if (s.indexOf('.lg-root') === 0) return s;
+    if (/^\.lg-root(?=$|[\s>+~.:\[\]#-])/.test(s)) return s;
     s = s.replace(/^html(?=\[|\b)/i, '.lg-root');
     s = s.replace(/^body(?=\[|\b|\.)/i, '.lg-root');
     s = s.replace(/^:root\b/, '.lg-root');
     s = s.replace(/^\.dark(?=[\s>+~.:\[]|$)/, '.lg-root.dark');
     s = s.replace(/^\[data-theme(=?[^\]]*)?\](?=[\s>+~.:\[]|$)/, '.lg-root$&');
-    if (s.indexOf('.lg-root') !== 0) {
+    if (!/^\.lg-root(?=$|[\s>+~.:\[\]#-])/.test(s)) {
       if (s === '*') s = '.lg-root *';
       else s = '.lg-root ' + s;
     }
@@ -147,7 +147,7 @@ var LiquidGlass = (function (exports) {
     return 'css:' + (el.textContent || '').slice(0, 96);
   }
   function lgAppendStyle(el) {
-    if (!el || el.tagName !== 'STYLE') { if (document.head) lgAppendStyle(el); return el; }
+    if (!el || el.tagName !== 'STYLE') return el;
     var key = el.dataset.lgKey || __lgStyleKey(el);
     if (__lgStyleKeys.has(key)) return __lgStyleKeys.get(key);
     var text = el.textContent || '';
@@ -156,7 +156,7 @@ var LiquidGlass = (function (exports) {
     el.dataset.lgKey = key;
     __lgStyles.add(el);
     __lgStyleKeys.set(key, el);
-    (document.head || document.documentElement).appendChild(el);
+    if (document.head) document.head.appendChild(el);
     return el;
   }
   function lgReleaseStyles() {
@@ -164,12 +164,56 @@ var LiquidGlass = (function (exports) {
     __lgStyles.clear();
     __lgStyleKeys.clear();
   }
-  function lgRootEl() {
-    return document.querySelector('.lg-root') || document.documentElement;
+  var __lgRoots = new Set();
+  function lgRootOf(el) {
+    if (!el || !el.closest) return null;
+    if (el.classList && el.classList.contains('lg-root')) return el;
+    return el.closest('.lg-root');
   }
-  function lgPortalHost(el) {
-    if (el && el.closest) { var r = el.closest('.lg-root'); if (r) return r; }
-    return document.querySelector('.lg-root') || document.documentElement;
+  function lgRootEl(el) { return lgRootOf(el); }
+  function lgEventRoot(el) { return lgRootOf(el) || (el && el.addEventListener ? el : null); }
+  function lgPortalHost(el, fallback) {
+    var r = lgRootOf(el);
+    if (r) return r;
+    r = lgRootOf(fallback);
+    if (r) return r;
+    if (fallback && fallback.classList && fallback.classList.contains('lg-root')) return fallback;
+    return null;
+  }
+  function registerRoot(root) {
+    if (!root || !root.classList || !root.classList.contains('lg-root')) return;
+    if (__lgRoots.has(root)) return;
+    __lgRoots.add(root);
+    try { if (engine && !engine.destroyed && engine.attachRoot) engine.attachRoot(root); } catch (e) {}
+    try { if (runtimeInst && runtimeInst.attachRoot) runtimeInst.attachRoot(root); } catch (e) {}
+  }
+  function unregisterRoot(root) {
+    if (!root || !__lgRoots.has(root)) return;
+    __lgRoots.delete(root);
+    try { if (engine && !engine.destroyed && engine.detachRoot) engine.detachRoot(root); } catch (e) {}
+    try { if (runtimeInst && runtimeInst.detachRoot) runtimeInst.detachRoot(root); } catch (e) {}
+  }
+  function lgOnlyRoot() {
+    return __lgRoots.size === 1 ? __lgRoots.values().next().value : null;
+  }
+  function lgBindContextEvent(canvas, type, fn) {
+    if (!canvas) return function () {};
+    var store = canvas.__lgCtxEvents || (canvas.__lgCtxEvents = { lost: [], restored: [], installed: false });
+    var list = type === 'webglcontextrestored' ? store.restored : store.lost;
+    list.push(fn);
+    if (!store.installed) {
+      store.installed = true;
+      canvas.onwebglcontextlost = function (e) {
+        for (var i = 0; i < store.lost.length; i++) { try { store.lost[i](e); } catch (err) {} }
+      };
+      canvas.onwebglcontextrestored = function (e) {
+        for (var i = 0; i < store.restored.length; i++) { try { store.restored[i](e); } catch (err) {} }
+      };
+    }
+    return function () {
+      var i = list.indexOf(fn);
+      if (i >= 0) list.splice(i, 1);
+    };
   }
   function lgSafeSvg(markup) {
     if (typeof markup !== 'string') return null;
@@ -772,7 +816,7 @@ var LiquidGlass = (function (exports) {
           if (isVisibleColor$1(c))
               return c;
       }
-      var __r = lgRootEl(); return (__r.getAttribute && __r.getAttribute('data-theme') === 'dark') ? 'black' : 'white';
+      var __r = lgRootOf(el) || lgOnlyRoot(); return (__r && __r.getAttribute && __r.getAttribute('data-theme') === 'dark') ? 'black' : 'white';
   }
   /** The lens is designed 120 units tall; every optic below is in those units. */
   const DESIGN_HEIGHT$1 = 120;
@@ -1971,7 +2015,7 @@ void main() {
       // or a hover asks for the same few again and again, and asking touches the DOM.
       const ABSOLUTE = /^(?:#[0-9a-f]{3,8}|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^()]*\)|black|white|transparent)$/i;
       const resolved = new Map();
-      const resolveColor = (css) => {
+      const resolveColor = (css, host) => {
           if (!probe)
               return [1, 1, 1, 1];
           const fixed = ABSOLUTE.test(css) && !/currentcolor/i.test(css);
@@ -1980,8 +2024,11 @@ void main() {
               return [known[0], known[1], known[2], known[3]];
           const span = document.createElement('span');
           span.style.color = css;
-          // Measured inside the component root, never on host <body>.
-          lgPortalHost(null).appendChild(span);
+          // Measured inside the owning component root, never on host <body> or documentElement.
+          const hostEl = (host && host.closest) ? host : (host && host.nodeType === 1 ? host : null);
+          const hostRoot = lgRootOf(hostEl) || (hostEl && hostEl.isConnected ? hostEl : null) || lgOnlyRoot();
+          if (!hostRoot) return [1, 1, 1, 1];
+          hostRoot.appendChild(span);
           const computed = getComputedStyle(span).color;
           span.remove();
           probe.clearRect(0, 0, 1, 1);
@@ -3131,7 +3178,7 @@ void main() {
           if (any)
               wake();
       };
-      __on(lgRootEl(), 'scroll', (e) => {
+      const rootScrollHandler = (e) => {
           const box = e.target instanceof Element ? e.target : null;
           if (!box || !mirrored.size)
               return;
@@ -3153,7 +3200,8 @@ void main() {
           scrolling.at = e.timeStamp;
           if (!scrolling.timer)
               scrolling.timer = window.setTimeout(rested, AROUND_REST);
-      }, { passive: true, capture: true });
+      };
+
       __on(window, 'pointermove', (e) => {
           if (e.pointerType !== 'mouse')
               return;
@@ -3163,11 +3211,11 @@ void main() {
           pointer.moved = true;
           wake();
       }, { passive: true });
-      __on(lgRootEl(), 'pointerleave', () => {
+      const rootPointerLeave = () => {
           pointer.active = false;
           pointer.moved = true;
           wake();
-      });
+      };
       // Pull (PULL): a press holds the innermost glass under it that asks to be pulled, and it is
       // followed over the whole window until it lets go.
       __on(window, 'pointerdown', (e) => {
@@ -3331,13 +3379,11 @@ void main() {
           }
           wake();
       };
-      __on(lgRootEl(), 'keydown', flashKey, true);
-      __on(lgRootEl(), 'keyup', flashKey, true);
-      __on(lgRootEl(), 'focusout', () => {
+      const flashFocusOut = () => {
           for (const f of flashes.values())
               f.key = false;
           wake();
-      }, true);
+      };
       // Space or Enter on the focused control lights the middle of its glass while the key is down.
       const key = (e) => {
           if (e.key !== ' ' && e.key !== 'Enter')
@@ -3356,23 +3402,43 @@ void main() {
           }
           wake();
       };
-      __on(lgRootEl(), 'keydown', key, true);
-      __on(lgRootEl(), 'keyup', key, true);
-      __on(lgRootEl(), 'focusout', () => {
+      const lightFocusOut = () => {
           for (const s of lights.values())
               s.key = false;
           wake();
-      }, true);
-      // Theme switches on any component root (class="dark", data-theme, color-scheme) re-read every colour.
-      (function () {
+      };
+      // Per-root bindings: listeners/observers follow each registered .lg-root and detach with it.
+      const rootBindings = new Map();
+      function attachRoot(root) {
+          if (!root || rootBindings.has(root)) return;
+          const offs = [];
+          const on = (target, type, fn, opts) => {
+              target.addEventListener(type, fn, opts);
+              offs.push(() => target.removeEventListener(type, fn, opts));
+          };
+          on(root, 'scroll', rootScrollHandler, { passive: true, capture: true });
+          on(root, 'pointerleave', rootPointerLeave);
+          on(root, 'keydown', flashKey, true);
+          on(root, 'keyup', flashKey, true);
+          on(root, 'focusout', flashFocusOut, true);
+          on(root, 'keydown', key, true);
+          on(root, 'keyup', key, true);
+          on(root, 'focusout', lightFocusOut, true);
           const obs = new MutationObserver(invalidateAll);
-          document.querySelectorAll('.lg-root').forEach(function (r) { obs.observe(r, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] }); });
-          __cleanups.push(function () { obs.disconnect(); });
-      })();
+          obs.observe(root, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
+          offs.push(() => obs.disconnect());
+          rootBindings.set(root, offs);
+      }
+      function detachRoot(root) {
+          const offs = rootBindings.get(root);
+          if (!offs) return;
+          for (const off of offs) { try { off(); } catch (e) {} }
+          rootBindings.delete(root);
+      }
       (() => { const mq = window.matchMedia('(prefers-color-scheme: dark)'); mq.addEventListener('change', invalidateAll); __cleanups.push(() => mq.removeEventListener('change', invalidateAll)); })();
       // A radial bend scales with the viewport.
       __on(window, 'resize', invalidateAll, { passive: true });
-      __on(glCanvas, 'webglcontextlost', () => {
+      __cleanups.push(lgBindContextEvent(glCanvas, 'webglcontextlost', () => {
           dead = true;
           for (const v of views) {
               v.lost();
@@ -3390,7 +3456,7 @@ void main() {
           pulls.clear();
           startCoast();
           engine = undefined;
-      });
+      }));
       const out = {
           isActive: () => raf !== 0,
           add: (v) => {
@@ -3456,12 +3522,15 @@ void main() {
           resolveColor,
           gl,
           glCanvas,
+          attachRoot,
+          detachRoot,
       };
       // PORT: full teardown — views, listeners, observers, the frame loop and every GPU object.
       out.teardown = () => {
           cancelAnimationFrame(raf);
           raf = 0;
           dead = true;
+          for (const r of [...rootBindings.keys()]) detachRoot(r);
           for (const v of [...views]) { try { out.remove(v); } catch {} }
           for (const off of __cleanups) off();
           try { gl.deleteTexture(blank.back); gl.deleteTexture(blank.front); } catch {}
@@ -3480,6 +3549,7 @@ void main() {
       };
       out.__cleanups = __cleanups;
       Object.defineProperty(out, 'destroyed', { get: () => dead });
+      for (const r of __lgRoots) attachRoot(r);
       return out;
   }
   let engine;
@@ -3503,7 +3573,7 @@ void main() {
       engine = undefined;
       try { if (running && running.end) running.end(); } catch {}
       running = null;
-      try { band = undefined; field = undefined; wave = undefined; playing = false; } catch {}
+      try { if (fieldCleanup) fieldCleanup(); if (bandLostOff) { bandLostOff(); bandLostOff = null; } band = undefined; field = undefined; wave = undefined; playing = false; } catch {}
   }
 
   const glassTokens = {
@@ -3954,18 +4024,18 @@ void main() {
       };
       // A lost context takes the program and every texture with it. When it comes back they are
       // made again and every view is drawn again; until then the canvases keep their last picture.
-      __on(glCanvas, 'webglcontextlost', (e) => {
+      __cleanups.push(lgBindContextEvent(glCanvas, 'webglcontextlost', (e) => {
           e.preventDefault();
           alive = false;
-      });
-      __on(glCanvas, 'webglcontextrestored', () => {
+      }));
+      __cleanups.push(lgBindContextEvent(glCanvas, 'webglcontextrestored', () => {
           for (const v of views) {
               v.bgTex = v.fgTex = null;
               v.dirty = true;
           }
           alive = setUp();
           wake();
-      });
+      }));
       const io = new IntersectionObserver((entries) => {
           for (const entry of entries) {
               for (const v of views) {
@@ -3983,11 +4053,33 @@ void main() {
           views.forEach((v) => (v.dirty = true));
           wake();
       };
-      (function () {
+      const runtimeRoots = new Map();
+      function attachRoot(root) {
+          if (!root || runtimeRoots.has(root)) return;
+          const offs = [];
+          const on = (target, type, fn, opts) => {
+              target.addEventListener(type, fn, opts);
+              offs.push(() => target.removeEventListener(type, fn, opts));
+          };
+          const onScroll = () => { pointer.moved = true; wake(); };
+          const onLeave = () => { pointer.active = false; pointer.moved = true; wake(); };
+          const onFocusOut = () => { for (const v of views) v.light.key = false; wake(); };
+          on(root, 'scroll', onScroll, { passive: true, capture: true });
+          on(root, 'pointerleave', onLeave);
+          on(root, 'keydown', key, true);
+          on(root, 'keyup', key, true);
+          on(root, 'focusout', onFocusOut, true);
           const obs = new MutationObserver(themeChanged);
-          document.querySelectorAll('.lg-root').forEach(function (r) { obs.observe(r, { attributes: true, attributeFilter: ['class', 'data-theme'] }); });
-          __cleanups.push(function () { obs.disconnect(); });
-      })();
+          obs.observe(root, { attributes: true, attributeFilter: ['class', 'data-theme'] });
+          offs.push(() => obs.disconnect());
+          runtimeRoots.set(root, offs);
+      }
+      function detachRoot(root) {
+          const offs = runtimeRoots.get(root);
+          if (!offs) return;
+          for (const off of offs) { try { off(); } catch (e) {} }
+          runtimeRoots.delete(root);
+      }
       function resizeLayers(v, spec) {
           const dpr = Math.min(window.devicePixelRatio || 1, 2);
           const devW = Math.max(2, Math.round(spec.width * dpr));
@@ -4014,16 +4106,7 @@ void main() {
           pointer.moved = true;
           wake();
       }, { passive: true });
-      // Scrolling moves the controls under a still cursor.
-      __on(lgRootEl(), 'scroll', () => {
-          pointer.moved = true;
-          wake();
-      }, { passive: true, capture: true });
-      __on(lgRootEl(), 'pointerleave', () => {
-          pointer.active = false;
-          pointer.moved = true;
-          wake();
-      });
+      // Root scroll/pointerleave bindings are attached per registered .lg-root.
       // A control answers a press by writing to the refs its `step` reads, and tells no one:
       // any press or release on the page starts the loop, which stops again if nothing moved.
       for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'pointerout']) {
@@ -4073,13 +4156,7 @@ void main() {
           }
           wake();
       };
-      __on(lgRootEl(), 'keydown', key, true);
-      __on(lgRootEl(), 'keyup', key, true);
-      __on(lgRootEl(), 'focusout', () => {
-          for (const v of views)
-              v.light.key = false;
-          wake();
-      }, true);
+      // Root key/focusout bindings are attached per registered .lg-root.
       /** Works out and advances a view's pointer light. `changed`: it must be drawn again; `moving`: it still changes. */
       function pointerLight(v, spec, dt, still) {
           const l = v.light;
@@ -4322,9 +4399,12 @@ void main() {
       wake();
       return {
           isActive: () => raf !== 0,
+          attachRoot,
+          detachRoot,
           teardown() {
               cancelAnimationFrame(raf);
               raf = 0;
+              for (const r of [...runtimeRoots.keys()]) detachRoot(r);
               for (const off of __cleanups) off();
               io.disconnect();
           },
@@ -4375,25 +4455,33 @@ void main() {
   }
   let runtime = null;
   let runtimeInst = null;
+  let runtimeGen = 0;
   /** Lazily creates the shared renderer (client only). */
   function getGlassRuntime() {
       if (!runtime) {
+          const gen = ++runtimeGen;
           runtimeInst = null;
-          runtime = createRuntime().then((rt) => { runtimeInst = rt; return rt; });
+          runtime = createRuntime().then((rt) => {
+              if (gen !== runtimeGen) {
+                  try { rt?.teardown?.(); } catch (e) {}
+                  throw new Error('stale glass runtime');
+              }
+              runtimeInst = rt;
+              for (const r of __lgRoots) { try { rt.attachRoot && rt.attachRoot(r); } catch (e) {} }
+              return rt;
+          });
       }
       return runtime;
   }
 
   /** PORT: tear the control runtime down; next getGlassRuntime() creates a fresh one. */
   function resetGlassRuntime() {
-      if (runtimeInst) {
-          try { runtimeInst.teardown?.(); } catch {}
-          runtimeInst = null;
-          runtime = null;
-      } else if (runtime) {
-          const r = runtime;
-          runtime = null;
-          r.then((rt) => rt?.teardown?.()).catch(() => {});
+      runtimeGen++;
+      const inst = runtimeInst;
+      runtimeInst = null;
+      runtime = null;
+      if (inst) {
+          try { inst.teardown?.(); } catch (e) {}
       }
   }
   /** Whether the shared liquid-glass renderers still have a frame scheduled. */
@@ -5507,7 +5595,7 @@ ${TEMPO_CSS}
 @media (prefers-reduced-motion:reduce){[data-glass-marquee],[data-glass-draw]{animation:none}[data-glass-in],[data-glass-letter]{animation:glass-fade .15s ease-out both}[data-glass-spin]{animation:glass-breathe 1.6s ease-in-out infinite}}
 `;
 
-  function injectGlassStyles(root = document.head) {
+  function injectGlassStyles() {
     const el = document.createElement('style');
     el.dataset.liquidGlass = '';
     el.textContent = GLASS_CSS;
@@ -5783,23 +5871,23 @@ ${TEMPO_CSS}
           budRise = lone === 'above' ? Math.max(0, -h / 2 - (buds[0].y - buds[0].r)) : 0;
           budSide = lone !== 'beside' ? 0 : buds[0].x < 0 ? -Math.max(0, -w / 2 - (buds[0].x - buds[0].r)) : Math.max(0, buds[0].x + buds[0].r - w / 2);
           if (hasDroplet !== had) engine.wake();
-          const s = engine.resolveColor(surfaceColorOf(host.parentElement));
+          const s = engine.resolveColor(surfaceColorOf(host.parentElement), host);
           surface = [s[0], s[1], s[2]];
           if (clear) {
             const o = tuneRef.optics;
             const luminance = 0.2126 * surface[0] + 0.7152 * surface[1] + 0.0722 * surface[2];
             const custom = o?.tintColor || getComputedStyle(host).getPropertyValue('--glass-tint').trim() || (luminance > 0.5 ? '' : (o?.dark?.tintColor ?? ''));
-            const t = custom ? engine.resolveColor(custom) : null;
+            const t = custom ? engine.resolveColor(custom, host) : null;
             const tc = t ? [t[0], t[1], t[2]] : luminance > 0.5 ? [1, 1, 1] : [0, 0, 0];
             const tone = 0.2126 * tc[0] + 0.7152 * tc[1] + 0.0722 * tc[2] > 0.5 ? 'light' : 'dark';
             if (host.dataset.glassTone !== tone) host.dataset.glassTone = tone;
             darkGlass = tone === 'dark';
             color = [tc, tc];
             const line = darkGlass ? { ...o, ...o?.dark } : o;
-            const bc = line?.borderColor && (line.borderAlpha ?? 0) > 0 ? engine.resolveColor(line.borderColor) : null;
+            const bc = line?.borderColor && (line.borderAlpha ?? 0) > 0 ? engine.resolveColor(line.borderColor, host) : null;
             border = bc ? [[bc[0], bc[1], bc[2]], [bc[0], bc[1], bc[2]]] : null;
             borderAlpha = bc ? clamp$2((line?.borderAlpha ?? 0) * bc[3]) : 1;
-            const oc = (line?.outlineAlpha ?? 0) > 0 ? engine.resolveColor(line?.outlineColor || '#000000') : null;
+            const oc = (line?.outlineAlpha ?? 0) > 0 ? engine.resolveColor(line?.outlineColor || '#000000', host) : null;
             outline = oc ? { color: [oc[0], oc[1], oc[2]], alpha: clamp$2((line?.outlineAlpha ?? 0) * oc[3]) } : null;
             colorT = 1;
             sampled = true;
@@ -5809,9 +5897,9 @@ ${TEMPO_CSS}
             host.style.transition = 'none';
             if (had2) delete host.dataset.glassReady;
             const st = getComputedStyle(host);
-            const fill = engine.resolveColor(st.backgroundColor);
+            const fill = engine.resolveColor(st.backgroundColor, host);
             const bw = st.borderTopStyle === 'solid' ? parseFloat(st.borderTopWidth) || 0 : 0;
-            const bc = engine.resolveColor(st.borderTopColor);
+            const bc = engine.resolveColor(st.borderTopColor, host);
             const cannot = st.backgroundImage !== 'none' || (st.borderTopStyle !== 'solid' && st.borderTopStyle !== 'none');
             if (had2) {
               host.dataset.glassReady = '';
@@ -6195,7 +6283,7 @@ ${TEMPO_CSS}
       view.repaint = true;
       engine.wake();
     };
-    const __scrollRoot = lgRootEl();
+    const __scrollRoot = lgRootOf(host);
     if (clear && __scrollRoot) __scrollRoot.addEventListener('scroll', onScroll, { passive: true, capture: true });
     engine.add(view);
 
@@ -7179,7 +7267,7 @@ ${[...RIDE, '--glass-list-lit'].map((name) => `@property ${name}{syntax:'*';inhe
       const readColours = () => {
           if (!host || !engine)
               return;
-          const s = engine.resolveColor(surfaceColorOf(host.parentElement));
+          const s = engine.resolveColor(surfaceColorOf(host.parentElement), host);
           surface = [s[0], s[1], s[2]];
           let light = 0.2126 * s[0] + 0.7152 * s[1] + 0.0722 * s[2] > 0.5;
           tint = light ? [1, 1, 1] : [0, 0, 0];
@@ -7193,7 +7281,7 @@ ${[...RIDE, '--glass-list-lit'].map((name) => `@property ${name}{syntax:'*';inhe
               const had = 'glassReady' in host.dataset;
               if (had)
                   delete host.dataset.glassReady;
-              const fill = engine.resolveColor(getComputedStyle(host).backgroundColor);
+              const fill = engine.resolveColor(getComputedStyle(host).backgroundColor, host);
               if (had)
                   host.dataset.glassReady = '';
               if (fill[3] > 0.02) {
@@ -7615,7 +7703,7 @@ ${[...RIDE, '--glass-list-lit'].map((name) => `@property ${name}{syntax:'*';inhe
           const onPointer = () => {
               byKey = false;
           };
-          const __pr = lgRootEl();
+          const __pr = lgRootOf(el) || el;
           __pr.addEventListener('keydown', onKey, { capture: true });
           __pr.addEventListener('pointerdown', onPointer, { capture: true });
           el.addEventListener('pointerdown', onGate, { capture: true });
@@ -7983,7 +8071,7 @@ ${[...RIDE, '--glass-list-lit'].map((name) => `@property ${name}{syntax:'*';inhe
         if (dead) view.dispose();
         else handle = view;
       })
-      .catch((error) => console.warn('Liquid glass renderer unavailable', error));
+      .catch(() => { /* WebGL2 unavailable: expected CSS fallback path, stay silent */ });
     return {
       invalidate: () => handle?.invalidate(),
       stats: () => handle?.stats() ?? { renders: 0, ms: 0 },
@@ -8343,6 +8431,7 @@ void main() {
       return hi;
   }
   let field;
+  let fieldCleanup = null;
   /** The one field of the page: its canvas, its context and its program, made on the first gather. `null`: no WebGL2. */
   function fieldOf() {
       if (field !== undefined)
@@ -8399,10 +8488,29 @@ void main() {
       canvas.setAttribute('data-glass-gather', '');
       canvas.style.cssText = 'position:fixed;z-index:2147482999;pointer-events:none;margin:0';
       // A context the GPU took back draws nothing, and gets no second try.
-      glCanvas.addEventListener('webglcontextlost', () => {
+      const onFieldLost = () => {
           running?.end();
           field = null;
-      });
+      };
+      const offFieldLost = lgBindContextEvent(glCanvas, 'webglcontextlost', onFieldLost);
+      if (fieldCleanup) { try { fieldCleanup(); } catch (e) {} }
+      fieldCleanup = () => {
+          offFieldLost();
+          if (running && running.end) { try { running.end(); } catch (e) {} }
+          running = null;
+          try {
+              if (field) {
+                  if (field.tex) gl.deleteTexture(field.tex);
+                  if (field.program) gl.deleteProgram(field.program);
+                  if (field.vao) gl.deleteVertexArray(field.vao);
+                  field.canvas.remove();
+              }
+          } catch (e) {}
+          field = null;
+          fieldCleanup = null;
+      };
+      const engForCleanup = getGlassEngine();
+      if (engForCleanup && engForCleanup.__cleanups) engForCleanup.__cleanups.push(() => { if (fieldCleanup) fieldCleanup(); });
       field = { canvas, out, gl, glCanvas, program, vao, at, tex: null, tw: 0, th: 0, picture, ctx };
       return field;
   }
@@ -8423,6 +8531,8 @@ void main() {
       if (!engine || !f)
           return null;
       const { canvas, out, gl, glCanvas, program, vao, at, picture, ctx } = f;
+      const hostRoot = lgRootOf(options.root) || lgRootOf(options.keep) || lgRootOf(document.activeElement) || lgOnlyRoot();
+      if (!hostRoot) return null;
       const span = Math.max(120, options.span ?? GATHER.span);
       const reach = span * GATHER.reach;
       // The field: as far as the page is moved, and no further than the viewport.
@@ -8639,7 +8749,7 @@ void main() {
           return true;
       };
       // The picture is of the page where it was: a scroll or a new size ends it.
-      const __gr = lgRootEl();
+      const __gr = hostRoot;
       __gr.addEventListener('scroll', scrolled, { capture: true, passive: true });
       addEventListener('resize', end);
       beginPass();
@@ -8647,7 +8757,7 @@ void main() {
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       endPass();
-      lgPortalHost(null).appendChild(canvas);
+      hostRoot.appendChild(canvas);
       release = engine.drive(step);
       return { end, canvas };
   }
@@ -10431,6 +10541,7 @@ void main() {
   gl_FragColor = dusked(vec4(col * bodyA + emit, min(bodyA + (fresnel * 0.4 + spec * 0.9) * high, 1.0)) * clear);
 }`;
   let band;
+  let bandLostOff = null;
   /** The one band of the site: its canvas, its context and its program, made on the first sweep. `null`: no WebGL. */
   function bandOf() {
       if (band !== undefined)
@@ -10483,7 +10594,7 @@ void main() {
       canvas.setAttribute('data-sweep-band', '');
       canvas.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483000;pointer-events:none;margin:0';
       // A context the GPU took back is made again on the next sweep.
-      glCanvas.addEventListener('webglcontextlost', () => {
+      bandLostOff = lgBindContextEvent(glCanvas, 'webglcontextlost', () => {
           canvas.remove();
           band = undefined;
       });
@@ -10624,6 +10735,7 @@ void main() {
       };
       const { canvas, renderer, pictures } = w;
       const root = document.documentElement;
+      const hostRoot = lgRootOf(keep) || lgRootOf(under) || lgRootOf(document.activeElement) || lgOnlyRoot();
       const W = innerWidth;
       const H = innerHeight;
       // (A lean that a scroll ended on the way has left the page: the sweep starts one of its own, flat.)
@@ -10682,8 +10794,8 @@ void main() {
       const skip = (el) => el.hasAttribute('data-glass-skip') || el === keep;
       const take = (which, slot) => {
           const picture = pictures[which];
-          if (!picture.isConnected)
-              lgPortalHost(root).appendChild(picture);
+          if (!picture.isConnected && hostRoot)
+              hostRoot.appendChild(picture);
           if (picture.width !== PW || picture.height !== PH) {
               picture.width = PW;
               picture.height = PH;
@@ -10796,7 +10908,7 @@ void main() {
           // The page under the lean is about to be another page: its picture stays as it is.
           lean?.still();
           take(0, 'content');
-          lgPortalHost(null).appendChild(canvas);
+          if (hostRoot) hostRoot.appendChild(canvas);
           unname(unnamed);
           root.setAttribute('data-sweep', '');
           // What a ring comes out from under is a layer of its own, over the wave.
@@ -11082,6 +11194,7 @@ void main() {
           pressed.inert = true;
       const { canvas, out, gl, glCanvas, program, vao, at } = b;
       const root = document.documentElement;
+      const hostRoot = lgRootOf(keep) || lgRootOf(under) || lgRootOf(document.activeElement) || lgOnlyRoot();
       const W = innerWidth;
       const H = innerHeight;
       const dpr = Math.min(2, devicePixelRatio || 1);
@@ -11225,8 +11338,7 @@ void main() {
       gl.clear(gl.COLOR_BUFFER_BIT);
       copyOut();
       endPass();
-      const __host = lgPortalHost(under);
-      if (__host) __host.appendChild(canvas);
+      if (hostRoot) hostRoot.appendChild(canvas);
       /**
        * The page goes all the way in while it waits (`hold` is no less than `strike`: glimm's
        * `anticipate`). Nothing is left for a blow, so the ring softens and the band comes up to its
@@ -11991,12 +12103,12 @@ void main() {
     const measure = () => {
       w = host.offsetWidth;
       h = host.offsetHeight;
-      const s = engine.resolveColor(surfaceColorOf(host.parentElement));
+      const s = engine.resolveColor(surfaceColorOf(host.parentElement), host);
       surface = [s[0], s[1], s[2]];
       const had = 'glassReady' in host.dataset;
       if (had) delete host.dataset.glassReady;
       const st = getComputedStyle(host);
-      const p = engine.resolveColor(st.backgroundColor);
+      const p = engine.resolveColor(st.backgroundColor, host);
       if (had) host.dataset.glassReady = '';
       paint = rgbCss([p[0], p[1], p[2]]);
       ink = st.color;
@@ -13569,7 +13681,7 @@ void main() {
       return 0.2126 * r + 0.7152 * g + 0.0722 * b
     };
     const reads = (css) => {
-      const c = engine.resolveColor(css);
+      const c = engine.resolveColor(css, root);
       const a = luminance([0, 1, 2].map((i) => lerp$1(track[i], c[i], c[3])));
       const b = luminance(track);
       return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
@@ -13794,11 +13906,11 @@ void main() {
       const a = root.getBoundingClientRect();
       const b = el.getBoundingClientRect();
       if (b.width < 2 || b.height < 2) return null
-      const c = engine.resolveColor(getComputedStyle(hl).backgroundColor);
+      const c = engine.resolveColor(getComputedStyle(hl).backgroundColor, root);
       color = [c[0], c[1], c[2]];
-      const s = engine.resolveColor(surfaceColorOf(root.parentElement));
+      const s = engine.resolveColor(surfaceColorOf(root.parentElement), root);
       surface = [s[0], s[1], s[2]];
-      const t = engine.resolveColor(getComputedStyle(root).backgroundColor);
+      const t = engine.resolveColor(getComputedStyle(root).backgroundColor, root);
       track = [lerp$1(s[0], t[0], t[3]), lerp$1(s[1], t[1], t[3]), lerp$1(s[2], t[2], t[3])];
       const st = getComputedStyle(el);
       if (!active) selectedColor = st.color;
@@ -14817,6 +14929,7 @@ void main() {
             if (state.disabled) return
             if ((e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown' || e.key === 'ArrowUp') && !openState) {
               e.preventDefault();
+              e.stopPropagation();
               show();
               if (e.key === 'ArrowUp') {
                 for (let i = state.options.length - 1; i >= 0; i--) {
@@ -14827,7 +14940,7 @@ void main() {
           },
         ],
       ]),
-      listenAll(lgRootEl(), [
+      listenAll(lgEventRoot(el), [
         [
           'keydown',
           (e) => {
@@ -15518,7 +15631,7 @@ void main() {
       shimmer = true,
       icon,
       size = 'md',
-      fillColor = '#3291FF',
+      fillColor = '#145a99',
       fillInk = '#ffffff',
       fill = true,
       mirror = false,
@@ -15541,7 +15654,7 @@ void main() {
     root.setAttribute('data-glass-host', '');
     root.setAttribute('data-state', 'idle');
     if (disabled) root.setAttribute('data-disabled', '');
-    root.style.cssText += `;position:relative;isolation:isolate;display:block;width:100%;cursor:grab;touch-action:pan-y;-webkit-tap-highlight-color:transparent;border-radius:9999px;font-weight:500;white-space:nowrap;color:#525252;outline:none;user-select:none;height:${s.hostH}px;font-size:${s.fontSize}px;`;
+    root.style.cssText += `;position:relative;isolation:isolate;display:block;width:100%;cursor:grab;touch-action:pan-y;-webkit-tap-highlight-color:transparent;border-radius:9999px;font-weight:500;white-space:nowrap;color:var(--glass-slide-label,#3a4641);outline:none;user-select:none;height:${s.hostH}px;font-size:${s.fontSize}px;`;
     if (disabled) root.style.opacity = '0.4';
 
     const canvas = document.createElement('canvas');
@@ -15562,7 +15675,7 @@ void main() {
     track.setAttribute('aria-hidden', 'true');
     const bed = el('span', 'bed', `position:absolute;left:0;right:0;top:-8px;bottom:-8px;border-radius:9999px;background:var(--glass-bed,rgba(0,0,0,.06));clip-path:${REST};`);
     const done = el('span', 'done', `position:absolute;inset:0;border-radius:9999px;opacity:0;background:${fillColor};color:${fillInk};`);
-    const status = el('span', 'status', 'position:absolute;top:0;right:100%;display:flex;height:100%;align-items:center;padding-right:12px;color:#171717;opacity:0;');
+    const status = el('span', 'status', 'position:absolute;top:0;right:100%;display:flex;height:100%;align-items:center;padding-right:12px;color:var(--glass-slide-label,#3a4641);opacity:0;');
     const statusText = el('span', null, '');
     status.appendChild(statusText);
     track.appendChild(bed);
@@ -15585,7 +15698,7 @@ void main() {
         const rel = document.createElement('span');
         rel.style.position = 'relative';
         const dim = document.createElement('span');
-        dim.style.color = '#a3a3a3';
+        dim.style.color = 'var(--glass-slide-label, #3a4641)';
         dim.textContent = text;
         rel.appendChild(dim);
         const band = document.createElement('span');
@@ -15784,11 +15897,11 @@ void main() {
       copy.style.width = `${W - h}px`;
       if (arrived && input === 'none') x.x = tail.x = travel;
       if (engine) {
-        const c = engine.resolveColor(getComputedStyle(disc).backgroundColor);
+        const c = engine.resolveColor(getComputedStyle(disc).backgroundColor, root);
         color = [c[0], c[1], c[2]];
-        const f = engine.resolveColor(getComputedStyle(done).backgroundColor);
+        const f = engine.resolveColor(getComputedStyle(done).backgroundColor, root);
         fillCol = [f[0], f[1], f[2]];
-        const page = engine.resolveColor(surfaceColorOf(root.parentElement));
+        const page = engine.resolveColor(surfaceColorOf(root.parentElement), root);
         surface = [page[0], page[1], page[2]];
       }
     };
@@ -16290,11 +16403,13 @@ void main() {
     });
     ro.observe(root);
     document.fonts?.addEventListener('loadingdone', forgetLit);
-    const nudge = setInterval(() => {
-      if (nudged || !hint || !usable() || input !== 'none' || !view.visible || reduced.matches || document.hidden) return
+    const nudge = hint ? setInterval(() => {
+      if (nudged || !usable() || input !== 'none' || !view.visible || reduced.matches || document.hidden) return
+      nudged = true;
+      clearInterval(nudge);
       x.v = 8 * d;
       wake();
-    }, HINT_EVERY);
+    }, HINT_EVERY) : 0;
     measure();
     write();
     engine?.add(view);
@@ -16308,7 +16423,7 @@ void main() {
         alive = false;
         engine?.remove(view);
         cancelAnimationFrame(raf);
-        clearInterval(nudge);
+        if (nudge) clearInterval(nudge);
         bands.forEach((one) => one.cancel());
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         io.disconnect();
@@ -16522,8 +16637,9 @@ void main() {
 
     // custom placeholder overlay (flowing when too long)
     const phWrap = document.createElement('span');
+    phWrap.className = 'glass-search-placeholder';
     phWrap.setAttribute('aria-hidden', 'true');
-    phWrap.style.cssText = 'pointer-events:none;position:absolute;inset:0;display:flex;align-items:center;overflow:hidden;white-space:pre;opacity:.5;';
+    phWrap.style.cssText = 'pointer-events:none;position:absolute;inset:0;display:flex;align-items:center;overflow:hidden;white-space:pre;opacity:1;color:var(--glass-ctl-sub,#4f5b56);';
     const phSizer = document.createElement('span');
     phSizer.style.cssText = 'visibility:hidden;position:absolute;';
     phSizer.textContent = placeholder;
@@ -17335,15 +17451,17 @@ void main() {
             if (state.disabled || openState) return
             if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
               e.preventDefault();
+              e.stopPropagation();
               show(false);
             } else if (e.key === 'ArrowUp') {
               e.preventDefault();
+              e.stopPropagation();
               show(true);
             }
           },
         ],
       ]),
-      listenAll(lgRootEl(), [
+      listenAll(lgEventRoot(el), [
         [
           'keydown',
           (e) => {
@@ -18787,12 +18905,13 @@ void main() {
             if (state.disabled || openState) return
             if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
               e.preventDefault();
+              e.stopPropagation();
               show();
             }
           },
         ],
       ]),
-      listenAll(lgRootEl(), [
+      listenAll(lgEventRoot(el), [
         [
           'keydown',
           (e) => {
@@ -19012,6 +19131,8 @@ void main() {
 
     layer.appendChild(backdrop);
     layer.appendChild(pane);
+    const __dialogRoot = lgPortalHost(el);
+    if (__dialogRoot) __dialogRoot.appendChild(layer);
 
     const offs = [];
     let openState = false;
@@ -19134,7 +19255,7 @@ void main() {
       cancelPane?.();
       cancelBackdrop?.();
       lastFocus = document.activeElement;
-      if (!layer.isConnected) lgPortalHost(el).appendChild(layer);
+      if (!layer.isConnected) { const __dlRoot = lgPortalHost(el); if (__dlRoot) __dlRoot.appendChild(layer); }
       if (!card) {
         const glass = { ...PANE, ...state.optics, dark: { ...PANE_DARK, ...(state.optics?.borderColor ? { borderColor: state.optics.borderColor } : null), ...(state.optics?.borderAlpha !== undefined ? { borderAlpha: state.optics.borderAlpha } : null), ...state.optics?.dark } };
         card = createGlassCard(pane, { tint: state.tint, blur: state.blur, optics: glass });
@@ -19190,7 +19311,7 @@ void main() {
     }
 
     offs.push(
-      listenAll(lgPortalHost(el), [
+      listenAll(lgPortalHost(el) || trigger || el, [
         [
           'keydown',
           (e) => {
@@ -19983,8 +20104,8 @@ o=c;}`;
       stale = true;
       again();
     };
-    glCanvas.addEventListener('webglcontextlost', gone);
-    glCanvas.addEventListener('webglcontextrestored', back);
+    const offGone = lgBindContextEvent(glCanvas, 'webglcontextlost', gone);
+    const offBack = lgBindContextEvent(glCanvas, 'webglcontextrestored', back);
 
     const paint = (items, slides) => {
       if (dead || gl.isContextLost() || !made) return false
@@ -20102,8 +20223,8 @@ o=c;}`;
       remove() {
         show(false);
         dead = true;
-        glCanvas.removeEventListener('webglcontextlost', gone);
-        glCanvas.removeEventListener('webglcontextrestored', back);
+        offGone();
+        offBack();
         try {
           gl.deleteTexture(made.texture);
           gl.deleteBuffer(made.buffer);
@@ -22280,15 +22401,17 @@ o=c;}`;
             if (state.disabled || openState) return
             if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
               e.preventDefault();
+              e.stopPropagation();
               show(false);
             } else if (e.key === 'ArrowUp') {
               e.preventDefault();
+              e.stopPropagation();
               show(true);
             }
           },
         ],
       ]),
-      listenAll(lgRootEl(), [
+      listenAll(lgEventRoot(el), [
         [
           'keydown',
           (e) => {
@@ -22615,6 +22738,40 @@ o=c;}`;
     let items = []; // { id, def, el, layer, height, leaving, timer, remaining, startedAt, index }
     let listed = false;
     let head = null;
+    let rootEl = lgRootOf(props.host) || lgRootOf(props.root) || lgRootOf(region);
+    let escapeBound = false;
+    let headOffs = [];
+    function bindEscape() {
+      if (escapeBound || !rootEl) return;
+      escapeBound = true;
+      offs.push(listen(rootEl, 'keydown', (e) => {
+        if (e.key === 'Escape' && items.length) {
+          if (listed) {
+            listed = false;
+            layout();
+          } else {
+            const newest = items.find((i) => !i.leaving);
+            if (newest) dismissItem(newest);
+          }
+        }
+      }));
+    }
+    function cleanupItem(item) {
+      if (!item) return;
+      if (item.offs) {
+        for (const off of item.offs) { try { off(); } catch (e) {} }
+        item.offs.length = 0;
+      }
+      clearTimeout(item.timer);
+      clearTimeout(item.gatherTimer);
+      clearTimeout(item.leaveTimer);
+      clearTimeout(item.arriveTimer);
+      if (item.raf1) cancelAnimationFrame(item.raf1);
+      if (item.raf2) cancelAnimationFrame(item.raf2);
+      item.raf1 = item.raf2 = 0;
+      if (item.layer) { try { item.layer.destroy(); } catch (e) {} }
+      if (item.el && item.el.parentNode) item.el.parentNode.removeChild(item.el);
+    }
 
     const queue = { ownQueue: !!props.ownQueue };
     queues.add(queue);
@@ -22698,6 +22855,7 @@ o=c;}`;
           b.setAttribute('aria-label', label);
           { var __iv = lgSafeSvg(icon); if (__iv) b.appendChild(__iv); var __sp = document.createElement('span'); __sp.textContent = label; b.appendChild(__sp); }
           b.addEventListener('click', onPress);
+          headOffs.push(() => b.removeEventListener('click', onPress));
           return b
         };
         if (!state.expanded) {
@@ -22724,6 +22882,8 @@ o=c;}`;
         head.appendChild(row);
         region.appendChild(head);
       } else if (!want && head) {
+        for (const off of headOffs) { try { off(); } catch (e) {} }
+        headOffs = [];
         head.remove();
         head = null;
       }
@@ -22769,8 +22929,18 @@ o=c;}`;
         index: 0,
         leaving: false,
         timer: 0,
+        gatherTimer: 0,
+        leaveTimer: 0,
+        arriveTimer: 0,
+        raf1: 0,
+        raf2: 0,
         remaining: def.duration ?? (def.type === 'loading' ? Infinity : state.duration),
         startedAt: 0,
+        offs: [],
+      };
+      const onItem = (target, type, fn, opts) => {
+        target.addEventListener(type, fn, opts);
+        item.offs.push(() => target.removeEventListener(type, fn, opts));
       };
       const el = document.createElement('div');
       item.el = el;
@@ -22829,7 +22999,7 @@ o=c;}`;
         c.dataset.kind = 'cancel';
         c.className = 'glass-toast-btn';
         c.textContent = def.cancel.label ?? '关闭';
-        c.addEventListener('click', async () => {
+        onItem(c, 'click', async () => {
           await def.cancel.onCancel?.();
           dismissItem(item);
         });
@@ -22842,7 +23012,7 @@ o=c;}`;
         a.dataset.kind = 'action';
         a.className = 'glass-toast-btn';
         a.textContent = def.action.label ?? '好';
-        a.addEventListener('click', async () => {
+        onItem(a, 'click', async () => {
           const result = def.action.onAction?.();
           if (result instanceof Promise) {
             a.dataset.pending = '';
@@ -22865,7 +23035,7 @@ o=c;}`;
       corner.className = 'glass-toast-corner';
       corner.setAttribute('aria-label', '关闭');
       lgSetContent(corner, '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>');
-      corner.addEventListener('click', () => dismissItem(item));
+      onItem(corner, 'click', () => dismissItem(item));
       el.appendChild(corner);
 
       // timers: pause while hovered or the region is hovered/focused
@@ -22887,18 +23057,18 @@ o=c;}`;
       };
       const pauseAll = () => items.forEach((i) => i.pause());
       const resumeAll = () => items.forEach((i) => i.resume());
-      el.addEventListener('pointerenter', pauseAll);
-      el.addEventListener('pointerleave', resumeAll);
-      el.addEventListener('focusin', pauseAll);
-      el.addEventListener('focusout', resumeAll);
+      onItem(el, 'pointerenter', pauseAll);
+      onItem(el, 'pointerleave', resumeAll);
+      onItem(el, 'focusin', pauseAll);
+      onItem(el, 'focusout', resumeAll);
 
       // the swipe: drag to the side (or away from the screen's edge) past 60 px, or fling it
       let swipe = null;
-      el.addEventListener('pointerdown', (e) => {
+      onItem(el, 'pointerdown', (e) => {
         if (e.target.closest('button, a, input, textarea, select')) return
         swipe = { x: e.clientX, y: e.clientY, dx: 0, dy: 0, active: false, id: e.pointerId };
       });
-      el.addEventListener('pointermove', (e) => {
+      onItem(el, 'pointermove', (e) => {
         if (!swipe || e.pointerId !== swipe.id) return
         swipe.dx = e.clientX - swipe.x;
         swipe.dy = e.clientY - swipe.y;
@@ -22929,8 +23099,8 @@ o=c;}`;
           dismissItem(item, dir);
         } else item.resume();
       };
-      el.addEventListener('pointerup', endSwipe);
-      el.addEventListener('pointercancel', endSwipe);
+      onItem(el, 'pointerup', endSwipe);
+      onItem(el, 'pointercancel', endSwipe);
       return item
     }
 
@@ -22954,9 +23124,9 @@ o=c;}`;
       el.setAttribute('data-ending-style', '');
       el.setAttribute('inert', '');
       layout();
-      setTimeout(() => {
-        item.layer.destroy();
-        el.remove();
+      item.leaveTimer = setTimeout(() => {
+        item.leaveTimer = 0;
+        cleanupItem(item);
         items = items.filter((x) => x !== item);
         hosts.delete(el);
         layout();
@@ -22979,7 +23149,7 @@ o=c;}`;
         const height = el.offsetHeight;
         const behind = Math.max(0, items.filter((i) => !i.leaving).length - 1);
         const y = state.side === 'top' ? box.top + height / 2 : region.hasAttribute('data-listed') ? box.top + HEAD + height / 2 : box.bottom - behind * 10 - height / 2;
-        gatherPage({ x: box.left + box.width / 2, y }, { skip: (node) => node === region, haze: ARRIVE.haze });
+        gatherPage({ x: box.left + box.width / 2, y }, { root: lgRootOf(region) || rootEl, skip: (node) => node === region, haze: ARRIVE.haze });
       }, LEAD);
       item.gatherTimer = begin;
       const wait = met ? LEAD + Math.round(GATHER.in * ARRIVE.wait) : 0;
@@ -22992,8 +23162,14 @@ o=c;}`;
       el.style.setProperty('--glass-toast-leave-scale', String(LEAVE.scale));
       // starting style for one frame, then let the transitions run
       el.setAttribute('data-starting-style', '');
-      requestAnimationFrame(() => requestAnimationFrame(() => el.removeAttribute('data-starting-style')));
-      setTimeout(() => el.removeAttribute('data-arriving'), wait + spring.time * 1000 + 50);
+      item.raf1 = requestAnimationFrame(() => {
+        item.raf1 = 0;
+        item.raf2 = requestAnimationFrame(() => {
+          item.raf2 = 0;
+          el.removeAttribute('data-starting-style');
+        });
+      });
+      item.arriveTimer = setTimeout(() => { item.arriveTimer = 0; el.removeAttribute('data-arriving'); }, wait + spring.time * 1000 + 50);
 
       moved(el);
       layout();
@@ -23023,19 +23199,8 @@ o=c;}`;
           layout();
         }
       }),
-      listen(lgRootEl(), 'keydown', (e) => {
-        if (e.key === 'Escape' && items.length) {
-          // Escape folds the list, or takes the newest toast away
-          if (listed) {
-            listed = false;
-            layout();
-          } else {
-            const newest = items.find((i) => !i.leaving);
-            if (newest) dismissItem(newest);
-          }
-        }
-      }),
     );
+    bindEscape();
 
     function listen(target, type, fn, opts) {
       target.addEventListener(type, fn, opts);
@@ -23051,13 +23216,28 @@ o=c;}`;
       },
     });
 
+    const makeLocalToast = (type, title, options = {}) => addItem({ type: type ?? options.type ?? 'default', title, ...options });
+    const localToast = Object.assign(
+      (title, options) => makeLocalToast(undefined, title, options),
+      {
+        success: (title, options) => makeLocalToast('success', title, options),
+        info: (title, options) => makeLocalToast('info', title, options),
+        warning: (title, options) => makeLocalToast('warning', title, options),
+        error: (title, options) => makeLocalToast('error', title, options),
+        loading: (title, options) => makeLocalToast('loading', title, options),
+        dismiss(id) { queue.dismiss(id); },
+      },
+    );
     const api = {
       el: region,
-      toast,
+      toast: localToast,
       add: addItem,
       dismiss: queue.dismiss,
-      mount(parent = document.body) {
+      mount(parent) {
+        if (!parent) return;
         parent.appendChild(region);
+        rootEl = lgRootOf(parent) || lgRootOf(region) || rootEl;
+        bindEscape();
         layout();
       },
       update(next = {}) {
@@ -23069,14 +23249,19 @@ o=c;}`;
       },
       destroy() {
         offs.forEach((f) => f());
+        offs.length = 0;
+        escapeBound = false;
         queues.delete(queue);
         followState.release?.();
-        for (const item of items) {
-          clearTimeout(item.timer);
-          clearTimeout(item.gatherTimer);
-          item.layer.destroy();
-        }
+        followState.release = null;
+        for (const item of [...items]) cleanupItem(item);
         items = [];
+        if (head) {
+          for (const off of headOffs) { try { off(); } catch (e) {} }
+          headOffs = [];
+          head.remove();
+          head = null;
+        }
         region.remove();
       },
       // test introspection
@@ -23150,6 +23335,10 @@ o=c;}`;
   exports.releaseStyles = lgReleaseStyles;
   exports.scopeCss = scopeCss;
   exports.lgPortalHost = lgPortalHost;
+  exports.lgRootOf = lgRootOf;
+  exports.lgRootEl = lgRootEl;
+  exports.registerRoot = registerRoot;
+  exports.unregisterRoot = unregisterRoot;
 
   return exports;
 
@@ -23573,6 +23762,49 @@ o=c;}`;
   .lg-root *,.lg-root *::before,.lg-root *::after{animation:none!important;transition:none!important}
 }
 `;
+
+  var CONTRAST_CSS = `
+.lg-root{--glass-ctl-sub:#4f5b56;--glass-ctl-text:#16211d}
+.lg-root[data-theme=dark]{--glass-ctl-sub:#b8c4bf;--glass-ctl-text:#ffffff}
+.lg-root .glass-switch-root,.lg-root .glass-checkbox-root,.lg-root .glass-slider-root,.lg-root .glass-date-reel,.lg-root [data-glass-host][role=slider][aria-valuemax]{--glass-ctl-sub:#4f5b56;--glass-ctl-text:#16211d}
+.lg-root[data-theme=dark] .glass-switch-root,.lg-root[data-theme=dark] .glass-checkbox-root,.lg-root[data-theme=dark] .glass-slider-root,.lg-root[data-theme=dark] .glass-date-reel,.lg-root[data-theme=dark] [data-glass-host][role=slider][aria-valuemax]{--glass-ctl-sub:#b8c4bf;--glass-ctl-text:#ffffff}
+.lg-root .glass-tab{color:#4f5b56}
+.lg-root .glass-tab:hover{color:#16211d}
+.lg-root[data-theme=dark] .glass-tab{color:#c2cfc9}
+.lg-root[data-theme=dark] .glass-tab:hover{color:#ffffff}
+.lg-root[data-glass-traveling] .glass-tab[aria-checked=true]{color:#4f5b56}
+.lg-root[data-theme=dark] [data-glass-traveling] .glass-tab[aria-checked=true]{color:#c2cfc9}
+.lg-root .glass-select-value[data-placeholder]{opacity:1;color:var(--glass-ctl-sub)}
+.lg-root [data-glass-input] input::placeholder{color:#4f5b56;opacity:1}
+.lg-root[data-theme=dark] [data-glass-input] input::placeholder{color:#b8c4bf;opacity:1}
+.lg-root [data-comp="friend-search"] [data-glass-host]{color:#16211d!important}
+.lg-root:not([data-theme=dark]) [data-comp="friend-search"] [data-glass-host]:not([data-glass-ready]){background:rgba(255,255,255,.8)!important;color:#16211d!important;border-color:rgba(8,40,30,.15)!important}
+.lg-root[data-theme=dark] [data-comp="friend-search"] [data-glass-host]:not([data-glass-ready]){background:rgba(15,42,35,.82)!important;color:#f4f7f3!important;border-color:rgba(255,255,255,.22)!important}
+.lg-root[data-theme=dark] [data-comp="friend-search"] [data-glass-host]{color:#f4f7f3!important}
+.lg-root [data-comp="slide-to-confirm"]{--glass-slide-label:#3a4641}
+.lg-root[data-theme=dark] [data-comp="slide-to-confirm"]{--glass-slide-label:#eef5f1}
+.lg-root [data-glass-slide="done"]{background-color:#145a99!important;color:#ffffff!important}
+.lg-root .glass-dialog-action[data-variant=solid],.lg-root .glass-dialog-pane[data-glass-tone=dark] .glass-dialog-action[data-variant=solid],.lg-root.dark .glass-dialog-action[data-variant=solid]{background:#0b5cad;color:#ffffff}
+.lg-root .glass-dropdown-item[data-destructive],.lg-root .glass-menu-item[data-destructive]{color:#b91c1c}
+.lg-root[data-theme=dark] .glass-dropdown-item[data-destructive],.lg-root[data-theme=dark] .glass-menu-item[data-destructive],.lg-root.dark .glass-dropdown-item[data-destructive],.lg-root.dark .glass-menu-item[data-destructive]{color:#ffb4ab}
+.lg-root .brand .logo{background:var(--lg-accent);color:#06140f}
+.lg-root .carousel-slide{background-color:#1f5a4a;color:#f4f7f3}
+.lg-root [data-glass-carousel-item]:not([data-active])>[data-glass-carousel-face]{opacity:1!important}
+.lg-root .carousel-slide .slide-title,.lg-root .carousel-slide .slide-body{color:#f4f7f3}
+.lg-root .glass-btn[data-material=tinted][data-glass-ready],.lg-root .glass-btn-group[data-material=tinted][data-glass-ready]{background-color:rgba(255,255,255,.86)!important;color:#171717!important}
+.lg-root .glass-btn[data-material=tinted]:not([data-glass-ready]),.lg-root .glass-btn-group[data-material=tinted]:not([data-glass-ready]){background-color:rgba(15,42,35,.78);border:1px solid rgba(255,255,255,.24);color:#f4f7f3;backdrop-filter:blur(12px) saturate(1.5);-webkit-backdrop-filter:blur(12px) saturate(1.5);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.lg-root[data-theme=light] .glass-btn[data-material=tinted]:not([data-glass-ready]),.lg-root[data-theme=light] .glass-btn-group[data-material=tinted]:not([data-glass-ready]){background-color:rgba(255,255,255,.78);border-color:rgba(8,40,30,.18);color:#16211d}
+.lg-root .glass-btn[data-material=clear]:not([data-glass-ready]){color:#16211d}
+.lg-root[data-theme=dark] .glass-btn[data-material=clear]:not([data-glass-ready]){color:#f4f7f3}
+`;
+  function applyContrastCss() {
+    var st = document.createElement('style');
+    st.dataset.lgContrast = '';
+    st.textContent = CONTRAST_CSS;
+    var helper = LG.appendStyle || LG.__appendStyle;
+    if (helper) helper(st);
+  }
+
   var pageCssApplied = false;
   function applyPageCss() {
     if (pageCssApplied) return;
@@ -23617,9 +23849,20 @@ o=c;}`;
     brand.appendChild(el('span', '', copy.brand));
     nav.appendChild(brand);
     var links = el('div', 'nav-links');
+    function safeHref(v) {
+      if (typeof v !== 'string') return '#';
+      var t = v.trim();
+      if (!t) return '#';
+      if (/^#[A-Za-z0-9_\-.:]*$/.test(t)) return t;
+      if (/^(?:javascript|data|vbscript|file|blob):/i.test(t)) return '#';
+      if (/^[a-z][a-z0-9+.-]*:/i.test(t)) return '#';
+      if (/^\/\//.test(t)) return '#';
+      if (/[\s<>"']/.test(t)) return '#';
+      return t;
+    }
     copy.nav.links.forEach(function (l) {
       var a = el('a', '', l.label);
-      a.setAttribute('href', l.href);
+      a.setAttribute('href', safeHref(l.href));
       links.appendChild(a);
     });
     nav.appendChild(links);
@@ -23776,6 +24019,7 @@ o=c;}`;
       return push(LG.createGlassSlideToConfirm(host, {
         label: copy.hero.slideLabel,
         doneLabel: copy.hero.slideDone,
+        hint: false,
         onConfirm: function () { return new Promise(function (r) { setTimeout(r, 900); }); }
       }));
     });
@@ -23921,7 +24165,7 @@ o=c;}`;
     });
     mount('news-toast', function (host) {
       if (!LG.createGlassToaster) return;
-      var toaster = LG.createGlassToaster({ side: 'top', align: 'end' });
+      var toaster = LG.createGlassToaster({ side: 'top', align: 'end', host: host });
       host.appendChild(toaster.el);
       var b = el('button', '', sec.news.toastButton);
       host.appendChild(b);
@@ -23974,6 +24218,7 @@ o=c;}`;
     var root = el('div');
     root.className = 'lg-root' + (standalone ? ' lg-root--standalone' : '');
     container.appendChild(root);
+    if (LG.registerRoot) LG.registerRoot(root);
     var cfg = resolveConfig(extra);
     var state = { destroyed: false, instances: [], mountedAt: Date.now(), updatedAt: Date.now(), theme: cfg.theme, webgl: false, reducedMotion: false, rafActive: false };
 
@@ -24000,10 +24245,11 @@ o=c;}`;
         }
       });
       applyThemeAndPalette();
+      applyContrastCss();
       try {
         var eng = LG.getGlassEngine && LG.getGlassEngine();
         state.webgl = !!eng;
-        if (eng && eng.resolveColor) { eng.resolveColor('#000000'); eng.resolveColor('#ffffff'); }
+        if (eng && eng.resolveColor) { eng.resolveColor('#000000', root); eng.resolveColor('#ffffff', root); }
       } catch (e) { state.webgl = false; }
       state.reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
       state.rafActive = !state.reducedMotion;
@@ -24013,6 +24259,7 @@ o=c;}`;
       if (state.destroyed) return;
       state.destroyed = true;
       destroyChildren();
+      if (LG.unregisterRoot) { try { LG.unregisterRoot(root); } catch (e) {} }
       if (root.parentNode) root.parentNode.removeChild(root);
       if (INSTANCES.get(container) === handle) INSTANCES.delete(container);
       activeCount = Math.max(0, activeCount - 1);
@@ -24033,11 +24280,12 @@ o=c;}`;
     }
     function getConfig() { return cloneConfig(cfg); }
     function getState() {
+      var reducedNow = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
       return {
         destroyed: state.destroyed,
         theme: state.theme,
         webgl: state.webgl,
-        reducedMotion: state.reducedMotion,
+        reducedMotion: reducedNow,
         rafActive: state.destroyed ? false : !!(LG.hasActiveFrames && LG.hasActiveFrames()),
         mounted: !state.destroyed,
         componentCount: state.instances.length,

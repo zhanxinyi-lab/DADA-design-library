@@ -9,7 +9,11 @@
 - CSS 全量前缀隔离：新增 `scopeCss`（处理 `@media/@supports/@container`、`@keyframes`、逗号选择器与 `:is/:where`），所有 JS 注入 CSS 经中央注册表写入 `<style data-lg-style>`，最后一个实例销毁时清零。
 - 零 `innerHTML/outerHTML/insertAdjacentHTML/document.write`、零 `http(s)://` 字面量、零外链、零 `touch-action:none`；控件键盘/滚动事件根域化，触摸纵滑 `touch-action: pan-y` 不劫持。
 - 硬件 WebGL2 性能与视觉优化（周边快照色板 `willReadFrequently` 避免首帧读回卡顿），重新截取 1280×720 首帧 `snapshot.webp`；更新对比度与移动端无溢出布局。
-- `prefers-reduced-motion` 下禁用自动动画与过渡、动画中切换立即吸附停帧；无 WebGL2 降级 CSS 玻璃可用。
+- `prefers-reduced-motion` 下禁用自动动画与过渡、动画中切换立即吸附停帧；无 WebGL2 静默降级 CSS 玻璃，补全 `tinted` Button / ButtonGroup 的 CSS 玻璃 fallback（无 console warning）。
+- 对比度修复：提高 `--glass-ctl-sub`、未选中 tab、浅色 Slide to Confirm 轨道文案/完成底色、Select/Search/Input 占位符与辅助文字对比度，深浅主题全部控件文本 ≥ 4.5:1。
+- 静止 rAF 修复：Slide to Confirm 自动 hint 仅触发一次并清除 interval，演示页关闭自动 hint；静止 11s rAF 为 0、`getState().rafActive=false`。
+- 清理与多实例修复：Toast 项监听/离场 timeout/到达 rAF/rAF 帧全部回收，Gather field context 监听与 GL 资源妥善释放；组件键盘/外部点击/弹层/Toast/Gather 按所属 `.lg-root` 绑定；engine/runtime 根级监听与主题观察者按根注册/注销，销毁 A 不影响 B，Toast 绑定自身队列，多实例无串线、无 detached 监听/观察者残留。
+- 安全与基础件：`copy.nav.links[].href` 仅允许 `#` 片段或站内相对路径（拒绝 `javascript:` / `data:` / `vbscript:` 等）；`scopeSelector` 精确前缀边界；`lgAppendStyle` 非 STYLE 安全返回；`lgPortalHost` / `lgRootEl` 不回退全局根或 `documentElement`；`getState().reducedMotion` 实时读取媒体查询；`resetGlassRuntime` 增加异步代际保护。
 
 ## 1.0.0 — 2026-12-12
 
