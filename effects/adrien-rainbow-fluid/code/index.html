@@ -652,8 +652,8 @@ Dada Engine</span>
       }
     }
 
-    // 同一 canvas 一旦绑定 WebGL 就无法再取 2d，必须换一块全新 canvas
-    function replaceWith2DCanvas() {
+    // 同一 canvas 一旦绑定过 WebGL/2D 上下文就无法重新绑定新上下文，重挂载或降级时换一块全新 canvas
+    function swapCanvas() {
       var old = canvas;
       if (old) {
         old.removeEventListener('webglcontextlost', onContextLost);
@@ -672,7 +672,7 @@ Dada Engine</span>
 
     function fallbackTo2D(skipLose) {
       releaseGL(skipLose);
-      replaceWith2DCanvas();
+      swapCanvas();
       init2D();
       resize();
       if (reducedMotion || !shouldAnimate()) drawStaticFrame();
@@ -916,7 +916,15 @@ Dada Engine</span>
 
     /* ================= 初始化 ================= */
     applyConfigToDOM();
+    // 既有 markup 的 canvas 可能绑定过旧上下文或已 lost：挂载时始终换新 canvas 再试 WebGL
+    swapCanvas();
     webglOk = initGL();
+    if (!webglOk) {
+      // 首次失败可能来自旧 canvas / 上下文不可用：释放后换全新 canvas 再试一次 WebGL
+      releaseGL(false);
+      swapCanvas();
+      webglOk = initGL();
+    }
     if (webglOk) {
       canvas.addEventListener('webglcontextlost', onContextLost, false);
     } else {
