@@ -3,43 +3,54 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>悬停时装</title>
+  <title>悬停波浪边缘接管五格</title>
   <style>
-    :root {
-      --paper: #efeae3;
-      --ink: #1b1916;
-      --line: rgba(27, 25, 22, 0.14);
-    }
-    * { box-sizing: border-box; margin: 0; }
-    html, body { height: 100%; }
-    body {
+    .lb-root, .lb-root * { box-sizing: border-box; margin: 0; }
+    .lb-root {
+      --lb-paper: #efeae3;
+      --lb-ink: #1b1916;
+      --lb-line: rgba(27, 25, 22, 0.14);
+      width: 100%;
       min-height: 100%;
-      background: var(--paper);
-      color: var(--ink);
+      background: var(--lb-paper);
+      color: var(--lb-ink);
       font: 15px/1.4 "Iowan Old Style", Palatino, "Songti SC", "Noto Serif SC", serif;
+      touch-action: pan-y;
     }
-    .page {
+    .lb-root.lb-standalone {
+      position: fixed;
+      inset: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      min-height: 100svh;
+      -webkit-overflow-scrolling: touch;
+    }
+    .lb-page {
       min-height: 100%;
       display: flex;
       flex-direction: column;
       justify-content: center;
-      gap: 22px;
+      gap: clamp(12px, 2.8vw, 22px);
       width: min(760px, 100%);
       margin: 0 auto;
-      padding: 28px 22px 36px;
+      padding: clamp(14px, 3.5vw, 28px) clamp(12px, 3vw, 22px) clamp(20px, 4.5vw, 36px);
     }
-    header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
-    .kicker { letter-spacing: 0.18em; font-size: 12px; }
-    .hint { font-size: 13px; opacity: 0.72; }
-    .grid {
+    .lb-standalone .lb-page { min-height: 100svh; }
+    .lb-header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 16px; flex-wrap: wrap; }
+    .lb-kicker { letter-spacing: 0.18em; font-size: clamp(10px, 2.4vw, 12px); }
+    .lb-hint { font-size: clamp(10px, 2.5vw, 13px); opacity: 0.72; }
+    .lb-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: clamp(5px, 1.5vw, 10px);
+      width: 100%;
+      min-width: 0;
     }
-    .tile {
+    .lb-tile {
       position: relative;
       display: block;
       width: 100%;
+      min-width: 0;
       aspect-ratio: 4 / 5;
       padding: 0;
       border: 0;
@@ -48,49 +59,62 @@
       color: inherit;
       cursor: pointer;
       text-align: left;
+      touch-action: pan-y;
+      -webkit-tap-highlight-color: transparent;
     }
-    .tile:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-    .art, .card { position: absolute; }
-    .art { inset: -20px; }
-    .card { inset: 0; }
-    .shape { position: absolute; display: block; font-style: normal; }
-    .card {
+    .lb-tile:focus-visible { outline: 2px solid var(--lb-ink); outline-offset: 3px; }
+    .lb-art, .lb-card { position: absolute; }
+    .lb-art { inset: -20px; will-change: transform; }
+    .lb-card { inset: 0; will-change: clip-path; }
+    .lb-shape { position: absolute; display: block; font-style: normal; }
+    .lb-card {
       display: flex;
       flex-direction: column;
       justify-content: flex-end;
-      gap: 6px;
-      padding: 8%;
+      gap: clamp(2px, 1vw, 6px);
+      padding: clamp(6px, 2.6vw, 10%);
       clip-path: polygon(0% 0%, 0% 0%, 0% 100%, 0% 100%);
     }
-    .index { font-size: 12px; letter-spacing: 0.14em; }
-    .name { font-size: clamp(20px, 3vw, 32px); font-weight: 500; }
-    .note { font-size: 12px; letter-spacing: 0.04em; opacity: 0.75; }
-    .a0 { background: #e7d7c4; }
-    .a0 .shape-a { width: 58%; height: 72%; left: 18%; top: 14%; background: #f7f1e8; border-radius: 80px 80px 18px 18px; }
-    .a0 .shape-b { width: 8%; height: 100%; left: 62%; top: 0; background: #8d3b2d; }
-    .a1 { background: #243024; }
-    .a1 .shape-a { width: 140%; height: 18%; left: -20%; top: 22%; background: #c5b48a; transform: rotate(-18deg); }
-    .a1 .shape-b { width: 140%; height: 10%; left: -10%; top: 58%; background: #efe7d4; transform: rotate(-18deg); }
-    .a2 { background: #f3efe6; }
-    .a2 .shape-a { width: 100%; height: 16%; left: 0; top: 18%; background: #1b1916; }
-    .a2 .shape-b { width: 100%; height: 7%; left: 0; top: 48%; background: #8d3b2d; }
-    .a2 .shape-c { width: 100%; height: 22%; left: 0; top: 70%; background: #d7c7a4; }
-    .a3 { background: #d8c3a5; }
-    .a3 .shape-a { width: 46%; height: 64%; right: 10%; top: 18%; background: #1e3348; }
-    .a3 .shape-b { width: 28%; height: 28%; left: 12%; bottom: 14%; border: 8px solid #f4efe6; }
-    .a4 { background: #f6f3ee; }
-    .a4 .shape-a { width: 70%; height: 70%; left: -18%; bottom: -16%; background: #6e2e2a; border-radius: 50%; }
-    .a4 .shape-b { width: 42%; height: 42%; right: -8%; top: -6%; background: #1b1916; border-radius: 50%; }
-    .a5 { background: #ece7df; }
-    .a5 .shape-a { inset: 12%; border: 1px solid rgba(27, 25, 22, 0.45); }
-    .a5 .shape-b { width: 34%; height: 48%; left: 33%; top: 26%; background: #16324f; }
-    .c0 { background: #f7f3ec; color: #1b1916; }
-    .c1 { background: #3f4a32; color: #f3efe4; }
-    .c2 { background: #f4f5f2; color: #1b1916; }
-    .c3 { background: #16324f; color: #f4efe6; }
-    .c4 { background: #6e2e2a; color: #f8f1e8; }
-    .c5 { background: #1b1916; color: #f3efe6; }
-    .sr-only {
+    .lb-index { font-size: clamp(9px, 2.3vw, 12px); letter-spacing: 0.14em; }
+    .lb-name {
+      font-size: clamp(12px, 3.4vw, 32px);
+      font-weight: 500;
+      line-height: 1.18;
+      overflow-wrap: anywhere;
+    }
+    .lb-note {
+      font-size: clamp(9px, 2.3vw, 12px);
+      letter-spacing: 0.04em;
+      opacity: 0.75;
+      line-height: 1.25;
+      overflow-wrap: anywhere;
+    }
+    .lb-a0 { background: #e7d7c4; }
+    .lb-a0 .lb-shape-a { width: 58%; height: 72%; left: 18%; top: 14%; background: #f7f1e8; border-radius: 80px 80px 18px 18px; }
+    .lb-a0 .lb-shape-b { width: 8%; height: 100%; left: 62%; top: 0; background: #8d3b2d; }
+    .lb-a1 { background: #243024; }
+    .lb-a1 .lb-shape-a { width: 140%; height: 18%; left: -20%; top: 22%; background: #c5b48a; transform: rotate(-18deg); }
+    .lb-a1 .lb-shape-b { width: 140%; height: 10%; left: -10%; top: 58%; background: #efe7d4; transform: rotate(-18deg); }
+    .lb-a2 { background: #f3efe6; }
+    .lb-a2 .lb-shape-a { width: 100%; height: 16%; left: 0; top: 18%; background: #1b1916; }
+    .lb-a2 .lb-shape-b { width: 100%; height: 7%; left: 0; top: 48%; background: #8d3b2d; }
+    .lb-a2 .lb-shape-c { width: 100%; height: 22%; left: 0; top: 70%; background: #d7c7a4; }
+    .lb-a3 { background: #d8c3a5; }
+    .lb-a3 .lb-shape-a { width: 46%; height: 64%; right: 10%; top: 18%; background: #1e3348; }
+    .lb-a3 .lb-shape-b { width: 28%; height: 28%; left: 12%; bottom: 14%; border: 8px solid #f4efe6; }
+    .lb-a4 { background: #f6f3ee; }
+    .lb-a4 .lb-shape-a { width: 70%; height: 70%; left: -18%; bottom: -16%; background: #6e2e2a; border-radius: 50%; }
+    .lb-a4 .lb-shape-b { width: 42%; height: 42%; right: -8%; top: -6%; background: #1b1916; border-radius: 50%; }
+    .lb-a5 { background: #ece7df; }
+    .lb-a5 .lb-shape-a { inset: 12%; border: 1px solid rgba(27, 25, 22, 0.45); }
+    .lb-a5 .lb-shape-b { width: 34%; height: 48%; left: 33%; top: 26%; background: #16324f; }
+    .lb-c0 { background: #f7f3ec; color: #1b1916; }
+    .lb-c1 { background: #3f4a32; color: #f3efe4; }
+    .lb-c2 { background: #f4f5f2; color: #1b1916; }
+    .lb-c3 { background: #16324f; color: #f4efe6; }
+    .lb-c4 { background: #6e2e2a; color: #f8f1e8; }
+    .lb-c5 { background: #1b1916; color: #f3efe6; }
+    .lb-sr-only {
       position: absolute;
       width: 1px;
       height: 1px;
@@ -102,177 +126,562 @@
       border: 0;
     }
     @media (max-width: 640px) {
-      .page { padding: 18px 14px 24px; gap: 14px; }
-      .grid { gap: 7px; }
-      header { align-items: flex-start; flex-direction: column; gap: 4px; }
+      .lb-header { align-items: flex-start; flex-direction: column; gap: 4px; }
     }
   </style>
 </head>
 <body>
-  <main class="page">
-    <header>
-      <p class="kicker">LOOKBOOK</p>
-      <p class="hint">指针停在格子上，卡片沿波浪边缘盖住它</p>
-    </header>
-    <div class="grid" id="grid">
-      <button class="tile" type="button" data-edge="left" aria-pressed="false">
-        <span class="art a0" aria-hidden="true"><i class="shape shape-a"></i><i class="shape shape-b"></i></span>
-        <span class="card c0" aria-hidden="true"><span class="index">01</span><span class="name">骨白</span><span class="note">从左缘进入</span></span>
-        <span class="sr-only">骨白，从左侧波浪边缘展开</span>
-      </button>
-      <button class="tile" type="button" data-edge="bottom" aria-pressed="false">
-        <span class="art a1" aria-hidden="true"><i class="shape shape-a"></i><i class="shape shape-b"></i></span>
-        <span class="card c1" aria-hidden="true"><span class="index">02</span><span class="name">织片</span><span class="note">从底缘进入</span></span>
-        <span class="sr-only">织片，从底部波浪边缘展开</span>
-      </button>
-      <button class="tile" type="button" data-edge="left" aria-pressed="false">
-        <span class="art a2" aria-hidden="true"><i class="shape shape-a"></i><i class="shape shape-b"></i><i class="shape shape-c"></i></span>
-        <span class="card c2" aria-hidden="true"><span class="index">03</span><span class="name">压褶</span><span class="note">从左缘进入</span></span>
-        <span class="sr-only">压褶，从左侧波浪边缘展开</span>
-      </button>
-      <button class="tile" type="button" data-edge="left" aria-pressed="false">
-        <span class="art a3" aria-hidden="true"><i class="shape shape-a"></i><i class="shape shape-b"></i></span>
-        <span class="card c3" aria-hidden="true"><span class="index">04</span><span class="name">滚边</span><span class="note">从左缘进入</span></span>
-        <span class="sr-only">滚边，从左侧波浪边缘展开</span>
-      </button>
-      <button class="tile" type="button" data-edge="left" aria-pressed="false">
-        <span class="art a4" aria-hidden="true"><i class="shape shape-a"></i><i class="shape shape-b"></i></span>
-        <span class="card c4" aria-hidden="true"><span class="index">05</span><span class="name">暗缝</span><span class="note">从左缘进入</span></span>
-        <span class="sr-only">暗缝，从左侧波浪边缘展开</span>
-      </button>
-      <button class="tile" type="button" data-edge="left" aria-pressed="false">
-        <span class="art a5" aria-hidden="true"><i class="shape shape-a"></i><i class="shape shape-b"></i></span>
-        <span class="card c5" aria-hidden="true"><span class="index">06</span><span class="name">落色</span><span class="note">从左缘进入</span></span>
-        <span class="sr-only">落色，从左侧波浪边缘展开</span>
-      </button>
-    </div>
-  </main>
+  <div id="dada-hover-standalone" data-dada-standalone></div>
   <script>
-    const tiles = [...document.querySelectorAll('.tile')];
-    const order = [0, 1, 2, 5, 4, 3];
-    const motion = matchMedia('(prefers-reduced-motion: reduce)');
-    const cards = tiles.map((tile) => tile.querySelector('.card'));
-    const arts = tiles.map((tile) => tile.querySelector('.art'));
-    const progress = tiles.map(() => 0);
-    let reduced = motion.matches;
-    let held = null;
-    let autoOn = !reduced;
-    let step = 0;
-    let phase = 'in';
-    let phaseTime = 0;
-    let last = performance.now();
-    let frame = 0;
+    (function () {
+      'use strict';
 
-    function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
-    function waveClip(amount, edge) {
-      const p = clamp(amount, 0, 1);
-      const env = Math.sin(Math.PI * p);
-      const steps = 14;
-      const pts = [];
-      if (edge === 'bottom') {
-        for (let i = 0; i <= steps; i++) {
-          const x = i / steps;
-          const y = clamp(1 - p + Math.sin(x * Math.PI * 2.15 + 0.4) * 0.14 * env, 0, 1);
-          pts.push((x * 100).toFixed(2) + '% ' + (y * 100).toFixed(2) + '%');
+      var DEFAULTS = {
+        eyebrow: 'DADA · 立绘展示',
+        hint: '悬停或点按格子，沿波浪边缘接管画面',
+        ariaLabel: 'DADA 游戏立绘展示',
+        items: null
+      };
+      var DEFAULT_NAMES = ['熊猫主视觉', '竹林守卫', '竹筏飞车', '静谧竹海', '灵竹符文', '铁甲巨猿'];
+      var DEFAULT_EDGES = ['left', 'bottom', 'left', 'left', 'left', 'left'];
+      var AUTO_ORDER = [0, 1, 2, 5, 4, 3];
+      var PHASE_MS = { in: 720, hold: 520, out: 460, gap: 180 };
+      var SHAPE_COUNTS = [2, 2, 3, 2, 2, 2];
+
+      function isPlainObject(value) {
+        if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+        var proto = Object.getPrototypeOf(value);
+        return proto === Object.prototype || proto === null;
+      }
+
+      function cleanText(value, min, max) {
+        if (typeof value !== 'string') return null;
+        var text = value.trim();
+        if (text.length < min || text.length > max) return null;
+        return text;
+      }
+
+      function edgeWord(edge) {
+        return edge === 'bottom' ? '从底缘进入' : '从左缘进入';
+      }
+
+      function edgeAriaWord(edge) {
+        return edge === 'bottom' ? '从底部' : '从左侧';
+      }
+
+      function defaultItems() {
+        return DEFAULT_NAMES.map(function (name, i) {
+          var edge = DEFAULT_EDGES[i];
+          return {
+            index: String(i + 1).padStart(2, '0'),
+            name: name,
+            note: edgeWord(edge),
+            edge: edge
+          };
+        });
+      }
+
+      function validateItems(rawItems) {
+        if (!Array.isArray(rawItems)) return null;
+        if (rawItems.length < 1 || rawItems.length > 6) return null;
+        var names = [];
+        var i;
+        for (i = 0; i < rawItems.length; i++) {
+          var raw = rawItems[i];
+          if (!isPlainObject(raw)) return null;
+          var name = cleanText(raw.name, 1, 24);
+          if (!name) return null;
+          names.push(name);
         }
-        pts.push('100% 100%', '0% 100%');
-      } else {
-        for (let i = 0; i <= steps; i++) {
-          const y = i / steps;
-          const x = clamp(p + Math.sin(y * Math.PI * 2.15 + 0.6) * 0.14 * env, 0, 1);
-          pts.push((x * 100).toFixed(2) + '% ' + (y * 100).toFixed(2) + '%');
+        var items = [];
+        for (i = 0; i < rawItems.length; i++) {
+          var item = rawItems[i];
+          var edge = (item.edge === 'left' || item.edge === 'bottom') ? item.edge : DEFAULT_EDGES[i];
+          var note = cleanText(item.note, 1, 32) || edgeWord(edge);
+          var index = cleanText(item.index, 1, 4) || String(i + 1).padStart(2, '0');
+          items.push({ index: index, name: names[i], note: note, edge: edge });
         }
-        pts.push('0% 100%', '0% 0%');
+        return items;
       }
-      return 'polygon(' + pts.join(',') + ')';
-    }
 
-    function paint() {
-      for (let i = 0; i < tiles.length; i++) {
-        const amount = reduced ? (held === i ? 1 : 0) : progress[i];
-        const edge = tiles[i].dataset.edge;
-        cards[i].style.clipPath = waveClip(amount, edge);
-        const slide = Math.sin(Math.PI * amount) * 12;
-        arts[i].style.transform = edge === 'bottom' ? 'translateY(' + (-slide) + 'px)' : 'translateX(' + slide + 'px)';
-        const open = amount > 0.5;
-        if (tiles[i].getAttribute('aria-pressed') !== String(open)) tiles[i].setAttribute('aria-pressed', String(open));
+      function resolveConfig(opts) {
+        var globalConf = isPlainObject(window.EFFECT_CONFIG) ? window.EFFECT_CONFIG : {};
+        var localConf = isPlainObject(opts) ? opts : {};
+        var merged = Object.assign({}, globalConf, localConf);
+        var items = validateItems(merged.items) || defaultItems();
+        return {
+          eyebrow: cleanText(merged.eyebrow, 1, 40) || DEFAULTS.eyebrow,
+          hint: cleanText(merged.hint, 1, 60) || DEFAULTS.hint,
+          ariaLabel: cleanText(merged.ariaLabel, 1, 60) || DEFAULTS.ariaLabel,
+          items: items
+        };
       }
-    }
 
-    function ensureLoop() {
-      if (frame || reduced) return;
-      last = performance.now();
-      frame = requestAnimationFrame(tick);
-    }
+      function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
 
-    function tick(now) {
-      frame = requestAnimationFrame(tick);
-      const dt = Math.min(48, now - last);
-      last = now;
-      if (reduced) {
-        cancelAnimationFrame(frame);
-        frame = 0;
-        return;
+      function waveClip(amount, edge) {
+        var p = clamp(amount, 0, 1);
+        var env = Math.sin(Math.PI * p);
+        var steps = 14;
+        var pts = [];
+        var i;
+        if (edge === 'bottom') {
+          for (i = 0; i <= steps; i++) {
+            var x = i / steps;
+            var y = clamp(1 - p + Math.sin(x * Math.PI * 2.15 + 0.4) * 0.14 * env, 0, 1);
+            pts.push((x * 100).toFixed(2) + '% ' + (y * 100).toFixed(2) + '%');
+          }
+          pts.push('100% 100%', '0% 100%');
+        } else {
+          for (i = 0; i <= steps; i++) {
+            var yy = i / steps;
+            var xx = clamp(p + Math.sin(yy * Math.PI * 2.15 + 0.6) * 0.14 * env, 0, 1);
+            pts.push((xx * 100).toFixed(2) + '% ' + (yy * 100).toFixed(2) + '%');
+          }
+          pts.push('0% 100%', '0% 0%');
+        }
+        return 'polygon(' + pts.join(',') + ')';
       }
-      if (autoOn && held == null && document.visibilityState !== 'hidden') {
-        phaseTime += dt;
-        const i = order[step];
-        const dur = phase === 'in' ? 720 : phase === 'hold' ? 520 : phase === 'out' ? 460 : 180;
-        const t = clamp(phaseTime / dur, 0, 1);
-        if (phase === 'in') progress[i] = t;
-        else if (phase === 'hold') progress[i] = 1;
-        else if (phase === 'out') progress[i] = 1 - t;
-        else progress[i] = 0;
-        if (t === 1) {
+
+      function mountEffect(containerOrSelector, opts) {
+        var container = containerOrSelector;
+        if (typeof containerOrSelector === 'string') {
+          try { container = document.querySelector(containerOrSelector); }
+          catch (err) { container = null; }
+        }
+        if (!container || container.nodeType !== 1) {
+          throw new TypeError('mountEffect: 找不到挂载容器');
+        }
+
+        if (container.__lbHoverInstance && typeof container.__lbHoverInstance.destroy === 'function') {
+          container.__lbHoverInstance.destroy();
+        }
+
+        var rawOpts = isPlainObject(opts) ? Object.assign({}, opts) : {};
+        var config = resolveConfig(rawOpts);
+        var destroyed = false;
+        var standalone = container.hasAttribute('data-dada-standalone');
+        var motionMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
+        var hoverMedia = window.matchMedia('(hover: hover)');
+        var reduced = motionMedia.matches;
+        var held = null;
+        var autoOn = !reduced;
+        var step = 0;
+        var phase = 'in';
+        var phaseTime = 0;
+        var last = performance.now();
+        var frame = 0;
+        var gesturePointer = false;
+        var gestureTimer = 0;
+        var lastDownType = '';
+        var order = [];
+
+        var root = document.createElement('div');
+        root.className = 'lb-root' + (standalone ? ' lb-standalone' : '');
+        root.setAttribute('role', 'region');
+        root.setAttribute('aria-label', config.ariaLabel);
+
+        var page = document.createElement('div');
+        page.className = 'lb-page';
+        root.appendChild(page);
+
+        var tiles = [];
+        var progress = [];
+        var lastAmount = [];
+
+        var tileListeners = [];
+
+        function addTileListener(node, type, fn) {
+          node.addEventListener(type, fn);
+          tileListeners.push({ node: node, type: type, fn: fn });
+        }
+
+        function clearTileListeners() {
+          for (var i = 0; i < tileListeners.length; i++) {
+            var rec = tileListeners[i];
+            rec.node.removeEventListener(rec.type, rec.fn);
+          }
+          tileListeners = [];
+        }
+
+        function paint(force) {
+          for (var i = 0; i < tiles.length; i++) {
+            var amount = reduced ? (held === i ? 1 : 0) : progress[i];
+            if (!force && lastAmount[i] !== null && Math.abs(lastAmount[i] - amount) < 0.000001) continue;
+            lastAmount[i] = amount;
+            var tile = tiles[i];
+            tile.card.style.clipPath = waveClip(amount, tile.edge);
+            var slide = Math.sin(Math.PI * amount) * 12;
+            tile.art.style.transform = tile.edge === 'bottom'
+              ? 'translateY(' + (-slide) + 'px)'
+              : 'translateX(' + slide + 'px)';
+            var open = amount > 0.5;
+            if (tile.pressed !== open) {
+              tile.pressed = open;
+              tile.el.setAttribute('aria-pressed', String(open));
+            }
+          }
+        }
+
+        function cancelLoop() {
+          if (frame) {
+            cancelAnimationFrame(frame);
+            frame = 0;
+          }
+        }
+
+        function hasSettling() {
+          for (var i = 0; i < progress.length; i++) {
+            var target = held === i ? 1 : 0;
+            if (progress[i] !== target) return true;
+          }
+          return false;
+        }
+
+        function ensureLoop() {
+          if (frame || destroyed || reduced) return;
+          if (document.visibilityState === 'hidden') return;
+          last = performance.now();
+          frame = requestAnimationFrame(tick);
+        }
+
+        function tick(now) {
+          frame = 0;
+          if (destroyed || reduced) return;
+          if (document.visibilityState === 'hidden') return;
+          var dt = Math.min(48, Math.max(0, now - last));
+          last = now;
+
+          if (autoOn && held === null && order.length) {
+            phaseTime += dt;
+            var idx = order[step];
+            if (idx < progress.length) {
+              var dur = PHASE_MS[phase] || PHASE_MS.gap;
+              var t = clamp(phaseTime / dur, 0, 1);
+              if (phase === 'in') progress[idx] = t;
+              else if (phase === 'hold') progress[idx] = 1;
+              else if (phase === 'out') progress[idx] = 1 - t;
+              else progress[idx] = 0;
+              if (t === 1) {
+                phaseTime = 0;
+                if (phase === 'in') phase = 'hold';
+                else if (phase === 'hold') phase = 'out';
+                else if (phase === 'out') { progress[idx] = 0; phase = 'gap'; }
+                else { phase = 'in'; step = (step + 1) % order.length; }
+              }
+            } else {
+              step = 0;
+            }
+          }
+
+          for (var i = 0; i < progress.length; i++) {
+            var isAutoTile = order.length > 0 && order[step] === i;
+            if (!autoOn || held !== null || !isAutoTile || phase === 'gap') {
+              var target = held === i ? 1 : 0;
+              if (progress[i] !== target) {
+                progress[i] += (target - progress[i]) * (1 - Math.exp(-dt / 160));
+                if (Math.abs(target - progress[i]) < 0.004) progress[i] = target;
+              }
+            }
+          }
+
+          paint(false);
+
+          if ((autoOn && held === null && order.length) || hasSettling()) {
+            frame = requestAnimationFrame(tick);
+          }
+        }
+
+        function holdTile(i) {
+          if (destroyed) return;
+          held = i;
+          autoOn = false;
+          if (reduced) paint(false);
+          else ensureLoop();
+        }
+
+        function releaseHeld() {
+          if (destroyed) return;
+          if (held === null) return;
+          held = null;
+          autoOn = !reduced;
+          phase = 'gap';
           phaseTime = 0;
-          if (phase === 'in') phase = 'hold';
-          else if (phase === 'hold') phase = 'out';
-          else if (phase === 'out') { progress[i] = 0; phase = 'gap'; }
-          else { phase = 'in'; step = (step + 1) % order.length; }
+          if (reduced) paint(false);
+          else ensureLoop();
         }
-      }
-      for (let i = 0; i < tiles.length; i++) {
-        if (!autoOn || held != null || order[step] !== i || phase === 'gap') {
-          const target = held === i ? 1 : 0;
-          progress[i] += (target - progress[i]) * (1 - Math.exp(-dt / 160));
-          if (Math.abs(target - progress[i]) < 0.004) progress[i] = target;
+
+        function releaseTile(i) {
+          if (held !== i) return;
+          releaseHeld();
         }
+
+        function toggleTile(i) {
+          if (held === i) releaseHeld();
+          else holdTile(i);
+        }
+
+        function onDocPointerDown(e) {
+          if (held === null) return;
+          var target = e.target;
+          if (!(target instanceof Element)) { releaseHeld(); return; }
+          var activeTile = tiles[held] && tiles[held].el;
+          if (activeTile && activeTile.contains(target)) return;
+          if (!root.contains(target)) { releaseHeld(); return; }
+          if (gridEl && gridEl.contains(target)) {
+            var closestTile = target.closest('.lb-tile');
+            if (closestTile && gridEl.contains(closestTile)) return;
+          }
+          releaseHeld();
+        }
+
+        function onVisibilityChange() {
+          if (destroyed) return;
+          if (document.visibilityState === 'hidden') {
+            cancelLoop();
+          } else {
+            last = performance.now();
+            if (!reduced) ensureLoop();
+          }
+        }
+
+        function onMotionChange() {
+          if (destroyed) return;
+          reduced = motionMedia.matches;
+          if (reduced) {
+            cancelLoop();
+            for (var i = 0; i < progress.length; i++) progress[i] = held === i ? 1 : 0;
+            paint(true);
+          } else {
+            autoOn = held === null;
+            phase = 'gap';
+            phaseTime = 0;
+            paint(true);
+            ensureLoop();
+          }
+        }
+
+        document.addEventListener('pointerdown', onDocPointerDown, true);
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        motionMedia.addEventListener('change', onMotionChange);
+
+        var gridEl = null;
+
+        function build(cfg) {
+          while (page.firstChild) page.removeChild(page.firstChild);
+
+          var header = document.createElement('header');
+          header.className = 'lb-header';
+          var kicker = document.createElement('p');
+          kicker.className = 'lb-kicker';
+          kicker.appendChild(document.createTextNode(cfg.eyebrow));
+          var hint = document.createElement('p');
+          hint.className = 'lb-hint';
+          hint.appendChild(document.createTextNode(cfg.hint));
+          header.appendChild(kicker);
+          header.appendChild(hint);
+
+          gridEl = document.createElement('div');
+          gridEl.className = 'lb-grid';
+
+          tiles = [];
+          progress = [];
+          lastAmount = [];
+          for (var i = 0; i < cfg.items.length; i++) {
+            var item = cfg.items[i];
+            var pos = i % 6;
+            var btn = document.createElement('button');
+            btn.className = 'lb-tile';
+            btn.type = 'button';
+            btn.setAttribute('data-edge', item.edge);
+            btn.setAttribute('aria-pressed', 'false');
+
+            var art = document.createElement('span');
+            art.className = 'lb-art lb-a' + pos;
+            art.setAttribute('aria-hidden', 'true');
+            var shapeNames = ['a', 'b', 'c'];
+            var shapeCount = SHAPE_COUNTS[pos];
+            for (var s = 0; s < shapeCount; s++) {
+              var shape = document.createElement('i');
+              shape.className = 'lb-shape lb-shape-' + shapeNames[s];
+              art.appendChild(shape);
+            }
+
+            var card = document.createElement('span');
+            card.className = 'lb-card lb-c' + pos;
+            card.setAttribute('aria-hidden', 'true');
+            var indexEl = document.createElement('span');
+            indexEl.className = 'lb-index';
+            indexEl.appendChild(document.createTextNode(item.index));
+            var nameEl = document.createElement('span');
+            nameEl.className = 'lb-name';
+            nameEl.appendChild(document.createTextNode(item.name));
+            var noteEl = document.createElement('span');
+            noteEl.className = 'lb-note';
+            noteEl.appendChild(document.createTextNode(item.note));
+            card.appendChild(indexEl);
+            card.appendChild(nameEl);
+            card.appendChild(noteEl);
+
+            var srOnly = document.createElement('span');
+            srOnly.className = 'lb-sr-only';
+            srOnly.appendChild(document.createTextNode(item.name + '，' + edgeAriaWord(item.edge) + '波浪边缘展开'));
+
+            btn.appendChild(art);
+            btn.appendChild(card);
+            btn.appendChild(srOnly);
+            gridEl.appendChild(btn);
+
+            var tileRec = {
+              el: btn,
+              art: art,
+              card: card,
+              edge: item.edge,
+              pressed: false
+            };
+            tiles.push(tileRec);
+            progress.push(0);
+            lastAmount.push(null);
+            bindTile(tileRec, i);
+          }
+
+          page.appendChild(header);
+          page.appendChild(gridEl);
+          root.setAttribute('aria-label', cfg.ariaLabel);
+
+          order = [];
+          for (var oi = 0; oi < AUTO_ORDER.length; oi++) {
+            if (AUTO_ORDER[oi] < cfg.items.length) order.push(AUTO_ORDER[oi]);
+          }
+          if (!order.length && cfg.items.length) order.push(0);
+        }
+
+        function bindTile(tileRec, i) {
+          var btn = tileRec.el;
+          addTileListener(btn, 'pointerdown', function (e) {
+            lastDownType = e.pointerType || '';
+            gesturePointer = true;
+            if (gestureTimer) {
+              clearTimeout(gestureTimer);
+              gestureTimer = 0;
+            }
+          });
+          addTileListener(btn, 'pointerup', function () {
+            if (!gesturePointer) return;
+            if (gestureTimer) clearTimeout(gestureTimer);
+            gestureTimer = setTimeout(function () {
+              gesturePointer = false;
+              gestureTimer = 0;
+            }, 400);
+          });
+          addTileListener(btn, 'pointercancel', function () {
+            gesturePointer = false;
+            if (gestureTimer) {
+              clearTimeout(gestureTimer);
+              gestureTimer = 0;
+            }
+          });
+          addTileListener(btn, 'pointerenter', function (e) {
+            if (e.pointerType !== 'mouse' || !hoverMedia.matches) return;
+            holdTile(i);
+          });
+          addTileListener(btn, 'pointerleave', function (e) {
+            if (e.pointerType !== 'mouse' || !hoverMedia.matches) return;
+            releaseTile(i);
+          });
+          addTileListener(btn, 'click', function (e) {
+            if (destroyed) return;
+            var pointerClick = e.detail !== 0;
+            gesturePointer = false;
+            if (gestureTimer) {
+              clearTimeout(gestureTimer);
+              gestureTimer = 0;
+            }
+            if (!pointerClick) {
+              toggleTile(i);
+              return;
+            }
+            if (lastDownType === 'mouse' || e.pointerType === 'mouse') return;
+            toggleTile(i);
+          });
+          addTileListener(btn, 'focus', function () {
+            if (gesturePointer) {
+              gesturePointer = false;
+              if (gestureTimer) {
+                clearTimeout(gestureTimer);
+                gestureTimer = 0;
+              }
+              return;
+            }
+            holdTile(i);
+          });
+          addTileListener(btn, 'blur', function () {
+            releaseTile(i);
+          });
+          addTileListener(btn, 'keydown', function (e) {
+            if (e.key === 'Escape') {
+              releaseTile(i);
+            }
+          });
+        }
+
+        function teardownListeners() {
+          clearTileListeners();
+          if (gestureTimer) {
+            clearTimeout(gestureTimer);
+            gestureTimer = 0;
+          }
+          document.removeEventListener('pointerdown', onDocPointerDown, true);
+          document.removeEventListener('visibilitychange', onVisibilityChange);
+          motionMedia.removeEventListener('change', onMotionChange);
+        }
+
+        var api = {
+          destroy: function () {
+            if (destroyed) return;
+            destroyed = true;
+            cancelLoop();
+            teardownListeners();
+            if (root.parentNode) root.parentNode.removeChild(root);
+            if (container.__lbHoverInstance === api) {
+              try { delete container.__lbHoverInstance; }
+              catch (err) { container.__lbHoverInstance = null; }
+            }
+          },
+          update: function (nextOpts) {
+            if (destroyed) return;
+            if (isPlainObject(nextOpts)) {
+              rawOpts = Object.assign({}, rawOpts, nextOpts);
+            }
+            config = resolveConfig(rawOpts);
+            cancelLoop();
+            clearTileListeners();
+            held = null;
+            step = 0;
+            phase = 'in';
+            phaseTime = 0;
+            autoOn = !reduced;
+            build(config);
+            paint(true);
+            if (!reduced) ensureLoop();
+          }
+        };
+
+        if (standalone) root.classList.add('lb-standalone');
+        container.appendChild(root);
+        container.__lbHoverInstance = api;
+        build(config);
+        paint(true);
+        ensureLoop();
+
+        return api;
       }
-      paint();
-    }
 
-    function hold(tile) {
-      held = tiles.indexOf(tile);
-      autoOn = false;
-      if (reduced) paint();
-    }
-    function release(tile) {
-      if (tiles.indexOf(tile) !== held) return;
-      held = null;
-      autoOn = !reduced;
-      phase = 'gap';
-      phaseTime = 0;
-      if (reduced) paint();
-    }
+      window.mountEffect = mountEffect;
 
-    for (const tile of tiles) {
-      tile.addEventListener('pointerenter', () => hold(tile));
-      tile.addEventListener('pointerleave', () => release(tile));
-      tile.addEventListener('focus', () => hold(tile));
-      tile.addEventListener('blur', () => release(tile));
-    }
-    motion.addEventListener('change', () => {
-      reduced = motion.matches;
-      autoOn = !reduced && held == null;
-      if (reduced) {
-        for (let i = 0; i < progress.length; i++) progress[i] = held === i ? 1 : 0;
-        if (frame) { cancelAnimationFrame(frame); frame = 0; }
-      } else ensureLoop();
-      paint();
-    });
-    document.addEventListener('visibilitychange', () => { last = performance.now(); });
-    paint();
-    ensureLoop();
+      var standaloneHolder = document.querySelector('[data-dada-standalone]');
+      if (standaloneHolder) mountEffect(standaloneHolder);
+    })();
   </script>
 </body>
 </html>
