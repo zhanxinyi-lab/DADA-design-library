@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>光丝字</title>
+  <title>DADA 熊猫家园 · 光丝织字</title>
   <!--
     MIT License
 
@@ -35,66 +35,175 @@
     shader.js VERT and FRAG are inlined with three template values folded in:
     SHEET_TEXELS = 12, uRows[4], and 2000/1293 = 1.546790.
     The nine palette hex lists match palettes.js at that same commit.
-    This preview shell (page, controls, and draw loop) is not a copy of that app.
+    This DADA preview shell (page, controls, draw loop, host-isolated mount API, pointer light and DADA copy) is not a copy of that app.
     No Apple artwork, wallpaper, or trademark asset is included.
   -->
-  <style>
-    :root { color-scheme: dark; }
-    * { box-sizing: border-box; }
-    html, body { height: 100%; margin: 0; background: #000; }
-    canvas { display: block; width: 100%; height: 100%; }
-    .bar {
-      position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 2;
-      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-      max-width: 720px; margin: 0 auto; padding: 8px;
-      border: 1px solid rgba(255,255,255,.38); border-radius: 10px;
-      background: rgba(0,0,0,.72); color: #f4f7fb;
-      font: 14px/1.3 ui-sans-serif, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
-    }
-    .bar label { display: flex; gap: 6px; align-items: center; }
-    .name { letter-spacing: .12em; color: #d5deea; }
-    input, select, button {
-      font: inherit; color: #f4f7fb; background: #12161c;
-      border: 1px solid rgba(255,255,255,.45); border-radius: 6px; padding: 6px 8px;
-    }
-    input { width: 8.5em; text-transform: uppercase; }
-    button { cursor: pointer; }
-    button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #ffad66; outline-offset: 2px; }
-    #fallback {
-      position: fixed; inset: 0; display: grid; place-items: center; padding: 24px;
-      background: radial-gradient(circle at 50% 40%, #243044, #07080b 62%);
-      color: #f4f7fb; text-align: center;
-    }
-    #fallback[hidden] { display: none; }
-  </style>
 </head>
 <body>
-  <canvas id="wall" aria-label="由光丝织成的字母"></canvas>
-  <p id="fallback" hidden>这个浏览器没有 WebGL 2，光丝字打不开。</p>
-  <div class="bar">
-    <span class="name">光丝字</span>
-    <label>文字 <input id="word" value="PRO" maxlength="10" autocomplete="off" spellcheck="false" aria-label="最多十个字母"></label>
-    <label>配色
-      <select id="palette" aria-label="配色">
-        <option value="XDR Blue">冷蓝</option>
-        <option value="Graphite">石墨</option>
-        <option value="Ember">余烬</option>
-        <option value="Chroma">彩光</option>
-        <option value="Violet">紫罗兰</option>
-        <option value="Ocean">海洋</option>
-        <option value="Aurora">极光</option>
-        <option value="Rose Gold">玫瑰金</option>
-        <option value="Paper">纸色</option>
-      </select>
-    </label>
-    <button type="button" id="pause" aria-pressed="false">暂停</button>
-  </div>
-  <script>
-/*
- * The letters: each is a few sheets of threads, and pack() lays rows of
- * them out for the shader. Shapes are measured off the original, 2000 x
- * 1293, in its pixels; every letter keeps its cell, 657 x 1293.
- */
+<div data-pt-standalone></div>
+<script>
+'use strict';
+(function () {
+  var FONT = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif";
+
+  var CONFIG = {
+    documentTitle: 'DADA 熊猫家园 · 光丝织字',
+    brand: 'DADA · 熊猫家园',
+    panelLabel: '光丝织字',
+    kicker: '光丝织字 · 竹光成字',
+    canvasAria: 'DADA 光丝织字：移动指针或轻触会点亮局部光丝，可输入字母并切换配色',
+    wordLabel: '织字',
+    wordAria: '最多十个字母或数字',
+    paletteLabel: '配色',
+    pauseLabel: '暂停',
+    playLabel: '播放',
+    fallbackText: '当前浏览器无法启用 WebGL 2，光丝织字暂不可用。',
+    defaultWord: 'PANDA',
+    palettes: [
+      { name: '竹海冷蓝', colors: ['#1a1d24', '#475e7a', '#a3b8d1', '#e6ebf2', '#ffad66', '#000000', '#38a3eb', '#fff2ad', '#f5ba29', '#db3317'] },
+      { name: '熊猫石墨', colors: ['#1b1b1d', '#4b4b51', '#a7a7ae', '#ececef', '#ffb57a', '#000000', '#9db6cf', '#fff0c8', '#ffb347', '#e0533a'] },
+      { name: '篝火余烬', colors: ['#2b0c06', '#c2361a', '#ff9a42', '#fff0cf', '#ffe08a', '#040100', '#ffd36b', '#fff6c9', '#ffb22e', '#ff3b6b'] },
+      { name: '锦鲤彩光', colors: ['#120c2c', '#6d3df0', '#ff6fb6', '#ffe2b8', '#ffb36b', '#020106', '#62d6ff', '#fff1d6', '#ffa94a', '#ff3d8b'] },
+      { name: '紫藤幻境', colors: ['#170b33', '#6231e0', '#c890ff', '#fcecff', '#ff9ad6', '#020005', '#7fdcff', '#ffe9f7', '#ff7ac8', '#ff4f6e'] },
+      { name: '深海潮汐', colors: ['#06123a', '#1f55e6', '#4fd0ff', '#ebfbff', '#8ef3ff', '#000207', '#b0fbff', '#f2fffb', '#7df0d6', '#7a5cff'] },
+      { name: '极光雪原', colors: ['#04211f', '#0c8a78', '#57e6c6', '#ecfff9', '#c6ff8f', '#000303', '#9ff6ff', '#fbffe0', '#c8f56a', '#ff7cc4'] },
+      { name: '霞光玫瑰', colors: ['#2a1210', '#b0584a', '#f6b29b', '#fff3ec', '#ffd2a3', '#030101', '#ffe0cf', '#fff1dc', '#ffb16b', '#e0466e'] },
+      { name: '纸灯暖白', colors: ['#2a2e36', '#6b7a8f', '#bfc8d4', '#fbfcfd', '#ff9c5a', '#e9e6df', '#3f86d6', '#ffe6a3', '#f2a023', '#d6331c'] }
+    ],
+    palette: 0,
+    speed: 1.6,
+    fibrePace: 1.4,
+    gain: 1.5,
+    density: 1,
+    texture: 1,
+    rim: 1,
+    reach: 1,
+    breathe: 1.5,
+    swell: 2,
+    floorDim: 0.2,
+    floorLit: 0.52,
+    warm: 0.6,
+    sparkle: 1,
+    corner: 28,
+    arch: 40,
+    tip: 66,
+    maxDpr: 1.5,
+    pointerStrength: 1,
+    pointerRadius: 0.14
+  };
+
+  var STRING_LIMITS = {
+    documentTitle: 80, brand: 40, panelLabel: 14, kicker: 40, canvasAria: 160, wordLabel: 14, wordAria: 40,
+    paletteLabel: 14, pauseLabel: 8, playLabel: 8, fallbackText: 120, defaultWord: 10
+  };
+  var NUM_LIMITS = {
+    palette: [0, 11, 1], speed: [0, 8, 0], fibrePace: [0, 8, 0], gain: [0.2, 3, 0],
+    density: [0.4, 2, 0], texture: [0, 2, 0], rim: [0, 2, 0], reach: [0.3, 2.5, 0],
+    breathe: [0, 4, 0], swell: [0, 4, 0], floorDim: [0, 0.8, 0], floorLit: [0, 0.9, 0],
+    warm: [0, 1, 0], sparkle: [0, 2, 0], corner: [0, 80, 0], arch: [0, 120, 0], tip: [0, 200, 0],
+    maxDpr: [1, 3, 0], pointerStrength: [0, 3, 0], pointerRadius: [0.04, 0.5, 0]
+  };
+
+  function isPlainObj(v) {
+    return !!v && typeof v === 'object' && Object.prototype.toString.call(v) === '[object Object]';
+  }
+  function pickString(src, key, base) {
+    if (!isPlainObj(src) || !Object.prototype.hasOwnProperty.call(src, key)) return base;
+    var v = src[key];
+    if (typeof v !== 'string') return base;
+    if (/[\u0000-\u001f\u007f]/.test(v)) return base;
+    var s = v.trim();
+    if (!s || s.length > STRING_LIMITS[key]) return base;
+    return s;
+  }
+  function pickNumber(src, key, base) {
+    if (!isPlainObj(src) || !Object.prototype.hasOwnProperty.call(src, key)) return base;
+    var v = src[key];
+    if (typeof v !== 'number' || !isFinite(v)) return base;
+    var lim = NUM_LIMITS[key];
+    if (lim[2]) v = Math.round(v);
+    return Math.min(lim[1], Math.max(lim[0], v));
+  }
+  function clonePalettes(list) {
+    return list.map(function (p) { return { name: p.name, colors: p.colors.slice() }; });
+  }
+  function pickPalettes(src, basePalettes) {
+    if (!isPlainObj(src) || !Array.isArray(src.palettes)) return clonePalettes(basePalettes);
+    var out = [];
+    for (var i = 0; i < src.palettes.length && out.length < 12; i++) {
+      var item = src.palettes[i];
+      if (!isPlainObj(item)) continue;
+      var name = item.name;
+      if (typeof name !== 'string' || /[\u0000-\u001f\u007f]/.test(name)) continue;
+      name = name.trim();
+      if (!name || name.length > 24) continue;
+      if (!Array.isArray(item.colors) || item.colors.length !== 10) continue;
+      var cols = [];
+      var ok = true;
+      for (var c = 0; c < 10; c++) {
+        if (typeof item.colors[c] !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(item.colors[c])) { ok = false; break; }
+        cols.push(item.colors[c].toLowerCase());
+      }
+      if (!ok) continue;
+      out.push({ name: name, colors: cols });
+    }
+    if (!out.length) return clonePalettes(basePalettes);
+    return out;
+  }
+  function sanitizeWord(raw) {
+    var s = String(raw || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 10);
+    return s;
+  }
+  function buildConfig(src, base) {
+    var out = {};
+    for (var k in STRING_LIMITS) {
+      if (Object.prototype.hasOwnProperty.call(STRING_LIMITS, k)) out[k] = pickString(src, k, base[k]);
+    }
+    for (var n in NUM_LIMITS) {
+      if (Object.prototype.hasOwnProperty.call(NUM_LIMITS, n)) out[n] = pickNumber(src, n, base[n]);
+    }
+    out.defaultWord = sanitizeWord(out.defaultWord);
+    if (!out.defaultWord.trim()) out.defaultWord = CONFIG.defaultWord;
+    out.palettes = pickPalettes(src, base.palettes);
+    out.palette = Math.min(out.palette, out.palettes.length - 1);
+    return out;
+  }
+  function cloneConfig(cfg) {
+    var out = {};
+    for (var k in cfg) {
+      if (Object.prototype.hasOwnProperty.call(cfg, k)) {
+        out[k] = k === 'palettes' ? clonePalettes(cfg.palettes) : cfg[k];
+      }
+    }
+    return out;
+  }
+
+  var KEYS = ['shadow', 'steel', 'silver', 'highlight', 'glow', 'background', 'fibreCool', 'warmLight', 'warmMid', 'warmDeep'];
+
+  var ROOT_STYLE = [
+    '.pt-root{position:relative;display:block;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;background:#000000;color:#f4f7fb;font-family:' + FONT + ';isolation:isolate;touch-action:pan-y;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}',
+    '.pt-root--standalone{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh}',
+    '.pt-root *,.pt-root *::before,.pt-root *::after{box-sizing:border-box;margin:0;padding:0}',
+    '.pt-root .pt-canvas{position:absolute;inset:0;display:block;width:100%;height:100%;background:#000000;touch-action:pan-y;cursor:crosshair}',
+    '.pt-root .pt-fallback{position:absolute;inset:0;z-index:6;display:none;align-items:center;justify-content:center;padding:24px;text-align:center;font-size:13px;line-height:1.6;letter-spacing:.06em;background:#07080b;color:#f4f7fb}',
+    '.pt-root .pt-fallback.pt-show{display:flex}',
+    '.pt-root .pt-brand{position:absolute;top:16px;left:18px;z-index:2;display:flex;align-items:center;gap:8px;max-width:calc(100% - 36px);pointer-events:none;font-size:11px;line-height:1.4;letter-spacing:.14em;color:#f4f7fb;text-shadow:0 1px 8px rgba(0,0,0,.75)}',
+    '.pt-root .pt-dot{flex:0 0 auto;width:13px;height:13px;border:1.5px solid #f4f7fb;border-radius:50%;box-shadow:inset 0 0 0 3px rgba(255,255,255,.16)}',
+    '.pt-root .pt-brand-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.pt-root .pt-kicker{opacity:.9;color:#dce5f0}',
+    '.pt-root .pt-sep{opacity:.55;margin:0 6px}',
+    '.pt-root .pt-bar{position:absolute;left:12px;right:12px;bottom:12px;z-index:4;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;max-width:720px;margin:0 auto;padding:8px;border:1px solid rgba(255,255,255,.34);border-radius:10px;background:rgba(0,0,0,.78);color:#f4f7fb;font-size:13px;line-height:1.3}',
+    '.pt-root .pt-name{letter-spacing:.12em;color:#e6edf5;font-weight:600}',
+    '.pt-root .pt-field{display:flex;gap:6px;align-items:center;min-width:0;max-width:100%;color:#e6edf5}',
+    '.pt-root .pt-input,.pt-root .pt-select,.pt-root .pt-btn{font:inherit;color:#f4f7fb;background:#10151c;border:1px solid rgba(255,255,255,.5);border-radius:6px;padding:6px 8px;min-height:34px;max-width:100%}',
+    '.pt-root .pt-input{width:6.6em;text-transform:uppercase;letter-spacing:.08em}',
+    '.pt-root .pt-input::placeholder{color:#aab6c5}',
+    '.pt-root .pt-select{width:7.8em}',
+    '.pt-root .pt-btn{cursor:pointer;min-width:3.9em}',
+    '.pt-root .pt-btn:focus-visible,.pt-root .pt-input:focus-visible,.pt-root .pt-select:focus-visible{outline:2px solid #ffad66;outline-offset:2px}',
+    '@media (max-width:520px){.pt-root .pt-brand{top:12px;left:12px;font-size:10px}.pt-root .pt-bar{left:8px;right:8px;bottom:8px;gap:6px;padding:7px;font-size:12px}.pt-root .pt-input{width:5.6em}.pt-root .pt-select{width:6.8em}}'
+  ].join('\n');
+
 
 const ASPECT = 2000 / 1293;
 const PX = 1 / 1293;
@@ -291,276 +400,681 @@ function pack(lines, shape) {
 }
 
 const VERT = "#version 300 es\n  in vec2 aPos;\n  uniform vec4 uTile;         // the part of the stage drawn: offset, size\n  out vec2 vUv;\n  void main() {\n    vUv = uTile.xy + vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5) * uTile.zw;\n    gl_Position = vec4(aPos, 0.0, 1.0);\n  }";
-const FRAG = "#version 300 es\n  precision highp float;\n  const int SHEET_TEXELS = 12;\n  uniform highp sampler2D uSheetTex;\n  uniform vec4 uRows[4];\n  uniform int uRowCount;\n  uniform float uRowPitch;\n  uniform float uAspect;      // the stage, width over height\n  uniform vec4 uFrame;        // where the letters sit on it: offset, scale across and down\n  uniform float uCell;\n  uniform float uGap;\n  uniform vec2 uPx;           // one pixel, in the letters' frame: across, down\n  uniform float uTime;        // the light's clock\n  uniform float uFibreTime;   // the coloured threads' clock\n  uniform float uDensity;\n  uniform float uWarm;\n  uniform float uGain;\n  uniform vec4 uShape;        // how far the light falls (dim, lit), the floors it settles to\n  uniform vec2 uEnd;          // how far and how strongly it rises above an end\n  uniform vec4 uFall;         // how sharply it falls (dim, lit), reach below a seam, long threads\n  uniform vec4 uMotion;       // breathing, swell, thread texture, rim\n  uniform float uSparkle;     // the scattered coloured threads\n  uniform vec3 uRamp[5];      // black through navy and steel blue to silver white\n  uniform vec3 uGlow;         // where the light ends\n  uniform vec3 uFibreCool;    // a coloured fibre above where it warms\n  uniform vec3 uFibreWarm[3]; // and as it warms: light, mid, deep\n  uniform vec3 uBg;\n  in vec2 vUv;\n  out vec4 outColor;\n\n  float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }\n  float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n\n  // Smooth 1D and 2D value noise.\n  float vn(float x) {\n    float i = floor(x);\n    float f = fract(x);\n    f = f * f * (3.0 - 2.0 * f);\n    return mix(hash(i), hash(i + 1.0), f);\n  }\n  float vn2(vec2 p) {\n    vec2 i = floor(p);\n    vec2 f = fract(p);\n    f = f * f * (3.0 - 2.0 * f);\n    return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x),\n               mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);\n  }\n\n  vec3 ramp(float v) {\n    // Highlights roll off softly instead of clipping, so threads stay\n    // apart even where the light is brightest.\n    v = max(v, 0.0);\n    if (v > 0.7) v = 0.7 + 0.3 * (1.0 - exp(-(v - 0.7) / 0.3));\n    if (v \u003c 0.25) return mix(uRamp[0], uRamp[1], v / 0.25);\n    if (v \u003c 0.5) return mix(uRamp[1], uRamp[2], (v - 0.25) / 0.25);\n    if (v \u003c 0.75) return mix(uRamp[2], uRamp[3], (v - 0.5) / 0.25);\n    return mix(uRamp[3], uRamp[4], (v - 0.75) / 0.25);\n  }\n\n  // 1 at the end (t = 0), 0 once t reaches 1. A thread offset by it runs\n  // straight, then turns to lie flat along the end. Unlike a quarter\n  // circle, which starts bending all at once, it eases into the turn (its\n  // curvature grows from nothing), so corners read soft, as in the\n  // original.\n  float bendAt(float t) {\n    float s = 1.0 - clamp(t, 0.0, 1.0);\n    return 1.0 - sqrt(max(0.0, 1.0 - pow(s, 2.6)));\n  }\n\n  // The thread through (x, y) on a sheet: psi = left + (x - left - off) / scale.\n  vec2 thread(vec4 a, vec4 b, vec4 c, float x, float y) {\n    float bt = bendAt((y - a.z) / c.x);\n    float bb = bendAt((a.w - y) / c.y);\n    float off = b.x * bt + b.z * bb;\n    float scale = 1.0 + ((b.y - b.x) * bt + (b.w - b.z) * bb) / (a.y - a.x);\n    return vec2(a.x + (x - a.x - off) / scale, scale);\n  }\n\n  // One thread's brightness at u: its own level, with a soft edge where it\n  // meets the next, as fine strands of light do.\n  float strand(float at) {\n    float id = floor(at);\n    float h0 = hash(id * 1.37 + 3.1);\n    float h1 = hash((id + 1.0) * 1.37 + 3.1);\n    return mix(h0 * h0, h1 * h1, smoothstep(0.62, 1.0, fract(at)));\n  }\n\n  // A fibre warming up: white-hot, then the palette's light, mid and deep\n  // warm colours, darkening at the very end. With the original's colours\n  // (cream, amber, red) it runs as sampled off it: cream, yellow, amber,\n  // orange, red, dark red.\n  vec3 warmth(float s) {\n    s = clamp(s, 0.0, 1.0);\n    if (s \u003c 0.18) return mix(vec3(0.98, 0.98, 0.95), uFibreWarm[0], s / 0.18);\n    if (s \u003c 0.5) return mix(uFibreWarm[0], uFibreWarm[1], (s - 0.18) / 0.32);\n    if (s \u003c 0.85) return mix(uFibreWarm[1], uFibreWarm[2], (s - 0.5) / 0.35);\n    return mix(uFibreWarm[2], uFibreWarm[2] * 0.66, (s - 0.85) / 0.15);\n  }\n\n  // The colour of thread psi on sheet a ([left, right] x [top, bottom]).\n  // dpsi: how much psi one pixel covers. steep: how flat the thread lies\n  // here (its run across per unit down). edge: how far the pixel is from\n  // the sheet's nearer side.\n  vec3 shade(float psi, float dpsi, float steep, float edge, vec4 a, int flags, float y, float cap, int letter) {\n    float side = (flags & 1) != 0 ? 1.0 : 0.0;\n    bool restart = (flags & 2) != 0;\n    float warmEnd = (flags & 4) != 0 ? 1.0 : 0.0;\n    float down = restart ? y - a.z : y;\n    float up = max(0.0, a.w - y);\n\n    // Threads: discrete fine threads, each with its own brightness and\n    // reach, over softer layers. Each thread is averaged over the pixel it\n    // covers, so threads stay crisp without aliasing.\n    //\n    // Where the threads turn to lie flat, each one overlaps more of its\n    // neighbours, like translucent strands laid over each other, so their\n    // stripes melt into one smooth sheen and the layers add up brighter.\n    // overlap runs 0 for an upright thread to 1 for a flat one.\n    float k = 880.0 * uDensity / 1.546790;\n    float u = psi * k;\n    float du = max(dpsi * k, 1e-4);\n    float fineU = u * 1.15;\n    float fdu = du * 1.15;\n    float thread = 0.0;\n    float threadReach = 0.0;\n    for (int i = 0; i \u003c 4; i++) {\n      float at = fineU + fdu * (float(i) - 1.5) / 4.0;\n      thread += strand(at);\n      threadReach += pow(hash(floor(at) * 0.71 + 8.3), 4.0);\n    }\n    thread *= 0.25;\n    threadReach *= 0.25;\n    float overlap = 1.0 - inversesqrt(1.0 + steep * steep);\n    // Past a few threads per pixel (or where they overlap), only their\n    // average is left: 1/3 for the threads, 1/5 for their reach.\n    float blend = max(smoothstep(1.5, 5.0, fdu), 0.55 * smoothstep(0.5, 1.0, overlap));\n    thread = mix(thread, 1.0 / 3.0, blend);\n    threadReach = mix(threadReach, 0.2, blend);\n    // Weighted like the original: the fine threads are fairly gentle, and\n    // most of the variation comes in broader bands of a few dozen pixels.\n    float fine = mix(vn(u * 0.33 + 13.0), 0.5, smoothstep(2.0, 8.0, du) * 0.7 + 0.3 * blend);\n    float s = 0.26 + 0.3 * thread + 0.16 * fine + 0.2 * vn(u * 0.12 + 7.0) + 0.2 * vn(u * 0.05 + 29.0);\n    s = 0.64 + (s - 0.64) * uMotion.z;\n\n    // Light falls from where each run starts and settles to a floor: a dim\n    // one on the left of a slit, a mid one on the right, where the slab\n    // also catches light again above where it ends. The curves are fitted\n    // to the original; each thread varies around them a little, and its\n    // reach breathes slowly so the light slides up and down.\n    float time = uTime;\n    float run = down + up;\n    float own = vn(u * 0.9 + 17.0);\n    float breathe = 1.0 + uMotion.x * 0.52 * (vn2(vec2(u * 0.04, time * 0.22)) - 0.5);\n    // A soft swell of light rolling across the word, left to right.\n    float swell = 1.0 + 0.12 * uMotion.y * sin(psi * 4.0 - time * 0.7);\n    // A run whose light starts again partway down (below a seam) fades\n    // faster than one hanging from the top edge.\n    float again = restart ? uFall.z : 1.0;\n    // A few threads carry their light much further down than the rest.\n    float reachTop = mix(uShape.x, uShape.y, side) * again * mix(0.8, 1.2, own) * (1.0 + uFall.w * threadReach) * breathe * swell;\n    float floorLight = mix(uShape.z, uShape.w, side);\n    float fall = exp(-pow(down / reachTop, mix(uFall.x, uFall.y, side)));\n    float reachEnd = uEnd.x * run * mix(0.8, 1.2, vn(u * 0.7 + 41.0)) * (2.0 - breathe);\n    float rise = side * uEnd.y * exp(-pow(up / reachEnd, 1.3));\n    // Where the threads turn over the top they catch the most light.\n    float light = (floorLight + (1.0 - floorLight) * fall + rise) * (1.0 + 0.3 * cap + 0.15 * overlap);\n\n    // Bands of light drifting along each thread, up on some, down on others.\n    float dir = vn(u * 0.07 + 21.0) > 0.5 ? 1.0 : -1.0;\n    float pace = mix(0.25, 1.0, vn(u * 0.11 + 5.0));\n    float bands = vn2(vec2(u * 0.5, down * 4.0 - time * pace * dir));\n    float flow = 0.74 + 0.52 * bands;\n\n    // A fine bright rim along both sides of the sheet, a couple of pixels\n    // wide however the side runs, so it follows the corners too.\n    float rim = exp(-max(0.0, edge) / 0.0015) * uMotion.w;\n\n    float v = (s * light * flow + rim * mix(0.45, 0.8, side) * (0.35 + light)) * uGain;\n    vec3 col = ramp(v);\n\n    // Scattered warm and blue threads, strongest low on the slabs. Each\n    // takes its turn: every so often one fades out and another lights up,\n    // so the colour wanders across the word.\n    float ftime = uFibreTime;\n    float group = floor(u * 0.25);\n    float turn = ftime * 0.08 + hash(group * 3.1 + 5.0);\n    float pick = hash(group + 91.0 + floor(turn) * 13.7);\n    float shown = sin(3.14159 * fract(turn));\n    float line = smoothstep(0.2, 0.0, abs(fract(u * 0.25) - 0.5)) * shown * uSparkle;\n    float low = smoothstep(0.15, 0.55, down) * (0.4 + 0.8 * bands);\n    if (pick > 1.0 - 0.004 * uWarm) {\n      col = mix(col, warmth(0.3 + 0.6 * smoothstep(0.3, 0.9, down)), line * low * 0.4);\n    } else if (pick \u003c 0.01) {\n      col = mix(col, mix(uFibreCool, vec3(1.0), 0.25), line * low * 0.45);\n    }\n\n    // The letter's own coloured threads: single glowing fibres, a couple of\n    // pixels wide with a faint halo, lying along the thread they sit on.\n    // Above where it warms each is blue-white or sky blue, then it runs\n    // white-hot through cream, yellow, amber and orange to red and fades\n    // out (or, if it cools again, back to white). Each lives for a while,\n    // its colours sliding slowly down, then fades and lights up on another\n    // thread of the letter. The first time round it sits where the\n    // original has it, fully lit.\n    // Squeezed across, a fibre gives up only part of its width.\n    float squeeze = sqrt(uPx.x / uPx.y);\n    for (int i = 0; i \u003c 4; i++) {\n      vec4 ac = texelFetch(uSheetTex, ivec2(SHEET_TEXELS + i * 3, letter), 0);\n      if (ac.x > 100.0) break;\n      vec4 heat = texelFetch(uSheetTex, ivec2(SHEET_TEXELS + i * 3 + 1, letter), 0);\n      vec4 home = texelFetch(uSheetTex, ivec2(SHEET_TEXELS + i * 3 + 2, letter), 0);\n      float life = ftime * (0.05 + 0.04 * hash(home.z * 7.1)) + 0.2 + 0.55 * hash(home.z * 3.3);\n      float lap = floor(life);\n      float age = fract(life);\n      if (lap > 0.5) {\n        float seed = home.z + lap * 1.7;\n        ac.x = mix(home.x + 0.03, home.y - 0.03, hash(seed));\n        if (abs(psi - ac.x) > 0.008 * squeeze) continue;\n        ac.y = mix(0.03, 0.28, hash(seed + 2.9));\n        ac.z = min(0.98, ac.y + mix(0.5, 0.9, hash(seed + 4.3)));\n        ac.w = hash(seed + 6.1);\n        heat.x = mix(ac.y, ac.z, mix(0.35, 0.65, hash(seed + 8.7)));\n        heat.y = mix(heat.x, ac.z, mix(0.75, 1.0, hash(seed + 9.9)));\n        heat.z = hash(seed + 11.3) \u003c 0.2 ? 1.0 : 0.0;\n        if (hash(seed + 13.1) \u003c 0.2) heat.xy = vec2(2.0);\n      }\n      float d = abs(psi - ac.x) / squeeze;\n      if (d > 0.008) continue;\n      float fade = smoothstep(0.0, 0.18, age) * smoothstep(1.0, 0.8, age);\n      // Its colours slide down while it lives.\n      float yy = y - (age - 0.5) * 0.08;\n      bool warms = heat.x \u003c 1.5;\n      bool cools = heat.z > 0.5;\n      // Where the fibre is lit: in from its top, out at its bottom, or just\n      // past its red end when it ends there.\n      float stop = warms && !cools ? heat.y + 0.03 : ac.z;\n      float lit = smoothstep(ac.y, ac.y + 0.06, yy) * smoothstep(stop, stop - 0.07, yy) * fade * uSparkle;\n      if (lit \u003c= 0.0) continue;\n      // Its colour along its length.\n      float t = warms ? (yy - heat.x) / max(0.01, heat.y - heat.x) : -1.0;\n      if (cools) t = t \u003c 0.3 ? t / 0.3 * 0.55 : 0.55 * (1.0 - (t - 0.3) / 0.7);\n      float sky = ac.w * smoothstep(ac.y, ac.y + 0.18, yy) * (warms ? smoothstep(heat.x, heat.x - 0.14, yy) : 1.0);\n      vec3 fibre = mix(mix(uFibreCool, vec3(1.0), 0.85), uFibreCool, sky * 0.85);\n      if (t > 0.0) fibre = mix(vec3(0.98, 0.98, 0.95), warmth(t), mix(0.55, 1.0, uWarm));\n      float core = 1.0 - smoothstep(0.0007, 0.0021, d);\n      float halo = exp(-d / 0.0035) * (1.0 - core);\n      col = mix(col, fibre, core * lit) + fibre * halo * lit * 0.3;\n    }\n\n    // Where the light ends it turns warm: a glowing band, cream above it.\n    // The band sits right on the edge, where the surface turns away from\n    // the light, so it replaces the threads rather than adding.\n    float end = exp(-up / 0.0035);\n    col = mix(col, col * vec3(1.06, 1.0, 0.9), warmEnd * exp(-up / 0.05) * uWarm);\n    col = mix(col, uGlow, clamp(end * 1.3, 0.0, 1.0) * warmEnd * mix(0.4, 1.0, uWarm) * smoothstep(0.05, 0.2, down));\n    return col;\n  }\n\n  float luma(vec3 c) { return dot(c, vec3(0.3, 0.6, 0.1)); }\n\n  // Adds a letter's sheets at (x, y), and covered keeps how much of the\n  // pixel they fill.\n  void addLetter(int letter, float x, float y, inout vec3 col, inout float covered) {\n    for (int k = 0; k \u003c 4; k++) {\n      vec4 a = texelFetch(uSheetTex, ivec2(k * 3, letter), 0);\n      if (a.x > 100.0) break;\n      if (y \u003c a.z - uPx.y || y > a.w + uPx.y) continue;\n      vec4 b = texelFetch(uSheetTex, ivec2(k * 3 + 1, letter), 0);\n      vec4 c = texelFetch(uSheetTex, ivec2(k * 3 + 2, letter), 0);\n\n      // The thread here, and how fast psi changes across and down, so\n      // edges are smoothed over one pixel whichever way they run. grad is\n      // per pixel, so the sides stay one pixel soft when the letters are\n      // stretched.\n      vec2 t = thread(a, b, c, x, y);\n      float psi = t.x;\n      float dx = 1.0 / t.y;\n      float dy = (thread(a, b, c, x, y + uPx.y).x - psi) / uPx.y;\n      float grad = length(vec2(dx * uPx.x, dy * uPx.y));\n      float cover = smoothstep(-1.0, 1.0, (psi - a.x) / grad)\n        * smoothstep(-1.0, 1.0, (a.y - psi) / grad)\n        * smoothstep(-uPx.y, uPx.y, y - a.z)\n        * smoothstep(-uPx.y, uPx.y, a.w - y);\n      if (cover \u003c= 0.0) continue;\n\n      float cap = a.z \u003c 0.01 ? exp(-(y - a.z) / 0.02) : 0.0;\n      float edge = min(psi - a.x, a.y - psi) / grad * sqrt(uPx.x * uPx.y);\n      vec3 sheet = shade(psi, abs(dx) * uPx.x + abs(dy) * uPx.y, abs(dy / dx), edge, a, int(c.z + 0.5), y, cap, letter) * cover;\n      // Where sheets cross (over a slit, under a tip) they show through\n      // each other like translucent strands, so both sets of threads and\n      // both edges stay visible. The closer their brightness, the more\n      // evenly they mix; a bright tip over a dark sheet stays bright.\n      float near = min(luma(col), luma(sheet)) / max(max(luma(col), luma(sheet)), 1e-4);\n      col = mix(max(col, sheet), (col + sheet) * 0.5, covered * cover * near);\n      covered = max(covered, cover);\n    }\n  }\n\n  void main() {\n    // Into the letters' own frame, where a letter is one unit tall.\n    float x = (vUv.x * uAspect - uFrame.x) / uFrame.z;\n    float y = (vUv.y - uFrame.y) / uFrame.w;\n    outColor = vec4(uBg, 1.0);\n\n    // Which row, and which letter in it.\n    int row = int(floor(y / uRowPitch));\n    if (row \u003c 0 || row >= uRowCount) return;\n    vec4 line = uRows[row];\n    y -= float(row) * uRowPitch;\n    x -= line.x;\n    float pitch = uCell + uGap;\n    int slot = int(floor((x + uGap * 0.5) / pitch));\n    if (slot \u003c 0 || float(slot) >= line.z) return;\n    int letter = int(line.y) + slot;\n\n    // This letter, and its neighbour when the pixel is near a side, since\n    // a foot's tip runs on under the next letter.\n    vec3 col = vec3(0.0);\n    float covered = 0.0;\n    float left = x - float(slot) * pitch;\n    for (int n = -1; n \u003c= 1; n++) {\n      int s = slot + n;\n      if (s \u003c 0 || float(s) >= line.z) continue;\n      if (n == -1 && left > 0.06) continue;\n      if (n == 1 && left \u003c uCell - 0.06) continue;\n      addLetter(int(line.y) + s, x, y, col, covered);\n    }\n    outColor = vec4(col + uBg * (1.0 - covered), 1.0);\n  }";
+const FRAG = "#version 300 es\n  precision highp float;\n  const int SHEET_TEXELS = 12;\n  uniform highp sampler2D uSheetTex;\n  uniform vec4 uRows[4];\n  uniform int uRowCount;\n  uniform float uRowPitch;\n  uniform float uAspect;      // the stage, width over height\n  uniform vec4 uFrame;        // where the letters sit on it: offset, scale across and down\n  uniform float uCell;\n  uniform float uGap;\n  uniform vec2 uPx;           // one pixel, in the letters' frame: across, down\n  uniform float uTime;        // the light's clock\n  uniform float uFibreTime;   // the coloured threads' clock\n  uniform float uDensity;\n  uniform float uWarm;\n  uniform float uGain;\n  uniform vec4 uShape;        // how far the light falls (dim, lit), the floors it settles to\n  uniform vec2 uEnd;          // how far and how strongly it rises above an end\n  uniform vec4 uFall;         // how sharply it falls (dim, lit), reach below a seam, long threads\n  uniform vec4 uMotion;       // breathing, swell, thread texture, rim\n  uniform float uSparkle;     // the scattered coloured threads\n  uniform vec4 uPointer;      // pointer x, y (top-left uv), strength, radius\n  uniform vec3 uRamp[5];      // black through navy and steel blue to silver white\n  uniform vec3 uGlow;         // where the light ends\n  uniform vec3 uFibreCool;    // a coloured fibre above where it warms\n  uniform vec3 uFibreWarm[3]; // and as it warms: light, mid, deep\n  uniform vec3 uBg;\n  in vec2 vUv;\n  out vec4 outColor;\n\n  float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }\n  float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n\n  // Smooth 1D and 2D value noise.\n  float vn(float x) {\n    float i = floor(x);\n    float f = fract(x);\n    f = f * f * (3.0 - 2.0 * f);\n    return mix(hash(i), hash(i + 1.0), f);\n  }\n  float vn2(vec2 p) {\n    vec2 i = floor(p);\n    vec2 f = fract(p);\n    f = f * f * (3.0 - 2.0 * f);\n    return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x),\n               mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);\n  }\n\n  vec3 ramp(float v) {\n    // Highlights roll off softly instead of clipping, so threads stay\n    // apart even where the light is brightest.\n    v = max(v, 0.0);\n    if (v > 0.7) v = 0.7 + 0.3 * (1.0 - exp(-(v - 0.7) / 0.3));\n    if (v \u003c 0.25) return mix(uRamp[0], uRamp[1], v / 0.25);\n    if (v \u003c 0.5) return mix(uRamp[1], uRamp[2], (v - 0.25) / 0.25);\n    if (v \u003c 0.75) return mix(uRamp[2], uRamp[3], (v - 0.5) / 0.25);\n    return mix(uRamp[3], uRamp[4], (v - 0.75) / 0.25);\n  }\n\n  // 1 at the end (t = 0), 0 once t reaches 1. A thread offset by it runs\n  // straight, then turns to lie flat along the end. Unlike a quarter\n  // circle, which starts bending all at once, it eases into the turn (its\n  // curvature grows from nothing), so corners read soft, as in the\n  // original.\n  float bendAt(float t) {\n    float s = 1.0 - clamp(t, 0.0, 1.0);\n    return 1.0 - sqrt(max(0.0, 1.0 - pow(s, 2.6)));\n  }\n\n  // The thread through (x, y) on a sheet: psi = left + (x - left - off) / scale.\n  vec2 thread(vec4 a, vec4 b, vec4 c, float x, float y) {\n    float bt = bendAt((y - a.z) / c.x);\n    float bb = bendAt((a.w - y) / c.y);\n    float off = b.x * bt + b.z * bb;\n    float scale = 1.0 + ((b.y - b.x) * bt + (b.w - b.z) * bb) / (a.y - a.x);\n    return vec2(a.x + (x - a.x - off) / scale, scale);\n  }\n\n  // One thread's brightness at u: its own level, with a soft edge where it\n  // meets the next, as fine strands of light do.\n  float strand(float at) {\n    float id = floor(at);\n    float h0 = hash(id * 1.37 + 3.1);\n    float h1 = hash((id + 1.0) * 1.37 + 3.1);\n    return mix(h0 * h0, h1 * h1, smoothstep(0.62, 1.0, fract(at)));\n  }\n\n  // A fibre warming up: white-hot, then the palette's light, mid and deep\n  // warm colours, darkening at the very end. With the original's colours\n  // (cream, amber, red) it runs as sampled off it: cream, yellow, amber,\n  // orange, red, dark red.\n  vec3 warmth(float s) {\n    s = clamp(s, 0.0, 1.0);\n    if (s \u003c 0.18) return mix(vec3(0.98, 0.98, 0.95), uFibreWarm[0], s / 0.18);\n    if (s \u003c 0.5) return mix(uFibreWarm[0], uFibreWarm[1], (s - 0.18) / 0.32);\n    if (s \u003c 0.85) return mix(uFibreWarm[1], uFibreWarm[2], (s - 0.5) / 0.35);\n    return mix(uFibreWarm[2], uFibreWarm[2] * 0.66, (s - 0.85) / 0.15);\n  }\n\n  // The colour of thread psi on sheet a ([left, right] x [top, bottom]).\n  // dpsi: how much psi one pixel covers. steep: how flat the thread lies\n  // here (its run across per unit down). edge: how far the pixel is from\n  // the sheet's nearer side.\n  vec3 shade(float psi, float dpsi, float steep, float edge, vec4 a, int flags, float y, float cap, int letter) {\n    float side = (flags & 1) != 0 ? 1.0 : 0.0;\n    bool restart = (flags & 2) != 0;\n    float warmEnd = (flags & 4) != 0 ? 1.0 : 0.0;\n    float down = restart ? y - a.z : y;\n    float up = max(0.0, a.w - y);\n\n    // Threads: discrete fine threads, each with its own brightness and\n    // reach, over softer layers. Each thread is averaged over the pixel it\n    // covers, so threads stay crisp without aliasing.\n    //\n    // Where the threads turn to lie flat, each one overlaps more of its\n    // neighbours, like translucent strands laid over each other, so their\n    // stripes melt into one smooth sheen and the layers add up brighter.\n    // overlap runs 0 for an upright thread to 1 for a flat one.\n    float k = 880.0 * uDensity / 1.546790;\n    float u = psi * k;\n    float du = max(dpsi * k, 1e-4);\n    float fineU = u * 1.15;\n    float fdu = du * 1.15;\n    float thread = 0.0;\n    float threadReach = 0.0;\n    for (int i = 0; i \u003c 4; i++) {\n      float at = fineU + fdu * (float(i) - 1.5) / 4.0;\n      thread += strand(at);\n      threadReach += pow(hash(floor(at) * 0.71 + 8.3), 4.0);\n    }\n    thread *= 0.25;\n    threadReach *= 0.25;\n    float overlap = 1.0 - inversesqrt(1.0 + steep * steep);\n    // Past a few threads per pixel (or where they overlap), only their\n    // average is left: 1/3 for the threads, 1/5 for their reach.\n    float blend = max(smoothstep(1.5, 5.0, fdu), 0.55 * smoothstep(0.5, 1.0, overlap));\n    thread = mix(thread, 1.0 / 3.0, blend);\n    threadReach = mix(threadReach, 0.2, blend);\n    // Weighted like the original: the fine threads are fairly gentle, and\n    // most of the variation comes in broader bands of a few dozen pixels.\n    float fine = mix(vn(u * 0.33 + 13.0), 0.5, smoothstep(2.0, 8.0, du) * 0.7 + 0.3 * blend);\n    float s = 0.26 + 0.3 * thread + 0.16 * fine + 0.2 * vn(u * 0.12 + 7.0) + 0.2 * vn(u * 0.05 + 29.0);\n    s = 0.64 + (s - 0.64) * uMotion.z;\n\n    // Light falls from where each run starts and settles to a floor: a dim\n    // one on the left of a slit, a mid one on the right, where the slab\n    // also catches light again above where it ends. The curves are fitted\n    // to the original; each thread varies around them a little, and its\n    // reach breathes slowly so the light slides up and down.\n    float time = uTime;\n    float run = down + up;\n    float own = vn(u * 0.9 + 17.0);\n    float breathe = 1.0 + uMotion.x * 0.52 * (vn2(vec2(u * 0.04, time * 0.22)) - 0.5);\n    // A soft swell of light rolling across the word, left to right.\n    float swell = 1.0 + 0.12 * uMotion.y * sin(psi * 4.0 - time * 0.7);\n    // A run whose light starts again partway down (below a seam) fades\n    // faster than one hanging from the top edge.\n    float again = restart ? uFall.z : 1.0;\n    // A few threads carry their light much further down than the rest.\n    float reachTop = mix(uShape.x, uShape.y, side) * again * mix(0.8, 1.2, own) * (1.0 + uFall.w * threadReach) * breathe * swell;\n    float floorLight = mix(uShape.z, uShape.w, side);\n    float fall = exp(-pow(down / reachTop, mix(uFall.x, uFall.y, side)));\n    float reachEnd = uEnd.x * run * mix(0.8, 1.2, vn(u * 0.7 + 41.0)) * (2.0 - breathe);\n    float rise = side * uEnd.y * exp(-pow(up / reachEnd, 1.3));\n    // Where the threads turn over the top they catch the most light.\n    float light = (floorLight + (1.0 - floorLight) * fall + rise) * (1.0 + 0.3 * cap + 0.15 * overlap);\n\n    // Bands of light drifting along each thread, up on some, down on others.\n    float dir = vn(u * 0.07 + 21.0) > 0.5 ? 1.0 : -1.0;\n    float pace = mix(0.25, 1.0, vn(u * 0.11 + 5.0));\n    float bands = vn2(vec2(u * 0.5, down * 4.0 - time * pace * dir));\n    float flow = 0.74 + 0.52 * bands;\n\n    // A fine bright rim along both sides of the sheet, a couple of pixels\n    // wide however the side runs, so it follows the corners too.\n    float rim = exp(-max(0.0, edge) / 0.0015) * uMotion.w;\n\n    float v = (s * light * flow + rim * mix(0.45, 0.8, side) * (0.35 + light)) * uGain;\n    vec3 col = ramp(v);\n\n    // Scattered warm and blue threads, strongest low on the slabs. Each\n    // takes its turn: every so often one fades out and another lights up,\n    // so the colour wanders across the word.\n    float ftime = uFibreTime;\n    float group = floor(u * 0.25);\n    float turn = ftime * 0.08 + hash(group * 3.1 + 5.0);\n    float pick = hash(group + 91.0 + floor(turn) * 13.7);\n    float shown = sin(3.14159 * fract(turn));\n    float line = smoothstep(0.2, 0.0, abs(fract(u * 0.25) - 0.5)) * shown * uSparkle;\n    float low = smoothstep(0.15, 0.55, down) * (0.4 + 0.8 * bands);\n    if (pick > 1.0 - 0.004 * uWarm) {\n      col = mix(col, warmth(0.3 + 0.6 * smoothstep(0.3, 0.9, down)), line * low * 0.4);\n    } else if (pick \u003c 0.01) {\n      col = mix(col, mix(uFibreCool, vec3(1.0), 0.25), line * low * 0.45);\n    }\n\n    // The letter's own coloured threads: single glowing fibres, a couple of\n    // pixels wide with a faint halo, lying along the thread they sit on.\n    // Above where it warms each is blue-white or sky blue, then it runs\n    // white-hot through cream, yellow, amber and orange to red and fades\n    // out (or, if it cools again, back to white). Each lives for a while,\n    // its colours sliding slowly down, then fades and lights up on another\n    // thread of the letter. The first time round it sits where the\n    // original has it, fully lit.\n    // Squeezed across, a fibre gives up only part of its width.\n    float squeeze = sqrt(uPx.x / uPx.y);\n    for (int i = 0; i \u003c 4; i++) {\n      vec4 ac = texelFetch(uSheetTex, ivec2(SHEET_TEXELS + i * 3, letter), 0);\n      if (ac.x > 100.0) break;\n      vec4 heat = texelFetch(uSheetTex, ivec2(SHEET_TEXELS + i * 3 + 1, letter), 0);\n      vec4 home = texelFetch(uSheetTex, ivec2(SHEET_TEXELS + i * 3 + 2, letter), 0);\n      float life = ftime * (0.05 + 0.04 * hash(home.z * 7.1)) + 0.2 + 0.55 * hash(home.z * 3.3);\n      float lap = floor(life);\n      float age = fract(life);\n      if (lap > 0.5) {\n        float seed = home.z + lap * 1.7;\n        ac.x = mix(home.x + 0.03, home.y - 0.03, hash(seed));\n        if (abs(psi - ac.x) > 0.008 * squeeze) continue;\n        ac.y = mix(0.03, 0.28, hash(seed + 2.9));\n        ac.z = min(0.98, ac.y + mix(0.5, 0.9, hash(seed + 4.3)));\n        ac.w = hash(seed + 6.1);\n        heat.x = mix(ac.y, ac.z, mix(0.35, 0.65, hash(seed + 8.7)));\n        heat.y = mix(heat.x, ac.z, mix(0.75, 1.0, hash(seed + 9.9)));\n        heat.z = hash(seed + 11.3) \u003c 0.2 ? 1.0 : 0.0;\n        if (hash(seed + 13.1) \u003c 0.2) heat.xy = vec2(2.0);\n      }\n      float d = abs(psi - ac.x) / squeeze;\n      if (d > 0.008) continue;\n      float fade = smoothstep(0.0, 0.18, age) * smoothstep(1.0, 0.8, age);\n      // Its colours slide down while it lives.\n      float yy = y - (age - 0.5) * 0.08;\n      bool warms = heat.x \u003c 1.5;\n      bool cools = heat.z > 0.5;\n      // Where the fibre is lit: in from its top, out at its bottom, or just\n      // past its red end when it ends there.\n      float stop = warms && !cools ? heat.y + 0.03 : ac.z;\n      float lit = smoothstep(ac.y, ac.y + 0.06, yy) * smoothstep(stop, stop - 0.07, yy) * fade * uSparkle;\n      if (lit \u003c= 0.0) continue;\n      // Its colour along its length.\n      float t = warms ? (yy - heat.x) / max(0.01, heat.y - heat.x) : -1.0;\n      if (cools) t = t \u003c 0.3 ? t / 0.3 * 0.55 : 0.55 * (1.0 - (t - 0.3) / 0.7);\n      float sky = ac.w * smoothstep(ac.y, ac.y + 0.18, yy) * (warms ? smoothstep(heat.x, heat.x - 0.14, yy) : 1.0);\n      vec3 fibre = mix(mix(uFibreCool, vec3(1.0), 0.85), uFibreCool, sky * 0.85);\n      if (t > 0.0) fibre = mix(vec3(0.98, 0.98, 0.95), warmth(t), mix(0.55, 1.0, uWarm));\n      float core = 1.0 - smoothstep(0.0007, 0.0021, d);\n      float halo = exp(-d / 0.0035) * (1.0 - core);\n      col = mix(col, fibre, core * lit) + fibre * halo * lit * 0.3;\n    }\n\n    // Where the light ends it turns warm: a glowing band, cream above it.\n    // The band sits right on the edge, where the surface turns away from\n    // the light, so it replaces the threads rather than adding.\n    float end = exp(-up / 0.0035);\n    col = mix(col, col * vec3(1.06, 1.0, 0.9), warmEnd * exp(-up / 0.05) * uWarm);\n    col = mix(col, uGlow, clamp(end * 1.3, 0.0, 1.0) * warmEnd * mix(0.4, 1.0, uWarm) * smoothstep(0.05, 0.2, down));\n    return col;\n  }\n\n  float luma(vec3 c) { return dot(c, vec3(0.3, 0.6, 0.1)); }\n\n  // Adds a letter's sheets at (x, y), and covered keeps how much of the\n  // pixel they fill.\n  void addLetter(int letter, float x, float y, inout vec3 col, inout float covered) {\n    for (int k = 0; k \u003c 4; k++) {\n      vec4 a = texelFetch(uSheetTex, ivec2(k * 3, letter), 0);\n      if (a.x > 100.0) break;\n      if (y \u003c a.z - uPx.y || y > a.w + uPx.y) continue;\n      vec4 b = texelFetch(uSheetTex, ivec2(k * 3 + 1, letter), 0);\n      vec4 c = texelFetch(uSheetTex, ivec2(k * 3 + 2, letter), 0);\n\n      // The thread here, and how fast psi changes across and down, so\n      // edges are smoothed over one pixel whichever way they run. grad is\n      // per pixel, so the sides stay one pixel soft when the letters are\n      // stretched.\n      vec2 t = thread(a, b, c, x, y);\n      float psi = t.x;\n      float dx = 1.0 / t.y;\n      float dy = (thread(a, b, c, x, y + uPx.y).x - psi) / uPx.y;\n      float grad = length(vec2(dx * uPx.x, dy * uPx.y));\n      float cover = smoothstep(-1.0, 1.0, (psi - a.x) / grad)\n        * smoothstep(-1.0, 1.0, (a.y - psi) / grad)\n        * smoothstep(-uPx.y, uPx.y, y - a.z)\n        * smoothstep(-uPx.y, uPx.y, a.w - y);\n      if (cover \u003c= 0.0) continue;\n\n      float cap = a.z \u003c 0.01 ? exp(-(y - a.z) / 0.02) : 0.0;\n      float edge = min(psi - a.x, a.y - psi) / grad * sqrt(uPx.x * uPx.y);\n      vec3 sheet = shade(psi, abs(dx) * uPx.x + abs(dy) * uPx.y, abs(dy / dx), edge, a, int(c.z + 0.5), y, cap, letter) * cover;\n      // Where sheets cross (over a slit, under a tip) they show through\n      // each other like translucent strands, so both sets of threads and\n      // both edges stay visible. The closer their brightness, the more\n      // evenly they mix; a bright tip over a dark sheet stays bright.\n      float near = min(luma(col), luma(sheet)) / max(max(luma(col), luma(sheet)), 1e-4);\n      col = mix(max(col, sheet), (col + sheet) * 0.5, covered * cover * near);\n      covered = max(covered, cover);\n    }\n  }\n\n  void main() {\n    // Into the letters' own frame, where a letter is one unit tall.\n    float x = (vUv.x * uAspect - uFrame.x) / uFrame.z;\n    float y = (vUv.y - uFrame.y) / uFrame.w;\n    outColor = vec4(uBg, 1.0);\n    float pDist = length((vUv - uPointer.xy) * vec2(uAspect, 1.0));\n    float pSpot = exp(-(pDist * pDist) / max(uPointer.w * uPointer.w, 1e-4));\n    float pPower = pSpot * uPointer.z;\n    outColor = vec4(uBg + mix(uBg, uGlow, 0.5) * pPower * 0.22, 1.0);\n\n    // Which row, and which letter in it.\n    int row = int(floor(y / uRowPitch));\n    if (row \u003c 0 || row >= uRowCount) return;\n    vec4 line = uRows[row];\n    y -= float(row) * uRowPitch;\n    x -= line.x;\n    float pitch = uCell + uGap;\n    int slot = int(floor((x + uGap * 0.5) / pitch));\n    if (slot \u003c 0 || float(slot) >= line.z) return;\n    int letter = int(line.y) + slot;\n\n    // This letter, and its neighbour when the pixel is near a side, since\n    // a foot's tip runs on under the next letter.\n    vec3 col = vec3(0.0);\n    float covered = 0.0;\n    float left = x - float(slot) * pitch;\n    for (int n = -1; n \u003c= 1; n++) {\n      int s = slot + n;\n      if (s \u003c 0 || float(s) >= line.z) continue;\n      if (n == -1 && left > 0.06) continue;\n      if (n == 1 && left \u003c uCell - 0.06) continue;\n      addLetter(int(line.y) + s, x, y, col, covered);\n    }\n    outColor = vec4(col + uBg * (1.0 - covered) + (mix(col, uGlow, 0.4) * 1.1 + uGlow * 0.08) * pPower, 1.0);\n  }";
 
-const PALETTES = {
-  'XDR Blue': ['#1a1d24', '#475e7a', '#a3b8d1', '#e6ebf2', '#ffad66', '#000000', '#38a3eb', '#fff2ad', '#f5ba29', '#db3317'],
-  Graphite: ['#1b1b1d', '#4b4b51', '#a7a7ae', '#ececef', '#ffb57a', '#000000', '#9db6cf', '#fff0c8', '#ffb347', '#e0533a'],
-  Ember: ['#2b0c06', '#c2361a', '#ff9a42', '#fff0cf', '#ffe08a', '#040100', '#ffd36b', '#fff6c9', '#ffb22e', '#ff3b6b'],
-  Chroma: ['#120c2c', '#6d3df0', '#ff6fb6', '#ffe2b8', '#ffb36b', '#020106', '#62d6ff', '#fff1d6', '#ffa94a', '#ff3d8b'],
-  Violet: ['#170b33', '#6231e0', '#c890ff', '#fcecff', '#ff9ad6', '#020005', '#7fdcff', '#ffe9f7', '#ff7ac8', '#ff4f6e'],
-  Ocean: ['#06123a', '#1f55e6', '#4fd0ff', '#ebfbff', '#8ef3ff', '#000207', '#b0fbff', '#f2fffb', '#7df0d6', '#7a5cff'],
-  Aurora: ['#04211f', '#0c8a78', '#57e6c6', '#ecfff9', '#c6ff8f', '#000303', '#9ff6ff', '#fbffe0', '#c8f56a', '#ff7cc4'],
-  'Rose Gold': ['#2a1210', '#b0584a', '#f6b29b', '#fff3ec', '#ffd2a3', '#030101', '#ffe0cf', '#fff1dc', '#ffb16b', '#e0466e'],
-  Paper: ['#2a2e36', '#6b7a8f', '#bfc8d4', '#fbfcfd', '#ff9c5a', '#e9e6df', '#3f86d6', '#ffe6a3', '#f2a023', '#d6331c'],
-};
-const KEYS = ['shadow', 'steel', 'silver', 'highlight', 'glow', 'background', 'fibreCool', 'warmLight', 'warmMid', 'warmDeep'];
 
-const canvas = document.getElementById('wall');
-const fallback = document.getElementById('fallback');
-const wordInput = document.getElementById('word');
-const pauseBtn = document.getElementById('pause');
-const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-const state = {
-  text: 'PRO', width: 16, height: 9, speed: 1.6, fibrePace: 1.4,
-  gain: 1.5, density: 1, texture: 1, rim: 1, reach: 1, breathe: 1.5, swell: 2,
-  floorDim: 0.2, floorLit: 0.52, warm: 0.6, sparkle: 1, corner: 28, arch: 40, tip: 66,
-};
-let paused = motionQuery.matches;
-let layout = null;
-let lightClock = 1.2;
-let fibreClock = 0.45;
-let gl = null;
-let u = null;
-let ready = false;
-let frameId = 0;
-let lastFrame = 0;
-let building = false;
-let rebuildAgain = false;
 
-function applyPalette(name) {
-  PALETTES[name].forEach((hex, i) => { state[KEYS[i]] = hex; });
-  document.body.style.background = state.background;
-}
+  var INSTANCES = new WeakMap();
 
-function showFallback(message) {
-  fallback.hidden = false;
-  fallback.textContent = message;
-}
-
-function rgb(hex) {
-  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-}
-
-function compile(type, source) {
-  const shader = gl.createShader(type);
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    throw new Error(gl.getShaderInfoLog(shader) || 'shader');
+  function makeEl(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
   }
-  return shader;
-}
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
-function placeLetters() {
-  const aspect = state.width / state.height;
-  const fit = Math.min(1, aspect / layout.width, 1 / layout.height);
-  const pixels = Math.max(1, canvas.height);
-  gl.uniform1f(u.uAspect, aspect);
-  gl.uniform4f(u.uFrame, (aspect - layout.width * fit) / 2, (1 - layout.height * fit) / 2, fit, fit);
-  gl.uniform2f(u.uPx, 1 / (pixels * fit), 1 / (pixels * fit));
-}
+  function createInstance(el, rawOpts, standalone) {
+    var destroyed = false;
+    var originalNodes = [];
+    var listeners = [];
+    var rafId = 0;
+    var ro = null;
+    var reduceQuery = null;
+    var reduce = false;
+    var userPaused = false;
+    var frameCount = 0;
+    var totalMs = 0;
+    var maxMs = 0;
+    var lastFrame = 0;
+    var cfg = null;
+    var gl = null;
+    var u = null;
+    var ready = false;
+    var building = false;
+    var rebuildAgain = false;
+    var resources = null;
+    var layout = null;
+    var lightClock = 1.2;
+    var fibreClock = 0.45;
+    var pointerX = 0.5;
+    var pointerY = 0.5;
+    var pointerActive = 0;
+    var pointerTarget = 0;
+    var selectedPalette = 0;
+    var state = null;
 
-function setUniforms() {
-  gl.uniform1f(u.uDensity, state.density);
-  gl.uniform1f(u.uWarm, state.warm);
-  gl.uniform1f(u.uGain, state.gain);
-  gl.uniform1f(u.uSparkle, state.sparkle);
-  gl.uniform4f(u.uMotion, state.breathe, state.swell, state.texture, state.rim);
-  gl.uniform4f(u.uShape, 0.285 * state.reach, 0.144 * state.reach, state.floorDim, state.floorLit);
-  gl.uniform2f(u.uEnd, 0.152, 0.35);
-  gl.uniform4f(u.uFall, 1.3, 1.17, 0.84, 0.69);
-  gl.uniform4f(u.uTile, 0, 0, 1, 1);
-  const shadow = rgb(state.shadow);
-  gl.uniform3fv(u.uRamp, [
-    ...shadow.map((c) => c * 0.16), ...shadow, ...rgb(state.steel), ...rgb(state.silver), ...rgb(state.highlight),
-  ]);
-  gl.uniform3fv(u.uGlow, rgb(state.glow));
-  gl.uniform3fv(u.uFibreCool, rgb(state.fibreCool));
-  gl.uniform3fv(u.uFibreWarm, [...rgb(state.warmLight), ...rgb(state.warmMid), ...rgb(state.warmDeep)]);
-  gl.uniform3fv(u.uBg, rgb(state.background));
-}
-
-function relayout() {
-  const shape = { corner: state.corner, arch: state.arch, tip: state.tip, gap: 15, rowGap: 0 };
-  layout = pack([state.text || ' '], shape);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, TEXELS, MAX_CELLS, 0, gl.RGBA, gl.FLOAT, layout.data);
-  if (gl.getError() !== gl.NO_ERROR) throw new Error('float texture');
-  gl.uniform4fv(u.uRows, layout.rows);
-  gl.uniform1i(u.uRowCount, layout.nRows);
-  gl.uniform1f(u.uRowPitch, layout.rowPitch);
-  gl.uniform1f(u.uCell, CELL);
-  gl.uniform1f(u.uGap, shape.gap / 1293);
-  placeLetters();
-}
-
-function canDraw() {
-  return ready && gl && !gl.isContextLost();
-}
-
-function draw() {
-  if (!canDraw()) return;
-  gl.uniform1f(u.uTime, lightClock);
-  gl.uniform1f(u.uFibreTime, fibreClock);
-  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-}
-
-function stopLoop() {
-  if (!frameId) return;
-  cancelAnimationFrame(frameId);
-  frameId = 0;
-}
-
-function startLoop() {
-  if (paused || frameId || !canDraw()) return;
-  lastFrame = 0;
-  frameId = requestAnimationFrame(tick);
-}
-
-function tick(now) {
-  frameId = 0;
-  if (paused || !canDraw()) return;
-  const dt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
-  lastFrame = now;
-  lightClock += dt * state.speed;
-  fibreClock += dt * state.fibrePace;
-  draw();
-  if (!paused && canDraw() && !frameId) frameId = requestAnimationFrame(tick);
-}
-
-function resize() {
-  const rect = canvas.getBoundingClientRect();
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-  canvas.width = Math.max(1, Math.round(rect.width * dpr));
-  canvas.height = Math.max(1, Math.round(rect.height * dpr));
-  state.width = Math.max(1, rect.width);
-  state.height = Math.max(1, rect.height);
-  gl.viewport(0, 0, canvas.width, canvas.height);
-  if (layout) placeLetters();
-  draw();
-}
-
-function syncPause() {
-  pauseBtn.setAttribute('aria-pressed', String(paused));
-  pauseBtn.textContent = paused ? '播放' : '暂停';
-}
-
-function mountGl() {
-  const program = gl.createProgram();
-  gl.attachShader(program, compile(gl.VERTEX_SHADER, VERT));
-  gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAG));
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || 'link');
-  gl.useProgram(program);
-  const buffer = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-  const aPos = gl.getAttribLocation(program, 'aPos');
-  gl.enableVertexAttribArray(aPos);
-  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-  u = {};
-  const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS);
-  for (let i = 0; i < count; i++) {
-    const name = gl.getActiveUniform(program, i).name.replace(/\[0\]$/, '');
-    u[name] = gl.getUniformLocation(program, name);
-  }
-  const tex = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.uniform1i(u.uSheetTex, 0);
-  setUniforms();
-  relayout();
-}
-
-function buildResources() {
-  if (!gl || gl.isContextLost()) return;
-  if (building) { rebuildAgain = true; return; }
-  building = true;
-  ready = false;
-  try {
-    mountGl();
-    ready = true;
-    resize();
-    while (rebuildAgain) {
-      rebuildAgain = false;
-      if (!gl || gl.isContextLost()) { ready = false; return; }
-      ready = false;
-      mountGl();
-      ready = true;
-      resize();
+    function on(target, type, fn, opts) {
+      target.addEventListener(type, fn, opts);
+      listeners.push(function () { target.removeEventListener(type, fn, opts); });
     }
-  } finally {
-    building = false;
-  }
-}
+    function onLegacy(target, fn) {
+      target.addListener(fn);
+      listeners.push(function () { target.removeListener(fn); });
+    }
+    function setText(node, value) {
+      if (node.textContent !== value) node.textContent = value;
+    }
 
-function boot() {
-  gl = canvas.getContext('webgl2', { antialias: false, premultipliedAlpha: false, alpha: false });
-  if (!gl) { showFallback('这个浏览器没有 WebGL 2，光丝字打不开。'); return; }
-  // preventDefault keeps the context restorable. Every shader, buffer and
-  // texture is invalid after the loss, so contextrestored builds them again.
-  canvas.addEventListener('webglcontextlost', (event) => {
-    event.preventDefault();
-    ready = false;
-    stopLoop();
-  });
-  canvas.addEventListener('webglcontextrestored', () => {
-    try {
-      buildResources();
-      if (!canDraw()) throw new Error('restore');
-      fallback.hidden = true;
-      if (!paused) startLoop();
-    } catch (error) {
+    // 配置：默认值 <- window.EFFECT_CONFIG <- mountEffect 第二参数。
+    var pre = (typeof window !== 'undefined' && isPlainObj(window.EFFECT_CONFIG)) ? window.EFFECT_CONFIG : null;
+    var initial = buildConfig(pre, CONFIG);
+    cfg = isPlainObj(rawOpts) ? buildConfig(rawOpts, initial) : initial;
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      try { reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)'); } catch (e) { reduceQuery = null; }
+    }
+    reduce = !!(reduceQuery && reduceQuery.matches);
+
+    // 容器原有内容先摘下，destroy 时原样恢复。
+    while (el.firstChild) {
+      var oldNode = el.firstChild;
+      originalNodes.push(oldNode);
+      el.removeChild(oldNode);
+    }
+
+    var root = makeEl('div', 'pt-root');
+    root.setAttribute('data-pt-root', '');
+    if (standalone) root.classList.add('pt-root--standalone');
+    var styleEl = document.createElement('style');
+    styleEl.textContent = ROOT_STYLE;
+    root.appendChild(styleEl);
+
+    var canvas = makeEl('canvas', 'pt-canvas');
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', cfg.canvasAria);
+    root.appendChild(canvas);
+
+    var fallbackEl = makeEl('p', 'pt-fallback', cfg.fallbackText);
+    fallbackEl.setAttribute('role', 'status');
+    root.appendChild(fallbackEl);
+
+    var brandEl = makeEl('div', 'pt-brand');
+    var dotEl = makeEl('span', 'pt-dot');
+    dotEl.setAttribute('aria-hidden', 'true');
+    var brandTextEl = makeEl('span', 'pt-brand-text', cfg.brand);
+    brandEl.appendChild(dotEl);
+    brandEl.appendChild(brandTextEl);
+    var sepEl = makeEl('span', 'pt-sep', '·');
+    sepEl.setAttribute('aria-hidden', 'true');
+    brandEl.appendChild(sepEl);
+    var kickerEl = makeEl('span', 'pt-kicker', cfg.kicker);
+    brandEl.appendChild(kickerEl);
+    root.appendChild(brandEl);
+
+    var barEl = makeEl('div', 'pt-bar');
+    barEl.setAttribute('role', 'group');
+    barEl.setAttribute('aria-label', cfg.brand);
+    var panelNameEl = makeEl('span', 'pt-name', cfg.panelLabel);
+    barEl.appendChild(panelNameEl);
+
+    var wordField = makeEl('label', 'pt-field');
+    wordField.appendChild(document.createTextNode(cfg.wordLabel));
+    var wordInput = makeEl('input', 'pt-input');
+    wordInput.type = 'text';
+    wordInput.maxLength = 10;
+    wordInput.autocomplete = 'off';
+    wordInput.spellcheck = false;
+    wordInput.setAttribute('aria-label', cfg.wordAria);
+    wordInput.value = sanitizeWord(cfg.defaultWord) || '';
+    wordField.appendChild(wordInput);
+    barEl.appendChild(wordField);
+
+    var paletteField = makeEl('label', 'pt-field');
+    paletteField.appendChild(document.createTextNode(cfg.paletteLabel));
+    var paletteSelect = makeEl('select', 'pt-select');
+    paletteSelect.setAttribute('aria-label', cfg.paletteLabel);
+    paletteField.appendChild(paletteSelect);
+    barEl.appendChild(paletteField);
+
+    var pauseBtn = makeEl('button', 'pt-btn');
+    pauseBtn.type = 'button';
+    pauseBtn.setAttribute('aria-pressed', 'false');
+    barEl.appendChild(pauseBtn);
+    root.appendChild(barEl);
+
+    el.appendChild(root);
+
+    function sanitizeInput(value) {
+      var next = sanitizeWord(value);
+      if (next !== value) wordInput.value = next;
+      return next;
+    }
+
+    function rebuildPaletteOptions() {
+      while (paletteSelect.firstChild) paletteSelect.removeChild(paletteSelect.firstChild);
+      for (var i = 0; i < cfg.palettes.length; i++) {
+        var opt = document.createElement('option');
+        opt.value = String(i);
+        opt.textContent = cfg.palettes[i].name;
+        paletteSelect.appendChild(opt);
+      }
+      paletteSelect.value = String(selectedPalette);
+    }
+
+    function applyPaletteToState(idx) {
+      selectedPalette = clamp(idx, 0, cfg.palettes.length - 1);
+      var cols = cfg.palettes[selectedPalette].colors;
+      for (var i = 0; i < KEYS.length; i++) state[KEYS[i]] = cols[i];
+      if (root) root.style.backgroundColor = state.background;
+    }
+
+    state = {
+      text: sanitizeWord(cfg.defaultWord) || ' ',
+      width: 16, height: 9,
+      speed: cfg.speed, fibrePace: cfg.fibrePace, gain: cfg.gain, density: cfg.density,
+      texture: cfg.texture, rim: cfg.rim, reach: cfg.reach, breathe: cfg.breathe, swell: cfg.swell,
+      floorDim: cfg.floorDim, floorLit: cfg.floorLit, warm: cfg.warm, sparkle: cfg.sparkle,
+      corner: cfg.corner, arch: cfg.arch, tip: cfg.tip
+    };
+    applyPaletteToState(cfg.palette);
+
+    function applyConfig() {
+      if (standalone && typeof document !== 'undefined' && cfg.documentTitle) document.title = cfg.documentTitle;
+      if (canvas.getAttribute('aria-label') !== cfg.canvasAria) canvas.setAttribute('aria-label', cfg.canvasAria);
+      setText(fallbackEl, cfg.fallbackText);
+      setText(brandTextEl, cfg.brand);
+      setText(kickerEl, cfg.kicker);
+      setText(panelNameEl, cfg.panelLabel);
+      setText(wordField.firstChild, cfg.wordLabel);
+      setText(paletteField.firstChild, cfg.paletteLabel);
+      paletteSelect.setAttribute('aria-label', cfg.paletteLabel);
+      wordInput.setAttribute('aria-label', cfg.wordAria);
+      state.speed = cfg.speed;
+      state.fibrePace = cfg.fibrePace;
+      state.gain = cfg.gain;
+      state.density = cfg.density;
+      state.texture = cfg.texture;
+      state.rim = cfg.rim;
+      state.reach = cfg.reach;
+      state.breathe = cfg.breathe;
+      state.swell = cfg.swell;
+      state.floorDim = cfg.floorDim;
+      state.floorLit = cfg.floorLit;
+      state.warm = cfg.warm;
+      state.sparkle = cfg.sparkle;
+      state.corner = cfg.corner;
+      state.arch = cfg.arch;
+      state.tip = cfg.tip;
+    }
+
+    function showFallback(message) {
+      fallbackEl.textContent = message;
+      fallbackEl.classList.add('pt-show');
+    }
+    function hideFallback() {
+      fallbackEl.classList.remove('pt-show');
+    }
+
+    function rgb(hex) {
+      return [1, 3, 5].map(function (i) { return parseInt(hex.slice(i, i + 2), 16) / 255; });
+    }
+
+    function compile(type, source, shaders) {
+      var shader = gl.createShader(type);
+      shaders.push(shader);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        throw new Error(gl.getShaderInfoLog(shader) || 'shader');
+      }
+      return shader;
+    }
+
+    function placeLetters() {
+      if (!ready || !gl || !u) return;
+      var aspect = state.width / state.height;
+      var fit = Math.min(1, aspect / layout.width, 1 / layout.height);
+      var pixels = Math.max(1, canvas.height);
+      gl.uniform1f(u.uAspect, aspect);
+      gl.uniform4f(u.uFrame, (aspect - layout.width * fit) / 2, (1 - layout.height * fit) / 2, fit, fit);
+      gl.uniform2f(u.uPx, 1 / (pixels * fit), 1 / (pixels * fit));
+    }
+
+    function setUniforms() {
+      if (!gl || !u) return;
+      gl.uniform1f(u.uDensity, state.density);
+      gl.uniform1f(u.uWarm, state.warm);
+      gl.uniform1f(u.uGain, state.gain);
+      gl.uniform1f(u.uSparkle, state.sparkle);
+      gl.uniform4f(u.uMotion, state.breathe, state.swell, state.texture, state.rim);
+      gl.uniform4f(u.uShape, 0.285 * state.reach, 0.144 * state.reach, state.floorDim, state.floorLit);
+      gl.uniform2f(u.uEnd, 0.152, 0.35);
+      gl.uniform4f(u.uFall, 1.3, 1.17, 0.84, 0.69);
+      gl.uniform4f(u.uTile, 0, 0, 1, 1);
+      var shadow = rgb(state.shadow);
+      gl.uniform3fv(u.uRamp, [
+        shadow[0] * 0.16, shadow[1] * 0.16, shadow[2] * 0.16,
+        shadow[0], shadow[1], shadow[2],
+        rgb(state.steel)[0], rgb(state.steel)[1], rgb(state.steel)[2],
+        rgb(state.silver)[0], rgb(state.silver)[1], rgb(state.silver)[2],
+        rgb(state.highlight)[0], rgb(state.highlight)[1], rgb(state.highlight)[2]
+      ]);
+      gl.uniform3fv(u.uGlow, rgb(state.glow));
+      gl.uniform3fv(u.uFibreCool, rgb(state.fibreCool));
+      gl.uniform3fv(u.uFibreWarm, [].concat(rgb(state.warmLight), rgb(state.warmMid), rgb(state.warmDeep)));
+      gl.uniform3fv(u.uBg, rgb(state.background));
+    }
+
+    function relayout() {
+      if (!gl || !u) return;
+      var shape = { corner: state.corner, arch: state.arch, tip: state.tip, gap: 15, rowGap: 0 };
+      layout = pack([state.text || ' '], shape);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, TEXELS, MAX_CELLS, 0, gl.RGBA, gl.FLOAT, layout.data);
+      if (gl.getError() !== gl.NO_ERROR) throw new Error('float texture');
+      gl.uniform4fv(u.uRows, layout.rows);
+      gl.uniform1i(u.uRowCount, layout.nRows);
+      gl.uniform1f(u.uRowPitch, layout.rowPitch);
+      gl.uniform1f(u.uCell, CELL);
+      gl.uniform1f(u.uGap, shape.gap / 1293);
+      placeLetters();
+    }
+
+    function canDraw() {
+      return ready && !!gl && !gl.isContextLost();
+    }
+
+    function draw() {
+      if (!canDraw()) return;
+      gl.uniform1f(u.uTime, lightClock);
+      gl.uniform1f(u.uFibreTime, fibreClock);
+      gl.uniform4f(u.uPointer, pointerX, pointerY, pointerActive * cfg.pointerStrength, cfg.pointerRadius);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    function stopLoop() {
+      if (!rafId) return;
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+
+    function effectivePaused() {
+      return reduce || userPaused;
+    }
+
+    function startLoop() {
+      if (effectivePaused() || rafId || !canDraw()) return;
+      lastFrame = 0;
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function recordFrame(ms) {
+      frameCount += 1;
+      totalMs += ms;
+      if (ms > maxMs) maxMs = ms;
+    }
+
+    function tick(now) {
+      rafId = 0;
+      if (destroyed || !canDraw()) return;
+      var t0 = performance.now();
+      var dt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
+      lastFrame = now;
+      lightClock += dt * state.speed;
+      fibreClock += dt * state.fibrePace;
+      pointerActive += (pointerTarget - pointerActive) * Math.min(1, dt * 10);
+      draw();
+      recordFrame(performance.now() - t0);
+      if (!destroyed && !effectivePaused() && !rafId) rafId = requestAnimationFrame(tick);
+    }
+
+    function resize() {
+      if (!gl || !u) return;
+      var rect = root.getBoundingClientRect();
+      var dpr = Math.min(window.devicePixelRatio || 1, cfg.maxDpr);
+      canvas.width = Math.max(1, Math.round(rect.width * dpr));
+      canvas.height = Math.max(1, Math.round(rect.height * dpr));
+      state.width = Math.max(1, rect.width);
+      state.height = Math.max(1, rect.height);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      if (layout) placeLetters();
+      draw();
+    }
+
+    function syncPause() {
+      var paused = effectivePaused();
+      pauseBtn.setAttribute('aria-pressed', paused ? 'true' : 'false');
+      setText(pauseBtn, paused ? cfg.playLabel : cfg.pauseLabel);
+    }
+
+    function disposeGL() {
+      if (!gl) { resources = null; return; }
+      var lost = false;
+      try { lost = gl.isContextLost(); } catch (e) { lost = true; }
+      if (!lost) {
+        try {
+          if (resources) {
+            if (resources.buffer) gl.deleteBuffer(resources.buffer);
+            if (resources.texture) gl.deleteTexture(resources.texture);
+            if (resources.program) gl.deleteProgram(resources.program);
+            for (var i = 0; i < resources.shaders.length; i++) {
+              if (resources.shaders[i]) gl.deleteShader(resources.shaders[i]);
+            }
+          }
+        } catch (e) {}
+      }
+      try {
+        var ext = gl.getExtension('WEBGL_lose_context');
+        if (ext && !lost) ext.loseContext();
+      } catch (e) {}
+      resources = null;
+      u = null;
       ready = false;
+      gl = null;
+    }
+
+    function mountGl() {
+      var shaders = [];
+      try {
+        var program = gl.createProgram();
+        var vs = compile(gl.VERTEX_SHADER, VERT, shaders);
+        var fs = compile(gl.FRAGMENT_SHADER, FRAG, shaders);
+        gl.attachShader(program, vs);
+        gl.attachShader(program, fs);
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || 'link');
+        gl.useProgram(program);
+        var buffer = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        var aPos = gl.getAttribLocation(program, 'aPos');
+        gl.enableVertexAttribArray(aPos);
+        gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+        var tex = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        resources = { program: program, buffer: buffer, texture: tex, shaders: shaders };
+        u = {};
+        var count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS);
+        for (var i = 0; i < count; i++) {
+          var name = gl.getActiveUniform(program, i).name.replace(/\[0\]$/, '');
+          u[name] = gl.getUniformLocation(program, name);
+        }
+        gl.uniform1i(u.uSheetTex, 0);
+        setUniforms();
+        relayout();
+      } catch (err) {
+        if (resources) { /* keep for dispose */ } else {
+          resources = { program: null, buffer: null, texture: null, shaders: shaders };
+        }
+        throw err;
+      }
+    }
+
+    function buildResources() {
+      if (!gl || gl.isContextLost()) return;
+      if (building) { rebuildAgain = true; return; }
+      building = true;
+      ready = false;
+      try {
+        mountGl();
+        ready = true;
+        resize();
+        while (rebuildAgain) {
+          rebuildAgain = false;
+          if (!gl || gl.isContextLost()) { ready = false; return; }
+          ready = false;
+          mountGl();
+          ready = true;
+          resize();
+        }
+      } finally {
+        building = false;
+      }
+    }
+
+    function boot() {
+      try {
+        gl = canvas.getContext('webgl2', { antialias: false, premultipliedAlpha: false, alpha: false });
+      } catch (e) { gl = null; }
+      if (!gl) { showFallback(cfg.fallbackText); return; }
+      on(canvas, 'webglcontextlost', function (event) {
+        event.preventDefault();
+        ready = false;
+        stopLoop();
+      });
+      on(canvas, 'webglcontextrestored', function () {
+        try {
+          buildResources();
+          if (!canDraw()) throw new Error('restore');
+          hideFallback();
+          if (!effectivePaused()) startLoop(); else draw();
+        } catch (error) {
+          ready = false;
+          stopLoop();
+          showFallback(cfg.fallbackText);
+        }
+      });
+      try {
+        buildResources();
+        if (!canDraw()) throw new Error('init');
+        if (!effectivePaused()) startLoop(); else draw();
+      } catch (error) {
+        ready = false;
+        stopLoop();
+        showFallback(cfg.fallbackText);
+      }
+    }
+
+    function localPoint(e) {
+      var rect = canvas.getBoundingClientRect();
+      var w = rect.width || 1;
+      var h = rect.height || 1;
+      return {
+        x: clamp((e.clientX - rect.left) / w, 0, 1),
+        y: clamp((e.clientY - rect.top) / h, 0, 1)
+      };
+    }
+    function setPointer(e, force) {
+      var pt = localPoint(e);
+      pointerX = pt.x;
+      pointerY = pt.y;
+      pointerTarget = force;
+      if (force > pointerActive) pointerActive = force;
+    }
+
+    // 指针 / 触摸：画布本地坐标（左上角原点，Y 向下），与着色器 vUv 一致。
+    on(canvas, 'pointermove', function (e) {
+      if (destroyed) return;
+      setPointer(e, 1);
+      if (reduce) draw();
+    });
+    on(canvas, 'pointerdown', function (e) {
+      if (destroyed) return;
+      setPointer(e, 1.25);
+      if (reduce) draw();
+    });
+    on(canvas, 'pointerup', function (e) {
+      if (destroyed) return;
+      if (e.pointerType !== 'mouse') { pointerTarget = 0; }
+      if (reduce) draw();
+    });
+    on(canvas, 'pointerleave', function () {
+      if (destroyed) return;
+      pointerTarget = 0;
+      if (reduce) draw();
+    });
+    on(canvas, 'pointercancel', function () {
+      if (destroyed) return;
+      pointerTarget = 0;
+      if (reduce) draw();
+    });
+
+    on(wordInput, 'input', function () {
+      if (destroyed) return;
+      var next = sanitizeInput(wordInput.value);
+      state.text = next || ' ';
+      if (!canDraw()) return;
+      try { relayout(); draw(); } catch (error) { showFallback(cfg.fallbackText); }
+    });
+    on(paletteSelect, 'change', function () {
+      if (destroyed) return;
+      var idx = parseInt(paletteSelect.value, 10);
+      if (!isFinite(idx)) idx = 0;
+      applyPaletteToState(idx);
+      if (!canDraw()) return;
+      setUniforms();
+      draw();
+    });
+    on(pauseBtn, 'click', function () {
+      if (destroyed) return;
+      userPaused = !userPaused;
+      syncPause();
+      if (effectivePaused()) {
+        stopLoop();
+        draw();
+      } else {
+        startLoop();
+      }
+    });
+
+    function onReduceChange() {
+      if (destroyed) return;
+      reduce = !!(reduceQuery && reduceQuery.matches);
+      syncPause();
+      if (reduce) {
+        stopLoop();
+        draw();
+      } else {
+        if (!userPaused) startLoop();
+        draw();
+      }
+    }
+    if (reduceQuery) {
+      if (reduceQuery.addEventListener) on(reduceQuery, 'change', onReduceChange);
+      else if (reduceQuery.addListener) onLegacy(reduceQuery, onReduceChange);
+    }
+
+    function handleResize() {
+      if (destroyed) return;
+      if (canDraw()) resize();
+    }
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(function () {
+        if (destroyed) return;
+        if (canDraw()) resize();
+      });
+      ro.observe(root);
+    }
+    if (typeof window !== 'undefined') on(window, 'resize', handleResize);
+
+    applyConfig();
+    rebuildPaletteOptions();
+    syncPause();
+    boot();
+
+    function destroy() {
+      if (destroyed) return;
+      destroyed = true;
       stopLoop();
-      showFallback('光丝字在这台设备上没能启动。');
+      if (ro) { try { ro.disconnect(); } catch (e) {} ro = null; }
+      for (var i = 0; i < listeners.length; i++) {
+        try { listeners[i](); } catch (e) {}
+      }
+      listeners.length = 0;
+      disposeGL();
+      if (root.parentNode) root.parentNode.removeChild(root);
+      while (el.firstChild) el.removeChild(el.firstChild);
+      for (var j = 0; j < originalNodes.length; j++) el.appendChild(originalNodes[j]);
+      originalNodes.length = 0;
+      if (INSTANCES.get(el) === handle) INSTANCES.delete(el);
     }
-  });
-  applyPalette('XDR Blue');
-  buildResources();
-  if (!paused) startLoop();
-}
 
-try { boot(); }
-catch (error) { showFallback('光丝字在这台设备上没能启动。'); }
+    function update(nextOpts) {
+      if (destroyed) return handle;
+      if (!isPlainObj(nextOpts)) return handle;
+      var wordChanged = Object.prototype.hasOwnProperty.call(nextOpts, 'defaultWord');
+      cfg = buildConfig(nextOpts, cfg);
+      applyConfig();
+      if (wordChanged) {
+        state.text = sanitizeWord(cfg.defaultWord) || ' ';
+        wordInput.value = state.text === ' ' ? '' : state.text;
+      }
+      rebuildPaletteOptions();
+      applyPaletteToState(cfg.palette);
+      if (canDraw()) {
+        try {
+          setUniforms();
+          relayout();
+          resize();
+          if (!effectivePaused()) startLoop(); else draw();
+        } catch (error) { showFallback(cfg.fallbackText); }
+      }
+      syncPause();
+      return handle;
+    }
 
-wordInput.addEventListener('input', () => {
-  const next = [...wordInput.value.toUpperCase()].filter((ch) => /[A-Z0 ]/.test(ch)).slice(0, 10).join('');
-  if (next !== wordInput.value) wordInput.value = next;
-  state.text = next || ' ';
-  if (!canDraw()) return;
-  try { relayout(); draw(); } catch (error) { showFallback('光丝字在这台设备上没能启动。'); }
-});
-document.getElementById('palette').addEventListener('change', (event) => {
-  applyPalette(event.target.value);
-  if (!canDraw()) return;
-  setUniforms();
-  draw();
-});
-pauseBtn.addEventListener('click', () => {
-  paused = !paused;
-  syncPause();
-  if (paused) stopLoop();
-  else startLoop();
-});
-syncPause();
-motionQuery.addEventListener('change', () => {
-  paused = motionQuery.matches;
-  syncPause();
-  if (paused) stopLoop();
-  else startLoop();
-  if (canDraw()) draw();
-});
-window.addEventListener('resize', () => { if (canDraw()) resize(); });
-window.addEventListener('keydown', (event) => {
-  if (event.code !== 'Space' || event.target === wordInput || event.target.tagName === 'SELECT' || event.target.tagName === 'BUTTON') return;
-  event.preventDefault();
-  pauseBtn.click();
-});
-  </script>
+    function replay() {
+      if (destroyed) return handle;
+      lightClock = 1.2;
+      fibreClock = 0.45;
+      pointerActive = 0;
+      pointerTarget = 0;
+      pointerX = 0.5;
+      pointerY = 0.5;
+      if (canDraw()) draw();
+      if (!effectivePaused()) startLoop();
+      return handle;
+    }
+
+    function getConfig() { return cloneConfig(cfg); }
+    function getMetrics() {
+      return {
+        frames: frameCount,
+        avgFrameMs: frameCount ? totalMs / frameCount : 0,
+        maxFrameMs: maxMs,
+        pointer: { x: pointerX, y: pointerY, active: pointerActive }
+      };
+    }
+    function resetMetrics() {
+      frameCount = 0;
+      totalMs = 0;
+      maxMs = 0;
+      return handle;
+    }
+
+    var handle = {
+      destroy: destroy,
+      update: update,
+      replay: replay,
+      getConfig: getConfig,
+      getMetrics: getMetrics,
+      resetMetrics: resetMetrics
+    };
+    return handle;
+  }
+
+  function mountEffect(el, opts, standalone) {
+    if (typeof el === 'string') {
+      try { el = document.querySelector(el); } catch (e) { el = null; }
+    }
+    if (!el || el.nodeType !== 1) throw new TypeError('mountEffect 需要一个有效的容器元素或选择器');
+    var old = INSTANCES.get(el);
+    if (old) old.destroy();
+    var handle = createInstance(el, opts, !!standalone);
+    INSTANCES.set(el, handle);
+    return handle;
+  }
+
+  window.mountEffect = mountEffect;
+
+  // 独立演示页：只有专属标记容器以及 script 时才自动挂载。
+  var marker = document.querySelector('[data-pt-standalone]');
+  if (marker) {
+    var others = [];
+    for (var i = 0; i < document.body.children.length; i++) {
+      var child = document.body.children[i];
+      if (child === marker) continue;
+      if (child.tagName === 'SCRIPT') continue;
+      others.push(child);
+    }
+    if (!others.length) mountEffect(marker, window.EFFECT_CONFIG, true);
+  }
+})();
+
+</script>
 </body>
 </html>
