@@ -514,8 +514,7 @@
           echo: echo,
           statement: statement,
           cue: cue,
-          cueLabel: cueLabel,
-          live: live
+          cueLabel: cueLabel
         };
       }
 
@@ -561,14 +560,13 @@
         var motion = window.matchMedia('(prefers-reduced-motion: reduce)');
         var reduced = motion.matches;
         var destroyed = false;
-        var progress = 0;
+        var scrollProgress = 0;
         var width = 0;
         var height = 0;
         var ribbon = null;
         var pointer = { x: 0.5, y: 0.5 };
         var stageIndex = -1;
         var announced = '';
-        var rafId = 0;
         var ro = null;
         var navHandlers = [];
 
@@ -753,9 +751,13 @@
           ctx.fillRect(0, 0, width, height);
         }
 
+        function renderedProgress() {
+          return reduced ? REDUCED_PROGRESS : scrollProgress;
+        }
+
         function draw() {
           if (destroyed) return;
-          var p = reduced ? REDUCED_PROGRESS : progress;
+          var p = renderedProgress();
           layout(p);
           drawTunnel(p * SPIN_TURNS);
         }
@@ -773,7 +775,7 @@
           draw();
         }
 
-        function readScroll() {
+        function readScroll(forceDraw) {
           if (destroyed || reduced) return;
           var rect = track.getBoundingClientRect();
           var vh = window.innerHeight || document.documentElement.clientHeight;
@@ -784,10 +786,9 @@
           } else {
             next = clamp01(-rect.top / total);
           }
-          if (next !== progress) {
-            progress = next;
-            draw();
-          }
+          var changed = next !== scrollProgress;
+          scrollProgress = next;
+          if (changed || forceDraw) draw();
         }
 
         function onScroll() {
@@ -812,9 +813,11 @@
           if (destroyed) return;
           reduced = motion.matches;
           if (reduced) {
+            // 进入 reduce：立即同步到静态确定画面（p = 1 收束帧）。
             draw();
           } else {
-            readScroll();
+            // 离开 reduce：无条件按真实滚动进度重绘，即使进度数值没有变化。
+            readScroll(true);
           }
         }
 
@@ -849,7 +852,7 @@
             }
           }
         }
-        readScroll();
+        readScroll(false);
         if (reduced) draw();
 
         var instance = {
@@ -868,15 +871,18 @@
             if (destroyed) return;
             var n = Number(p);
             if (!isFinite(n)) return;
-            progress = clamp01(n);
+            scrollProgress = clamp01(n);
             draw();
           },
           draw: function () {
             draw();
           },
           getState: function () {
+            var rendered = renderedProgress();
             return {
-              progress: progress,
+              progress: rendered,
+              renderedProgress: rendered,
+              scrollProgress: scrollProgress,
               reduced: reduced,
               destroyed: destroyed,
               stage: stageIndex,
@@ -887,10 +893,6 @@
             if (destroyed) return;
             destroyed = true;
             if (instances.get(host) === instance) instances.delete(host);
-            if (rafId) {
-              cancelAnimationFrame(rafId);
-              rafId = 0;
-            }
             if (ro) {
               ro.disconnect();
               ro = null;

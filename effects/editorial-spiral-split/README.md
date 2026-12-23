@@ -42,7 +42,7 @@ const api = window.mountEffect(container, opts);
 api.getConfig();      // 当前有效配置副本
 api.update(next);     // 增量更新并校验
 api.setProgress(0.5); // 手动定位进度 0..1
-api.getState();       // { progress, reduced, destroyed, stage, standalone }
+api.getState();       // { progress, renderedProgress, scrollProgress, reduced, destroyed, stage, standalone }
 api.destroy();        // 解绑 scroll/resize/pointermove/matchMedia/ResizeObserver 并移除创建的 DOM
 ```
 
@@ -53,7 +53,7 @@ api.destroy();        // 解绑 scroll/resize/pointermove/matchMedia/ResizeObser
 
 ## 无障碍与响应式
 
-- `prefers-reduced-motion: reduce` 初始及运行期切换均立即停在静态确定画面（`progress = 1` 的收束分屏），无 rAF 循环、无指针视差、无自转；切回 `no-preference` 立即恢复被动滚动驱动。
+- `prefers-reduced-motion: reduce` 初始及运行期切换均立即停在静态确定画面（渲染进度 `REDUCED_PROGRESS = 1` 的收束分屏，`getState().progress` 返回实际渲染进度 1，同时保留 `scrollProgress` 记录真实滚动位置），无 rAF 循环、无指针视差、无自转；切回 `no-preference` 时无条件按当前 `scrollProgress` 立即重绘并刷新分屏 transform、stage 与 aria-live（即使滚动位置未变化），随后恢复被动滚动驱动。
 - 阶段切换同步更新 `aria-live` 提示、`aria-hidden` 与 `inert`；底部导航按钮可键盘聚焦，点击后滚动到对应进度。
 - 360×640 / 390×844 / 430×932 与 1280×720 下无横向溢出，标题、导航与 statement 互不重叠；短高度横屏保留左右分栏并缩小字号。
 
