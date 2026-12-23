@@ -1,617 +1,1655 @@
 <!doctype html>
-<html lang="zh-Hans">
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>粒子编辑器</title>
-  <style>
-    :root { color-scheme: dark; }
-    html, body {
-      margin: 0;
-      min-height: 100%;
-      background: #000;
-      color: #f4f4f6;
-      overflow-x: hidden;
-    }
-    #sheet {
-      position: relative;
-      box-sizing: border-box;
-      min-height: 100vh;
-      min-height: 100dvh;
-      padding: 36px 14px 32px;
-      cursor: text;
-      user-select: none;
-      -webkit-user-select: none;
-      touch-action: pan-y;
-    }
-    #src {
-      position: fixed;
-      width: 1px;
-      height: 1px;
-      margin: 0;
-      padding: 0;
-      border: 0;
-      opacity: 0;
-      resize: none;
-      overflow: hidden;
-      pointer-events: none;
-    }
-    .line {
-      display: flex;
-      align-items: flex-start;
-      gap: 12px;
-      max-width: 100%;
-    }
-    .ln {
-      flex: 0 0 2.2ch;
-      text-align: right;
-      color: #6d6d76;
-      font: 16px/1.65 ui-monospace, "Cascadia Mono", Consolas, monospace;
-    }
-    .body {
-      flex: 1 1 auto;
-      min-width: 0;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      font: 16px/1.65 ui-monospace, "Cascadia Mono", Consolas, monospace;
-    }
-    .ch { white-space: pre; }
-    .sel { background: rgba(255, 72, 104, 0.16); }
-    .tail { display: inline-block; width: 1px; height: 1em; }
-    #caret {
-      position: absolute;
-      z-index: 2;
-      width: 1.5px;
-      background: #f3f0ff;
-      pointer-events: none;
-      display: none;
-    }
-    #fx {
-      position: absolute;
-      z-index: 1;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-    }
-    @media (min-width: 800px) {
-      #sheet { padding: 52px 28px 48px; }
-      .ln, .body { font-size: 22px; }
-    }
-  </style>
+  <title>熊猫终端 · 任务手记</title>
 </head>
 <body>
-  <div id="sheet">
-    <div id="rows"></div>
-    <canvas id="fx"></canvas>
-    <div id="caret"></div>
-  </div>
-  <textarea id="src" aria-label="笔记" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
-  <script>
-    const sheet = document.getElementById('sheet')
-    const rows = document.getElementById('rows')
-    const src = document.getElementById('src')
-    const caretEl = document.getElementById('caret')
-    const canvas = document.getElementById('fx')
-    const ctx = canvas.getContext('2d')
-    const reduceMq = matchMedia('(prefers-reduced-motion: reduce)')
+<div data-ept-standalone></div>
+<script>
+'use strict';
+(function () {
+  var FONT = "ui-monospace, 'Cascadia Mono', Consolas, 'PingFang SC', 'Microsoft YaHei', monospace";
+  var UI_FONT = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif";
 
-    const initial = 'notes stay with the caret\n\ndrag across a short phrase'
-    let reduce = reduceMq.matches
-    let prev = initial
-    let heat = new Map()
-    let particles = []
-    let field = 0
-    let phraseTarget = []
-    let wordTarget = []
-    let phraseView = []
-    let wordView = []
-    let caretBox = null
-    let raf = 0
-    let lastTick = 0
-    let dragging = false
-    let dragAnchor = 0
-
-    src.value = initial
-    const firstBreak = initial.indexOf('\n')
-    src.setSelectionRange(firstBreak, firstBreak)
-
-    function units(str) {
-      const out = []
-      for (let i = 0; i < str.length; i++) {
-        const pair = str.charCodeAt(i) >= 0xD800 && str.charCodeAt(i) <= 0xDBFF && i + 1 < str.length
-        out.push({ i, ch: pair ? str.slice(i, i + 2) : str[i] })
-        if (pair) i++
+  /* =====================================================================
+     CONFIG：全部文案、配色、粒子与故障参数集中在这里。
+     支持 window.EFFECT_CONFIG 与 mountEffect(container, config) 覆盖。
+     ===================================================================== */
+  var CONFIG = {
+    documentTitle: '熊猫终端 · 任务手记 | DADA 熊猫家园',
+    brand: 'DADA · 熊猫家园',
+    panelLabel: '熊猫终端',
+    presets: [
+      {
+        name: '任务手记',
+        title: '熊猫终端 · 任务手记',
+        hint: '点击编辑区输入任务手记；回车换行会触发一次坐标重排。',
+        status: '坐标已同步',
+        demoLabel: '自动演示',
+        pauseLabel: '暂停演示',
+        switchLabel: '切换手记',
+        editorAria: '熊猫终端任务手记编辑区，可输入文字、回车换行或拖选片段',
+        demoAria: '切换自动演示打字节奏',
+        switchAria: '切换到下一条预设手记',
+        demoLine1: '回传数据校验中',
+        demoLine2: '坐标锁定 · 竹林信标',
+        lines: [
+          '熊猫终端 · 任务手记',
+          '信号坐标已锁定，等待竹林巡检回传。',
+          '> 巡检节点 B-07 在线'
+        ]
+      },
+      {
+        name: '竹林巡检',
+        title: '熊猫终端 · 竹林巡检',
+        hint: '记录节点编号与坐标；拖选或按住 Shift 加方向键检查片段。',
+        status: '巡检进行中',
+        demoLabel: '自动演示',
+        pauseLabel: '暂停演示',
+        switchLabel: '切换手记',
+        editorAria: '熊猫终端竹林巡检编辑区，可输入文字并选择片段',
+        demoAria: '切换自动演示打字节奏',
+        switchAria: '切换到下一条预设手记',
+        demoLine1: '竹影传感器校准',
+        demoLine2: '节点 C-12 回传正常',
+        lines: [
+          '竹林巡检 · 边缘节点',
+          'A-02 已连接，信号强度 87%',
+          '> 下一站：翠竹坡 C-12'
+        ]
       }
-      return out
+    ],
+    preset: 0,
+    colors: {
+      background: '#050507',
+      panel: '#0b0c0f',
+      headerText: '#f2f3f5',
+      text: '#f4f4f6',
+      lineNumber: '#9ea4af',
+      hint: '#c3c7d0',
+      status: '#9ff5c8',
+      frameWord: '#ff5c78',
+      framePhrase: '#ff9aac',
+      labelBg: '#c81e3f',
+      labelText: '#ffffff',
+      caret: '#f3f0ff',
+      selection: '#ff4868',
+      border: '#3a3d45',
+      buttonBg: '#15161a',
+      buttonText: '#f4f4f6',
+      buttonBorder: '#7b808c',
+      focus: '#ff9aac',
+      particleWhite: '#ececf1',
+      particleRed: '#ff8aa3',
+      particleGreen: '#c8ffe2',
+      ghostRed: '#ff4d6d',
+      ghostGreen: '#5dffb0',
+      shardPurple: '#d9b8ff',
+      shardGreen: '#9ff5c8',
+      glitchText: '#c8ccd6'
+    },
+    motion: {
+      maxDpr: 2,
+      startDelayMs: 900,
+      typeMs: 95,
+      deleteMs: 70,
+      linePauseMs: 220,
+      enterPauseMs: 150,
+      holdMs: 1100,
+      loopPauseMs: 500,
+      particleLifeMs: 340,
+      heatLifeMs: 220,
+      dotFieldLifeMs: 280,
+      shardLifeMs: 380,
+      glitchLifeMs: 380,
+      frameSmoothMs: 90,
+      particleBurst: 7,
+      glitchChars: 24,
+      maxParticles: 160,
+      dotRows: 5,
+      dotCols: 14
+    }
+  };
+
+  var STRING_LIMITS = {
+    documentTitle: 90,
+    brand: 40,
+    panelLabel: 20
+  };
+  var PRESET_STRING_LIMITS = {
+    name: 24, title: 64, hint: 140, status: 28,
+    demoLabel: 16, pauseLabel: 16, switchLabel: 16,
+    editorAria: 140, demoAria: 48, switchAria: 48,
+    demoLine1: 44, demoLine2: 44
+  };
+  var COLOR_KEYS = [
+    'background', 'panel', 'headerText', 'text', 'lineNumber', 'hint', 'status',
+    'frameWord', 'framePhrase', 'labelBg', 'labelText', 'caret', 'selection',
+    'border', 'buttonBg', 'buttonText', 'buttonBorder', 'focus',
+    'particleWhite', 'particleRed', 'particleGreen', 'ghostRed', 'ghostGreen',
+    'shardPurple', 'shardGreen', 'glitchText'
+  ];
+  var MOTION_LIMITS = {
+    maxDpr: [1, 3, 0],
+    startDelayMs: [0, 10000, 1],
+    typeMs: [20, 600, 1],
+    deleteMs: [20, 600, 1],
+    linePauseMs: [0, 3000, 1],
+    enterPauseMs: [0, 3000, 1],
+    holdMs: [0, 10000, 1],
+    loopPauseMs: [0, 5000, 1],
+    particleLifeMs: [120, 1600, 1],
+    heatLifeMs: [80, 1200, 1],
+    dotFieldLifeMs: [100, 1600, 1],
+    shardLifeMs: [240, 800, 1],
+    glitchLifeMs: [240, 800, 1],
+    frameSmoothMs: [30, 600, 1],
+    particleBurst: [0, 24, 1],
+    glitchChars: [0, 48, 1],
+    maxParticles: [8, 400, 1],
+    dotRows: [0, 10, 1],
+    dotCols: [0, 24, 1]
+  };
+  var MAX_PRESETS = 6;
+  var MAX_LINES = 10;
+  var MAX_LINE_LEN = 120;
+
+  function isPlainObj(v) {
+    return !!v && typeof v === 'object' && Object.prototype.toString.call(v) === '[object Object]';
+  }
+  function hasOwn(obj, key) {
+    return !!obj && Object.prototype.hasOwnProperty.call(obj, key);
+  }
+  function cleanString(v, maxLen, allowSpacesOnly) {
+    if (typeof v !== 'string') return null;
+    if (/[\u0000-\u001f\u007f]/.test(v)) return null;
+    var s = v.trim();
+    if (!s && !allowSpacesOnly) return null;
+    if (s.length > maxLen) return null;
+    return s;
+  }
+  function pickString(src, key, base, maxLen) {
+    if (!isPlainObj(src) || !hasOwn(src, key)) return base;
+    var s = cleanString(src[key], maxLen, false);
+    return s === null ? base : s;
+  }
+  function pickColor(src, key, base) {
+    if (!isPlainObj(src) || !hasOwn(src, key)) return base;
+    var v = src[key];
+    if (typeof v !== 'string') return base;
+    var s = v.trim().toLowerCase();
+    if (!/^#[0-9a-f]{6}$/.test(s)) return base;
+    return s;
+  }
+  function pickNumber(src, key, base, lim) {
+    if (!isPlainObj(src) || !hasOwn(src, key)) return base;
+    var v = src[key];
+    if (typeof v !== 'number' || !isFinite(v)) return base;
+    if (lim[2]) v = Math.round(v);
+    return Math.min(lim[1], Math.max(lim[0], v));
+  }
+  function sanitizeLines(list, fallback) {
+    if (!Array.isArray(list)) return fallback.slice();
+    var out = [];
+    for (var i = 0; i < list.length && out.length < MAX_LINES; i++) {
+      if (typeof list[i] !== 'string') continue;
+      if (/[\r\n\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(list[i])) continue;
+      var line = list[i];
+      if (line.length > MAX_LINE_LEN) line = line.slice(0, MAX_LINE_LEN);
+      if (line === '' && out.length === 0) continue;
+      out.push(line);
+    }
+    return out.length ? out : fallback.slice();
+  }
+  function buildPreset(src, base) {
+    var out = {};
+    var k;
+    for (k in PRESET_STRING_LIMITS) {
+      if (!hasOwn(PRESET_STRING_LIMITS, k)) continue;
+      out[k] = pickString(src, k, base[k], PRESET_STRING_LIMITS[k]);
+    }
+    out.lines = isPlainObj(src) && hasOwn(src, 'lines')
+      ? sanitizeLines(src.lines, base.lines)
+      : base.lines.slice();
+    return out;
+  }
+  function clonePreset(p) {
+    var out = {};
+    var k;
+    for (k in PRESET_STRING_LIMITS) {
+      if (hasOwn(PRESET_STRING_LIMITS, k)) out[k] = p[k];
+    }
+    out.lines = p.lines.slice();
+    return out;
+  }
+  function pickPresets(src, basePresets) {
+    var fallback = basePresets.map(clonePreset);
+    if (!isPlainObj(src) || !hasOwn(src, 'presets') || !Array.isArray(src.presets) || !src.presets.length) return fallback;
+    var out = [];
+    for (var i = 0; i < src.presets.length && out.length < MAX_PRESETS; i++) {
+      if (!isPlainObj(src.presets[i])) continue;
+      var base = basePresets[out.length] || basePresets[0];
+      out.push(buildPreset(src.presets[i], base));
+    }
+    return out.length ? out : fallback;
+  }
+  function buildConfig(src, base) {
+    var out = {};
+    var k;
+    for (k in STRING_LIMITS) {
+      if (hasOwn(STRING_LIMITS, k)) out[k] = pickString(src, k, base[k], STRING_LIMITS[k]);
+    }
+    out.presets = pickPresets(src, base.presets);
+    var presetBase = Math.min(base.preset, out.presets.length - 1);
+    out.preset = isPlainObj(src) && hasOwn(src, 'preset')
+      ? Math.min(out.presets.length - 1, Math.max(0, Math.round(typeof src.preset === 'number' && isFinite(src.preset) ? src.preset : presetBase)))
+      : presetBase;
+    out.colors = {};
+    for (var ci = 0; ci < COLOR_KEYS.length; ci++) {
+      k = COLOR_KEYS[ci];
+      out.colors[k] = pickColor(src && hasOwn(src, 'colors') ? src.colors : null, k, base.colors[k]);
+    }
+    out.motion = {};
+    for (k in MOTION_LIMITS) {
+      if (!hasOwn(MOTION_LIMITS, k)) continue;
+      var lim = MOTION_LIMITS[k];
+      out.motion[k] = pickNumber(src && hasOwn(src, 'motion') ? src.motion : null, k, base.motion[k], lim);
+    }
+    return out;
+  }
+  function cloneConfig(cfg) {
+    var out = {};
+    var k;
+    for (k in STRING_LIMITS) {
+      if (hasOwn(STRING_LIMITS, k)) out[k] = cfg[k];
+    }
+    out.preset = cfg.preset;
+    out.presets = cfg.presets.map(clonePreset);
+    out.colors = {};
+    for (var ci = 0; ci < COLOR_KEYS.length; ci++) {
+      k = COLOR_KEYS[ci];
+      out.colors[k] = cfg.colors[k];
+    }
+    out.motion = {};
+    for (k in MOTION_LIMITS) {
+      if (hasOwn(MOTION_LIMITS, k)) out.motion[k] = cfg.motion[k];
+    }
+    return out;
+  }
+  function hexToRgba(hex, alpha) {
+    var r = parseInt(hex.slice(1, 3), 16);
+    var g = parseInt(hex.slice(3, 5), 16);
+    var b = parseInt(hex.slice(5, 7), 16);
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+  }
+
+  /* =====================================================================
+     CSS：注入的每条选择器都以 .ept-root 或 html[data-ept-standalone] 开头。
+     ===================================================================== */
+  var ROOT_STYLE = [
+    'html[data-ept-standalone]{margin:0;padding:0;background:#050507;color-scheme:dark;overflow:hidden}',
+    'html[data-ept-standalone] body{margin:0;padding:0;background:#050507;color:#f4f4f6;overflow:hidden}',
+    '.ept-root{--ept-bg:#050507;--ept-panel:#0b0c0f;--ept-header-text:#f2f3f5;--ept-text:#f4f4f6;--ept-ln:#9ea4af;--ept-hint:#c3c7d0;--ept-status:#9ff5c8;--ept-label-bg:#c81e3f;--ept-label-text:#ffffff;--ept-caret:#f3f0ff;--ept-border:#3a3d45;--ept-btn-bg:#15161a;--ept-btn-text:#f4f4f6;--ept-btn-border:#7b808c;--ept-focus:#ff9aac;--ept-sel:rgba(255,72,104,0.18);position:relative;display:flex;flex-direction:column;box-sizing:border-box;width:100%;height:100%;min-width:0;min-height:0;margin:0;padding:0;overflow:hidden;background:var(--ept-bg);color:var(--ept-text);font-family:' + UI_FONT + ';isolation:isolate;touch-action:pan-y;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}',
+    '.ept-root--standalone{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh}',
+    '.ept-root *,.ept-root *::before,.ept-root *::after{box-sizing:border-box;margin:0;padding:0}',
+    '.ept-root .ept-shell{display:flex;flex:1 1 auto;flex-direction:column;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden}',
+    '.ept-root .ept-top{display:flex;flex:0 0 auto;align-items:center;gap:10px;min-height:44px;padding:10px 18px;border-bottom:1px solid var(--ept-border);background:var(--ept-bg);color:var(--ept-header-text);font-size:12px;line-height:1.4;letter-spacing:.08em}',
+    '.ept-root .ept-brand{flex:0 0 auto;font-weight:700;letter-spacing:.14em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ept-header-text)}',
+    '.ept-root .ept-doc{flex:1 1 auto;min-width:0;color:var(--ept-hint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.ept-root .ept-status{display:flex;flex:0 0 auto;align-items:center;gap:6px;color:var(--ept-status);font-size:11px;white-space:nowrap}',
+    '.ept-root .ept-status-dot{flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:var(--ept-status)}',
+    '.ept-root .ept-editor{position:relative;flex:1 1 auto;min-width:0;min-height:0;overflow:hidden;padding:22px 22px 18px;background:var(--ept-bg);outline:none;cursor:text;touch-action:pan-y;isolation:isolate}',
+    '.ept-root .ept-lines{position:relative;z-index:2;display:block;max-width:100%;pointer-events:none}',
+    '.ept-root .ept-line{display:flex;align-items:flex-start;gap:14px;max-width:100%;min-width:0}',
+    '.ept-root .ept-ln{flex:0 0 2.4ch;text-align:right;color:var(--ept-ln);font:18px/2.102 ' + UI_FONT + ';white-space:pre;user-select:none;-webkit-user-select:none}',
+    '.ept-root .ept-body{flex:1 1 auto;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;color:var(--ept-text);font:22px/1.72 ' + UI_FONT + '}',
+    '.ept-root .ept-ch{display:inline;white-space:pre-wrap;will-change:transform}',
+    '.ept-root .ept-ch.ept-sel{background:var(--ept-sel);border-radius:2px}',
+    '.ept-root .ept-tail{display:inline-block;width:1px;height:1em;min-height:1em;vertical-align:top}',
+    '.ept-root .ept-caret{position:absolute;z-index:3;display:none;width:1.5px;min-height:1em;background:var(--ept-caret);border-radius:1px;pointer-events:none}',
+    '.ept-root .ept-fx{position:absolute;inset:0;z-index:4;display:block;width:100%;height:100%;pointer-events:none}',
+    '.ept-root .ept-src{position:absolute;z-index:1;left:0;top:0;width:1px;height:1px;margin:0;padding:0;border:0;opacity:0;resize:none;overflow:hidden;pointer-events:none;outline:none;background:transparent;color:transparent;caret-color:transparent;font:16px/1.75 ' + FONT + ';white-space:pre-wrap}',
+    '.ept-root .ept-bar{display:flex;flex:0 0 auto;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 18px;border-top:1px solid var(--ept-border);background:var(--ept-panel);color:var(--ept-hint);font-size:12px;line-height:1.5}',
+    '.ept-root .ept-hint{flex:1 1 180px;min-width:0;color:var(--ept-hint)}',
+    '.ept-root .ept-actions{display:flex;flex:0 0 auto;flex-wrap:wrap;align-items:center;gap:8px}',
+    '.ept-root .ept-btn{appearance:none;-webkit-appearance:none;font:inherit;min-height:36px;padding:7px 12px;border:1px solid var(--ept-btn-border);border-radius:6px;background:var(--ept-btn-bg);color:var(--ept-btn-text);letter-spacing:.02em;cursor:pointer;touch-action:manipulation}',
+    '.ept-root .ept-btn:hover{border-color:var(--ept-focus)}',
+    '.ept-root .ept-btn:focus-visible{outline:2px solid var(--ept-focus);outline-offset:2px}',
+    '.ept-root .ept-btn[aria-pressed="true"]{border-color:var(--ept-label-bg);background:var(--ept-label-bg);color:var(--ept-label-text)}',
+    '.ept-root .ept-btn[aria-disabled="true"]{opacity:.6;cursor:default}',
+    '@media (max-width:640px){.ept-root .ept-top{min-height:38px;padding:8px 12px;gap:8px;font-size:11px}.ept-root .ept-editor{padding:14px 12px 12px}.ept-root .ept-line{gap:9px}.ept-root .ept-ln{flex-basis:2ch;font-size:13px;line-height:2.08}.ept-root .ept-body{font-size:15px;line-height:1.8}.ept-root .ept-bar{padding:8px 12px;font-size:11px}.ept-root .ept-hint{flex-basis:100%}.ept-root .ept-btn{min-height:34px;padding:6px 10px}}'
+  ].join('\n');
+
+  function makeEl(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function units(str) {
+    var out = [];
+    for (var i = 0; i < str.length; i++) {
+      var code = str.charCodeAt(i);
+      var pair = code >= 0xD800 && code <= 0xDBFF && i + 1 < str.length;
+      var ch = pair ? str.slice(i, i + 2) : str.charAt(i);
+      out.push({ i: i, ch: ch });
+      if (pair) i++;
+    }
+    return out;
+  }
+  function diffText(a, b) {
+    var i = 0;
+    var al = a.length;
+    var bl = b.length;
+    var max = Math.min(al, bl);
+    while (i < max && a.charAt(i) === b.charAt(i)) i++;
+    var j = 0;
+    while (j < al - i && j < bl - i && a.charAt(al - 1 - j) === b.charAt(bl - 1 - j)) j++;
+    return {
+      start: i,
+      end: bl - j,
+      inserted: b.slice(i, bl - j),
+      removed: a.slice(i, al - j)
+    };
+  }
+  function indexToPos(value, index) {
+    var lines = value.split('\n');
+    var left = Math.max(0, Math.min(index, value.length));
+    for (var i = 0; i < lines.length; i++) {
+      if (left <= lines[i].length) return { line: i + 1, col: left + 1 };
+      left -= lines[i].length + 1;
+    }
+    var last = lines[lines.length - 1] || '';
+    return { line: lines.length, col: last.length + 1 };
+  }
+  function isWord(ch) {
+    return !!ch && ch !== '\n' && !/\s/.test(ch);
+  }
+  function wordBounds(value, index) {
+    var a = clamp(index, 0, value.length);
+    if (a > 0 && !isWord(value.charAt(a)) && isWord(value.charAt(a - 1))) a -= 1;
+    if (!isWord(value.charAt(a)) && !(a > 0 && isWord(value.charAt(a - 1)))) return { a: index, b: index, empty: true };
+    if (!isWord(value.charAt(a))) a -= 1;
+    while (a > 0 && isWord(value.charAt(a - 1))) a -= 1;
+    var b = a;
+    while (b < value.length && isWord(value.charAt(b))) b += 1;
+    return { a: a, b: b, empty: false };
+  }
+  function phraseBounds(value, word) {
+    if (word.empty) return word;
+    var a = word.a;
+    var p = a;
+    while (p > 0 && value.charAt(p - 1) !== '\n' && /\s/.test(value.charAt(p - 1))) p -= 1;
+    if (p > 0 && value.charAt(p - 1) !== '\n' && isWord(value.charAt(p - 1))) {
+      while (p > 0 && isWord(value.charAt(p - 1))) p -= 1;
+      a = p;
+    }
+    return { a: a, b: word.b, empty: false };
+  }
+  function rangesOverlap(a, b, span) {
+    return !!span && !span.empty && a < span.b && b > span.a;
+  }
+  function sameRect(a, b) {
+    if (!a || !b) return false;
+    return Math.abs(a.x - b.x) < 2 && Math.abs(a.y - b.y) < 2 && Math.abs(a.w - b.w) < 2 && Math.abs(a.h - b.h) < 2;
+  }
+  function sameLines(a, b) {
+    if (!a || !b || a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i++) if (!sameRect(a[i], b[i])) return false;
+    return true;
+  }
+  function movedRect(a, b) {
+    if (!a || !b) return true;
+    return Math.abs(a.x - b.x) > 0.4 || Math.abs(a.y - b.y) > 0.4 || Math.abs(a.w - b.w) > 0.4 || Math.abs(a.h - b.h) > 0.4;
+  }
+  function linesMoved(view, target) {
+    if (!target || !target.length) return !!(view && view.length);
+    if (!view || view.length !== target.length) return true;
+    for (var i = 0; i < target.length; i++) if (movedRect(view[i], target[i])) return true;
+    return false;
+  }
+  function copyLines(list) {
+    var out = [];
+    if (!list) return out;
+    for (var i = 0; i < list.length; i++) out.push({ x: list[i].x, y: list[i].y, w: list[i].w, h: list[i].h });
+    return out;
+  }
+  function lerpRect(a, b, k) {
+    return {
+      x: a.x + (b.x - a.x) * k,
+      y: a.y + (b.y - a.y) * k,
+      w: a.w + (b.w - a.w) * k,
+      h: a.h + (b.h - a.h) * k
+    };
+  }
+  function lerpLines(view, target, k) {
+    if (!target || !target.length) return [];
+    if (!view || view.length !== target.length) return copyLines(target);
+    for (var i = 0; i < target.length; i++) {
+      var a = view[i];
+      var b = target[i];
+      a.x += (b.x - a.x) * k;
+      a.y += (b.y - a.y) * k;
+      a.w += (b.w - a.w) * k;
+      a.h += (b.h - a.h) * k;
+    }
+    return view;
+  }
+
+  var INSTANCES = new WeakMap();
+
+  function createInstance(el, rawOpts, standalone) {
+    var destroyed = false;
+    var originalNodes = [];
+    var listeners = [];
+    var rafId = 0;
+    var demoTimer = 0;
+    var demoSession = 0;
+    var demoWanted = true;
+    var ro = null;
+    var reduceQuery = null;
+    var reduce = false;
+    var frameCount = 0;
+    var totalMs = 0;
+    var maxMs = 0;
+    var lastTick = 0;
+    var cfg = null;
+    var lastValue = '';
+    var lastRenderKey = '';
+    var lastHost = { left: 0, top: 0 };
+    var charEls = [];
+    var motionEls = new Set();
+    var phraseTarget = [];
+    var wordTarget = [];
+    var phraseView = [];
+    var wordView = [];
+    var caretBox = null;
+    var field = 0;
+    var heat = new Map();
+    var particles = [];
+    var glitches = [];
+    var dragging = false;
+    var dragAnchor = 0;
+    var handle = null;
+
+    function on(target, type, fn, opts) {
+      target.addEventListener(type, fn, opts);
+      listeners.push(function () { target.removeEventListener(type, fn, opts); });
+    }
+    function onLegacy(target, fn) {
+      target.addListener(fn);
+      listeners.push(function () { target.removeListener(fn); });
+    }
+    function setText(node, value) {
+      if (node && node.textContent !== value) node.textContent = value;
     }
 
-    function caretIndex() {
-      return src.selectionDirection === 'backward' ? src.selectionStart : src.selectionEnd
+    var pre = (typeof window !== 'undefined' && isPlainObj(window.EFFECT_CONFIG)) ? window.EFFECT_CONFIG : null;
+    var initial = buildConfig(pre, CONFIG);
+    cfg = isPlainObj(rawOpts) ? buildConfig(rawOpts, initial) : initial;
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      try { reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)'); } catch (e) { reduceQuery = null; }
+    }
+    reduce = !!(reduceQuery && reduceQuery.matches);
+
+    while (el.firstChild) {
+      var oldNode = el.firstChild;
+      originalNodes.push(oldNode);
+      el.removeChild(oldNode);
     }
 
-    function indexToPos(value, index) {
-      const lines = value.split('\n')
-      let left = Math.max(0, index)
-      for (let i = 0; i < lines.length; i++) {
-        if (left <= lines[i].length) return { line: i + 1, col: left + 1 }
-        left -= lines[i].length + 1
+    var root = makeEl('div', 'ept-root');
+    root.setAttribute('data-ept-root', '');
+    if (standalone) root.classList.add('ept-root--standalone');
+    var styleEl = document.createElement('style');
+    styleEl.textContent = ROOT_STYLE;
+    root.appendChild(styleEl);
+
+    var shell = makeEl('div', 'ept-shell');
+    var topEl = makeEl('header', 'ept-top');
+    var brandEl = makeEl('span', 'ept-brand');
+    var docEl = makeEl('span', 'ept-doc');
+    var statusEl = makeEl('span', 'ept-status');
+    var statusDotEl = makeEl('span', 'ept-status-dot');
+    statusDotEl.setAttribute('aria-hidden', 'true');
+    var statusTextEl = makeEl('span', 'ept-status-text');
+    statusEl.appendChild(statusDotEl);
+    statusEl.appendChild(statusTextEl);
+    topEl.appendChild(brandEl);
+    topEl.appendChild(docEl);
+    topEl.appendChild(statusEl);
+    shell.appendChild(topEl);
+
+    var editor = makeEl('div', 'ept-editor');
+    editor.setAttribute('role', 'group');
+    var linesEl = makeEl('div', 'ept-lines');
+    linesEl.setAttribute('aria-hidden', 'true');
+    var caretEl = makeEl('div', 'ept-caret');
+    caretEl.setAttribute('aria-hidden', 'true');
+    var canvas = makeEl('canvas', 'ept-fx');
+    canvas.setAttribute('aria-hidden', 'true');
+    var src = makeEl('textarea', 'ept-src');
+    src.setAttribute('autocomplete', 'off');
+    src.setAttribute('autocorrect', 'off');
+    src.setAttribute('autocapitalize', 'off');
+    src.setAttribute('spellcheck', 'false');
+    src.setAttribute('wrap', 'soft');
+    src.rows = 1;
+    editor.appendChild(linesEl);
+    editor.appendChild(caretEl);
+    editor.appendChild(canvas);
+    editor.appendChild(src);
+    shell.appendChild(editor);
+
+    var barEl = makeEl('div', 'ept-bar');
+    var hintEl = makeEl('p', 'ept-hint');
+    var actionsEl = makeEl('div', 'ept-actions');
+    var demoBtn = makeEl('button', 'ept-btn');
+    demoBtn.type = 'button';
+    demoBtn.setAttribute('aria-pressed', 'false');
+    var switchBtn = makeEl('button', 'ept-btn');
+    switchBtn.type = 'button';
+    actionsEl.appendChild(demoBtn);
+    actionsEl.appendChild(switchBtn);
+    barEl.appendChild(hintEl);
+    barEl.appendChild(actionsEl);
+    shell.appendChild(barEl);
+    root.appendChild(shell);
+    el.appendChild(root);
+
+    var ctx = canvas.getContext('2d');
+    var canvasW = 0;
+    var canvasH = 0;
+    var canvasDpr = 0;
+    var editorCssW = 0;
+    var editorCssH = 0;
+
+    function activePreset() {
+      return cfg.presets[Math.min(cfg.preset, cfg.presets.length - 1)] || cfg.presets[0];
+    }
+    function applyColors() {
+      var c = cfg.colors;
+      root.style.setProperty('--ept-bg', c.background);
+      root.style.setProperty('--ept-panel', c.panel);
+      root.style.setProperty('--ept-header-text', c.headerText);
+      root.style.setProperty('--ept-text', c.text);
+      root.style.setProperty('--ept-ln', c.lineNumber);
+      root.style.setProperty('--ept-hint', c.hint);
+      root.style.setProperty('--ept-status', c.status);
+      root.style.setProperty('--ept-label-bg', c.labelBg);
+      root.style.setProperty('--ept-label-text', c.labelText);
+      root.style.setProperty('--ept-caret', c.caret);
+      root.style.setProperty('--ept-border', c.border);
+      root.style.setProperty('--ept-btn-bg', c.buttonBg);
+      root.style.setProperty('--ept-btn-text', c.buttonText);
+      root.style.setProperty('--ept-btn-border', c.buttonBorder);
+      root.style.setProperty('--ept-focus', c.focus);
+      root.style.setProperty('--ept-sel', hexToRgba(c.selection, 0.18));
+    }
+    function syncDemoButton() {
+      var preset = activePreset();
+      var running = demoWanted && !reduce;
+      demoBtn.setAttribute('aria-pressed', running ? 'true' : 'false');
+      demoBtn.setAttribute('aria-label', preset.demoAria);
+      demoBtn.setAttribute('aria-disabled', reduce ? 'true' : 'false');
+      setText(demoBtn, running ? preset.pauseLabel : preset.demoLabel);
+    }
+    function applyStrings() {
+      var preset = activePreset();
+      setText(brandEl, cfg.brand);
+      setText(docEl, preset.title);
+      setText(statusTextEl, preset.status);
+      setText(hintEl, preset.hint);
+      setText(switchBtn, preset.switchLabel);
+      switchBtn.setAttribute('aria-label', preset.switchAria);
+      editor.setAttribute('aria-label', preset.editorAria);
+      src.setAttribute('aria-label', preset.editorAria);
+      if (standalone) {
+        try { document.title = cfg.documentTitle; } catch (e) {}
       }
-      const last = lines[lines.length - 1] || ''
-      return { line: lines.length, col: last.length + 1 }
-    }
-
-    function isWord(ch) {
-      return !!ch && ch !== '\n' && !/\s/.test(ch)
-    }
-
-    function wordBounds(value, index) {
-      let a = Math.max(0, Math.min(index, value.length))
-      if (a > 0 && !isWord(value[a]) && isWord(value[a - 1])) a -= 1
-      if (!isWord(value[a]) && !(a > 0 && isWord(value[a - 1]))) return { a: index, b: index, empty: true }
-      if (!isWord(value[a])) a -= 1
-      while (a > 0 && isWord(value[a - 1])) a -= 1
-      let b = a
-      while (b < value.length && isWord(value[b])) b += 1
-      return { a, b, empty: false }
-    }
-
-    function phraseBounds(value, word) {
-      if (word.empty) return word
-      let a = word.a
-      let p = a
-      while (p > 0 && value[p - 1] !== '\n' && /\s/.test(value[p - 1])) p -= 1
-      if (p > 0 && value[p - 1] !== '\n' && isWord(value[p - 1])) {
-        while (p > 0 && isWord(value[p - 1])) p -= 1
-        a = p
-      }
-      return { a, b: word.b, empty: false }
-    }
-
-    function activeSpans() {
-      const value = src.value
-      const s = src.selectionStart
-      const e = src.selectionEnd
-      if (s !== e) {
-        const span = { a: s, b: e, empty: false }
-        return { phrase: span, word: span, caret: caretIndex() }
-      }
-      const caret = caretIndex()
-      const word = wordBounds(value, caret)
-      return { phrase: phraseBounds(value, word), word, caret }
-    }
-
-    function render() {
-      const value = src.value
-      const lines = value.split('\n')
-      const { phrase, word } = activeSpans()
-      const caret = caretIndex()
-      rows.replaceChildren()
-      let base = 0
-      lines.forEach((line, li) => {
-        const row = document.createElement('div')
-        row.className = 'line'
-        const num = document.createElement('span')
-        num.className = 'ln'
-        num.textContent = String(li + 1)
-        const body = document.createElement('span')
-        body.className = 'body'
-        for (const u of units(line)) {
-          const el = document.createElement('span')
-          el.className = 'ch'
-          el.dataset.i = String(base + u.i)
-          el.dataset.n = String(u.ch.length)
-          if (rangesOverlap(base + u.i, base + u.i + u.ch.length, word)) el.classList.add('live')
-          if (src.selectionStart !== src.selectionEnd && rangesOverlap(base + u.i, base + u.i + u.ch.length, { a: src.selectionStart, b: src.selectionEnd })) el.classList.add('sel')
-          el.textContent = u.ch
-          body.appendChild(el)
-        }
-        const tail = document.createElement('span')
-        tail.className = 'ch tail'
-        tail.dataset.i = String(base + line.length)
-        tail.dataset.n = '0'
-        body.appendChild(tail)
-        row.append(num, body)
-        rows.appendChild(row)
-        base += line.length + 1
-      })
-      phraseTarget = lineRects(phrase)
-      wordTarget = lineRects(word.empty ? { a: caret, b: caret, empty: true } : word)
-      caretBox = spanRect({ a: caret, b: caret, empty: true })
-      placeCaret()
-      if (reduce) settle()
-      else {
-        if (!phraseView.length) phraseView = copyLines(phraseTarget)
-        if (!wordView.length) wordView = copyLines(wordTarget)
-        applyHeat()
-        draw()
-      }
-    }
-
-    function rangesOverlap(a, b, span) {
-      return span && !span.empty && a < span.b && b > span.a
-    }
-
-    function spanRect(span) {
-      const host = sheet.getBoundingClientRect()
-      if (!span) return null
-      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
-      let any = false
-      for (const el of rows.querySelectorAll('.ch')) {
-        const i = Number(el.dataset.i)
-        const n = Number(el.dataset.n)
-        const hit = span.empty ? i === span.a : (n > 0 && i < span.b && i + n > span.a)
-        if (!hit) continue
-        const r = el.getBoundingClientRect()
-        any = true
-        minX = Math.min(minX, r.left)
-        minY = Math.min(minY, r.top)
-        maxX = Math.max(maxX, r.right)
-        maxY = Math.max(maxY, r.bottom)
-      }
-      if (!any) return null
-      return {
-        x: minX - host.left + sheet.scrollLeft,
-        y: minY - host.top + sheet.scrollTop,
-        w: Math.max(6, maxX - minX),
-        h: Math.max(8, maxY - minY)
-      }
-    }
-
-    function placeCaret() {
-      const on = document.activeElement === src
-      caretEl.style.display = on && caretBox ? 'block' : 'none'
-      if (!caretBox) return
-      caretEl.style.left = caretBox.x + 'px'
-      caretEl.style.top = caretBox.y + 'px'
-      caretEl.style.height = caretBox.h + 'px'
-      const vis = caretEl.getBoundingClientRect()
-      src.style.left = vis.left + 'px'
-      src.style.top = vis.top + 'px'
-    }
-
-    function indexAt(x, y) {
-      const chars = [...rows.querySelectorAll('.ch')]
-      let best = null
-      for (const el of chars) {
-        const r = el.getBoundingClientRect()
-        const dx = el.classList.contains('tail') ? Math.abs(x - r.left) : Math.abs(x - (r.left + r.width / 2))
-        const dy = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0
-        const score = dy * 800 + dx
-        if (!best || score < best.score) best = { score, el, r }
-      }
-      if (!best) return 0
-      const i = Number(best.el.dataset.i)
-      const n = Number(best.el.dataset.n)
-      if (!n || best.el.classList.contains('tail')) return i
-      return x > best.r.left + best.r.width / 2 ? i + n : i
-    }
-
-    function setRange(anchor, index) {
-      const len = src.value.length
-      const a = Math.max(0, Math.min(anchor, len))
-      const b = Math.max(0, Math.min(index, len))
-      src.setSelectionRange(Math.min(a, b), Math.max(a, b), b < a ? 'backward' : 'forward')
-      render()
-      kick()
-    }
-
-    function lineRects(span) {
-      const host = sheet.getBoundingClientRect()
-      const map = new Map()
-      for (const el of rows.querySelectorAll('.ch')) {
-        const i = Number(el.dataset.i)
-        const n = Number(el.dataset.n)
-        const hit = span && (span.empty ? i === span.a : (n > 0 && i < span.b && i + n > span.a))
-        if (!hit) continue
-        const row = el.closest('.line')
-        const r = el.getBoundingClientRect()
-        const g = map.get(row) || { x: Infinity, y: Infinity, r: -Infinity, b: -Infinity }
-        g.x = Math.min(g.x, r.left)
-        g.y = Math.min(g.y, r.top)
-        g.r = Math.max(g.r, Math.max(r.right, r.left + 6))
-        g.b = Math.max(g.b, r.bottom)
-        map.set(row, g)
-      }
-      return [...map.values()].map((g) => ({
-        x: g.x - host.left + sheet.scrollLeft,
-        y: g.y - host.top + sheet.scrollTop,
-        w: Math.max(6, g.r - g.x),
-        h: Math.max(8, g.b - g.y)
-      }))
-    }
-
-    function copyLines(list) {
-      return (list || []).map((r) => ({ ...r }))
-    }
-
-    function lerpLines(view, target, k) {
-      if (!target || !target.length) return []
-      if (!view || view.length !== target.length) return copyLines(target)
-      return target.map((t, i) => lerpRect(view[i], t, k))
-    }
-
-    function linesMoved(view, target) {
-      if (!target || !target.length) return false
-      if (!view || view.length !== target.length) return true
-      return target.some((t, i) => moved(view[i], t))
-    }
-
-    function sameLines(a, b) {
-      if (!a || !b || a.length !== b.length) return false
-      return a.every((r, i) => sameRect(r, b[i]))
-    }
-
-    function sameRect(a, b) {
-      if (!a || !b) return false
-      return Math.abs(a.x - b.x) < 2 && Math.abs(a.y - b.y) < 2 && Math.abs(a.w - b.w) < 2 && Math.abs(a.h - b.h) < 2
-    }
-
-    function lerpRect(a, b, k) {
-      return {
-        x: a.x + (b.x - a.x) * k,
-        y: a.y + (b.y - a.y) * k,
-        w: a.w + (b.w - a.w) * k,
-        h: a.h + (b.h - a.h) * k
-      }
-    }
-
-    function moved(a, b) {
-      if (!a || !b) return true
-      return Math.abs(a.x - b.x) > 0.4 || Math.abs(a.y - b.y) > 0.4 || Math.abs(a.w - b.w) > 0.4 || Math.abs(a.h - b.h) > 0.4
+      syncDemoButton();
     }
 
     function clearMotionStyles() {
-      for (const el of rows.querySelectorAll('.ch')) {
-        el.style.transform = ''
-        el.style.textShadow = ''
-      }
+      motionEls.forEach(function (node) {
+        node.style.transform = '';
+        node.style.textShadow = '';
+      });
+      motionEls = new Set();
     }
 
-    function applyHeat() {
-      if (reduce) { clearMotionStyles(); return }
-      const now = performance.now()
-      for (const el of rows.querySelectorAll('.ch')) {
-        const i = Number(el.dataset.i)
-        const h = heat.get(i) || 0
-        const live = el.classList.contains('live') || el.classList.contains('sel')
-        if (h > 0.02) {
-          const j = h * 1.7
-          const t = now / 40 + i
-          el.style.transform = 'translate(' + (Math.sin(t) * j).toFixed(2) + 'px,' + (Math.cos(t) * j * 0.35).toFixed(2) + 'px)'
-        } else el.style.transform = ''
-        if (live && field > 0.03) {
-          const o = (field * 1.8).toFixed(2)
-          el.style.textShadow = o + 'px 0 rgba(150,255,200,' + (0.45 * field).toFixed(2) + '), -' + o + 'px 0 rgba(255,80,110,' + (0.4 * field).toFixed(2) + ')'
-        } else el.style.textShadow = ''
+    function makeStyleHot(node, heatVal, now) {
+      var tf = '';
+      if (heatVal > 0.02) {
+        var j = heatVal * 1.4;
+        var t = now / 42 + Number(node.dataset.i || 0);
+        tf = 'translate(' + (Math.sin(t) * j).toFixed(2) + 'px,' + (Math.cos(t * 0.9) * j * 0.35).toFixed(2) + 'px)';
+      }
+      node.style.transform = tf;
+      var live = node.classList.contains('ept-live') || node.classList.contains('ept-sel');
+      var f = Math.max(field, heatVal * 0.8);
+      if ((live || heatVal > 0.02) && f > 0.03) {
+        var o = (f * 1.7).toFixed(2);
+        node.style.textShadow = o + 'px 0 ' + hexToRgba(cfg.colors.ghostRed, 0.46 * f) + ',-' + o + 'px 0 ' + hexToRgba(cfg.colors.ghostGreen, 0.42 * f);
+      } else {
+        node.style.textShadow = '';
       }
     }
-
-    function burstAt(rect, ch) {
-      if (reduce || !rect) return
-      field = 1
-      for (let n = 0; n < 8; n++) {
-        const ang = -Math.PI / 2 + (Math.random() - 0.5) * 1.4
-        const speed = 0.015 + Math.random() * 0.045
-        particles.push({
-          x: rect.x + rect.w * 0.5 + (Math.random() - 0.5) * rect.w,
-          y: rect.y + rect.h * 0.45,
-          vx: Math.cos(ang) * speed,
-          vy: Math.sin(ang) * speed,
-          life: 180 + Math.random() * 220,
-          max: 400,
-          color: n % 5 === 0 ? '#ff8aa3' : n % 4 === 0 ? '#c8ffe2' : '#ececf1',
-          ch: n === 0 ? ch : '',
-          size: 1.3
-        })
+    function applyMotion(now) {
+      if (reduce) return;
+      var next = new Set();
+      for (var i = 0; i < charEls.length; i++) {
+        var entry = charEls[i];
+        if (!entry.n) continue;
+        var h = heat.get(entry.i) || 0;
+        var live = entry.el.classList.contains('ept-live') || entry.el.classList.contains('ept-sel');
+        if (h > 0.02 || (live && field > 0.03)) next.add(entry.el);
       }
-      if (particles.length > 220) particles.splice(0, particles.length - 220)
-    }
-
-    function onInput() {
-      const next = src.value
-      let i = 0
-      while (i < prev.length && i < next.length && prev[i] === next[i]) i++
-      let j = 0
-      while (j < prev.length - i && j < next.length - i && prev[prev.length - 1 - j] === next[next.length - 1 - j]) j++
-      const inserted = next.slice(i, next.length - j)
-      prev = next
-      render()
-      if (!reduce && inserted) {
-        field = 1
-        for (const u of units(inserted)) {
-          heat.set(i + u.i, 1)
-          burstAt(spanRect({ a: i + u.i, b: i + u.i + u.ch.length, empty: false }), u.ch)
+      motionEls.forEach(function (node) {
+        if (!next.has(node)) {
+          node.style.transform = '';
+          node.style.textShadow = '';
         }
+      });
+      next.forEach(function (node) {
+        makeStyleHot(node, heat.get(Number(node.dataset.i)) || 0, now);
+      });
+      motionEls = next;
+    }
+
+    function activeSpans() {
+      var value = src.value;
+      var s = src.selectionStart;
+      var e = src.selectionEnd;
+      var caret = src.selectionDirection === 'backward' ? s : e;
+      if (s !== e) {
+        var sel = { a: Math.min(s, e), b: Math.max(s, e), empty: false };
+        return { phrase: sel, word: sel, caret: caret };
       }
-      kick()
+      var word = wordBounds(value, caret);
+      return { phrase: phraseBounds(value, word), word: word, caret: caret };
     }
 
-    function settle() {
-      if (raf) cancelAnimationFrame(raf)
-      raf = 0
-      lastTick = 0
-      particles = []
-      heat.clear()
-      field = 0
-      phraseView = copyLines(phraseTarget)
-      wordView = copyLines(wordTarget)
-      clearMotionStyles()
-      draw()
-    }
-
-    function kick() {
-      if (reduce) { settle(); return }
-      if (!raf) raf = requestAnimationFrame(loop)
-    }
-
-    function loop(now) {
-      const dt = Math.min(34, lastTick ? now - lastTick : 16)
-      lastTick = now
-      const k = 1 - Math.exp(-dt / 90)
-      phraseView = lerpLines(phraseView, phraseTarget, k)
-      wordView = lerpLines(wordView, wordTarget, k)
-      field += (0 - field) * (1 - Math.exp(-dt / 260))
-      for (const [key, h] of heat) {
-        const n = h * Math.exp(-dt / 200)
-        if (n < 0.02) heat.delete(key)
-        else heat.set(key, n)
-      }
-      particles = particles.filter((p) => {
-        p.life -= dt
-        p.x += p.vx * dt
-        p.y += p.vy * dt
-        return p.life > 0
-      })
-      applyHeat()
-      draw()
-      const calm = field < 0.02 && heat.size === 0 && particles.length === 0 && !linesMoved(phraseView, phraseTarget) && !linesMoved(wordView, wordTarget)
-      if (calm || reduce) {
-        if (reduce) settle()
-        else {
-          cancelAnimationFrame(raf)
-          raf = 0
-          lastTick = 0
-          phraseView = copyLines(phraseTarget)
-          wordView = copyLines(wordTarget)
-          draw()
+    function buildRows(value, live) {
+      while (linesEl.firstChild) linesEl.removeChild(linesEl.firstChild);
+      charEls = [];
+      var frag = document.createDocumentFragment();
+      var lines = value.split('\n');
+      var base = 0;
+      var selStart = Math.min(src.selectionStart, src.selectionEnd);
+      var selEnd = Math.max(src.selectionStart, src.selectionEnd);
+      var hasSel = selStart !== selEnd;
+      for (var li = 0; li < lines.length; li++) {
+        var line = lines[li];
+        var row = makeEl('div', 'ept-line');
+        var num = makeEl('span', 'ept-ln', String(li + 1));
+        var body = makeEl('span', 'ept-body');
+        var list = units(line);
+        for (var k = 0; k < list.length; k++) {
+          var u = list[k];
+          var abs = base + u.i;
+          var span = makeEl('span', 'ept-ch', u.ch);
+          span.dataset.i = String(abs);
+          span.dataset.n = String(u.ch.length);
+          if (hasSel && abs < selEnd && abs + u.ch.length > selStart) span.classList.add('ept-sel');
+          if (rangesOverlap(abs, abs + u.ch.length, live.word)) span.classList.add('ept-live');
+          body.appendChild(span);
+          charEls.push({ el: span, i: abs, n: u.ch.length, line: li, tail: false });
         }
-        return
+        var tail = makeEl('span', 'ept-ch ept-tail');
+        tail.dataset.i = String(base + line.length);
+        tail.dataset.n = '0';
+        body.appendChild(tail);
+        charEls.push({ el: tail, i: base + line.length, n: 0, line: li, tail: true });
+        row.appendChild(num);
+        row.appendChild(body);
+        frag.appendChild(row);
+        base += line.length + 1;
       }
-      raf = requestAnimationFrame(loop)
+      linesEl.appendChild(frag);
     }
 
-    function resizeCanvas() {
-      const dpr = Math.min(2, devicePixelRatio || 1)
-      const w = sheet.clientWidth
-      const h = sheet.clientHeight
-      canvas.width = Math.max(1, Math.floor(w * dpr))
-      canvas.height = Math.max(1, Math.floor(h * dpr))
-      canvas.style.width = w + 'px'
-      canvas.style.height = h + 'px'
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    }
-
-    function corners(rect, color, len, width) {
-      const pad = 5
-      const x = rect.x - pad
-      const y = rect.y - pad
-      const w = rect.w + pad * 2
-      const h = rect.h + pad * 2
-      const L = Math.max(4, Math.min(len, w / 2, h / 2))
-      ctx.strokeStyle = color
-      ctx.lineWidth = width
-      ctx.beginPath()
-      ctx.moveTo(x, y + L); ctx.lineTo(x, y); ctx.lineTo(x + L, y)
-      ctx.moveTo(x + w - L, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + L)
-      ctx.moveTo(x + w, y + h - L); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w - L, y + h)
-      ctx.moveTo(x + L, y + h); ctx.lineTo(x, y + h); ctx.lineTo(x, y + h - L)
-      ctx.stroke()
-    }
-
-    function draw() {
-      resizeCanvas()
-      ctx.clearRect(0, 0, sheet.clientWidth, sheet.clientHeight)
-      const origin = caretBox || wordView[0]
-      if (!reduce && origin && field > 0.02) {
-        const x0 = origin.x + origin.w + 10 - sheet.scrollLeft
-        const y0 = origin.y - 8 - sheet.scrollTop
-        for (let r = 0; r < 5; r++) {
-          for (let c = 0; c < 16; c++) {
-            const fade = (1 - c / 16) * field
-            ctx.fillStyle = c % 7 === 0 ? 'rgba(255,130,156,' + (fade * 0.7) + ')' : 'rgba(226,226,232,' + (fade * 0.55) + ')'
-            ctx.fillRect(x0 + c * 7, y0 + r * 7, 1.5, 1.5)
+    function spanRect(span) {
+      if (!span) return null;
+      var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      var any = false;
+      for (var i = 0; i < charEls.length; i++) {
+        var c = charEls[i];
+        if (c.tail) continue;
+        var hit = span.empty ? c.i === span.a : (c.i < span.b && c.i + c.n > span.a);
+        if (!hit) continue;
+        var r = c.el.getBoundingClientRect();
+        any = true;
+        if (r.left < minX) minX = r.left;
+        if (r.top < minY) minY = r.top;
+        if (r.right > maxX) maxX = r.right;
+        if (r.bottom > maxY) maxY = r.bottom;
+      }
+      if (!any) {
+        for (var j = 0; j < charEls.length; j++) {
+          var cc = charEls[j];
+          if (cc.tail && cc.i === span.a) {
+            var rr = cc.el.getBoundingClientRect();
+            any = true;
+            minX = rr.left; minY = rr.top; maxX = rr.left + 1; maxY = rr.bottom;
+            break;
           }
         }
       }
-      const font = getComputedStyle(rows.querySelector('.body') || document.body).font
-      ctx.textBaseline = 'top'
-      for (const p of particles) {
-        const alpha = Math.max(0, p.life / p.max)
-        ctx.globalAlpha = alpha
-        ctx.fillStyle = p.color
-        const x = p.x - sheet.scrollLeft
-        const y = p.y - sheet.scrollTop
-        if (p.ch) {
-          ctx.font = font
-          ctx.fillText(p.ch, x, y)
-        } else ctx.fillRect(x, y, p.size, p.size)
-      }
-      ctx.globalAlpha = 1
-      const phrase = phraseView.length === phraseTarget.length ? phraseView : phraseTarget
-      const word = wordView.length === wordTarget.length ? wordView : wordTarget
-      if (phrase.length && !sameLines(phraseTarget, wordTarget)) {
-        for (const rect of phrase) {
-          corners({
-            x: rect.x - sheet.scrollLeft,
-            y: rect.y - sheet.scrollTop,
-            w: rect.w,
-            h: rect.h
-          }, 'rgba(255,150,170,0.85)', 8, 1)
-        }
-      }
-      word.forEach((rect, idx) => {
-        const box = {
-          x: rect.x - sheet.scrollLeft,
-          y: rect.y - sheet.scrollTop,
-          w: rect.w,
-          h: rect.h
-        }
-        corners(box, '#ff5c78', 7, 1.35)
-        const srcRect = wordTarget[idx] || rect
-        if (!caretBox || Math.abs(srcRect.y - caretBox.y) > 4) return
-        const pos = indexToPos(src.value, caretIndex())
-        const label = 'X:' + pos.col + ' Y:' + pos.line
-        ctx.font = '11px ui-monospace, Consolas, monospace'
-        const tw = ctx.measureText(label).width
-        let lx = box.x + box.w - tw
-        let ly = box.y - 16
-        if (ly < 8) {
-          lx = box.x + box.w + 8
-          ly = box.y + 2
-        }
-        lx = Math.max(4, Math.min(lx, sheet.clientWidth - tw - 4))
-        ctx.fillStyle = '#ff5c78'
-        ctx.fillText(label, lx, ly)
-      })
+      if (!any) return null;
+      var em = Math.max(16, maxY - minY);
+      return {
+        x: minX - lastHost.left,
+        y: minY - lastHost.top,
+        w: Math.max(6, maxX - minX),
+        h: Math.max(8, em)
+      };
     }
 
-    sheet.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return
-      dragging = true
-      const index = indexAt(e.clientX, e.clientY)
-      const anchorNow = src.selectionDirection === 'backward' ? src.selectionEnd : src.selectionStart
-      dragAnchor = e.shiftKey ? anchorNow : index
-      src.focus({ preventScroll: true })
-      setRange(dragAnchor, index)
-      sheet.setPointerCapture(e.pointerId)
-      e.preventDefault()
-    })
-    sheet.addEventListener('pointermove', (e) => {
-      if (!dragging) return
-      setRange(dragAnchor, indexAt(e.clientX, e.clientY))
-    })
-    sheet.addEventListener('pointerup', () => { dragging = false })
-    sheet.addEventListener('pointercancel', () => { dragging = false })
-    src.addEventListener('input', onInput)
-    src.addEventListener('keyup', () => { render(); kick() })
-    src.addEventListener('focus', () => { render(); kick() })
-    src.addEventListener('blur', () => { caretEl.style.display = 'none' })
-    document.addEventListener('selectionchange', () => {
-      if (document.activeElement !== src || dragging) return
-      render()
-      kick()
-    })
-    reduceMq.addEventListener('change', () => {
-      reduce = reduceMq.matches
-      render()
-      if (reduce) settle()
-      else kick()
-    })
-    window.addEventListener('resize', () => { render(); draw() })
-    render()
-    if (reduce) settle()
-    else draw()
-  </script>
+    function lineRects(span) {
+      if (!span || span.empty) return [];
+      var map = new Map();
+      for (var i = 0; i < charEls.length; i++) {
+        var c = charEls[i];
+        if (c.tail) continue;
+        if (!(c.i < span.b && c.i + c.n > span.a)) continue;
+        var r = c.el.getBoundingClientRect();
+        var key = c.line;
+        var g = map.get(key);
+        if (!g) {
+          g = { x: r.left, y: r.top, r: r.right, b: r.bottom };
+          map.set(key, g);
+        } else {
+          if (r.left < g.x) g.x = r.left;
+          if (r.top < g.y) g.y = r.top;
+          if (r.right > g.r) g.r = r.right;
+          if (r.bottom > g.b) g.b = r.bottom;
+        }
+      }
+      var out = [];
+      map.forEach(function (g) {
+        out.push({
+          x: g.x - lastHost.left,
+          y: g.y - lastHost.top,
+          w: Math.max(6, g.r - g.x),
+          h: Math.max(8, g.b - g.y)
+        });
+      });
+      return out;
+    }
+
+    function placeCaret() {
+      if (!caretBox) {
+        caretEl.style.display = 'none';
+        return;
+      }
+      caretEl.style.display = 'block';
+      caretEl.style.left = caretBox.x.toFixed(1) + 'px';
+      caretEl.style.top = caretBox.y.toFixed(1) + 'px';
+      caretEl.style.height = caretBox.h.toFixed(1) + 'px';
+      src.style.left = Math.max(0, caretBox.x).toFixed(1) + 'px';
+      src.style.top = Math.max(0, caretBox.y).toFixed(1) + 'px';
+    }
+
+    function measureLayout() {
+      var host = editor.getBoundingClientRect();
+      lastHost = { left: host.left, top: host.top };
+      editorCssW = host.width;
+      editorCssH = host.height;
+      var live = activeSpans();
+      phraseTarget = lineRects(live.phrase);
+      caretBox = spanRect({ a: live.caret, b: live.caret, empty: true });
+      if (!caretBox) {
+        var fallbackX = 22;
+        var fallbackY = 22;
+        caretBox = { x: fallbackX, y: fallbackY, w: 8, h: 28 };
+      }
+      wordTarget = live.word.empty
+        ? [{ x: caretBox.x, y: caretBox.y, w: Math.max(8, caretBox.w), h: caretBox.h }]
+        : lineRects(live.word);
+      placeCaret();
+      if (reduce) {
+        phraseView = copyLines(phraseTarget);
+        wordView = copyLines(wordTarget);
+      } else {
+        if (phraseView.length !== phraseTarget.length) phraseView = copyLines(phraseTarget);
+        if (wordView.length !== wordTarget.length) wordView = copyLines(wordTarget);
+      }
+    }
+
+    function render(force) {
+      var value = src.value;
+      var key = value + '\u0001' + src.selectionStart + '\u0001' + src.selectionEnd + '\u0001' + (src.selectionDirection || 'none');
+      if (!force && key === lastRenderKey && charEls.length) return;
+      lastRenderKey = key;
+      var live = activeSpans();
+      buildRows(value, live);
+      clearMotionStyles();
+      measureLayout();
+      if (reduce) settle();
+    }
+    function relayoutAfterResize() {
+      if (!charEls.length) return;
+      measureLayout();
+      if (!reduce) {
+        phraseView = copyLines(phraseTarget);
+        wordView = copyLines(wordTarget);
+      }
+      draw(performance.now());
+    }
+
+    function ensureCanvas() {
+      var w = Math.max(1, Math.round(editorCssW || editor.clientWidth || 1));
+      var h = Math.max(1, Math.round(editorCssH || editor.clientHeight || 1));
+      var dpr = Math.min(typeof window !== 'undefined' && window.devicePixelRatio ? window.devicePixelRatio : 1, cfg.motion.maxDpr);
+      var pw = Math.max(1, Math.round(w * dpr));
+      var ph = Math.max(1, Math.round(h * dpr));
+      if (canvas.width !== pw || canvas.height !== ph || canvasDpr !== dpr) {
+        canvas.width = pw;
+        canvas.height = ph;
+        canvasW = w;
+        canvasH = h;
+        canvasDpr = dpr;
+      } else {
+        canvasW = w;
+        canvasH = h;
+      }
+      if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { w: w, h: h };
+    }
+
+    function drawCorners(rect, color, len, width, pad) {
+      var x = rect.x - pad;
+      var y = rect.y - pad;
+      var w = rect.w + pad * 2;
+      var h = rect.h + pad * 2;
+      var L = Math.max(4, Math.min(len, w / 2, h / 2));
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(x, y + L); ctx.lineTo(x, y); ctx.lineTo(x + L, y);
+      ctx.moveTo(x + w - L, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + L);
+      ctx.moveTo(x + w, y + h - L); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w - L, y + h);
+      ctx.moveTo(x + L, y + h); ctx.lineTo(x, y + h); ctx.lineTo(x, y + h - L);
+      ctx.stroke();
+    }
+
+    function drawDots(origin) {
+      var rows = cfg.motion.dotRows;
+      var cols = cfg.motion.dotCols;
+      if (!rows || !cols) return;
+      var ox = origin.x + origin.w + 9;
+      var oy = origin.y - 5;
+      var c = cfg.colors;
+      for (var r = 0; r < rows; r++) {
+        for (var col = 0; col < cols; col++) {
+          var fade = (1 - col / cols) * field;
+          if (fade < 0.03) continue;
+          var color = (col + r) % 7 === 0 ? c.particleRed : (col % 5 === 0 ? c.particleGreen : c.particleWhite);
+          ctx.fillStyle = hexToRgba(color, Math.min(1, fade * 0.72));
+          var x = ox + col * 7.4 + (r % 2 ? 3.2 : 0);
+          var y = oy + r * 7.2;
+          ctx.fillRect(x, y, 1.6, 1.6);
+        }
+      }
+    }
+
+    function drawParticles() {
+      for (var i = 0; i < particles.length; i++) {
+        var p = particles[i];
+        var a = clamp(p.life / p.max, 0, 1);
+        if (a <= 0) continue;
+        ctx.globalAlpha = a;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, p.size, p.size);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function drawGlitches(now) {
+      for (var i = 0; i < glitches.length; i++) {
+        var g = glitches[i];
+        var age = (now - g.t0) / g.life;
+        if (age < 0 || age >= 1) continue;
+        var a = 1 - age;
+        var wobble = Math.sin(now / 45 + i * 1.7) * 1.4 * a;
+        for (var s = 0; s < g.shards.length; s++) {
+          var sh = g.shards[s];
+          var x = sh.x + (s === 1 ? wobble * 1.5 : wobble * 0.4);
+          var y = sh.y + (s === 1 ? Math.sin(now / 55 + 2) * 1.6 : 0);
+          ctx.fillStyle = hexToRgba(sh.color, 0.9 * a);
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + sh.len, y - sh.rise);
+          ctx.lineTo(x + sh.len + sh.thick * 0.55, y - sh.rise + sh.thick);
+          ctx.lineTo(x + sh.thick * 0.55, y + sh.thick);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.font = g.font;
+        ctx.textBaseline = 'top';
+        for (var k = 0; k < g.chars.length; k++) {
+          var ch = g.chars[k];
+          var ca = a * ch.alpha;
+          if (ca < 0.04) continue;
+          ctx.fillStyle = hexToRgba(ch.color, ca);
+          var jitter = Math.sin(now / 28 + k * 2.1) * 1.5 * a;
+          ctx.fillText(ch.ch, ch.x + jitter, ch.y + wobble * (k % 2 ? 0.6 : -0.4));
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    function draw(now) {
+      if (!ctx) return;
+      now = now || performance.now();
+      if (destroyed) return;
+      var size = ensureCanvas();
+      ctx.clearRect(0, 0, size.w, size.h);
+      var origin = caretBox;
+      if (!reduce && origin && field > 0.02) drawDots(origin);
+      var word = (wordView.length === wordTarget.length) ? wordView : wordTarget;
+      var phrase = (phraseView.length === phraseTarget.length) ? phraseView : phraseTarget;
+      if (!reduce && phrase.length && !sameLines(phraseTarget, wordTarget)) {
+        for (var pi = 0; pi < phrase.length; pi++) drawCorners(phrase[pi], cfg.colors.framePhrase, 10, 1, 5);
+      }
+      for (var wi = 0; wi < word.length; wi++) {
+        drawCorners(word[wi], cfg.colors.frameWord, 8, 1.4, 4);
+      }
+      if (word.length) {
+        var box = word[word.length - 1];
+        var pos = indexToPos(src.value, src.selectionDirection === 'backward' ? src.selectionStart : src.selectionEnd);
+        var label = 'X:' + pos.col + ' Y:' + pos.line;
+        ctx.font = '12px ' + FONT;
+        ctx.textBaseline = 'alphabetic';
+        var tw = Math.ceil(ctx.measureText(label).width);
+        var lw = tw + 12;
+        var lh = 18;
+        // 避让优先：红框右侧有足够空间就放右侧（与框顶对齐），不盖后续文字；
+        // 右侧不足时再放下方，再不行才放上方；最后统一 clamp 在画布内。
+        var lx;
+        var ly;
+        if (box.x + box.w + 6 + lw <= size.w - 4) {
+          lx = box.x + box.w + 6;
+          ly = box.y + 1;
+        } else if (box.y + box.h + 4 + lh <= size.h - 2) {
+          lx = box.x + box.w - lw;
+          ly = box.y + box.h + 4;
+        } else {
+          lx = box.x + box.w - lw;
+          ly = box.y - lh - 4;
+        }
+        lx = clamp(lx, 4, Math.max(4, size.w - lw - 4));
+        ly = clamp(ly, 2, Math.max(2, size.h - lh - 2));
+        ctx.fillStyle = cfg.colors.labelBg;
+        ctx.fillRect(lx, ly, lw, lh);
+        ctx.fillStyle = cfg.colors.labelText;
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, lx + 6, ly + lh / 2 + 0.5);
+      }
+      if (!reduce) {
+        drawParticles();
+        drawGlitches(now);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function recordFrame(ms) {
+      frameCount += 1;
+      totalMs += ms;
+      if (ms > maxMs) maxMs = ms;
+    }
+
+    function kick() {
+      if (destroyed || reduce) return;
+      if (!rafId) {
+        lastTick = 0;
+        rafId = requestAnimationFrame(loop);
+      }
+    }
+
+    function loop(now) {
+      rafId = 0;
+      if (destroyed || reduce) return;
+      var dt = lastTick ? Math.min(50, now - lastTick) : 16;
+      lastTick = now;
+      var t0 = performance.now();
+      var k = 1 - Math.exp(-dt / cfg.motion.frameSmoothMs);
+      phraseView = lerpLines(phraseView, phraseTarget, k);
+      wordView = lerpLines(wordView, wordTarget, k);
+      field *= Math.exp(-dt / cfg.motion.dotFieldLifeMs);
+      if (field < 0.015) field = 0;
+      var deadHeat = [];
+      heat.forEach(function (h, key) {
+        var n = h * Math.exp(-dt / cfg.motion.heatLifeMs);
+        if (n < 0.02) deadHeat.push(key);
+        else heat.set(key, n);
+      });
+      for (var hi = 0; hi < deadHeat.length; hi++) heat.delete(deadHeat[hi]);
+      for (var pi = particles.length - 1; pi >= 0; pi--) {
+        var p = particles[pi];
+        p.life -= dt;
+        if (p.life <= 0) {
+          particles.splice(pi, 1);
+        } else {
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy += 0.00005 * dt;
+        }
+      }
+      for (var gi = glitches.length - 1; gi >= 0; gi--) {
+        if (now - glitches[gi].t0 >= glitches[gi].life) glitches.splice(gi, 1);
+      }
+      applyMotion(now);
+      draw(now);
+      recordFrame(performance.now() - t0);
+      var calm = field === 0 && heat.size === 0 && particles.length === 0 && glitches.length === 0 &&
+        !linesMoved(phraseView, phraseTarget) && !linesMoved(wordView, wordTarget);
+      if (calm || reduce || destroyed) {
+        if (calm) {
+          phraseView = copyLines(phraseTarget);
+          wordView = copyLines(wordTarget);
+          applyMotion(now);
+        }
+        lastTick = 0;
+        return;
+      }
+      rafId = requestAnimationFrame(loop);
+    }
+
+    function spawnBurst(rect, count, warm) {
+      if (reduce || !rect) return;
+      var c = cfg.colors;
+      var n = count === undefined ? cfg.motion.particleBurst : count;
+      if (n <= 0) return;
+      for (var i = 0; i < n; i++) {
+        var ang = -Math.PI / 2 + (Math.random() - 0.5) * 1.7;
+        var speed = 0.018 + Math.random() * 0.055;
+        var max = cfg.motion.particleLifeMs * (0.7 + Math.random() * 0.5);
+        var pick = i % 5 === 0 ? c.particleRed : (i % 4 === 0 ? c.particleGreen : c.particleWhite);
+        particles.push({
+          x: rect.x + Math.random() * rect.w,
+          y: rect.y + rect.h * (0.35 + Math.random() * 0.3),
+          vx: Math.cos(ang) * speed,
+          vy: Math.sin(ang) * speed,
+          life: max,
+          max: max,
+          color: pick,
+          size: 1.4 + Math.random() * 1.1
+        });
+      }
+      if (particles.length > cfg.motion.maxParticles) {
+        particles.splice(0, particles.length - cfg.motion.maxParticles);
+      }
+      kick();
+    }
+
+    function spawnEnterImpact(box) {
+      if (reduce || !box) return;
+      var c = cfg.colors;
+      var size = ensureCanvas();
+      var lh = Math.max(18, box.h || 28);
+      var len = Math.max(90, Math.min(280, size.w * 0.32));
+      var glyphs = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ#@$%&*+=<>/\\|~^';
+      var chars = [];
+      var count = cfg.motion.glitchChars;
+      for (var i = 0; i < count; i++) {
+        var dist = Math.pow(Math.random(), 1.7) * len * 1.7;
+        var row = Math.floor(Math.random() * 3);
+        var gx = box.x + (i < 3 ? -14 + i * 5 : dist - 6);
+        var gy = box.y + lh * (row === 0 ? -0.32 : row === 1 ? 0.28 : 1.02) + (Math.random() - 0.5) * 5;
+        var color = i % 6 === 0 ? c.shardPurple : (i % 5 === 0 ? c.shardGreen : c.glitchText);
+        chars.push({
+          x: clamp(gx, 4, Math.max(4, size.w - 16)),
+          y: clamp(gy, 2, Math.max(2, size.h - 16)),
+          ch: glyphs.charAt(Math.floor(Math.random() * glyphs.length)),
+          color: color,
+          alpha: 0.5 + Math.random() * 0.48
+        });
+      }
+      glitches.push({
+        t0: performance.now(),
+        life: cfg.motion.glitchLifeMs,
+        font: Math.max(12, Math.min(16, lh * 0.62)) + 'px ' + FONT,
+        shards: [
+          {
+            x: box.x + 6, y: box.y + lh * 0.58, len: len, thick: lh * 0.44,
+            rise: lh * 0.52, color: c.shardPurple
+          },
+          {
+            x: box.x - 2, y: box.y + lh * 1.72, len: len * 0.44, thick: lh * 0.34,
+            rise: lh * 0.3, color: c.shardGreen
+          }
+        ],
+        chars: chars
+      });
+      if (glitches.length > 8) glitches.splice(0, glitches.length - 8);
+      field = Math.max(field, 1);
+      spawnBurst(box, Math.max(4, Math.floor(cfg.motion.particleBurst / 2)));
+    }
+
+    function applyEffectsAfterChange(before, after) {
+      if (reduce) return;
+      var d = diffText(before, after);
+      if (!d.inserted && !d.removed) return;
+      field = Math.max(field, d.inserted ? 1 : 0.55);
+      if (d.inserted) {
+        var hasNewline = d.inserted.indexOf('\n') !== -1;
+        if (hasNewline) {
+          spawnEnterImpact(caretBox);
+        }
+        var added = units(d.inserted);
+        var burstCount = 0;
+        for (var i = 0; i < added.length && i < 120; i++) {
+          if (added[i].ch === '\n') continue;
+          var abs = d.start + added[i].i;
+          heat.set(abs, 1);
+          if (burstCount < 10) {
+            for (var j = 0; j < charEls.length; j++) {
+              var c = charEls[j];
+              if (c.n && c.i === abs) {
+                var r = c.el.getBoundingClientRect();
+                spawnBurst({
+                  x: r.left - lastHost.left,
+                  y: r.top - lastHost.top,
+                  w: Math.max(4, r.width),
+                  h: Math.max(8, r.height)
+                }, cfg.motion.particleBurst);
+                burstCount++;
+                break;
+              }
+            }
+          }
+        }
+        kick();
+      } else if (d.removed) {
+        if (caretBox) {
+          spawnBurst({ x: caretBox.x - 6, y: caretBox.y, w: 10, h: caretBox.h }, Math.max(2, Math.floor(cfg.motion.particleBurst / 2)));
+        }
+        kick();
+      }
+    }
+
+    function settle() {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = 0;
+      lastTick = 0;
+      particles = [];
+      glitches = [];
+      heat.clear();
+      field = 0;
+      clearMotionStyles();
+      measureLayout();
+      phraseView = copyLines(phraseTarget);
+      wordView = copyLines(wordTarget);
+      draw(performance.now());
+    }
+
+    function setTextareaValue(nextValue, selStart, selEnd) {
+      if (src.value !== nextValue) src.value = nextValue;
+      try { src.setSelectionRange(selStart, selEnd); } catch (e) {}
+    }
+
+    function applyEdit(nextValue, selStart, selEnd) {
+      var before = lastValue;
+      setTextareaValue(nextValue, selStart, selEnd);
+      lastValue = nextValue;
+      render(true);
+      if (reduce) settle();
+      else {
+        applyEffectsAfterChange(before, nextValue);
+        draw(performance.now());
+      }
+    }
+
+    /* ---------------- 自动演示：打字 / 换行 / 删除 ---------------- */
+    function clearDemoTimer() {
+      if (demoTimer) {
+        clearTimeout(demoTimer);
+        demoTimer = 0;
+      }
+    }
+    function scheduleDemo(fn, ms) {
+      clearDemoTimer();
+      demoTimer = setTimeout(function () {
+        demoTimer = 0;
+        if (destroyed || reduce || !demoWanted) return;
+        fn();
+      }, Math.max(0, ms));
+    }
+    function demoAlive(sid) {
+      return !destroyed && !reduce && demoWanted && sid === demoSession;
+    }
+    function demoCaret() {
+      return src.selectionDirection === 'backward' ? src.selectionStart : src.selectionEnd;
+    }
+    function demoInsertChar(ch) {
+      var value = src.value;
+      var pos = demoCaret();
+      applyEdit(value.slice(0, pos) + ch + value.slice(pos), pos + ch.length, pos + ch.length);
+    }
+    function demoDeleteChar() {
+      var value = src.value;
+      var pos = demoCaret();
+      if (pos <= 0) return false;
+      var start = pos - 1;
+      var code = value.charCodeAt(start);
+      if (code >= 0xDC00 && code <= 0xDFFF && start > 0) {
+        var prev = value.charCodeAt(start - 1);
+        if (prev >= 0xD800 && prev <= 0xDBFF) start -= 1;
+      }
+      applyEdit(value.slice(0, start) + value.slice(pos), start, start);
+      return true;
+    }
+    function demoType(sid, str, index, done) {
+      if (!demoAlive(sid)) return;
+      var list = units(str);
+      if (index >= list.length) {
+        done();
+        return;
+      }
+      demoInsertChar(list[index].ch);
+      scheduleDemo(function () { demoType(sid, str, index + 1, done); }, cfg.motion.typeMs);
+    }
+    function demoDeleteStr(sid, str, done) {
+      if (!demoAlive(sid)) return;
+      var count = units(str).length;
+      if (count <= 0) {
+        done();
+        return;
+      }
+      demoDeleteChar();
+      scheduleDemo(function () {
+        demoDeleteStr(sid, units(str).slice(0, count - 1).map(function (u) { return u.ch; }).join(''), done);
+      }, cfg.motion.deleteMs);
+    }
+    function startDemo() {
+      clearDemoTimer();
+      if (destroyed || reduce || !demoWanted) return;
+      demoSession += 1;
+      var sid = demoSession;
+      var preset = activePreset();
+      var line1 = preset.demoLine1;
+      var line2 = preset.demoLine2;
+      var pos = src.value.length;
+      setTextareaValue(src.value, pos, pos);
+      lastValue = src.value;
+      render();
+      scheduleDemo(function () {
+        if (!demoAlive(sid)) return;
+        demoInsertChar('\n');
+        scheduleDemo(function () {
+          if (!demoAlive(sid)) return;
+          demoType(sid, line1, 0, function () {
+            scheduleDemo(function () {
+              if (!demoAlive(sid)) return;
+              demoInsertChar('\n');
+              scheduleDemo(function () {
+                if (!demoAlive(sid)) return;
+                demoType(sid, line2, 0, function () {
+                  scheduleDemo(function () {
+                    if (!demoAlive(sid)) return;
+                    demoDeleteStr(sid, line2, function () {
+                      scheduleDemo(function () {
+                        if (!demoAlive(sid)) return;
+                        demoDeleteChar();
+                        scheduleDemo(function () {
+                          if (!demoAlive(sid)) return;
+                          demoDeleteStr(sid, line1, function () {
+                            scheduleDemo(function () {
+                              if (!demoAlive(sid)) return;
+                              demoDeleteChar();
+                              scheduleDemo(function () {
+                                if (!demoAlive(sid)) return;
+                                startDemo();
+                              }, cfg.motion.loopPauseMs);
+                            }, cfg.motion.deleteMs);
+                          });
+                        }, cfg.motion.deleteMs);
+                      });
+                    });
+                  }, cfg.motion.holdMs);
+                });
+              }, cfg.motion.enterPauseMs);
+            }, cfg.motion.linePauseMs);
+          });
+        }, cfg.motion.enterPauseMs);
+      }, cfg.motion.startDelayMs);
+      syncDemoButton();
+    }
+    function stopDemoForUser() {
+      if (!demoWanted) return;
+      demoWanted = false;
+      demoSession += 1;
+      clearDemoTimer();
+      syncDemoButton();
+    }
+
+    /* ---------------- 指针 / 拖选 / 点击定位 ---------------- */
+    function indexAt(x, y) {
+      var best = null;
+      for (var i = 0; i < charEls.length; i++) {
+        var c = charEls[i];
+        var r = c.el.getBoundingClientRect();
+        var dx = c.tail ? Math.abs(x - r.left) : Math.abs(x - (r.left + r.width / 2));
+        var dy = y < r.top ? r.top - y : (y > r.bottom ? y - r.bottom : 0);
+        var score = dy * 800 + dx;
+        if (!best || score < best.score) best = { score: score, c: c, r: r };
+      }
+      if (!best) return 0;
+      var cc = best.c;
+      if (cc.tail || !cc.n) return cc.i;
+      return x > best.r.left + best.r.width / 2 ? cc.i + cc.n : cc.i;
+    }
+    function setRange(anchor, index) {
+      var len = src.value.length;
+      var a = clamp(anchor, 0, len);
+      var b = clamp(index, 0, len);
+      try { src.setSelectionRange(Math.min(a, b), Math.max(a, b), b < a ? 'backward' : 'forward'); } catch (e) {}
+      render();
+      if (!reduce) { field = Math.max(field, 0.6); kick(); }
+      else settle();
+    }
+    function focusEditor() {
+      try { src.focus({ preventScroll: true }); } catch (e) { try { src.focus(); } catch (e2) {} }
+    }
+    on(editor, 'pointerdown', function (e) {
+      if (destroyed) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      stopDemoForUser();
+      dragging = true;
+      var index = indexAt(e.clientX, e.clientY);
+      var anchorNow = src.selectionDirection === 'backward' ? src.selectionEnd : src.selectionStart;
+      dragAnchor = e.shiftKey ? anchorNow : index;
+      focusEditor();
+      setRange(dragAnchor, index);
+      try { if (editor.setPointerCapture) editor.setPointerCapture(e.pointerId); } catch (err) {}
+      if (e.pointerType === 'mouse') e.preventDefault();
+    });
+    on(editor, 'pointermove', function (e) {
+      if (!dragging || destroyed) return;
+      setRange(dragAnchor, indexAt(e.clientX, e.clientY));
+    });
+    function endDrag(e) {
+      if (!dragging) return;
+      dragging = false;
+      try { if (editor.releasePointerCapture && e && editor.hasPointerCapture && editor.hasPointerCapture(e.pointerId)) editor.releasePointerCapture(e.pointerId); } catch (err) {}
+    }
+    on(editor, 'pointerup', endDrag);
+    on(editor, 'pointercancel', endDrag);
+
+    /* ---------------- 真实键盘输入（仅 textarea 聚焦时触发） ---------------- */
+    on(src, 'keydown', function () {
+      if (destroyed) return;
+      stopDemoForUser();
+    });
+    on(src, 'input', function () {
+      if (destroyed) return;
+      stopDemoForUser();
+      var before = lastValue;
+      var next = src.value;
+      lastValue = next;
+      render();
+      if (reduce) settle();
+      else {
+        applyEffectsAfterChange(before, next);
+        draw(performance.now());
+      }
+    });
+    on(src, 'keyup', function () {
+      if (destroyed) return;
+      render();
+      if (reduce) settle();
+      else kick();
+    });
+    on(src, 'select', function () {
+      if (destroyed) return;
+      render();
+      if (reduce) settle();
+      else { field = Math.max(field, 0.4); kick(); }
+    });
+    on(src, 'focus', function () {
+      if (destroyed) return;
+      render();
+      if (reduce) settle();
+      else kick();
+    });
+    on(src, 'blur', function () {
+      if (destroyed) return;
+      if (reduce) settle();
+      else draw(performance.now());
+    });
+
+    on(demoBtn, 'click', function () {
+      if (destroyed) return;
+      if (reduce) { syncDemoButton(); return; }
+      if (demoWanted) {
+        demoWanted = false;
+        demoSession += 1;
+        clearDemoTimer();
+        syncDemoButton();
+        kick();
+      } else {
+        demoWanted = true;
+        syncDemoButton();
+        startDemo();
+      }
+    });
+    on(switchBtn, 'click', function () {
+      if (destroyed) return;
+      var nextPreset = (cfg.preset + 1) % cfg.presets.length;
+      cfg.preset = nextPreset;
+      var preset = activePreset();
+      lastValue = preset.lines.join('\n');
+      setTextareaValue(lastValue, lastValue.length, lastValue.length);
+      lastRenderKey = '';
+      applyStrings();
+      render(true);
+      if (reduce) settle();
+      else {
+        field = 0;
+        heat.clear();
+        particles = [];
+        glitches = [];
+        kick();
+        if (demoWanted) startDemo();
+      }
+    });
+
+    function onReduceChange() {
+      if (destroyed) return;
+      reduce = !!(reduceQuery && reduceQuery.matches);
+      syncDemoButton();
+      if (reduce) {
+        demoSession += 1;
+        clearDemoTimer();
+        settle();
+      } else {
+        render(true);
+        draw(performance.now());
+        if (demoWanted) startDemo();
+        else kick();
+      }
+    }
+    if (reduceQuery) {
+      if (reduceQuery.addEventListener) on(reduceQuery, 'change', onReduceChange);
+      else if (reduceQuery.addListener) onLegacy(reduceQuery, onReduceChange);
+    }
+
+    function handleResize() {
+      if (destroyed) return;
+      if (charEls.length) relayoutAfterResize();
+    }
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(function () {
+        if (destroyed) return;
+        handleResize();
+      });
+      try { ro.observe(editor); } catch (e) {}
+    }
+    if (typeof window !== 'undefined') on(window, 'resize', handleResize);
+
+    function destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      demoSession += 1;
+      clearDemoTimer();
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = 0;
+      lastTick = 0;
+      if (ro) { try { ro.disconnect(); } catch (e) {} ro = null; }
+      for (var i = 0; i < listeners.length; i++) {
+        try { listeners[i](); } catch (e) {}
+      }
+      listeners.length = 0;
+      clearMotionStyles();
+      particles = [];
+      glitches = [];
+      heat.clear();
+      if (root.parentNode) root.parentNode.removeChild(root);
+      while (el.firstChild) el.removeChild(el.firstChild);
+      for (var j = 0; j < originalNodes.length; j++) el.appendChild(originalNodes[j]);
+      originalNodes.length = 0;
+      if (standalone) {
+        try {
+          if (document.documentElement.getAttribute('data-ept-standalone') !== null) {
+            document.documentElement.removeAttribute('data-ept-standalone');
+          }
+        } catch (e) {}
+      }
+      if (INSTANCES.get(el) === handle) INSTANCES.delete(el);
+    }
+
+    function update(nextOpts) {
+      if (destroyed) return handle;
+      if (!isPlainObj(nextOpts)) return handle;
+      var contentChanged = hasOwn(nextOpts, 'presets') || hasOwn(nextOpts, 'preset');
+      var prevPreset = cfg.preset;
+      cfg = buildConfig(nextOpts, cfg);
+      applyColors();
+      if (contentChanged || cfg.preset !== prevPreset) {
+        var preset = activePreset();
+        lastValue = preset.lines.join('\n');
+        setTextareaValue(lastValue, lastValue.length, lastValue.length);
+        lastRenderKey = '';
+        particles = [];
+        glitches = [];
+        heat.clear();
+        field = 0;
+      }
+      applyStrings();
+      render(true);
+      if (reduce) settle();
+      else {
+        draw(performance.now());
+        if (demoWanted) startDemo();
+        else kick();
+      }
+      return handle;
+    }
+
+    function replay() {
+      if (destroyed) return handle;
+      particles = [];
+      glitches = [];
+      heat.clear();
+      field = 0;
+      lastRenderKey = '';
+      demoWanted = true;
+      render(true);
+      if (reduce) {
+        settle();
+        syncDemoButton();
+      } else {
+        draw(performance.now());
+        startDemo();
+      }
+      return handle;
+    }
+
+    function getConfig() { return cloneConfig(cfg); }
+    function getMetrics() {
+      return {
+        frames: frameCount,
+        avgFrameMs: frameCount ? totalMs / frameCount : 0,
+        maxFrameMs: maxMs,
+        particles: particles.length,
+        glitches: glitches.length,
+        heat: heat.size,
+        rafActive: !!rafId,
+        reducedMotion: reduce,
+        demoActive: demoWanted && !reduce,
+        lines: src.value.split('\n').length,
+        chars: src.value.length
+      };
+    }
+    function resetMetrics() {
+      frameCount = 0;
+      totalMs = 0;
+      maxMs = 0;
+      return handle;
+    }
+
+    handle = {
+      destroy: destroy,
+      update: update,
+      replay: replay,
+      getConfig: getConfig,
+      getMetrics: getMetrics,
+      resetMetrics: resetMetrics
+    };
+
+    applyColors();
+    applyStrings();
+    var initPreset = activePreset();
+    lastValue = initPreset.lines.join('\n');
+    src.value = lastValue;
+    try { src.setSelectionRange(lastValue.length, lastValue.length); } catch (e) {}
+    render(true);
+    if (reduce) {
+      settle();
+    } else {
+      draw(performance.now());
+      if (demoWanted) startDemo();
+    }
+
+    return handle;
+  }
+
+  function mountEffect(el, opts, standalone) {
+    if (typeof el === 'string') {
+      try { el = document.querySelector(el); } catch (e) { el = null; }
+    }
+    if (!el || el.nodeType !== 1) throw new TypeError('mountEffect 需要一个有效的容器元素或选择器');
+    var old = INSTANCES.get(el);
+    if (old) old.destroy();
+    var handle = createInstance(el, opts, !!standalone);
+    INSTANCES.set(el, handle);
+    return handle;
+  }
+
+  window.mountEffect = mountEffect;
+
+  // 独立演示页：仅当 body 只有专属 marker 和 script 时才自动挂载。
+  var marker = document.querySelector('[data-ept-standalone]');
+  if (marker && document.body) {
+    var others = false;
+    for (var i = 0; i < document.body.children.length; i++) {
+      var child = document.body.children[i];
+      if (child === marker) continue;
+      if (child.tagName === 'SCRIPT') continue;
+      others = true;
+      break;
+    }
+    if (!others) {
+      document.documentElement.setAttribute('data-ept-standalone', '');
+      mountEffect(marker, window.EFFECT_CONFIG, true);
+    }
+  }
+})();
+</script>
 </body>
 </html>
