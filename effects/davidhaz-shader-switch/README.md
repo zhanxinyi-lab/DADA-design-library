@@ -20,13 +20,13 @@
 
 切换时不会硬切：旧文本先出现 RGB 通道分离（红 #ff4d6d / 青 #7fe9ff 偏移）、水平条带抖动、扫描线与青色柔光（bloom）；随后新文本按行自上而下重写，被覆盖的旧行保留残影并逐渐消失，乱码字符按右侧更高密度替换，约 1 秒后收敛成完整清晰的新代码。自动播放默认先停留 950ms 再切换，之后约每 1.95 秒切换一次；点过任意标签后改为手动选择，不再自动轮播。
 
-原帖抽帧分析：过渡大致出现在 0.40–1.50s、2.50–3.50s、3.80–4.60s、5.30–6.10s、6.60–7.40s；每次以旧文本噪点化、顶部新文本先出现、青色模糊残影居多，新文本完全清晰时扫描线与辉光同步消失。同阶段对比与 3× 放大截图见 `qa-13-pr381/`。
+原帖抽帧分析：过渡大致出现在 0.40–1.50s、2.50–3.50s、3.80–4.60s、5.30–6.10s、6.60–7.40s；每次以旧文本噪点化、顶部新文本先出现、青色模糊残影居多，新文本完全清晰时扫描线与辉光同步消失。同阶段对比与 3× 放大截图见 本地未入库证据目录 `qa-13-pr381/`。
 
 系统开启 `prefers-reduced-motion: reduce` 时不自动播放，切换直接显示完整代码、无故障闪烁与扫描线；运行期在 reduce ↔ no-preference 间双向切换会立即停帧/恢复自动轮播（未手动锁定自动播放时）。
 
 ## CONFIG 与默认值
 
-所有可见文案、代码内容、色彩、故障强度、排版与节奏参数集中在脚本顶部 `CONFIG`（别名 `DEFAULTS`），可通过加载前设置 `window.EFFECT_CONFIG` 或 `mountEffect(container, config)` 覆盖；`update(next)` 会重新校验并重渲染，`getConfig()` 返回深拷贝。非法字符串（空串、控制字符、`<`/`>`）回退默认；颜色只接受 `#rgb / #rrggbb / #rrggbbaa`；数值严格类型与区间校验；非 plain 对象与原型污染键（`__proto__` / `constructor` / `prototype`）不会被读取或写入。
+所有可见文案、代码内容、色彩、故障强度、排版与节奏参数集中在脚本顶部 `CONFIG`（别名 `DEFAULTS`），可通过加载前设置 `window.EFFECT_CONFIG` 或 `mountEffect(container, config)` 覆盖；`update(next)` 会重新校验并重渲染，`getConfig()` 返回深拷贝。文本字段非法字符串（空串、控制字符、`<`/`>`）回退默认；代码字段按纯文本处理（Canvas `fillText` 与 `textContent`，允许 WGSL 的 `<f32>` 泛型写法，仍拒绝控制字符、超行数/超行宽）；颜色只接受 `#rgb / #rrggbb / #rrggbbaa`；数值严格类型与区间校验；非 plain 对象与原型污染键（`__proto__` / `constructor` / `prototype`）不会被读取或写入。
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
@@ -40,7 +40,7 @@
 | `glitch.splitRatio` / `bandCount` / `bandShiftRatio` | `0.18` / `14` / `0.78` | RGB 分离相对字号比例、水平条带数、条带位移比例 |
 | `glitch.glyphRate` / `ticksPerSec` | `0.44` / `18` | 乱码替换密度与故障刷新频率 |
 | `glitch.bloomAlpha` / `scanOpacity` | `0.55` / `0.62` | 青色柔光强度与扫描线不透明度 |
-| `colors.*` | `bg #070807`、`panel #0b0c0b`、`panelBorder #262b26`、`text #e9e9e6`、`lineNo #8f9790`、`comment #93a89b`、`cyan #7fe9ff`、`red #ff4d6d`、`bloom #4cc7e6`、`focus #9adfff` 等 19 项 | 全部十六进制校验；通过 `.dss-root` CSS 变量与 Canvas 调色板同步；正文/行号/注释/标签与底色对比度均 ≥ 4.5:1 |
+| `colors.*` | `bg #070807`、`panel #0b0c0b`、`panelBorder #262b26`、`panelGlow #0c1719`、`track #181b18`、`trackBorder #232823`、`controlBorder #333933`、`controlBg #101310`、`controlHover #1c211c`、`text #e9e9e6`、`lineNo #8f9790`、`comment #93a89b`、`cyan #7fe9ff`、`red #ff4d6d`、`bloom #4cc7e6`、`focus #9adfff`、`scan #000000` 等 24 项 | 全部十六进制校验；通过 `.dss-root` 与 `html[data-dss-standalone]` CSS 变量同步到独立页背景、面板光晕、标签/全屏控件与 Canvas 调色板；正文/行号/注释/标签与底色对比度均 ≥ 4.5:1 |
 | `typography.*` | `maxFontPx 20`、`minFontPx 9`、`lineHeight 1.58`、`gutterChars 3.4`、`maxWidthRatio 0.84`、`narrowMaxWidthRatio 0.94`、`narrowPx 520` | 代码字号自适应、行号槽宽、窄屏阈值与宽高占比，逐项区间校验 |
 | `motionNote` / `fullscreenLabel` / `exitFullscreenLabel` | 中文默认说明 | 无障碍说明与全屏按钮文案 |
 
@@ -56,7 +56,7 @@ const handle = window.mountEffect(document.querySelector('#slot'), {
   colors: { cyan: '#8ff2ff' }
 });
 
-handle.update({ brand: 'DADA 竹林', holdMs: 1200 });
+handle.update({ brand: 'DADA 竹林', holdMs: 1200, autoPlay: true }); // update({autoPlay:true}) 可重新开启自动轮播
 const cfg = handle.getConfig(); // 深拷贝，修改不影响实例
 handle.replay();                // 回到初始模式并重新排自动轮播
 handle.getMetrics();            // { avgMs, maxMs, lastMs, frames, width, height, mode, reduced, animating, rafActive, timerActive }
@@ -68,8 +68,8 @@ handle.destroy();               // 幂等：清理 rAF / 计时器 / 监听 / Re
 - 同一容器重复挂载会先销毁旧实例；旧 handle 的 `destroy()` 不影响新实例；多容器互不干扰；20 轮挂载/销毁后 `window resize`、`matchMedia change`、`document fullscreenchange` 监听成对移除，DOM 节点归零。
 - 嵌入时不改动宿主 `#app`、`body` / `html` 样式或类名、`document.title`，不创建全局 id，不添加 `document` / `window` 级键盘或滚动监听；键盘切换只在标签按钮获得焦点时响应（`ArrowLeft/Right/Home/End` 切换、`Enter/Space` 原生点击）。
 - 组件 CSS 选择器全部以 `.dss-root` 开头，独立页规则仅作用于 `html[data-dss-standalone]`；不溢出宿主容器，`touch-action: pan-y` 保留自然纵滚。
-- 性能：Canvas 2D 预渲染两种模式的静态文本；故障切换期间只重建单张混合文本帧（18Hz）并在每帧做条带切片合成 + 四分之一分辨率 bloom 放大，DPR 上限 1.5；实测 1280×720 稳态单帧平均约 0.6–0.8ms、最大约 4.7ms（高 DPR 稳态最大约 5.5ms，均 ≤8ms），无 `ctx.filter` / `shadowBlur`、无站外请求。
+- 性能：Canvas 2D 预渲染两种模式的静态文本；故障切换期间只重建单张混合文本帧（18Hz）并在每帧做条带切片合成 + 四分之一分辨率 bloom 放大，DPR 上限 1.5；实测 1280×720 稳态单帧平均约 0.6–0.8ms、最大约 5.6ms（高 DPR 稳态最大约 5.5ms，均 ≤8ms），无 `ctx.filter` / `shadowBlur`、无站外请求。
 
 ## 快照来源
 
-`snapshot.webp` 为在 1280×720 视口打开 `code/index.html` 独立演示页、等待初始清晰 `GLSL 技术档案` 首帧渲染后截图，以 webp q82 压缩生成；原始截图与生成脚本保存在 `qa-13-pr381/`。原帖 240 帧抽帧分析、同阶段 side-by-side 与 3× 局部放大对比、窄屏 360/390/430、嵌入宿主隔离、XSS、重复挂载清理、减少动态效果与性能实测记录同样保存在 `qa-13-pr381/`（`verification.md`、`verification.json`、`compare/`、`zoom/`）。
+`snapshot.webp` 为在 1280×720 视口打开 `code/index.html` 独立演示页、等待初始清晰 `GLSL 技术档案` 首帧渲染后截图，以 webp q82 压缩生成；原始截图与生成脚本保存在 本地未入库证据目录 `qa-13-pr381/`。原帖 240 帧抽帧分析、同阶段 side-by-side 与 3× 局部放大对比、窄屏 360/390/430、嵌入宿主隔离、XSS、重复挂载清理、减少动态效果与性能实测记录同样保存在 本地未入库证据目录 `qa-13-pr381/`（`verification.md`、`verification.json`、`compare/`、`zoom/`）。
