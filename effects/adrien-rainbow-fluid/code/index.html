@@ -211,6 +211,7 @@ Dada Engine</span>
   };
 
   function clamp(v, lo, hi, fallback) {
+    if (v === null || v === undefined || v === '') return fallback;
     var n = Number(v);
     if (!Number.isFinite(n)) return fallback;
     return Math.min(hi, Math.max(lo, n));
@@ -524,12 +525,20 @@ Dada Engine</span>
     };
   }
 
+  var activeInstances = new WeakMap();
+
   function mountEffect(container, initialConfig) {
     var host = container || document.getElementById('stage') || document.body;
+    // 同一容器重复挂载：先销毁旧实例，避免叠加两套 rAF / 监听与互相 loseContext
+    var existingStage = (host.classList && host.classList.contains('effect-stage'))
+      ? host : (host.querySelector ? host.querySelector('.effect-stage') : null);
+    if (existingStage && activeInstances.has(existingStage)) {
+      activeInstances.get(existingStage).destroy();
+    }
     var dom = createStageDOM(host);
     var stage = dom.stage;
     var canvas = dom.canvas;
-    var CONFIG = normalizeConfig(initialConfig != null ? initialConfig : window.EFFECT_CONFIG);
+    var CONFIG = normalizeConfig(Object.assign({}, DEFAULTS, window.EFFECT_CONFIG || {}, initialConfig || {}));
     var bgRgb = hexToRgb(CONFIG.bgColor);
     var coreRgb = hexToRgb(CONFIG.blobCoreColor);
 
@@ -587,6 +596,21 @@ Dada Engine</span>
       for (var i = 0; i < TRAIL; i++) nodes.push({ x: cx, y: cy });
     }
 
+    function releaseGL(skipLose) {
+      if (!gl) return;
+      try {
+        if (buf) gl.deleteBuffer(buf);
+        if (prog) gl.deleteProgram(prog);
+        if (vs) gl.deleteShader(vs);
+        if (fs) gl.deleteShader(fs);
+        if (!skipLose) {
+          var loseExt = gl.getExtension('WEBGL_lose_context');
+          if (loseExt) loseExt.loseContext();
+        }
+      } catch (e) {}
+      gl = null; prog = null; vs = null; fs = null; buf = null; uni = {};
+    }
+
     function initGL() {
       try {
         gl = canvas.getContext('webgl', { alpha: false, antialias: true, preserveDrawingBuffer: false })
@@ -596,6 +620,7 @@ Dada Engine</span>
         fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG);
         if (!vs || !fs) return false;
         prog = gl.createProgram();
+        if (!prog) return false;
         gl.attachShader(prog, vs);
         gl.attachShader(prog, fs);
         gl.linkProgram(prog);
@@ -625,6 +650,42 @@ Dada Engine</span>
       } catch (err) {
         return false;
       }
+    }
+
+    // 同一 canvas 一旦绑定 WebGL 就无法再取 2d，必须换一块全新 canvas
+    function replaceWith2DCanvas() {
+      var old = canvas;
+      if (old) {
+        old.removeEventListener('webglcontextlost', onContextLost);
+      }
+      var fresh = document.createElement('canvas');
+      if (old && old.id) fresh.id = old.id;
+      fresh.className = old ? old.className : '';
+      if (old && old.parentNode) old.parentNode.replaceChild(fresh, old);
+      else stage.insertBefore(fresh, stage.firstChild);
+      canvas = fresh;
+      dom.canvas = fresh;
+      ctx2d = null;
+      webglOk = false;
+      return fresh;
+    }
+
+    function fallbackTo2D(skipLose) {
+      releaseGL(skipLose);
+      replaceWith2DCanvas();
+      init2D();
+      resize();
+      if (reducedMotion || !shouldAnimate()) drawStaticFrame();
+      else {
+        ensureNodes(W * 0.5, H * 0.5);
+        renderCurrent(simTime);
+      }
+    }
+
+    function onContextLost(e) {
+      if (e && e.preventDefault) e.preventDefault();
+      if (destroyed) return;
+      fallbackTo2D(true);
     }
 
     function drawGL(time) {
@@ -856,9 +917,10 @@ Dada Engine</span>
     /* ================= 初始化 ================= */
     applyConfigToDOM();
     webglOk = initGL();
-    if (!webglOk) {
-      gl = null;
-      init2D();
+    if (webglOk) {
+      canvas.addEventListener('webglcontextlost', onContextLost, false);
+    } else {
+      fallbackTo2D(false);
     }
     resize();
 
@@ -899,7 +961,7 @@ Dada Engine</span>
       startLoop();
     }
 
-    return {
+    var handle = {
       update: function (nextConfig) {
         if (destroyed) return;
         CONFIG = normalizeConfig(Object.assign({}, CONFIG, nextConfig || {}));
@@ -914,6 +976,8 @@ Dada Engine</span>
         if (destroyed) return;
         destroyed = true;
         stopLoop();
+        if (activeInstances.get(stage) === handle) activeInstances.delete(stage);
+        if (canvas) canvas.removeEventListener('webglcontextlost', onContextLost);
         stage.removeEventListener('pointermove', onPointerMove);
         stage.removeEventListener('pointerdown', onPointerDown);
         stage.removeEventListener('pointerup', onPointerUp);
@@ -927,17 +991,7 @@ Dada Engine</span>
           if (mq.removeEventListener) mq.removeEventListener('change', onMotionChange);
           else if (mq.removeListener) mq.removeListener(onMotionChange);
         }
-        if (gl) {
-          try {
-            if (buf) gl.deleteBuffer(buf);
-            if (prog) gl.deleteProgram(prog);
-            if (vs) gl.deleteShader(vs);
-            if (fs) gl.deleteShader(fs);
-            var loseExt = gl.getExtension('WEBGL_lose_context');
-            if (loseExt) loseExt.loseContext();
-          } catch (e) {}
-          gl = null; prog = null; vs = null; fs = null; buf = null;
-        }
+        releaseGL(false);
         ctx2d = null;
         if (dom.ownedStage && stage.parentNode) {
           stage.parentNode.removeChild(stage);
@@ -946,6 +1000,8 @@ Dada Engine</span>
         }
       }
     };
+    activeInstances.set(stage, handle);
+    return handle;
   }
 
   window.mountEffect = mountEffect;

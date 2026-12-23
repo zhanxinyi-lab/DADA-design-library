@@ -5,4 +5,5 @@
 - 视觉调优：薄膜干涉彩虹边缘收敛为暖金琥珀 / 柔粉紫 / 青蓝紧贴轮廓；增强深色墨核内部缎面褶皱反光与湿润高光；中性灰径向柔光底色加颗粒防色带；增加快速拖尾卷曲与边缘提前剔除优化。
 - 契约完善：`window.EFFECT_CONFIG` 增补 `hueShift` 与 `flowSpeed` 并加入数值边界钳制；新增 `window.mountEffect(container, config)` 返回 `{ destroy(), update(nextConfig), getConfig() }`，彻底清理 rAF、`ResizeObserver`、`IntersectionObserver`、事件监听与 WebGL 资源；独立打开 HTML 自动挂载。
 - 交互与可用性：`.effect-stage` 改为 `touch-action: pan-y` 避免锁死移动端纵滚；补齐 `prefers-reduced-motion` 运行期切换、`document.hidden` / 离屏停帧、360–430px 移动端防重叠排版。
+- 审查返工：WebGL shader 编译/链接失败与 `webglcontextlost` 时释放 GL 资源并重建全新 canvas 降级 Canvas 2D；同一容器重复挂载自动销毁旧实例；`mountEffect` 合并 `window.EFFECT_CONFIG` 且 `null`/`undefined` 回退默认值；README 嵌入样式作用域说明。
 - 关联 #327。
