@@ -11815,6 +11815,14 @@ void main() {
     const s = sizes[size];
     injectGlassStyles();
     injectActionCss();
+    let initialLabel = '';
+    for (const child of [...el.childNodes]) {
+      if (child.nodeType === 3) {
+        if (child.nodeValue && child.nodeValue.trim()) initialLabel += child.nodeValue.trim();
+        child.remove();
+      }
+    }
+    if (props.label == null && initialLabel) props.label = initialLabel;
 
     let state = 'idle';
     let failed = false;
@@ -11893,6 +11901,7 @@ void main() {
 
     const renderFace = () => {
       const text = typeof label() === 'string' ? label() : '';
+      srLabel.textContent = text;
       sizer.textContent = text;
       // Width springs to fit the new text.
       requestAnimationFrame(() => {
@@ -17014,6 +17023,10 @@ void main() {
 
     function springTo() {
       stopSpring();
+      if (open && !melting) {
+        const measured = body.offsetHeight;
+        if (measured > 0) bodyHeight = measured;
+      }
       const goal = HEIGHT + (open && !melting ? bodyHeight : 0);
       const land = () => {
         tall.x = goal;
@@ -17054,6 +17067,7 @@ void main() {
 
     // ---- observers ----
     const ro = new ResizeObserver(() => {
+      const prevBody = bodyHeight;
       bodyHeight = body.offsetHeight;
       const newW = host.offsetWidth;
       if (newW !== widthPx) {
@@ -17061,6 +17075,7 @@ void main() {
         refreshDroplets();
         armRest();
       }
+      if (open && !melting && bodyHeight !== prevBody) springTo();
     });
     ro.observe(body);
     ro.observe(host);
@@ -24059,9 +24074,10 @@ o=c;}`;
     mount('download-secondary', function (host) { return button(host, sec.download.secondary, { size: 'md' }); });
     mount('download-action', function (host) {
       if (!LG.createGlassActionButton) return;
-      var b = el('button', '', sec.download.actionLabel);
+      var b = el('button', '');
       host.appendChild(b);
       return push(LG.createGlassActionButton(b, {
+        label: sec.download.actionLabel,
         onAction: function () { return new Promise(function (r) { setTimeout(r, 1400); }); },
         successLabel: sec.download.actionDone
       }));
