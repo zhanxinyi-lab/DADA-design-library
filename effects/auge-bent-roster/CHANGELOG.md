@@ -1,5 +1,16 @@
 # 更新记录
 
+## 1.1.0 — 2026-12-23
+
+- 名单与文案参数化：默认改为 DADA REALM 角色名录 8 条（001–008），移除全部占位词与原品牌名；角色卡按色板程序化自绘，支持 `window.EFFECT_CONFIG` 与 `mountEffect(el, opts)` 传入 `roster`/`title`/`hint`/`ariaLabel`，空或不完整数据安全回退默认 8 条。
+- 新增 `window.mountEffect(el, opts)` 契约，返回 `{ destroy, update, replay, getConfig }`；容器隔离、`ResizeObserver` 自适应、同页多实例互不干扰；`destroy()` 幂等彻底清理监听、rAF、ResizeObserver 与全部 WebGL 资源并支持同容器重挂。
+- 补全触摸交互（pointer/touch 轻点选中、按住拖动连续切换、离开松手收回、不阻断纵向滚动）与键盘操作。
+- 窄屏断点改为容器宽度 ≤560px，720×540 恢复宽屏结构；360–430px 无横向溢出、8 项均可点可达。
+- 宽屏曲面位置按原帖实测几何校正到卡片中心（x≈0.30–0.70、y≈0.30–0.67），名单当前项偏右（约卡宽 0.72），非当前项居中分布。
+- 空闲停止 rAF 循环，交互/过渡时再启动；WebGL 上下文丢失自动恢复，保留 Canvas 2D 降级。
+- `prefers-reduced-motion` 初始与运行中切换实时生效：无连续 rAF、选中即完成态、指针移动不拉动曲面、离开名单直接收回。
+- 更新 README、CHANGELOG 与 DADA 外观快照。
+
 ## 1.0.2 — 2026-11-24
 
 - 减少动态时，单个名单按钮的指针离开不再改曲面。只有指针离开整个名单时才直接收回。
