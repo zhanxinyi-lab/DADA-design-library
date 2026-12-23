@@ -26,7 +26,7 @@
       max-width: 100%;
       height: var(--cns-track-h, 360vh);
       background: var(--cns-bg-start, #c2412d);
-      color: var(--cns-ink, #fbf5ec);
+      color: var(--cns-ink, #ffffff);
       font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
       -webkit-text-size-adjust: 100%;
     }
@@ -44,7 +44,7 @@
     }
     .cns-stage:focus { outline: none; }
     .cns-stage:focus-visible {
-      outline: 2px solid var(--cns-ink, #fbf5ec);
+      outline: 2px solid var(--cns-ink, #ffffff);
       outline-offset: -6px;
     }
     .cns-canvas {
@@ -79,14 +79,17 @@
       letter-spacing: 0.06em;
       font-size: 16px;
       line-height: 1;
-      flex: 0 0 auto;
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .cns-links {
       display: flex;
       align-items: center;
       gap: 14px;
       font-size: 13px;
-      opacity: 0.82;
+      flex: 0 1 auto;
       min-width: 0;
       overflow: hidden;
     }
@@ -94,9 +97,11 @@
     .cns-phase {
       font-size: 13px;
       letter-spacing: 0.12em;
-      opacity: 0.85;
       margin-left: auto;
-      flex: 0 0 auto;
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .cns-cta {
       flex: 0 0 auto;
@@ -143,7 +148,6 @@
       font-size: 12px;
       line-height: 1.2;
       letter-spacing: 0.18em;
-      opacity: 0.78;
     }
     .cns-title {
       margin: 0;
@@ -171,7 +175,6 @@
       font-size: 12px;
       line-height: 1.4;
       letter-spacing: 0.06em;
-      opacity: 0.78;
       pointer-events: none;
     }
     @media (max-width: 640px) {
@@ -211,8 +214,8 @@
     colors: {
       bgStart: '#c2412d',
       bgEnd: '#f2ede4',
-      inkStart: '#fbf5ec',
-      inkEnd: '#1c1a18',
+      inkStart: '#ffffff',
+      inkEnd: '#000000',
       accent: '#ffcf5c',
       blade: '#d9e0e8',
       dark: '#2b2d31'
@@ -388,6 +391,16 @@
     if (a === undefined) return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
     return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
   }
+  function relLum(rgb) {
+    function ch(v) { var c = v / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+    return 0.2126 * ch(rgb[0]) + 0.7152 * ch(rgb[1]) + 0.0722 * ch(rgb[2]);
+  }
+  function contrastRatio(a, b) {
+    var la = relLum(a);
+    var lb = relLum(b);
+    if (la < lb) { var t = la; la = lb; lb = t; }
+    return (la + 0.05) / (lb + 0.05);
+  }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function lerp(a, b, t) { return a + (b - a) * t; }
   function span(p, a, b) {
@@ -395,10 +408,6 @@
     if (p >= b) return 1;
     var t = (p - a) / (b - a);
     return t * t * (3 - 2 * t);
-  }
-  function hash(n) {
-    var x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-    return x - Math.floor(x);
   }
   function phaseOf(p) {
     if (p < 0.34) return 'lift';
@@ -672,8 +681,7 @@
 
   function drawLabels(inst, view, e, pal, ink) {
     var p = inst.progress;
-    var alpha = span(p, 0.40, 0.48) * (1 - span(p, 0.62, 0.72));
-    if (alpha <= 0.02) return;
+    if (p < 0.42 || p >= 0.72) return;
     var c = inst.ctx;
     var fs = view.narrow ? 12 : 13;
     var lineH = fs + 11;
@@ -698,7 +706,7 @@
     if (bandBottom < bandTop + lineH) bandBottom = bandTop + lineH;
     layoutColumn(left, bandTop, bandBottom, lineH);
     layoutColumn(right, bandTop, bandBottom, lineH);
-    c.globalAlpha = alpha;
+    c.globalAlpha = 1;
     c.lineWidth = 1;
     var j, it, lx, edgeX;
     for (j = 0; j < left.length; j++) {
@@ -714,7 +722,7 @@
       c.beginPath();
       c.arc(it.x, it.y, 2.4, 0, Math.PI * 2);
       c.fill();
-      c.fillStyle = rgbCss(ink, 0.96);
+      c.fillStyle = rgbCss(ink);
       c.fillText(it.label, lx, it.ly);
     }
     for (j = 0; j < right.length; j++) {
@@ -731,7 +739,7 @@
       c.beginPath();
       c.arc(it.x, it.y, 2.4, 0, Math.PI * 2);
       c.fill();
-      c.fillStyle = rgbCss(ink, 0.96);
+      c.fillStyle = rgbCss(ink);
       c.fillText(it.label, lx, it.ly);
     }
     c.restore();
@@ -746,24 +754,20 @@
     if (w < 1 || h < 1) return;
     var pal = inst.pal;
     var narrow = w < 640;
-    var a = span(p, 0.16, 0.48);
-    var b = span(p, 0.60, 0.90);
+    var a = span(p, 0.335, 0.48);
+    var bRaw = span(p, 0.62, 0.90);
+    var b = 1 - (1 - bRaw) * (1 - bRaw);
     var e = a * (1 - b);
     var rot = e * (Math.PI * 150 / 180);
-    var bgT = span(p, 0.10, 0.42);
-    var inkT = span(p, 0.30, 0.48);
-    var bgTop = mixRgb(pal.bgStart, pal.bgEnd, bgT);
-    var bgBot = mixRgb(pal.bgStart, pal.bgEnd, clamp(bgT + 0.12, 0, 1));
-    var ink = mixRgb(pal.inkStart, pal.inkEnd, inkT);
+    var bgT = span(p, 0.335, 0.44);
+    var bg = mixRgb(pal.bgStart, pal.bgEnd, bgT);
+    var ink = contrastRatio(pal.inkStart, bg) >= contrastRatio(pal.inkEnd, bg) ? pal.inkStart : pal.inkEnd;
     var inkCss = rgbCss(ink);
     if (inst.lastInk !== inkCss) {
       inst.lastInk = inkCss;
       inst.track.style.setProperty('--cns-ink', inkCss);
     }
-    var g = c.createLinearGradient(0, 0, w * 0.25, h);
-    g.addColorStop(0, rgbCss(bgTop));
-    g.addColorStop(1, rgbCss(bgBot));
-    c.fillStyle = g;
+    c.fillStyle = rgbCss(bg);
     c.fillRect(0, 0, w, h);
 
     var lx = narrow ? w * 0.5 : w * 0.61;
@@ -818,9 +822,6 @@
     }
 
     drawLabels(inst, view, e, cpal, ink);
-
-    var hintAlpha = 0.78 * (1 - span(p, 0.04, 0.2));
-    inst.hint.style.opacity = String(hintAlpha);
   }
 
   function applyPalette(inst) {
@@ -914,7 +915,10 @@
     var vh = window.innerHeight || document.documentElement.clientHeight || 1;
     var denom = rect.height - vh;
     if (denom <= 0) return 0;
-    return clamp(-rect.top / denom, 0, 1);
+    if (rect.bottom <= vh + 1) return 1;
+    var raw = -rect.top / denom;
+    if (raw >= 1 - 1 / denom) return 1;
+    return clamp(raw, 0, 1);
   }
 
   function cancelRaf(inst) {
