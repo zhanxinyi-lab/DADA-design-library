@@ -1,5 +1,11 @@
 # 更新记录
 
+## 1.1.4 — 2026-12-23
+
+- 收紧 B1 严格屏蔽：删除 `pointercancel` 后按 scrollY/方向恢复 touch 兜底的例外逻辑（cancelPending/cancelScrollY/cancelY 全部移除）；Pointer Events 手势在 `pointercancel` 后到 `touchend`/`touchcancel` 之间不再 select/release，下一新 `touchstart` 才重置 blocked。
+- `onPointerCancel` 仍清空选中并复位手势状态；纯 Touch（无 PointerEvent）路径保持 tap / 拖动 / 拖出 / touchcancel / 滚动清空。
+- 说明：浏览器以 pan-y 接管纵向拖动时 PointerEvent 路径的跨项拖动会被 `pointercancel` 取消（真实滚动取消优先）；无 PointerEvent 纯 Touch 兜底路径的拖动 0→7 松手仍保持 7。
+
 ## 1.1.3 — 2026-12-23
 
 - 修复 B1 触摸纵滚误触发/遗留选中：Pointer Events 路径在 `pointercancel`（滚动接管）时清空选中并持续屏蔽 touch 兜底；无滚动位移的拖动选择仍可连续切换并在按钮上松手保持；纯 Touch 兜底路径独立支持 tap / 拖动 / 拖出清空 / touchcancel 清空 / 滚动清空，`touchcancel` 后屏蔽本次手势残余事件。

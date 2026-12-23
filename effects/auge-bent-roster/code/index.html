@@ -283,9 +283,6 @@
     var pointerSelecting = false;
     var touchActive = false;
     var touchBlocked = false;
-    var cancelPending = false;
-    var cancelScrollY = 0;
-    var cancelY = 0;
     var touchStartScrollY = 0;
     var looping = false;
     var rafId = 0;
@@ -1120,7 +1117,6 @@
       dragId = e.pointerId != null ? e.pointerId : null;
       dragging = true;
       pointerSelecting = true;
-      cancelPending = false;
       if (touchActive) touchBlocked = true;
       hoverGate.on = false;
       var i = buttonIndexFromTarget(e.target);
@@ -1165,13 +1161,8 @@
       dragId = null;
       dragType = "";
       hoverGate.on = false;
-      // 浏览器接管滚动/手势取消：清空选中并屏蔽后续 touch；记录 scrollY 用于区分滚动与无滚动拖选
-      if (touchActive) {
-        touchBlocked = true;
-        cancelPending = true;
-        cancelScrollY = window.scrollY || 0;
-        cancelY = lastPY || (pointer.y + rootRect().top);
-      }
+      // 浏览器接管滚动/手势取消：清空选中，并在本次手势内严格屏蔽 touch 兜底直到 touchend/touchcancel
+      if (touchActive) touchBlocked = true;
       clearActive();
     }
 
@@ -1198,7 +1189,6 @@
     function onTouchStart(e) {
       if (destroyed || !e.touches || !e.touches.length) return;
       touchActive = true;
-      cancelPending = false;
       touchStartScrollY = window.scrollY || 0;
       if (dragging || pointerSelecting) {
         touchBlocked = true;
@@ -1210,24 +1200,15 @@
     }
 
     function onTouchMove(e) {
-      if (destroyed || reduce || dragging || pointerSelecting) return;
+      if (destroyed || reduce || touchBlocked || dragging || pointerSelecting) return;
       if (!e.touches || !e.touches.length) return;
-      var t = e.touches[0];
-      if (touchBlocked) {
-        // pointercancel 后默认屏蔽 touch 兜底；仅当整段手势没有产生纵向滚动、
-        // 且手指继续向下拖动名单时，才允许延续拖动选择（滚动/上滑一律锁定屏蔽）
-        if (!cancelPending) return;
-        if (t.clientY <= cancelY + 1 || Math.abs((window.scrollY || 0) - cancelScrollY) > 0.5) {
-          cancelPending = false;
-          return;
-        }
-      } else if (Math.abs((window.scrollY || 0) - touchStartScrollY) > 0.5) {
-        // 纯 Touch 路径下页面发生纵向滚动：立即锁定屏蔽并清空选中
+      // 纯 Touch 路径下页面发生纵向滚动：立即锁定屏蔽并清空选中
+      if (Math.abs((window.scrollY || 0) - touchStartScrollY) > 0.5) {
         touchBlocked = true;
-        cancelPending = false;
         clearActive();
         return;
       }
+      var t = e.touches[0];
       selectAtPoint(t.clientX, t.clientY);
     }
 
@@ -1235,15 +1216,9 @@
       if (destroyed) return;
       if (e.touches && e.touches.length) return;
       var blocked = touchBlocked || dragging || pointerSelecting;
-      var allowCancelDragRelease = false;
-      if (blocked) {
-        allowCancelDragRelease = cancelPending && !dragging && !pointerSelecting &&
-          Math.abs((window.scrollY || 0) - cancelScrollY) <= 0.5;
-      }
       touchActive = false;
       touchBlocked = false;
-      cancelPending = false;
-      if (blocked && !allowCancelDragRelease) return;
+      if (blocked) return;
       if (e.changedTouches && e.changedTouches.length) {
         var t = e.changedTouches[0];
         // 松手落在名单项上保持该项；真正落在名单/卡片空白或外部才收回
@@ -1257,7 +1232,6 @@
       touchActive = false;
       // touchcancel 后屏蔽当前手势残留的 touchmove/touchend，直到下一次 touchstart
       touchBlocked = true;
-      cancelPending = false;
       dragging = false;
       pointerSelecting = false;
       dragId = null;
@@ -1381,7 +1355,7 @@
       listen(window, "pointerup", onPointerUp);
       listen(window, "pointercancel", onPointerCancel);
       listen(window, "resize", onResize);
-      listen(window, "blur", function () { dragging = false; pointerSelecting = false; touchActive = false; touchBlocked = false; cancelPending = false; hoverGate.on = false; });
+      listen(window, "blur", function () { dragging = false; pointerSelecting = false; touchActive = false; touchBlocked = false; hoverGate.on = false; });
       if (motion.addEventListener) listen(motion, "change", onMotionHandler);
       else if (motion.addListener) {
         motion.addListener(onMotionHandler);
@@ -1467,7 +1441,6 @@
       pointerSelecting = false;
       touchActive = false;
       touchBlocked = false;
-      cancelPending = false;
       syncButtons();
       select(0);
       if (reduce) { snapState(); step(0); draw(); }
