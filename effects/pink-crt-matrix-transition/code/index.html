@@ -1,0 +1,1422 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DADA 熊猫家园 · 粉色点阵首屏</title>
+</head>
+<body>
+<div data-dada-standalone></div>
+<script>
+'use strict';
+(function () {
+  /* ============================================================
+     DADA 熊猫家园 · #43 粉色点阵字形首屏场景
+     契约：window.mountEffect(container, config) -> { destroy(), update(), replay(), setWord(), getConfig(), getState(), getMetrics(), resetMetrics() }
+     单文件、零外链；所有 CSS 规则均限定在 .pcm-root 内；全部 DOM 使用 createElement / textContent / createElementNS。
+     ============================================================ */
+
+  var CSS_TEXT = [
+    '.pcm-root{position:relative;display:block;box-sizing:border-box;width:100%;height:100%;min-height:0;overflow:hidden;isolation:isolate;background:var(--pcm-bg,#060407);font-family:"Segoe UI","Helvetica Neue","PingFang SC","Microsoft YaHei",Arial,sans-serif;-webkit-font-smoothing:antialiased;touch-action:pan-y}',
+    '.pcm-root *{box-sizing:border-box;margin:0;padding:0}',
+    '.pcm-root.pcm-root--standalone{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;min-height:0;z-index:0}',
+    '.pcm-root .pcm-stage{position:absolute;inset:0;overflow:hidden;background:var(--pcm-bg,#060407)}',
+    '.pcm-root canvas.pcm-bgcanvas{position:absolute;inset:0;width:100%;height:100%;display:block}',
+    '.pcm-root .pcm-frame{position:absolute;border-radius:var(--pcm-frame-radius,14px);overflow:hidden;background:var(--pcm-frame-bg,#08060a);box-shadow:0 0 0 1px var(--pcm-frame-border,rgba(232,220,230,.16)),0 0 26px var(--pcm-frame-glow,rgba(255,120,190,.10)),0 18px 60px var(--pcm-frame-shadow,rgba(0,0,0,.5))}',
+    '.pcm-root canvas.pcm-cv{position:absolute;inset:0;width:100%;height:100%;display:block}',
+    '.pcm-root .pcm-scan{position:absolute;inset:0;pointer-events:none;z-index:3;background:repeating-linear-gradient(0deg,var(--pcm-scan,rgba(0,0,0,.07)) 0 1px,rgba(0,0,0,0) 1px 3px)}',
+    '.pcm-root .pcm-hud{position:absolute;inset:0;pointer-events:none;z-index:5;color:var(--pcm-ink,#f4eef2)}',
+    '.pcm-root .pcm-hud .pcm-mono{font-family:"SFMono-Regular",Consolas,"Courier New",monospace}',
+    '.pcm-root .pcm-tele{position:absolute;top:18px;right:22px;text-align:right;pointer-events:auto;z-index:6}',
+    '.pcm-root .pcm-tele .pcm-nums{font-family:Consolas,"Courier New",monospace;font-size:10px;line-height:1.7;letter-spacing:.08em;color:var(--pcm-soft,#ffb9d4);opacity:.92;text-shadow:0 0 8px var(--pcm-glow-shadow,rgba(255,79,163,.4)),1px 0 0 var(--pcm-red-shadow,rgba(255,60,60,.25)),-1px 0 0 var(--pcm-cyan-shadow,rgba(60,220,255,.25));white-space:pre}',
+    '.pcm-root .pcm-tele .pcm-ctrl{margin-top:8px;display:flex;gap:8px;justify-content:flex-end}',
+    '.pcm-root .pcm-tele button{pointer-events:auto;cursor:pointer;font-size:10px;letter-spacing:.14em;color:var(--pcm-pink-light,#ffd9e8);background:var(--pcm-btn-bg,rgba(255,79,163,.07));border:1px solid var(--pcm-btn-border,rgba(255,159,192,.35));border-radius:999px;padding:4px 12px;transition:all .18s ease;font-family:inherit}',
+    '.pcm-root .pcm-tele button:hover{background:var(--pcm-btn-hover,rgba(255,79,163,.2));border-color:var(--pcm-pink-mid,#ff9fc0);box-shadow:0 0 14px var(--pcm-btn-glow,rgba(255,79,163,.35));color:#fff}',
+    '.pcm-root button:focus-visible{outline:2px solid var(--pcm-pink-mid,#ff9fc0);outline-offset:2px}',
+    '.pcm-root .pcm-lockup{position:absolute;left:30px;bottom:58px;pointer-events:auto}',
+    '.pcm-root .pcm-lockup .pcm-row1{display:flex;align-items:center;gap:14px}',
+    '.pcm-root .pcm-lockup .pcm-badge{width:42px;height:42px;flex:none;display:block;filter:drop-shadow(0 0 10px var(--pcm-badge-glow,rgba(255,159,192,.35)))}',
+    '.pcm-root .pcm-lockup .pcm-badge svg{display:block;width:100%;height:100%}',
+    '.pcm-root .pcm-lockup .pcm-word{font-size:48px;font-weight:800;letter-spacing:.02em;color:#fff;line-height:1;text-shadow:0 0 24px var(--pcm-word-glow,rgba(255,79,163,.3)),1px 0 0 var(--pcm-red-shadow,rgba(255,60,60,.22)),-1px 0 0 var(--pcm-cyan-shadow,rgba(60,220,255,.22))}',
+    '.pcm-root .pcm-lockup .pcm-tagline{margin-top:12px;font-size:22px;font-weight:300;letter-spacing:.1em;color:var(--pcm-text,#f0e6ec);text-shadow:0 2px 12px rgba(0,0,0,.6)}',
+    '.pcm-root .pcm-lockup .pcm-ctas{margin-top:20px;display:flex;gap:12px;align-items:center}',
+    '.pcm-root .pcm-cta{pointer-events:auto;cursor:pointer;border:none;font-family:inherit;font-size:14px;letter-spacing:.22em;font-weight:600;color:var(--pcm-cta-ink,#1a0712);background:linear-gradient(135deg,var(--pcm-pink-light,#ffd9e8),var(--pcm-pink-mid,#ff9fc0));border-radius:999px;padding:11px 30px;transition:all .2s ease;box-shadow:0 0 0 1px var(--pcm-cta-ring,rgba(255,159,192,.5)),0 0 22px var(--pcm-btn-glow,rgba(255,79,163,.35))}',
+    '.pcm-root .pcm-cta:hover{box-shadow:0 0 0 1px var(--pcm-pink-mid,#ff9fc0),0 0 34px rgba(255,79,163,.75);transform:translateY(-1px)}',
+    '.pcm-root .pcm-cta2{pointer-events:auto;cursor:pointer;font-family:inherit;font-size:12px;letter-spacing:.2em;color:var(--pcm-pink-pale,#ffcfe2);background:transparent;border:1px solid var(--pcm-cta2-border,rgba(255,159,192,.4));border-radius:999px;padding:10px 22px;transition:all .2s ease}',
+    '.pcm-root .pcm-cta2:hover{border-color:var(--pcm-pink-mid,#ff9fc0);color:#fff;box-shadow:0 0 18px var(--pcm-word-glow,rgba(255,79,163,.3))}',
+    '.pcm-root .pcm-navarc{position:absolute;right:34px;bottom:52px;width:250px;height:150px;pointer-events:auto}',
+    '.pcm-root .pcm-navarc .pcm-ni{position:absolute;font-size:14px;font-style:italic;letter-spacing:.14em;color:var(--pcm-text,#f0e6ec);cursor:pointer;text-shadow:0 1px 10px rgba(0,0,0,.7),1px 0 0 rgba(255,60,60,.2);transition:color .18s;border:0;background:transparent;font-family:inherit;padding:0;white-space:nowrap}',
+    '.pcm-root .pcm-navarc .pcm-ni:hover{color:var(--pcm-soft,#ffb9d4)}',
+    '.pcm-root .pcm-navarc .pcm-ni .pcm-tag{position:absolute;left:50%;top:-22px;transform:translateX(-50%);font-style:normal;font-family:Consolas,monospace;font-size:8.5px;letter-spacing:.06em;color:var(--pcm-pink-mid,#ff9fc0);background:var(--pcm-tag-bg,rgba(10,5,9,.78));border:1px solid var(--pcm-tag-border,rgba(255,159,192,.4));border-radius:6px;padding:2px 7px;white-space:nowrap;opacity:0;transition:opacity .18s;pointer-events:none}',
+    '.pcm-root .pcm-navarc .pcm-ni:hover .pcm-tag,.pcm-root .pcm-navarc .pcm-ni:focus-visible .pcm-tag{opacity:1}',
+    '.pcm-root .pcm-navarc .pcm-ni .pcm-dot{position:absolute;left:-12px;top:50%;width:4px;height:4px;border-radius:50%;background:var(--pcm-pink,#ff4fa3);box-shadow:0 0 7px var(--pcm-pink,#ff4fa3);opacity:0;transition:opacity .18s;transform:translateY(-50%)}',
+    '.pcm-root .pcm-navarc .pcm-ni:hover .pcm-dot,.pcm-root .pcm-navarc .pcm-ni:focus-visible .pcm-dot{opacity:1}',
+    '.pcm-root .pcm-hexband{position:absolute;left:0;right:0;bottom:0;height:30px;display:flex;align-items:center;overflow:hidden;z-index:4;border-top:1px solid var(--pcm-hex-border,rgba(255,159,192,.14));background:linear-gradient(180deg,rgba(12,5,10,.25),rgba(12,5,10,.65))}',
+    '.pcm-root .pcm-hexband .pcm-in{white-space:nowrap;font-family:Consolas,"Courier New",monospace;font-size:10px;letter-spacing:.12em;color:var(--pcm-hex-color,rgba(255,159,192,.85));text-shadow:0 0 6px var(--pcm-btn-glow,rgba(255,79,163,.35));will-change:transform}',
+    '@media (max-width:640px){',
+    '.pcm-root .pcm-tele{top:10px;right:12px}',
+    '.pcm-root .pcm-tele .pcm-nums{font-size:9px;line-height:1.5;letter-spacing:.04em}',
+    '.pcm-root .pcm-tele .pcm-ctrl{margin-top:6px;gap:6px}',
+    '.pcm-root .pcm-tele button{font-size:8.5px;letter-spacing:.08em;padding:3px 8px}',
+    '.pcm-root .pcm-lockup{left:14px;bottom:42px;max-width:calc(100% - 28px)}',
+    '.pcm-root .pcm-lockup .pcm-row1{gap:10px}',
+    '.pcm-root .pcm-lockup .pcm-badge{width:32px;height:32px}',
+    '.pcm-root .pcm-lockup .pcm-word{font-size:34px}',
+    '.pcm-root .pcm-lockup .pcm-tagline{margin-top:8px;font-size:15px;letter-spacing:.06em}',
+    '.pcm-root .pcm-lockup .pcm-ctas{margin-top:14px;gap:8px}',
+    '.pcm-root .pcm-cta{font-size:12px;letter-spacing:.14em;padding:9px 18px}',
+    '.pcm-root .pcm-cta2{font-size:10px;letter-spacing:.1em;padding:8px 13px}',
+    '.pcm-root .pcm-navarc{left:12px;right:auto;top:12px;bottom:auto;width:auto;height:auto;display:flex;gap:10px;align-items:center}',
+    '.pcm-root .pcm-navarc .pcm-ni{position:static;left:auto;top:auto;transform:none;font-size:11px;font-style:normal;letter-spacing:.06em;text-shadow:0 1px 8px rgba(0,0,0,.8)}',
+    '.pcm-root .pcm-navarc .pcm-ni .pcm-tag,.pcm-root .pcm-navarc .pcm-ni .pcm-dot{display:none}',
+    '.pcm-root .pcm-hexband{height:24px}',
+    '.pcm-root .pcm-hexband .pcm-in{font-size:8px}',
+    '}',
+    '@media (prefers-reduced-motion: reduce){.pcm-root .pcm-scan{background:repeating-linear-gradient(0deg,rgba(0,0,0,.05) 0 1px,rgba(0,0,0,0) 1px 3px)}}'
+  ].join('\n');
+
+  /* ============================================================
+     冻结 CONFIG：文案 / 词表 / 色彩 / 点阵与 CRT 后期参数统一收口
+     可在脚本加载前设置 window.EFFECT_CONFIG，或 mountEffect(container, config) / handle.update(next) 覆盖。
+     ============================================================ */
+  var CONFIG = {
+    documentTitle: 'DADA 熊猫家园 · 粉色点阵首屏',
+    brand: 'DADA · 熊猫家园',
+    lockupWord: 'DADA.',
+    tagline: '突破边界 · 熊猫纪元开启',
+    ctaText: '立即预约',
+    secondaryCtaText: '世界观实机',
+    navItems: ['世界观', '角色', '情报', '预约'],
+    navTagCoords: [[180, 227], [243, 268], [306, 309], [369, 350]],
+    word: 'DADA',
+    wordCycle: ['DADA', 'PANDA', 'REALM'],
+    runwayTexts: [
+      '0x4f2a  * dada.panda orchestration online',
+      'mode: live  /  ctx 1M  /  lattice sync 98.2%',
+      '0x7c11  render.pass scan> panda realm armed',
+      'spawn panda.realm · sectors 12/12 · ok',
+      'sig 0xdead..fade in 4.2s · uplink stable'
+    ],
+    hexBrand: 'DADA.PANDA.REALM',
+    teleLabels: { replay: '重播', word: '切词', frame: '窗框' },
+    replayLabel: '重播',
+    wordLabel: '切词',
+    frameLabel: '窗框',
+    windowFrame: true,
+    debugHud: true,
+    hexTicker: true,
+    tiltAngle: 55,
+    speed: 1,
+    revealSec: 2.6,
+    staticTime: 4.5,
+    maxDpr: 2,
+    dotGap: 6,
+    dotSizeMul: 0.56,
+    grainAlpha: 0.16,
+    bloomScale: 0.25,
+    bloomAlpha: 0.32,
+    frameWidthRatio: 0.92,
+    frameHeightRatio: 0.88,
+    frameRadius: 14,
+    palette: {
+      bg: '#060407',
+      frameBg: '#08060a',
+      cream: '#ffe9f2',
+      ink: '#f4eef2',
+      text: '#f0e6ec',
+      soft: '#ffb9d4',
+      pink: '#ff4fa3',
+      pinkMid: '#ff9fc0',
+      pinkLight: '#ffd9e8',
+      pinkPale: '#ffcfe2',
+      ctaInk: '#1a0712',
+      white: '#ffffff',
+      frameBorder: 'rgba(232,220,230,.16)',
+      frameGlow: 'rgba(255,120,190,.10)',
+      frameShadow: 'rgba(0,0,0,.5)',
+      scan: 'rgba(0,0,0,.07)',
+      glowShadow: 'rgba(255,79,163,.4)',
+      redShadow: 'rgba(255,60,60,.25)',
+      cyanShadow: 'rgba(60,220,255,.25)',
+      btnBg: 'rgba(255,79,163,.07)',
+      btnBorder: 'rgba(255,159,192,.35)',
+      btnHover: 'rgba(255,79,163,.2)',
+      btnGlow: 'rgba(255,79,163,.35)',
+      badgeGlow: 'rgba(255,159,192,.35)',
+      wordGlow: 'rgba(255,79,163,.3)',
+      ctaRing: 'rgba(255,159,192,.5)',
+      cta2Border: 'rgba(255,159,192,.4)',
+      tagBg: 'rgba(10,5,9,.78)',
+      tagBorder: 'rgba(255,159,192,.4)',
+      hexBorder: 'rgba(255,159,192,.14)',
+      hexColor: 'rgba(255,159,192,.85)',
+      liquidBg: '#0a0710',
+      vignette: 'rgba(0,0,0,.42)',
+      wire: 'rgba(255,79,163,0.10)',
+      hazeA: 'rgba(120,40,90,0.20)',
+      hazeB: 'rgba(70,20,60,0.10)',
+      grainTile: '#ffffff',
+      rgbRed: [255, 40, 60],
+      rgbCyan: [50, 220, 255],
+      glitchCream: [255, 243, 234],
+      glitchPink: [255, 200, 224],
+      annotateLine: 'rgba(255,160,205,0.32)',
+      annotateBg: 'rgba(8,4,8,0.72)',
+      annotateText: 'rgba(255,205,228,0.9)',
+      runwayRed: 'rgba(255,60,90,0.35)',
+      runwayCyan: 'rgba(70,220,255,0.35)',
+      runwayMain: 'rgba(255,150,205,0.92)',
+      badgeStroke: '#ffffff',
+      badgeDiamond: '#ffb9d4',
+      badgeEye: '#ff9fc0',
+      badgeEar: '#ff4fa3',
+      glitchEdgeRed: [255, 50, 70],
+      glitchEdgeCyan: [60, 220, 255]
+    },
+    depthStops: [
+      [0.00, [255, 245, 234]],
+      [0.22, [255, 210, 216]],
+      [0.50, [255, 148, 176]],
+      [0.78, [216, 112, 196]],
+      [1.00, [140, 70, 148]]
+    ],
+    blobs: [
+      { h: [255, 84, 158], ang: 0.2, sp: 0.09, r: 0.16 },
+      { h: [150, 84, 255], ang: 1.5, sp: 0.06, r: 0.15 },
+      { h: [64, 220, 255], ang: 2.9, sp: 0.08, r: 0.15 },
+      { h: [90, 255, 170], ang: 4.2, sp: 0.05, r: 0.16 },
+      { h: [255, 140, 90], ang: 5.5, sp: 0.07, r: 0.13 },
+      { h: [255, 60, 130], ang: 3.6, sp: 0.045, r: 0.14 }
+    ],
+    onCtaClick: null,
+    onNavClick: null,
+    onReplay: null,
+    onWordChange: null,
+    onFrameToggle: null
+  };
+
+  function deepFreeze(o) {
+    if (!o || typeof o !== 'object') return o;
+    if (Object.isFrozen(o)) return o;
+    Object.freeze(o);
+    Object.keys(o).forEach(function (k) { deepFreeze(o[k]); });
+    return o;
+  }
+  function isPlain(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+  function cloneDeep(v) {
+    if (Array.isArray(v)) return v.map(cloneDeep);
+    if (isPlain(v)) { var o = {}; Object.keys(v).forEach(function (k) { o[k] = cloneDeep(v[k]); }); return o; }
+    return v;
+  }
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function cleanText(v, max) {
+    if (typeof v !== 'string') return null;
+    var s = v.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, max || 160);
+    return s;
+  }
+  function cleanWord(v) {
+    var s = String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    return s || 'DADA';
+  }
+  var COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*(?:,\s*[\d.]+\s*)?\))$/;
+  function validColor(v) { return typeof v === 'string' && v.length <= 64 && COLOR_RE.test(v); }
+  function validRgbArr(v) {
+    return Array.isArray(v) && v.length === 3 && v.every(function (n) { return typeof n === 'number' && isFinite(n); }) &&
+      v.every(function (n) { n = Math.round(n); return n >= 0 && n <= 255; });
+  }
+  function clampNum(v, a, b, d) { return typeof v === 'number' && isFinite(v) ? Math.max(a, Math.min(b, v)) : d; }
+  function buildConfig(base, input) {
+    var out = cloneDeep(base);
+    if (!isPlain(input)) return out;
+    var strKeys = ['documentTitle', 'brand', 'lockupWord', 'tagline', 'ctaText', 'secondaryCtaText', 'word', 'hexBrand', 'replayLabel', 'wordLabel', 'frameLabel'];
+    strKeys.forEach(function (k) {
+      if (has(input, k)) {
+        if (k === 'word') { var w = cleanWord(input[k]); if (w) out.word = w; }
+        else { var s = cleanText(input[k], k === 'tagline' ? 80 : 60); if (s !== null && s.length) out[k] = s; }
+      }
+    });
+    if (Array.isArray(input.navItems)) {
+      var ni = input.navItems.slice(0, 6).map(function (x) { return cleanText(x, 12); }).filter(function (x) { return x && x.length; });
+      if (ni.length) out.navItems = ni;
+    }
+    if (Array.isArray(input.navTagCoords)) {
+      var nc = input.navTagCoords.slice(0, 6).filter(function (p) {
+        return Array.isArray(p) && p.length === 2 && typeof p[0] === 'number' && typeof p[1] === 'number' && isFinite(p[0]) && isFinite(p[1]);
+      }).map(function (p) { return [p[0], p[1]]; });
+      if (nc.length) out.navTagCoords = nc;
+    }
+    if (Array.isArray(input.wordCycle)) {
+      var wc = input.wordCycle.slice(0, 6).map(cleanWord).filter(function (x) { return !!x; });
+      if (wc.length) out.wordCycle = wc;
+    }
+    if (Array.isArray(input.runwayTexts)) {
+      var rt = input.runwayTexts.slice(0, 10).map(function (x) { return cleanText(x, 90); }).filter(function (x) { return x && x.length; });
+      if (rt.length) out.runwayTexts = rt;
+    }
+    if (isPlain(input.teleLabels)) {
+      ['replay', 'word', 'frame'].forEach(function (k) {
+        var s = cleanText(input.teleLabels[k], 8);
+        if (s && s.length) out.teleLabels[k] = s;
+      });
+    }
+    ['windowFrame', 'debugHud', 'hexTicker'].forEach(function (k) { if (typeof input[k] === 'boolean') out[k] = input[k]; });
+    if (has(input, 'tiltAngle')) out.tiltAngle = clampNum(input.tiltAngle, 20, 80, out.tiltAngle);
+    if (has(input, 'speed')) out.speed = clampNum(input.speed, 0.1, 4, out.speed);
+    if (has(input, 'revealSec')) out.revealSec = clampNum(input.revealSec, 0.4, 12, out.revealSec);
+    if (has(input, 'staticTime')) out.staticTime = clampNum(input.staticTime, 0, 30, out.staticTime);
+    if (has(input, 'maxDpr')) out.maxDpr = clampNum(input.maxDpr, 1, 3, out.maxDpr);
+    if (has(input, 'dotGap')) out.dotGap = clampNum(input.dotGap, 1, 24, out.dotGap);
+    if (has(input, 'dotSizeMul')) out.dotSizeMul = clampNum(input.dotSizeMul, 0.2, 1.2, out.dotSizeMul);
+    if (has(input, 'bloomScale')) out.bloomScale = clampNum(input.bloomScale, 0.1, 0.75, out.bloomScale);
+    if (has(input, 'bloomAlpha')) out.bloomAlpha = clampNum(input.bloomAlpha, 0, 1, out.bloomAlpha);
+    if (has(input, 'frameWidthRatio')) out.frameWidthRatio = clampNum(input.frameWidthRatio, 0.5, 1, out.frameWidthRatio);
+    if (has(input, 'frameHeightRatio')) out.frameHeightRatio = clampNum(input.frameHeightRatio, 0.5, 1, out.frameHeightRatio);
+    if (has(input, 'frameRadius')) out.frameRadius = clampNum(input.frameRadius, 0, 60, out.frameRadius);
+    if (isPlain(input.palette)) {
+      Object.keys(out.palette).forEach(function (k) {
+        if (!has(input.palette, k)) return;
+        var v = input.palette[k];
+        if (Array.isArray(out.palette[k])) { if (validRgbArr(v)) out.palette[k] = v.map(Math.round); }
+        else if (validColor(v)) out.palette[k] = v;
+      });
+    }
+    if (Array.isArray(input.depthStops)) {
+      var ds = input.depthStops.filter(function (row) {
+        return Array.isArray(row) && row.length === 2 && typeof row[0] === 'number' && isFinite(row[0]) && validRgbArr(row[1]);
+      }).map(function (row) { return [Math.max(0, Math.min(1, row[0])), row[1].map(Math.round)]; });
+      if (ds.length >= 2) out.depthStops = ds;
+    }
+    if (Array.isArray(input.blobs)) {
+      var bl = input.blobs.filter(function (b) {
+        return isPlain(b) && validRgbArr(b.h) && ['ang', 'sp', 'r'].every(function (k) { return typeof b[k] === 'number' && isFinite(b[k]); });
+      }).map(function (b) { return { h: b.h.map(Math.round), ang: b.ang, sp: b.sp, r: b.r }; });
+      if (bl.length) out.blobs = bl;
+    }
+    ['onCtaClick', 'onNavClick', 'onReplay', 'onWordChange', 'onFrameToggle'].forEach(function (k) {
+      if (has(input, k)) out[k] = typeof input[k] === 'function' ? input[k] : null;
+    });
+    return out;
+  }
+
+  deepFreeze(CONFIG);
+  var DEFAULT_CONFIG = CONFIG;
+  window.DEFAULT_CONFIG = DEFAULT_CONFIG;
+  if (!window.EFFECT_CONFIG) window.EFFECT_CONFIG = DEFAULT_CONFIG;
+
+  var CSS_VAR_MAP = [
+    ['--pcm-bg', 'bg'], ['--pcm-frame-bg', 'frameBg'], ['--pcm-frame-border', 'frameBorder'],
+    ['--pcm-frame-glow', 'frameGlow'], ['--pcm-frame-shadow', 'frameShadow'], ['--pcm-scan', 'scan'],
+    ['--pcm-ink', 'ink'], ['--pcm-text', 'text'], ['--pcm-soft', 'soft'], ['--pcm-pink', 'pink'],
+    ['--pcm-pink-mid', 'pinkMid'], ['--pcm-pink-light', 'pinkLight'], ['--pcm-pink-pale', 'pinkPale'],
+    ['--pcm-cta-ink', 'ctaInk'], ['--pcm-glow-shadow', 'glowShadow'], ['--pcm-red-shadow', 'redShadow'],
+    ['--pcm-cyan-shadow', 'cyanShadow'], ['--pcm-btn-bg', 'btnBg'], ['--pcm-btn-border', 'btnBorder'],
+    ['--pcm-btn-hover', 'btnHover'], ['--pcm-btn-glow', 'btnGlow'], ['--pcm-badge-glow', 'badgeGlow'],
+    ['--pcm-word-glow', 'wordGlow'], ['--pcm-cta-ring', 'ctaRing'], ['--pcm-cta2-border', 'cta2Border'],
+    ['--pcm-tag-bg', 'tagBg'], ['--pcm-tag-border', 'tagBorder'], ['--pcm-hex-border', 'hexBorder'],
+    ['--pcm-hex-color', 'hexColor']
+  ];
+
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function smoothstep(a, b, x) { var t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+  function hash01(a, b) { var s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); }
+  function rgbStr(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
+  function hexToRgb(h) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(h || '');
+    if (m) { var n = parseInt(m[1], 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+    var m2 = /^#?([0-9a-f]{3})$/i.exec(h || '');
+    if (m2) { var s = m2[1]; return [parseInt(s[0] + s[0], 16), parseInt(s[1] + s[1], 16), parseInt(s[2] + s[2], 16)]; }
+    var m3 = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(h || '');
+    if (m3) return [Math.round(+m3[1]), Math.round(+m3[2]), Math.round(+m3[3])];
+    return [255, 255, 255];
+  }
+  function mixRgb(a, b, t) {
+    return [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t), Math.round(a[2] + (b[2] - a[2]) * t)];
+  }
+  function depthColor(stops, s) {
+    s = clamp(s, 0, 1);
+    for (var i = 0; i < stops.length - 1; i++) {
+      var a = stops[i], b = stops[i + 1];
+      if (s >= a[0] && s <= b[0]) {
+        var t = (s - a[0]) / ((b[0] - a[0]) || 1);
+        return mixRgb(a[1], b[1], t);
+      }
+    }
+    return stops[stops.length - 1][1].slice();
+  }
+
+  function makeEl(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  var SVG_NS = 'http' + '://www.w3.org/2000/svg';
+  function svgEl(tag, attrs) {
+    var e = document.createElementNS(SVG_NS, tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+    return e;
+  }
+  function createBadge(pal) {
+    var svg = svgEl('svg', { viewBox: '0 0 48 48', fill: 'none', 'aria-hidden': 'true' });
+    svg.appendChild(svgEl('rect', { x: 5, y: 5, width: 38, height: 38, rx: 10, stroke: pal.badgeStroke, 'stroke-width': 2.2, opacity: '.92' }));
+    svg.appendChild(svgEl('rect', { x: 13, y: 13, width: 22, height: 22, rx: 6, stroke: pal.badgeDiamond, 'stroke-width': 1.6, transform: 'rotate(45 24 24)' }));
+    svg.appendChild(svgEl('circle', { cx: 18, cy: 20, r: 2.6, fill: pal.badgeEye }));
+    svg.appendChild(svgEl('circle', { cx: 30, cy: 20, r: 2.6, fill: pal.badgeEye }));
+    svg.appendChild(svgEl('path', { d: 'M18 29 Q24 34 30 29', stroke: pal.badgeStroke, 'stroke-width': 2.2, 'stroke-linecap': 'round', fill: 'none' }));
+    svg.appendChild(svgEl('circle', { cx: 11, cy: 10, r: 2.4, fill: pal.badgeEar }));
+    svg.appendChild(svgEl('circle', { cx: 37, cy: 10, r: 2.4, fill: pal.badgeEar }));
+    return svg;
+  }
+
+  var instances = new WeakMap();
+
+  function createEffect(container, userConfig, standalone) {
+    var initialBase = buildConfig(DEFAULT_CONFIG, isPlain(window.EFFECT_CONFIG) ? window.EFFECT_CONFIG : null);
+    var cfg = buildConfig(initialBase, isPlain(userConfig) ? userConfig : null);
+
+    /* ---------- 宿主隔离：暂存原有子节点，不修改容器内联样式 ---------- */
+    var saved = [];
+    while (container.firstChild) saved.push(container.removeChild(container.firstChild));
+    var hasHostHeight = !standalone && container.clientHeight >= 80;
+
+    /* ---------- DOM：全部 createElement / textContent / setAttribute ---------- */
+    var root = document.createElement('div');
+    root.className = 'pcm-root' + (standalone ? ' pcm-root--standalone' : '');
+    if (!standalone && !hasHostHeight) { root.style.height = 'auto'; root.style.aspectRatio = '16 / 9'; }
+    var styleEl = document.createElement('style');
+    styleEl.textContent = CSS_TEXT;
+    root.appendChild(styleEl);
+
+    var stage = makeEl('div', 'pcm-stage');
+    root.appendChild(stage);
+    var bgCanvas = makeEl('canvas', 'pcm-bgcanvas');
+    bgCanvas.setAttribute('aria-hidden', 'true');
+    stage.appendChild(bgCanvas);
+    var frame = makeEl('div', 'pcm-frame');
+    stage.appendChild(frame);
+    var canvas = makeEl('canvas', 'pcm-cv');
+    canvas.setAttribute('aria-hidden', 'true');
+    frame.appendChild(canvas);
+    var scan = makeEl('div', 'pcm-scan');
+    frame.appendChild(scan);
+
+    var hud = makeEl('div', 'pcm-hud');
+    var tele = makeEl('div', 'pcm-tele');
+    var teleNums = makeEl('div', 'pcm-nums pcm-mono');
+    tele.appendChild(teleNums);
+    var ctrl = makeEl('div', 'pcm-ctrl');
+    var btnReplay = makeEl('button', '', cfg.teleLabels.replay); btnReplay.type = 'button';
+    var btnWord = makeEl('button', '', cfg.teleLabels.word); btnWord.type = 'button';
+    var btnFrame = makeEl('button', '', cfg.teleLabels.frame); btnFrame.type = 'button';
+    btnReplay.setAttribute('aria-label', cfg.teleLabels.replay);
+    btnWord.setAttribute('aria-label', cfg.teleLabels.word);
+    btnFrame.setAttribute('aria-label', cfg.teleLabels.frame);
+    ctrl.appendChild(btnReplay); ctrl.appendChild(btnWord); ctrl.appendChild(btnFrame);
+    tele.appendChild(ctrl);
+    hud.appendChild(tele);
+
+    var lockup = makeEl('div', 'pcm-lockup');
+    var row1 = makeEl('div', 'pcm-row1');
+    var badge = makeEl('span', 'pcm-badge');
+    badge.appendChild(createBadge(cfg.palette));
+    var wordEl = makeEl('span', 'pcm-word', cfg.lockupWord);
+    row1.appendChild(badge); row1.appendChild(wordEl);
+    lockup.appendChild(row1);
+    var taglineEl = makeEl('div', 'pcm-tagline', cfg.tagline);
+    lockup.appendChild(taglineEl);
+    var ctas = makeEl('div', 'pcm-ctas');
+    var ctaBtn = makeEl('button', 'pcm-cta', cfg.ctaText); ctaBtn.type = 'button';
+    var cta2Btn = makeEl('button', 'pcm-cta2', cfg.secondaryCtaText); cta2Btn.type = 'button';
+    ctas.appendChild(ctaBtn); ctas.appendChild(cta2Btn);
+    lockup.appendChild(ctas);
+    hud.appendChild(lockup);
+    var navarc = makeEl('div', 'pcm-navarc');
+    hud.appendChild(navarc);
+    frame.appendChild(hud);
+
+    var hexband = null, hexin = null;
+    if (cfg.hexTicker) {
+      hexband = makeEl('div', 'pcm-hexband');
+      hexin = makeEl('div', 'pcm-in');
+      hexband.appendChild(hexin);
+      frame.appendChild(hexband);
+    }
+    container.appendChild(root);
+
+    function applyCssVars() {
+      CSS_VAR_MAP.forEach(function (pair) { root.style.setProperty(pair[0], cfg.palette[pair[1]]); });
+      root.style.setProperty('--pcm-frame-radius', cfg.frameRadius + 'px');
+    }
+    applyCssVars();
+
+    function applyText() {
+      wordEl.textContent = cfg.lockupWord;
+      taglineEl.textContent = cfg.tagline;
+      ctaBtn.textContent = cfg.ctaText;
+      cta2Btn.textContent = cfg.secondaryCtaText;
+      btnReplay.textContent = cfg.teleLabels.replay;
+      btnWord.textContent = cfg.teleLabels.word;
+      btnFrame.textContent = cfg.teleLabels.frame;
+      btnReplay.setAttribute('aria-label', cfg.teleLabels.replay);
+      btnWord.setAttribute('aria-label', cfg.teleLabels.word);
+      btnFrame.setAttribute('aria-label', cfg.teleLabels.frame);
+    }
+
+    var navEls = [];
+    function layoutNav() {
+      var small = stageW > 0 && stageW < 640;
+      for (var i = 0; i < navEls.length; i++) {
+        var el = navEls[i];
+        if (small) { el.style.left = ''; el.style.top = ''; el.style.transform = ''; continue; }
+        var pos = [
+          { x: 158, y: 6, rot: -6 },
+          { x: 196, y: 58, rot: 9 },
+          { x: 176, y: 104, rot: 18 },
+          { x: 96, y: 122, rot: 5 }
+        ][i % 4];
+        el.style.left = pos.x + 'px';
+        el.style.top = pos.y + 'px';
+        el.style.transform = 'rotate(' + (pos.rot * Math.PI / 180) + 'rad)';
+      }
+    }
+    function renderNav() {
+      while (navarc.firstChild) navarc.removeChild(navarc.firstChild);
+      navEls = [];
+      var coords = cfg.navTagCoords || [];
+      (cfg.navItems || []).forEach(function (label, i) {
+        var el = makeEl('button', 'pcm-ni');
+        el.type = 'button';
+        el.appendChild(makeEl('i', 'pcm-dot'));
+        el.appendChild(document.createTextNode(label));
+        var c = coords[i % Math.max(1, coords.length)] || [180 + i * 63, 227 + i * 41];
+        var tag = makeEl('span', 'pcm-tag pcm-mono', 'x:' + Math.round(c[0]) + ' y:' + Math.round(c[1]));
+        el.appendChild(tag);
+        el.addEventListener('click', function () {
+          if (typeof cfg.onNavClick === 'function') { try { cfg.onNavClick(i, label); } catch (e) {} }
+        });
+        navarc.appendChild(el);
+        navEls.push(el);
+      });
+      layoutNav();
+    }
+    renderNav();
+
+    var ctx = canvas.getContext('2d');
+    var bgCtx = bgCanvas.getContext('2d');
+
+    /* ---------- 尺寸/视口 ---------- */
+    var stageW = 0, stageH = 0, W = 0, H = 0, dpr = 1, bgW = 200, bgH = 120;
+    var frameOn = cfg.windowFrame !== false;
+    function applyFrame() {
+      if (frameOn) {
+        var iw = stageW * cfg.frameWidthRatio, ih = stageH * cfg.frameHeightRatio;
+        frame.style.width = iw + 'px';
+        frame.style.height = ih + 'px';
+        frame.style.left = ((stageW - iw) / 2) + 'px';
+        frame.style.top = ((stageH - ih) / 2) + 'px';
+        frame.style.borderRadius = cfg.frameRadius + 'px';
+        frame.style.boxShadow = '0 0 0 1px ' + cfg.palette.frameBorder + ', 0 0 26px ' + cfg.palette.frameGlow + ', 0 18px 60px ' + cfg.palette.frameShadow;
+      } else {
+        frame.style.width = stageW + 'px';
+        frame.style.height = stageH + 'px';
+        frame.style.left = '0px';
+        frame.style.top = '0px';
+        frame.style.borderRadius = '0px';
+        frame.style.boxShadow = 'none';
+      }
+      W = frameOn ? stageW * cfg.frameWidthRatio : stageW;
+      H = frameOn ? stageH * cfg.frameHeightRatio : stageH;
+      dpr = Math.min(cfg.maxDpr, window.devicePixelRatio || 1);
+      canvas.width = Math.max(1, Math.round(W * dpr));
+      canvas.height = Math.max(1, Math.round(H * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      dotsCanvas.width = Math.max(1, Math.round(W * dpr));
+      dotsCanvas.height = Math.max(1, Math.round(H * dpr));
+      dotsCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      farCanvas.width = Math.max(1, Math.round(W * dpr));
+      farCanvas.height = Math.max(1, Math.round(H * dpr));
+      farCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      bloomCanvas.width = Math.max(2, Math.round(W * cfg.bloomScale));
+      bloomCanvas.height = Math.max(2, Math.round(H * cfg.bloomScale));
+      layout();
+      layoutNav();
+      if (freezeT != null) { drawBg(freezeT); draw(freezeT); }
+      else if (reduced) { renderOnce(); }
+    }
+    function resize() {
+      var r = root.getBoundingClientRect();
+      var nw = Math.max(200, r.width || 0);
+      var nh = Math.max(150, r.height || 0);
+      if (Math.abs(nw - stageW) < 2 && Math.abs(nh - stageH) < 2 && stageW > 0) return;
+      stageW = nw; stageH = nh;
+      dpr = Math.min(cfg.maxDpr, window.devicePixelRatio || 1);
+      bgW = Math.max(120, Math.min(360, Math.round(stageW * 0.35)));
+      bgH = Math.max(80, Math.round(bgW * stageH / stageW));
+      bgCanvas.width = bgW;
+      bgCanvas.height = bgH;
+      bgCtx.setTransform(1, 0, 0, 1, 0, 0);
+      applyFrame();
+    }
+
+    /* ---------- L3 字形栅格化 ---------- */
+    var letters = null; /* [{ch,cw,chh,gw,gh,cells,edges}] */
+    function rasterize(word) {
+      var out = [];
+      var MS = 8;
+      var off = document.createElement('canvas');
+      var octx = off.getContext('2d', { willReadFrequently: true });
+      for (var li = 0; li < word.length; li++) {
+        var ch = word[li];
+        var M = 340;
+        off.width = M * 2; off.height = M * 1.6;
+        octx.clearRect(0, 0, off.width, off.height);
+        octx.fillStyle = cfg.palette.white;
+        octx.font = '900 ' + M + 'px "Arial Black","Helvetica Neue",Arial,sans-serif';
+        octx.textBaseline = 'middle';
+        octx.textAlign = 'left';
+        octx.fillText(ch, M * 0.08, M * 0.8);
+        var img = octx.getImageData(0, 0, off.width, off.height).data;
+        var minX = 1e9, maxX = -1, minY = 1e9, maxY = -1;
+        for (var py = 0; py < off.height; py += 2) {
+          for (var px = 0; px < off.width; px += 2) {
+            if (img[(py * off.width + px) * 4 + 3] > 40) {
+              if (px < minX) minX = px;
+              if (px > maxX) maxX = px;
+              if (py < minY) minY = py;
+              if (py > maxY) maxY = py;
+            }
+          }
+        }
+        if (maxX < 0) continue;
+        var gw = Math.max(2, Math.round((maxX - minX) / MS));
+        var gh = Math.max(2, Math.round((maxY - minY) / MS));
+        var cells = new Float32Array(gw * gh);
+        var cellW = (maxX - minX) / gw, cellH = (maxY - minY) / gh;
+        for (var j = 0; j < gh; j++) {
+          for (var i = 0; i < gw; i++) {
+            var sx = Math.floor(minX + (i + 0.5) * cellW);
+            var sy = Math.floor(minY + (j + 0.5) * cellH);
+            var a = img[(sy * off.width + sx) * 4 + 3] / 255;
+            /* 邻域采样增强镂空感 */
+            var sx2 = Math.floor(minX + (i + 0.5) * cellW + 2);
+            var sy2 = Math.floor(minY + (j + 0.5) * cellH + 2);
+            a = Math.max(a, img[(sy2 * off.width + sx2) * 4 + 3] / 255 * 0.8);
+            cells[j * gw + i] = a;
+          }
+        }
+        var edges = new Uint8Array(gw * gh);
+        for (var j2 = 0; j2 < gh; j2++) {
+          for (var i2 = 0; i2 < gw; i2++) {
+            var v = cells[j2 * gw + i2];
+            if (v < 0.3) continue;
+            var isEdge = false;
+            var nb = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+            for (var q = 0; q < 4; q++) {
+              var ni = i2 + nb[q][0], nj = j2 + nb[q][1];
+              if (ni < 0 || ni >= gw || nj < 0 || nj >= gh || cells[nj * gw + ni] < 0.12) { isEdge = true; break; }
+            }
+            edges[j2 * gw + i2] = isEdge ? 1 : 0;
+          }
+        }
+        out.push({
+          ch: ch,
+          gw: gw, gh: gh,
+          cw: (maxX - minX), chh: (maxY - minY),
+          ms: MS,
+          cells: cells, edges: edges
+        });
+      }
+      return out;
+    }
+
+    /* ---------- 布局:深度带 billboard ---------- */
+    var L = null; /* letters layout */
+    function layout() {
+      if (!letters || !letters.length) return;
+      var narrow = W < 640;
+      var wordLen = letters.length;
+      var comp = Math.cos((cfg.tiltAngle || 55) * Math.PI / 180) * 1.05;
+      var vpX = W * (narrow ? 0.78 : 0.74), vpY = H * (narrow ? 0.42 : 0.44);
+      var baseY = H * (narrow ? 0.54 : 0.56);
+      var x0 = W * 0.03;
+      var s0 = 1, exp = 1.9;
+      var ws = H * (narrow ? 0.38 : 0.46) / letters[0].chh;
+      var ss, xs, ww, hh;
+      function computeScale(candidate) {
+        var gap = letters[0].cw * candidate * 0.30;
+        ss = []; xs = []; ww = []; hh = [];
+        var x = x0;
+        for (var i = 0; i < wordLen; i++) {
+          var sc = Math.pow(s0 - i * 0.19, exp);
+          ss.push(sc);
+          ww.push(letters[i].cw * candidate * comp);
+          hh.push(letters[i].chh * candidate);
+        }
+        for (var i2 = 0; i2 < wordLen; i2++) {
+          xs.push(x);
+          x += ww[i2] + gap * comp;
+        }
+        /* 估算透视后的水平跨度，保证窄屏字形不出框 */
+        var minX = 1e9, maxX = -1e9;
+        for (var i3 = 0; i3 < wordLen; i3++) {
+          var left = vpX + (xs[i3] - vpX) * ss[i3];
+          var right = vpX + (xs[i3] + ww[i3] - vpX) * ss[i3];
+          if (left < minX) minX = left;
+          if (right > maxX) maxX = right;
+        }
+        return { minX: minX, maxX: maxX };
+      }
+      var span = computeScale(ws);
+      var limitW = W * 0.92;
+      if (span.maxX - span.minX > limitW) {
+        var k = limitW / (span.maxX - span.minX);
+        ws *= k;
+        span = computeScale(ws);
+        if (span.minX < W * 0.02) {
+          x0 += W * 0.02 - span.minX;
+          span = computeScale(ws);
+        }
+      }
+      var tanT = Math.tan((cfg.tiltAngle || 55) * Math.PI / 180);
+      L = { vpX: vpX, vpY: vpY, baseY: baseY, xs: xs, ss: ss, ww: ww, hh: hh, tanT: tanT, comp: comp, ws: ws };
+      makeRects();
+      buildDots();
+      buildStaticBg();
+    }
+
+    /* ---------- 离屏画布(全部一次性建,零逐帧分配) ---------- */
+    var dotsCanvas = document.createElement('canvas');
+    var dotsCtx = dotsCanvas.getContext('2d');
+    var farCanvas = document.createElement('canvas');
+    var farCtx = farCanvas.getContext('2d');
+    var bloomCanvas = document.createElement('canvas');
+    var bloomCtx = bloomCanvas.getContext('2d');
+    var staticBg = null; /* [canvas x3 颗粒变体] */
+
+    /* ---------- 预扁平化有效点阵 ----------
+       每个字母一份:{li,s2,cnt,x[],y[],sz[],v2[],drift[],uu[],ck[],bodyCol,edgeCol,far}
+       颜色/尺寸/屏幕坐标全部预算,逐帧零字符串拼接、零空遍历 */
+    var lettersDots = null;
+    function buildDots() {
+      lettersDots = [];
+      if (!letters || !L) return;
+      var creamC = hexToRgb(cfg.palette.cream);
+      for (var li = 0; li < letters.length; li++) {
+        var lt = letters[li];
+        var s2 = L.ss[li];
+        var col = depthColor(cfg.depthStops, s2);
+        var dotMul = cfg.dotSizeMul * Math.pow(s2, 0.3);
+        var cwB = lt.ms * L.ws * L.comp;
+        var chB = lt.ms * L.ws;
+        var edgeMix = 0.66 * (1 - s2 * 0.25);
+        var bodyMix = 0.5 * Math.pow(s2, 2);
+        var bodyCol = mixRgb(col, creamC, bodyMix);
+        var edgeCol = mixRgb(col, creamC, edgeMix);
+        /* 统计有效点 */
+        var cnt = 0;
+        for (var j0 = 0; j0 < lt.gh; j0++) {
+          for (var i0 = 0; i0 < lt.gw; i0++) {
+            if (lt.cells[j0 * lt.gw + i0] >= 0.16) cnt++;
+          }
+        }
+        var X = new Float32Array(cnt), Y = new Float32Array(cnt), SZ = new Float32Array(cnt);
+        var V2 = new Float32Array(cnt), DR = new Float32Array(cnt), UU = new Float32Array(cnt);
+        var CK = new Uint8Array(cnt);
+        var n = 0;
+        for (var j = 0; j < lt.gh; j++) {
+          for (var i = 0; i < lt.gw; i++) {
+            var v = lt.cells[j * lt.gw + i];
+            if (v < 0.16) continue;
+            var xw = L.xs[li] + (i + 0.5) * cwB;
+            var ys = L.baseY - (lt.gh - j - 0.5) * chB;
+            X[n] = L.vpX + (xw - L.vpX) * s2;
+            Y[n] = L.vpY + (ys - L.vpY) * s2;
+            SZ[n] = Math.max(0.6, chB * s2 * dotMul);
+            V2[n] = v;
+            UU[n] = i / lt.gw;
+            DR[n] = hash01(li * 31 + i, j * 17) * 6.2832;
+            CK[n] = lt.edges[j * lt.gw + i] ? 1 : 0;
+            n++;
+          }
+        }
+        lettersDots.push({
+          li: li, s2: s2, cnt: cnt,
+          x: X, y: Y, sz: SZ, v2: V2, drift: DR, uu: UU, ck: CK,
+          cellW: cwB * s2, cellH: chB * s2,
+          bodyCol: bodyCol, edgeCol: edgeCol,
+          far: s2 < 0.42
+        });
+      }
+    }
+    function colStr(c, a) {
+      return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
+    }
+
+    /* ---------- L1+L2+颗粒 静态底图预烘焙(resize/布局时一次,逐帧 1 次 drawImage) ---------- */
+    function buildStaticBg() {
+      if (!W || !H || !L) return;
+      var dprS = Math.min(cfg.maxDpr, window.devicePixelRatio || 1);
+      staticBg = [];
+      for (var varient = 0; varient < 3; varient++) {
+        var sc = document.createElement('canvas');
+        sc.width = Math.round(W * dprS);
+        sc.height = Math.round(H * dprS);
+        var sx = sc.getContext('2d');
+        sx.setTransform(dprS, 0, 0, dprS, 0, 0);
+        /* L1 黑场 */
+        sx.fillStyle = cfg.palette.bg;
+        sx.fillRect(0, 0, W, H);
+        /* 暗粉底晕(灭点静态位置) */
+        var gx0 = L.vpX * 0.72 + W * 0.1, gy0 = L.vpY * 0.8 + H * 0.06;
+        var rg = sx.createRadialGradient(gx0, gy0, 0, gx0, gy0, Math.max(W, H) * 0.55);
+        rg.addColorStop(0, cfg.palette.hazeA);
+        rg.addColorStop(0.55, cfg.palette.hazeB);
+        rg.addColorStop(1, 'rgba(0,0,0,0)');
+        sx.fillStyle = rg;
+        sx.fillRect(0, 0, W, H);
+        /* 四角暗角 */
+        var vg = sx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.max(W, H) * 0.78);
+        vg.addColorStop(0, 'rgba(0,0,0,0)');
+        vg.addColorStop(1, cfg.palette.vignette);
+        sx.fillStyle = vg;
+        sx.fillRect(0, 0, W, H);
+        /* L2 透视发丝导线 */
+        sx.strokeStyle = cfg.palette.wire;
+        sx.lineWidth = 1;
+        var fanSrc = [
+          [W * 0.02, H * 0.06], [W * 0.02, H * 0.30], [W * 0.02, H * 0.62], [W * 0.02, H * 0.94],
+          [W * 0.18, H * 0.97], [W * 0.46, H * 0.97], [W * 0.3, H * 0.03]
+        ];
+        for (var f = 0; f < fanSrc.length; f++) {
+          sx.beginPath();
+          sx.moveTo(fanSrc[f][0], fanSrc[f][1]);
+          sx.lineTo(L.vpX, L.vpY);
+          sx.stroke();
+        }
+        /* 细腻胶片颗粒烘焙进底图(3 个变体轮播 = 逐帧颗粒动画零成本) */
+        var tile = grainTiles[varient % grainTiles.length];
+        if (tile) {
+          sx.globalAlpha = cfg.grainAlpha;
+          for (var gy = 0; gy < H; gy += 96) {
+            for (var gx2 = 0; gx2 < W; gx2 += 96) {
+              sx.drawImage(tile, gx2, gy);
+            }
+          }
+          sx.globalAlpha = 1;
+        }
+        staticBg.push(sc);
+      }
+    }
+
+    /* ---------- L4 奶白 glitch 矩形(30-50 个) ---------- */
+    var rects = [];
+    function makeRects() {
+      rects = [];
+      if (!L) return;
+      var target = 42;
+      var seed = 7;
+      var perLetter = Math.max(3, Math.round(target / letters.length));
+      var total = 0;
+      for (var li = 0; li < letters.length && total < 50; li++) {
+        var lt = letters[li];
+        for (var r = 0; r < perLetter && total < 50; r++) {
+          var tries = 0, ci = 0, cj = 0, ok = false;
+          while (tries++ < 40) {
+            seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+            ci = 2 + Math.floor((seed / 0x7fffffff) * (lt.gw - 8));
+            seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+            cj = 1 + Math.floor((seed / 0x7fffffff) * (lt.gh - 4));
+            if (lt.cells[cj * lt.gw + ci] > 0.35) { ok = true; break; }
+          }
+          if (!ok) continue;
+          seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+          var len = 3 + Math.floor((seed / 0x7fffffff) * 3);
+          seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+          var creaminess = seed / 0x7fffffff;
+          seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+          var glitch = (seed / 0x7fffffff) < 0.42;
+          rects.push({
+            li: li, ci: ci, cj: cj, len: len,
+            creamy: creaminess,
+            glitch: glitch,
+            seed: seed % 997 / 997,
+            annotate: total % 5 === 2
+          });
+          total++;
+        }
+      }
+    }
+
+    /* ---------- 单元格屏幕坐标 ---------- */
+    function cellPos(li, ci, cj) {
+      var lt = letters[li];
+      var s = L.ss[li];
+      var cwB = lt.ms * L.ws * L.comp;  /* 世界空间格宽(已按帧高等比缩放) */
+      var chB = lt.ms * L.ws;           /* 世界空间格高 */
+      var xw = L.xs[li] + (ci + 0.5) * cwB;
+      var ys = L.baseY - (lt.gh - cj - 0.5) * chB;
+      return {
+        x: L.vpX + (xw - L.vpX) * s,
+        y: L.vpY + (ys - L.vpY) * s,
+        cellW: cwB * s, cellH: chB * s
+      };
+    }
+
+
+    /* ---------- 时间轴 / reduced-motion ---------- */
+    var t0 = performance.now();
+    var freezeT = null;
+    try {
+      var q = new URLSearchParams(location.search);
+      if (q.get('t') != null) { var qt = parseFloat(q.get('t')); if (isFinite(qt)) freezeT = clamp(qt, 0, 30); }
+    } catch (e) {}
+    var reduced = false;
+    var motion = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : { matches: false };
+    reduced = !!motion.matches;
+    function animT(now) {
+      if (freezeT != null) return freezeT;
+      return (now - t0) / 1000 * (cfg.speed || 1);
+    }
+    function revealNorm(t) { return reduced ? 1 : clamp(t / (cfg.revealSec || 2.6), 0, 1); }
+
+    /* ---------- 视差（仅组件根节点监听，不阻止滚动） ---------- */
+    var parTX = 0, parTY = 0, parX = 0, parY = 0;
+    function onPointer(e) {
+      if (reduced) return;
+      var r = root.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      parTX = ((e.clientX - r.left) / r.width - 0.5) * 2;
+      parTY = ((e.clientY - r.top) / r.height - 0.5) * 2;
+    }
+    function onPointerLeave() { parTX = 0; parTY = 0; }
+    root.addEventListener('pointermove', onPointer);
+    root.addEventListener('pointerleave', onPointerLeave);
+
+    /* ---------- 颗粒贴图 ---------- */
+    var grainTiles = [];
+    for (var gt = 0; gt < 4; gt++) {
+      var gc = document.createElement('canvas');
+      gc.width = 96; gc.height = 96;
+      var gctx = gc.getContext('2d');
+      var gimg = gctx.createImageData(96, 96);
+      for (var gp = 0; gp < 96 * 96; gp++) {
+        var v = Math.floor(Math.random() * 255);
+        gimg.data[gp * 4] = v;
+        gimg.data[gp * 4 + 1] = v;
+        gimg.data[gp * 4 + 2] = v;
+        gimg.data[gp * 4 + 3] = 14;
+      }
+      gctx.putImageData(gimg, 0, 0);
+      grainTiles.push(gc);
+    }
+
+    /* ---------- L0 窗外液态渐变(低分辨率,柔化放大) ---------- */
+    function drawBg(t) {
+      bgCtx.clearRect(0, 0, bgW, bgH);
+      bgCtx.fillStyle = cfg.palette.liquidBg;
+      bgCtx.fillRect(0, 0, bgW, bgH);
+      /* 高饱和彩色团块贴着窗框外缘排布,缓慢沿椭圆轨道漂移 */
+      var blobs = cfg.blobs;
+      bgCtx.globalCompositeOperation = 'lighter';
+      for (var i = 0; i < blobs.length; i++) {
+        var b = blobs[i];
+        var a0 = b.ang + (reduced ? 0 : t * b.sp);
+        /* 团心沿稍大于视口的椭圆轨道,团块始终压在外缘区域 */
+        var cx = bgW * 0.5 + Math.cos(a0) * bgW * 0.62;
+        var cy = bgH * 0.5 + Math.sin(a0) * bgH * 0.72;
+        var rad = Math.max(bgW, bgH) * 0.42;
+        var g = bgCtx.createRadialGradient(cx, cy, 0, cx, cy, rad);
+        g.addColorStop(0, 'rgba(' + b.h[0] + ',' + b.h[1] + ',' + b.h[2] + ',0.9)');
+        g.addColorStop(0.5, 'rgba(' + b.h[0] + ',' + b.h[1] + ',' + b.h[2] + ',0.4)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        bgCtx.fillStyle = g;
+        bgCtx.fillRect(0, 0, bgW, bgH);
+      }
+      bgCtx.globalCompositeOperation = 'source-over';
+    }
+
+    /* ---------- 主渲染(性能重构:循环内零 filter/shadowBlur/save/restore) ---------- */
+    var hexPhase = 0;
+        /* alpha 量化桶:保留逐点亮度层次(扫亮/drift/边缘强化),每桶 1 次 globalAlpha */
+    var ABUCK = [0.14, 0.32, 0.5, 0.68, 0.84, 0.97];
+    function abucket(a) {
+      if (a < 0.23) return 0;
+      if (a < 0.41) return 1;
+      if (a < 0.59) return 2;
+      if (a < 0.76) return 3;
+      if (a < 0.905) return 4;
+      return 5;
+    }
+    function draw(t) {
+      ctx.clearRect(0, 0, W, H);
+      if (!L || !letters || !lettersDots) return;
+      var parScale = reduced ? 0 : 1;
+      parX += (parTX * 9 * parScale - parX) * 0.06;
+      parY += (parTY * 7 * parScale - parY) * 0.06;
+      var vpX = L.vpX + parX, vpY = L.vpY + parY;
+      var rn = revealNorm(t);
+      var settlePhase = clamp((t - cfg.revealSec) / 1.2, 0, 1);
+      var nLetters = letters.length;
+      var seg = 1 / nLetters;
+
+      /* L1+L2+颗粒:预烘焙静态底图,逐帧 1 次 drawImage(3 颗粒变体轮播) */
+      if (staticBg && staticBg.length) {
+        var sbIdx = reduced ? 0 : Math.abs(Math.floor(t * 8)) % staticBg.length;
+        ctx.drawImage(staticBg[sbIdx], 0, 0, W, H);
+      } else {
+        ctx.fillStyle = cfg.palette.bg;
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      /* ---------- 点阵批量绘制:近/中距→dotsCanvas,远距→farCanvas ---------- */
+      dotsCtx.clearRect(0, 0, W, H);
+      farCtx.clearRect(0, 0, W, H);
+      for (var li2 = 0; li2 < lettersDots.length; li2++) {
+        var LD = lettersDots[li2];
+        var s2 = LD.s2;
+        /* 每字母独立扫亮窗口(近先远后) */
+        var localT = clamp((rn - li2 * seg * 0.72) / (seg * 1.55), 0, 1);
+        if (localT <= 0.004) continue;
+        var scanEdge = localT;
+        var fullyLit = scanEdge >= 1;
+        var s2gain = 0.86 + 0.14 * s2;
+        var oc = LD.far ? farCtx : dotsCtx;
+        var pxs = parX * s2, pys = parY * s2;
+        var cnt = LD.cnt, X = LD.x, Y = LD.y, SZ = LD.sz, V2 = LD.v2, UU = LD.uu, DR = LD.drift, CK = LD.ck;
+        if (!LD.ab || LD.ab.length < cnt) LD.ab = new Uint8Array(cnt);
+        var AB = LD.ab;
+        /* drift 批次呼吸(整字母低频,电子感) */
+        var breathe = 1;
+        if (!reduced && settlePhase > 0) {
+          breathe = (1 - settlePhase) + settlePhase * (0.82 + 0.18 * Math.sin(t * 1.6 + li2 * 2.1));
+        }
+        /* 第一遍:逐点算 alpha 桶(含扫亮/边强化/drift 斑驳丢弃) */
+        var hasEdge = false, hasBody = false;
+        for (var n2 = 0; n2 < cnt; n2++) {
+          var lit = 1;
+          if (!fullyLit) {
+            var u = UU[n2];
+            lit = smoothstep(u + 0.12, u - 0.02, scanEdge);
+            if (lit <= 0.05) { AB[n2] = 255; continue; }
+          }
+          var inten = V2[n2] * lit;
+          if (CK[n2]) inten = Math.min(1, inten * 1.55);
+          /* 逐点 drift 斑驳:暗点直接跳过(镂空闪烁感) */
+          if (!reduced && settlePhase > 0.5) {
+            var dr = Math.sin(t * 1.6 + DR[n2] + UU[n2] * 4);
+            if (dr < -0.55 && !CK[n2]) { AB[n2] = 255; continue; }
+            if (dr < -0.2 && CK[n2]) { AB[n2] = 255; continue; }
+          }
+          var al = inten * (0.6 + 0.34 * V2[n2]) * s2gain * breathe;
+          if (al <= 0.06) { AB[n2] = 255; continue; }
+          AB[n2] = abucket(al);
+          if (CK[n2]) hasEdge = true; else hasBody = true;
+        }
+        /* 第二遍:2 色 × 6 桶,每桶 1 次 fillStyle + 1 次 globalAlpha 批量 fillRect */
+        for (var pass2 = 0; pass2 < 2; pass2++) {
+          if (pass2 === 0 && !hasBody) continue;
+          if (pass2 === 1 && !hasEdge) continue;
+          var baseCol = pass2 ? LD.edgeCol : LD.bodyCol;
+          oc.fillStyle = 'rgb(' + baseCol[0] + ',' + baseCol[1] + ',' + baseCol[2] + ')';
+          for (var b = 0; b < 6; b++) {
+            oc.globalAlpha = ABUCK[b];
+            var any = false;
+            for (var n3 = 0; n3 < cnt; n3++) {
+              if (CK[n3] !== pass2 || AB[n3] !== b) continue;
+              var sz = SZ[n3];
+              oc.fillRect(X[n3] + pxs - sz / 2, Y[n3] + pys - sz / 2, sz, sz);
+              any = true;
+            }
+          }
+        }
+        oc.globalAlpha = 1;
+
+        /* L7 逐点 RGB 色差:红/青各一批(只高亮点,各 1 次 fillStyle) */
+        if (!reduced && !LD.far) {
+          oc.fillStyle = rgbStr(cfg.palette.rgbRed, 0.12);
+          for (var n4 = 0; n4 < cnt; n4++) {
+            if (AB[n4] < 3 || AB[n4] === 255) continue;
+            var sz2 = SZ[n4];
+            var fr = Math.min(1.6, Math.max(0.9, sz2 * 0.42));
+            oc.fillRect(X[n4] + pxs - sz2 / 2 - fr, Y[n4] + pys - sz2 / 2, sz2 * 0.55, sz2);
+          }
+          oc.fillStyle = rgbStr(cfg.palette.rgbCyan, 0.12);
+          for (var n5 = 0; n5 < cnt; n5++) {
+            if (AB[n5] < 3 || AB[n5] === 255) continue;
+            var sz3 = SZ[n5];
+            var fr2 = Math.min(1.6, Math.max(0.9, sz3 * 0.42));
+            oc.fillRect(X[n5] + pxs - sz3 / 2 + fr2, Y[n5] + pys - sz3 / 2, sz3 * 0.55, sz3);
+          }
+        }
+      }
+
+      /* L6 远端水平拖影:farCanvas 向右 3 次低 alpha drawImage 叠加(离屏合成,零 filter) */
+      if (settlePhase > 0.01 || rn < 1) {
+        var smearLen = W * 0.055;
+        ctx.globalAlpha = 0.32;
+        ctx.drawImage(farCanvas, 0, 0, W, H, smearLen * 0.33, 0, W, H);
+        ctx.globalAlpha = 0.20;
+        ctx.drawImage(farCanvas, 0, 0, W, H, smearLen * 0.66, 0, W, H);
+        ctx.globalAlpha = 0.12;
+        ctx.drawImage(farCanvas, 0, 0, W, H, smearLen, 0, W, H);
+        ctx.globalAlpha = 1;
+      }
+      /* 远字母本体(低分辨率放大天然柔化 = 原 blur ghost) */
+      ctx.drawImage(farCanvas, 0, 0, W, H);
+
+      /* 近中距点阵本体 */
+      ctx.drawImage(dotsCanvas, 0, 0, W, H);
+
+      /* L7 小 Bloom:1/4 降采样 + lighter 放大回贴(硬件双线性,零 shadowBlur) */
+      var bw = bloomCanvas.width, bh = bloomCanvas.height;
+      bloomCtx.clearRect(0, 0, bw, bh);
+      bloomCtx.drawImage(dotsCanvas, 0, 0, dotsCanvas.width, dotsCanvas.height, 0, 0, bw, bh);
+      bloomCtx.drawImage(farCanvas, 0, 0, farCanvas.width, farCanvas.height, 0, 0, bw, bh);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = cfg.bloomAlpha;
+      ctx.drawImage(bloomCanvas, 0, 0, bw, bh, 0, 0, W, H);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+
+      /* L4 奶白 glitch 矩形亮块(数量小直接画;远距用放大低 alpha 底垫模拟柔化) */
+      for (var ri = 0; ri < rects.length; ri++) {
+        var R = rects[ri];
+        var ltr = letters[R.li];
+        var sr = L.ss[R.li];
+        var litR = smoothstep(0.15, 0.9, clamp((rn - R.li * seg * 0.72) / (seg * 1.55), 0, 1));
+        if (litR < 0.25) continue;
+        var flick = 1;
+        if (!reduced) {
+          flick = Math.sin(t * (2.1 + R.seed * 3.3) + R.seed * 40) > -0.72 ? 1 : 0.25;
+          flick *= 0.85 + 0.15 * Math.sin(t * 7.7 + R.seed * 90);
+        }
+        var p0 = cellPos(R.li, R.ci, R.cj);
+        var p1 = cellPos(R.li, Math.min(ltr.gw - 1, R.ci + R.len), R.cj);
+        var rx0 = p0.x - p0.cellW * 0.4 + parX * sr;
+        var ry0 = p0.y - p0.cellH * 0.75 + parY * sr;
+        var rw = Math.max(3.5, (p1.x - p0.x) + p0.cellW * 1.3);
+        var rh = Math.max(2.4, p0.cellH * 2.3);
+        var creamy = R.creamy;
+        var fillC = creamy > 0.45 ? ('rgb(' + cfg.palette.glitchCream.join(',') + ')') : ('rgb(' + cfg.palette.glitchPink.join(',') + ')');
+        var alphaR = (creamy > 0.45 ? 0.98 : 0.62) * flick * litR;
+        /* glitch 切片 */
+        var gl = 0;
+        if (R.glitch && !reduced) {
+          var gph = Math.sin(t * (5 + R.seed * 6) + R.seed * 120);
+          if (gph > 0.55) gl = (hash01(ri, Math.floor(t * 9)) - 0.5) * rw * 0.22;
+        }
+        var soft = (1 - sr) * 1.2;
+        ctx.fillStyle = fillC;
+        if (soft > 0.3) {
+          ctx.globalAlpha = clamp(alphaR * 0.35, 0, 1);
+          ctx.fillRect(rx0 - soft * 1.5, ry0 - soft, rw + soft * 3, rh + soft * 2);
+        }
+        ctx.globalAlpha = clamp(alphaR, 0, 1);
+        if (gl !== 0) {
+          ctx.fillRect(rx0 + gl, ry0, rw, rh * 0.5);
+          ctx.fillRect(rx0 - gl * 0.6, ry0 + rh * 0.5, rw, rh * 0.5);
+        } else {
+          ctx.fillRect(rx0, ry0, rw, rh);
+        }
+        ctx.globalAlpha = 1;
+        /* 亮块边缘 RGB 错位细条 */
+        if (!reduced && alphaR > 0.3) {
+          ctx.fillStyle = rgbStr(cfg.palette.glitchEdgeRed, +(alphaR * 0.35).toFixed(3));
+          ctx.fillRect(rx0 - 1.4, ry0, 1.5, rh);
+          ctx.fillStyle = rgbStr(cfg.palette.glitchEdgeCyan, +(alphaR * 0.35).toFixed(3));
+          ctx.fillRect(rx0 + rw - 0.1, ry0, 1.5, rh);
+        }
+        /* L5 发丝坐标标注 */
+        if (R.annotate && litR > 0.9) {
+          var lx = rx0 + rw / 2 + (vpX - rx0) * 0.18;
+          var ly = ry0 + rh / 2 + (vpY - ry0) * 0.18;
+          ctx.strokeStyle = cfg.palette.annotateLine;
+          ctx.lineWidth = 0.7;
+          ctx.beginPath();
+          ctx.moveTo(rx0 + rw / 2, ry0 + rh / 2);
+          ctx.lineTo(lx, ly);
+          ctx.stroke();
+          var lbl = 'x: ' + Math.round(rx0 / W * 640) + ' y: ' + Math.round(ry0 / H * 400);
+          ctx.font = 'italic 600 7px Consolas, monospace';
+          var tw = ctx.measureText(lbl).width;
+          ctx.fillStyle = cfg.palette.annotateBg;
+          ctx.fillRect(lx - 2, ly - 9, tw + 5, 9);
+          ctx.fillStyle = cfg.palette.annotateText;
+          ctx.fillText(lbl, lx, ly - 2.5);
+        }
+      }
+
+      /* L5 3D 透视终端文本跑道 */
+      var runway = cfg.runwayTexts || [];
+      var lines = runway.length;
+      for (var ln = 0; ln < lines; ln++) {
+        var lz = 0.06 + ln * 0.13;
+        var ls = Math.pow(1 - lz, 1.1);
+        var baseYl = L.baseY + H * 0.05;
+        var ys2 = vpY + (baseYl - vpY) * ls + parY * ls;
+        var fs = Math.max(4.5, H * 0.020 * ls);
+        var txt = runway[ln];
+        var vis = txt.length;
+        if (!reduced) {
+          var cyc = (t * (14 + ln * 2) + ln * 30) % (txt.length + 46);
+          vis = Math.floor(Math.min(txt.length, cyc));
+        }
+        var sub = txt.slice(0, vis);
+        var st = 0.35 + ln * 0.1;
+        var la = smoothstep(st, st + 0.4, rn) * (0.7 + 0.3 * Math.sin(t * 0.8 + ln));
+        var xw = L.xs[0] + W * 0.005;
+        var xoff = vpX + (xw - vpX) * ls + parX * ls;
+        ctx.font = 'italic 600 ' + fs.toFixed(1) + 'px Consolas, "Courier New", monospace';
+        ctx.globalAlpha = clamp(la, 0, 1) * 0.92;
+        ctx.fillStyle = cfg.palette.runwayRed;
+        ctx.fillText(sub, xoff - 1.3, ys2);
+        ctx.fillStyle = cfg.palette.runwayCyan;
+        ctx.fillText(sub, xoff + 1.3, ys2);
+        ctx.fillStyle = cfg.palette.runwayMain;
+        ctx.fillText(sub, xoff, ys2);
+        ctx.globalAlpha = 1;
+      }
+
+      /* 右上遥测(DOM) */
+      if (cfg.debugHud && teleNums) {
+        var dx = Math.round((parX + Math.sin(t * 0.7) * 8) * -3);
+        var dy = Math.round((parY + Math.cos(t * 0.5) * 6) * -11);
+        teleNums.textContent = 'Δ ' + dx + ' ' + dy + '\nconf 0.' + (948 + Math.floor((Math.sin(t * 1.3) + 1) * 4)) + '\nz-depth ' + (rn * 100).toFixed(0) + '%';
+      }
+
+      /* hex 字幕带 */
+      if (hexin) {
+        if (!hexin.textContent || hexPhase === 0) {
+          var hs = '';
+          for (var hb = 0; hb < 90; hb++) {
+            hs += '0x' + Math.floor(hash01(hb, 3) * 65535).toString(16).padStart(4, '0') + '  ';
+          }
+          hexin.textContent = hs + '· ' + cfg.hexBrand + ' · ' + hs;
+        }
+        hexPhase = 1;
+        if (!reduced) hexin.style.transform = 'translateX(' + (-((t * 26) % 600)) + 'px)';
+      }
+    }
+
+
+    /* ---------- 循环 / 性能探针 / reduced-motion 双向切换 ---------- */
+    var raf = 0, dead = false;
+    var metrics = { frames: 0, sumMs: 0, maxMs: 0, lastMs: 0 };
+    function stopLoop() { if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+    function tick(now) {
+      if (dead) return;
+      raf = 0;
+      if (motion.matches !== reduced) { syncReducedMotion(); return; }
+      if (reduced || freezeT != null) return;
+      var t = animT(now);
+      var tp0 = performance.now();
+      drawBg(t);
+      draw(t);
+      var dt = performance.now() - tp0;
+      metrics.frames++; metrics.sumMs += dt; metrics.lastMs = dt;
+      if (dt > metrics.maxMs) metrics.maxMs = dt;
+      if (!dead && !reduced && freezeT == null) raf = requestAnimationFrame(tick);
+    }
+    function startLoop() {
+      if (dead || raf || reduced || freezeT != null) return;
+      raf = requestAnimationFrame(tick);
+    }
+    function renderOnce() {
+      var t = reduced ? cfg.staticTime : animT(performance.now());
+      drawBg(t);
+      draw(t);
+    }
+    function syncReducedMotion() {
+      if (dead) return;
+      reduced = !!motion.matches;
+      if (reduced) {
+        stopLoop();
+        t0 = performance.now() - cfg.staticTime * 1000 / (cfg.speed || 1);
+        parTX = 0; parTY = 0; parX = 0; parY = 0;
+        renderOnce();
+      } else {
+        t0 = performance.now() - cfg.staticTime * 1000 / (cfg.speed || 1);
+        renderOnce();
+        startLoop();
+      }
+    }
+    function onMotionChange() { syncReducedMotion(); }
+    if (motion.addEventListener) motion.addEventListener('change', onMotionChange);
+    else if (motion.addListener) motion.addListener(onMotionChange);
+    function removeMotionListener() {
+      if (motion.removeEventListener) motion.removeEventListener('change', onMotionChange);
+      else if (motion.removeListener) motion.removeListener(onMotionChange);
+    }
+
+    var ro = null;
+    if (window.ResizeObserver) {
+      ro = new ResizeObserver(function () { resize(); });
+      ro.observe(root);
+    }
+    window.addEventListener('resize', resize);
+
+    /* ---------- 控件 ---------- */
+    function rebuildWord(w) {
+      cfg.word = cleanWord(w);
+      letters = rasterize(cfg.word);
+      layout();
+    }
+    function replay() {
+      t0 = performance.now();
+      if (reduced) { t0 = performance.now() - cfg.staticTime * 1000 / (cfg.speed || 1); renderOnce(); }
+      else { parTX = 0; parTY = 0; renderOnce(); startLoop(); }
+      if (typeof cfg.onReplay === 'function') { try { cfg.onReplay(); } catch (e) {} }
+    }
+    var cycleIdx = 0;
+    function nextWord() {
+      var cyc = cfg.wordCycle && cfg.wordCycle.length ? cfg.wordCycle : [cfg.word];
+      cycleIdx = (cycleIdx + 1) % cyc.length;
+      rebuildWord(cyc[cycleIdx]);
+      replay();
+      if (typeof cfg.onWordChange === 'function') { try { cfg.onWordChange(cfg.word); } catch (e) {} }
+    }
+    btnReplay.addEventListener('click', replay);
+    btnWord.addEventListener('click', nextWord);
+    btnFrame.addEventListener('click', function () {
+      frameOn = !frameOn;
+      applyFrame();
+      if (typeof cfg.onFrameToggle === 'function') { try { cfg.onFrameToggle(frameOn); } catch (e) {} }
+    });
+    ctaBtn.addEventListener('click', function () {
+      if (typeof cfg.onCtaClick === 'function') { try { cfg.onCtaClick(); } catch (e) {} }
+    });
+    cta2Btn.addEventListener('click', function () {
+      if (typeof cfg.onNavClick === 'function') { try { cfg.onNavClick(0, (cfg.navItems || [])[0]); } catch (e) {} }
+    });
+
+    if (reduced) {
+      t0 = performance.now() - cfg.staticTime * 1000 / (cfg.speed || 1);
+    }
+    rebuildWord(cfg.word);
+    resize();
+    if (freezeT != null) {
+      drawBg(freezeT); draw(freezeT);
+      raf = requestAnimationFrame(function () { if (!dead) { drawBg(freezeT); draw(freezeT); } });
+    } else if (reduced) {
+      renderOnce();
+    } else {
+      startLoop();
+    }
+
+    var handle;
+    handle = Object.freeze({
+      destroy: function () {
+        if (dead) return;
+        dead = true;
+        stopLoop();
+        removeMotionListener();
+        if (ro) { try { ro.disconnect(); } catch (e) {} ro = null; }
+        window.removeEventListener('resize', resize);
+        root.removeEventListener('pointermove', onPointer);
+        root.removeEventListener('pointerleave', onPointerLeave);
+        try {
+          [bgCanvas, canvas, dotsCanvas, farCanvas, bloomCanvas].forEach(function (c) { if (c) { c.width = 0; c.height = 0; } });
+          if (staticBg) staticBg.forEach(function (c) { c.width = 0; c.height = 0; });
+        } catch (e) {}
+        staticBg = null; grainTiles = []; lettersDots = null; letters = null; L = null;
+        if (root.parentNode) root.parentNode.removeChild(root);
+        while (container.firstChild) container.removeChild(container.firstChild);
+        for (var i = 0; i < saved.length; i++) container.appendChild(saved[i]);
+        saved.length = 0;
+        if (instances.get(container) === handle) instances.delete(container);
+      },
+      update: function (nextConfig) {
+        if (dead) return;
+        var prevWord = cfg.word;
+        var prevNav = (cfg.navItems || []).join('\u0001');
+        cfg = buildConfig(cfg, nextConfig);
+        applyCssVars();
+        applyText();
+        badge.replaceChild(createBadge(cfg.palette), badge.firstChild);
+        if ((cfg.navItems || []).join('\u0001') !== prevNav) renderNav();
+        if (isPlain(nextConfig) && has(nextConfig, 'windowFrame') && typeof nextConfig.windowFrame === 'boolean') frameOn = nextConfig.windowFrame;
+        if (cfg.word !== prevWord) { letters = rasterize(cfg.word); }
+        if (cfg.hexTicker && !hexband) {
+          /* 运行期新增 hex 字幕带 */
+          hexband = makeEl('div', 'pcm-hexband');
+          hexin = makeEl('div', 'pcm-in');
+          hexband.appendChild(hexin);
+          frame.appendChild(hexband);
+        }
+        if (!cfg.hexTicker && hexband) {
+          if (hexband.parentNode) hexband.parentNode.removeChild(hexband);
+          hexband = null; hexin = null;
+        }
+        applyFrame();
+        if (reduced) { stopLoop(); renderOnce(); }
+        else { renderOnce(); startLoop(); }
+      },
+      replay: replay,
+      setWord: function (w) { rebuildWord(w); replay(); },
+      getConfig: function () { return cloneDeep(cfg); },
+      getState: function () {
+        return {
+          reducedMotion: reduced, width: W, height: H, dpr: dpr,
+          rafActive: !!raf, frameOn: frameOn, word: cfg.word,
+          navItems: navItemsSnapshot(), standalone: !!standalone
+        };
+      },
+      resetMetrics: function () { metrics.frames = 0; metrics.sumMs = 0; metrics.maxMs = 0; metrics.lastMs = 0; },
+      getMetrics: function () {
+        return {
+          frames: metrics.frames,
+          avgMs: metrics.frames ? metrics.sumMs / metrics.frames : 0,
+          maxMs: metrics.maxMs,
+          lastMs: metrics.lastMs,
+          rafActive: !!raf,
+          reducedMotion: reduced
+        };
+      }
+    });
+    function navItemsSnapshot() { return (cfg.navItems || []).slice(); }
+    return handle;
+  }
+
+  function standaloneEligible(marker) {
+    if (!marker || !document.body) return false;
+    var allowed = 0;
+    for (var i = 0; i < document.body.children.length; i++) {
+      var ch = document.body.children[i];
+      if (ch === marker) { allowed++; continue; }
+      if (ch.tagName === 'SCRIPT' || ch.tagName === 'STYLE') continue;
+      return false;
+    }
+    return allowed === 1;
+  }
+
+  function mountEffect(container, config) {
+    var el = container;
+    if (typeof el === 'string') {
+      var found = null;
+      try { found = document.querySelector(el); } catch (err) { throw new TypeError('mountEffect: invalid selector'); }
+      el = found;
+    }
+    if (!el || el.nodeType !== 1) throw new TypeError('mountEffect: container must be an Element or valid selector');
+    var old = instances.get(el);
+    if (old) { try { old.destroy(); } catch (err) {} }
+    var standalone = el.hasAttribute('data-dada-standalone') && standaloneEligible(el);
+    var inst = createEffect(el, config, standalone);
+    instances.set(el, inst);
+    if (standalone) document.title = inst.getConfig().documentTitle;
+    return inst;
+  }
+
+  window.mountEffect = mountEffect;
+
+  var marker = document.querySelector('[data-dada-standalone]');
+  if (standaloneEligible(marker)) {
+    var h = mountEffect(marker);
+    document.title = h.getConfig().documentTitle;
+    window.__dadaEffectHandle = h;
+  }
+})();
+</script>
+</body>
+</html>
