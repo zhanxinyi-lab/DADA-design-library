@@ -68,7 +68,7 @@ handle.destroy();               // 幂等：清理 rAF / 计时器 / 监听 / Re
 - 同一容器重复挂载会先销毁旧实例；旧 handle 的 `destroy()` 不影响新实例；多容器互不干扰；20 轮挂载/销毁后 `window resize`、`matchMedia change`、`document fullscreenchange` 监听成对移除，DOM 节点归零。
 - 嵌入时不改动宿主 `#app`、`body` / `html` 样式或类名、`document.title`，不创建全局 id，不添加 `document` / `window` 级键盘或滚动监听；键盘切换只在标签按钮获得焦点时响应（`ArrowLeft/Right/Home/End` 切换、`Enter/Space` 原生点击）。
 - 组件 CSS 选择器全部以 `.dss-root` 开头，独立页规则仅作用于 `html[data-dss-standalone]`；不溢出宿主容器，`touch-action: pan-y` 保留自然纵滚。
-- 性能：Canvas 2D 预渲染两种模式的静态文本；故障切换期间只重建单张混合文本帧（18Hz）并在每帧做条带切片合成 + 四分之一分辨率 bloom 放大，DPR 上限 1.5；实测 1280×720 稳态单帧平均约 0.6–0.8ms、最大约 5.6ms（高 DPR 稳态最大约 5.5ms，均 ≤8ms），无 `ctx.filter` / `shadowBlur`、无站外请求。
+- 性能：Canvas 2D 预渲染两种模式的静态文本；故障切换期间只重建单张混合文本帧（18Hz）并在每帧做条带切片合成 + 四分之一分辨率 bloom 放大，DPR 上限 1.5；实测 1280×720 稳态单帧平均约 0.6–0.8ms、最大约 6ms（高 DPR 稳态最大约 5.5ms，均 ≤8ms），无 `ctx.filter` / `shadowBlur`、无站外请求。
 
 ## 快照来源
 
