@@ -29,10 +29,10 @@
 ## 嵌入契约
 
 - 入口：`window.mountEffect(el, opts)`。`el` 可为元素或选择器；返回 `{ destroy(), update(nextOpts), replay() }`。重复挂载同一个元素会先销毁旧实例。
-- 配置：挂载前可设 `window.EFFECT_CONFIG`，也可传 `mountEffect` 第二参数；与默认配置深合并，`opts` 优先于全局配置。`update(nextOpts)` 在当前配置上局部更新，`replay()` 回到结冰卡面。
+- 配置：挂载前可设 `window.EFFECT_CONFIG`，也可传 `mountEffect` 第二参数；与默认配置深合并，`opts` 优先于全局配置。`update(nextOpts)` 在当前配置上局部更新并保持当前阶段（结冰 / 碎裂 / 凭证），只重绘文案与几何；`replay()` 回到结冰卡面。
 - 字段（均有默认值、类型与长度校验）：`brand`, `title`, `subtitle`, `series`, `cardUid`, `poolLabel`, `rateLabel`, `actionLabel`, `receiptTitle`, `receiptSubtitle`, `receiptVenue`, `receiptCodeLabel`, `receiptCode`, `receiptDateLabel`, `receiptTimeLabel`, `dropNoLabel`, `dropNo`, `thanks`, `againLabel`, `hintCrack`, `hintDrop`, `hintReceipt`, `ariaCanvas`, `ariaReceipt`, `ariaAction`；`items`（数组，最多 6 项，每项 `{ name, rarity }`）；`voucherLabels`（对象，含 `guarantee`, `rarity`, `hologram`, `note`）；`maxImpacts`（数值 4–24，默认 14）。
-- 校验：字符串必须为非空、去首尾空白后不超上限、不含控制字符，否则回退默认；`items` 只接受对象数组并过滤非法项，无有效项时回退默认，最多 6 项；`maxImpacts` 仅接受有限数值并取整钳制到 4–24，其余类型回退默认。配置字符串只写入 `textContent`、Canvas `fillText` 或 ARIA 标签属性，不拼接 HTML、不注入 CSS，杜绝 XSS。
-- 宿主隔离：所有 DOM、Canvas 与 scoped `<style>` 都创建在传入容器内；不查询或改动 `#app`、`body`、`html`。独立打开时页面只有一个专属标记容器 `<div data-iced-standalone></div>`，仅当 body 除该标记和 script 外无其它内容才自动挂载。挂载时暂存容器原有子节点，`destroy()` 原样恢复。
+- 校验：字符串必须为非空、去首尾空白后不超上限、不含控制字符，否则回退默认；`items` 只接受对象数组并过滤非法项，无有效项时回退默认，最多 6 项；`maxImpacts` 仅接受有限数值并取整钳制到 4–24，其余类型回退默认。配置字符串只写入 `textContent`、Canvas `fillText` 或 ARIA 标签属性，不拼接 HTML、不注入 CSS，杜绝 XSS。超长 `actionLabel` 会自动降字号并在必要时以省略号截断（Canvas 卡面与 DOM 按钮一致）；卡面其余长文案按可用宽度缩字/截断并传 `fillText` 的 `maxWidth`。
+- 宿主隔离：所有 DOM、Canvas 与 scoped `<style>` 都创建在传入容器内；不查询或改动 `#app`、`body`、`html`。根容器宽高完全跟随传入容器（无固定最小高度）；宿主需给容器明确尺寸，0×0 或过小容器会空布局停绘且不撑开宿主；独立打开时标记容器使用 `100vh / 100dvh`。独立打开时页面只有一个专属标记容器 `<div data-iced-standalone></div>`，仅当 body 除该标记和 script 外无其它内容才自动挂载。挂载时暂存容器原有子节点，`destroy()` 原样恢复。
 - 清理：`destroy()` 幂等，取消 `requestAnimationFrame`、断开 `ResizeObserver`、移除全部 window/容器/元素/matchMedia 监听、关闭 `AudioContext`、清空数组并释放离屏 Canvas、删除实例 DOM 与样式、恢复容器原有内容。
 - 触摸与窄屏：统一使用 Pointer Events（鼠标/触摸/笔）；触摸点击冰面裂开，拖动或移动可倾斜凭证，松手/`pointercancel`/失焦缓动回正。主按钮与「再破一块」触控目标均不小于 44px。360–430px 宽度下卡片与按钮不出视口、提示不与卡片/按钮/凭证重叠、凭证可滚动不溢出、页面无横向滚动条；独立页高度使用 `100dvh`。
 - 纵向滚动：Canvas 与交互层 `touch-action: pan-y`，不在 `touchmove`/`wheel` 上 `preventDefault`。

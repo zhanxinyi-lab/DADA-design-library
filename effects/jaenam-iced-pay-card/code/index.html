@@ -128,12 +128,12 @@
 
   var INSTANCES = new WeakMap();
   var ROOT_STYLE = [
-    '.iced-root{position:relative;display:block;width:100%;height:100%;min-height:460px;overflow:hidden;background:#000;color:#e8eef5;touch-action:pan-y;font-family:' + FONT + ';user-select:none;-webkit-user-select:none;isolation:isolate}',
+    '.iced-root{position:relative;display:block;width:100%;height:100%;min-height:0;min-width:0;overflow:hidden;background:#000;color:#e8eef5;touch-action:pan-y;font-family:' + FONT + ';user-select:none;-webkit-user-select:none;isolation:isolate}',
     '.iced-root *,.iced-root *::before,.iced-root *::after{box-sizing:border-box}',
     '.iced-canvas{position:absolute;inset:0;display:block;width:100%;height:100%;background:#000;outline:none;cursor:pointer;touch-action:pan-y}',
     '.iced-canvas:focus-visible{outline:2px solid rgba(190,230,255,.85);outline-offset:-6px}',
     '.iced-action,.iced-again{position:absolute;z-index:5;border:0;cursor:pointer;font-family:inherit;font-weight:700;white-space:nowrap;line-height:1;touch-action:manipulation;-webkit-tap-highlight-color:transparent}',
-    '.iced-action{display:grid;place-items:center;padding:0 12px;background:#f4f6f8;color:#14181d;border-radius:999px;letter-spacing:.01em;box-shadow:0 8px 18px rgba(0,0,0,.28)}',
+    '.iced-action{display:grid;place-items:center;padding:0 12px;max-width:calc(100% - 20px);overflow:hidden;text-overflow:ellipsis;background:#f4f6f8;color:#14181d;border-radius:999px;letter-spacing:.01em;box-shadow:0 8px 18px rgba(0,0,0,.28)}',
     '.iced-action:focus-visible,.iced-again:focus-visible{outline:2px solid #f4f6f8;outline-offset:3px}',
     '.iced-action[hidden],.iced-again[hidden],.iced-ticket[hidden]{display:none}',
     '.iced-again{left:50%;bottom:12px;transform:translateX(-50%);min-height:44px;min-width:112px;padding:0 18px;border-radius:999px;background:#1a1e24;color:#f4f6f8;font-size:14px}',
@@ -157,7 +157,7 @@
     '.iced-seal{width:68px;height:68px;margin:10px auto 6px;display:block;border-radius:50%;background:radial-gradient(circle at 38% 32%,rgba(255,255,255,.96),rgba(255,255,255,0) 34%),conic-gradient(from 20deg,#ff8fd0,#ffd978,#7dffc8,#7fb2ff,#d18cff,#ff8fd0);box-shadow:inset 0 0 0 2px rgba(255,255,255,.55),0 0 0 1px rgba(255,255,255,.5)}',
     '.iced-barcode{height:40px;margin:8px 6px 2px;background-repeat:no-repeat;background-size:100% 100%}',
     '.iced-t-thanks{text-align:center;margin-top:8px;font-size:12px;font-weight:700;letter-spacing:.08em}',
-    '.iced-hint{position:absolute;z-index:6;left:16px;right:16px;top:12px;margin:0;font-size:12px;line-height:1.45;color:rgba(232,238,245,.62);pointer-events:none;text-align:center;white-space:pre-line;overflow-wrap:anywhere}',
+    '.iced-hint{position:absolute;z-index:6;left:16px;right:16px;top:12px;margin:0;max-height:42%;overflow:hidden;font-size:12px;line-height:1.45;color:rgba(232,238,245,.62);pointer-events:none;text-align:center;white-space:pre-line;overflow-wrap:anywhere}',
     '@media (max-width:430px){.iced-hint{left:12px;right:12px;font-size:11px}.iced-again{font-size:13px;padding:0 16px}.iced-paper{padding:18px 14px 24px}}',
     '@media (prefers-reduced-motion:reduce){.iced-ticket{scroll-behavior:auto}}'
   ].join('\n');
@@ -578,55 +578,100 @@
       g.restore();
     }
 
+    function measureText(g, text) {
+      try { return g.measureText(text).width; } catch (e) { return 0; }
+    }
+
+    // 卡面所有文字都走这里：按最大宽度降字号，仍超宽则加省略号截断，并给 fillText 传 maxWidth 兜底。
+    function drawFitted(g, text, x, y, size, weight, maxW, minSize) {
+      var maxWidth = Math.max(12, maxW);
+      var fs = Math.max(minSize || 8, Math.round(size));
+      g.font = weight + ' ' + fs + 'px ' + FONT;
+      var out = text;
+      var tw = measureText(g, out);
+      if (tw > maxWidth && tw > 0) {
+        fs = Math.max(minSize || 8, Math.floor(fs * maxWidth / tw));
+        g.font = weight + ' ' + fs + 'px ' + FONT;
+        tw = measureText(g, out);
+        if (tw > maxWidth) {
+          var ell = '…';
+          while (out.length > 1 && measureText(g, out + ell) > maxWidth) out = out.slice(0, -1);
+          if (out.length < text.length) out += ell;
+        }
+      }
+      g.fillText(out, x, y, maxWidth);
+    }
+
     function drawTypography(g, w, h) {
+      var actionLeftLocal = actionMetrics().x - box.x;
+      var left = w * 0.075;
+      var leftMax = Math.max(30, actionLeftLocal - left - 8);
       g.textBaseline = 'middle';
       g.textAlign = 'left';
       if ('letterSpacing' in g) g.letterSpacing = '0.16em';
       g.fillStyle = 'rgba(255,255,255,0.96)';
-      g.font = '700 ' + Math.round(Math.max(16, Math.min(32, w * 0.055))) + 'px ' + FONT;
-      g.fillText(cfg.brand, w * 0.075, h * 0.15);
+      drawFitted(g, cfg.brand, left, h * 0.15, Math.max(16, Math.min(32, w * 0.055)), '700', w * 0.58, 9);
       if ('letterSpacing' in g) g.letterSpacing = '0.2em';
       g.fillStyle = 'rgba(255,255,255,0.64)';
-      g.font = '600 ' + Math.round(Math.max(8, Math.min(13, w * 0.019))) + 'px ' + FONT;
-      g.fillText(cfg.subtitle, w * 0.078, h * 0.235);
+      drawFitted(g, cfg.subtitle, w * 0.078, h * 0.235, Math.max(8, Math.min(13, w * 0.019)), '600', w * 0.58, 7);
       if ('letterSpacing' in g) g.letterSpacing = '0.04em';
       g.fillStyle = 'rgba(255,255,255,0.94)';
-      g.font = '750 ' + Math.round(Math.max(18, Math.min(38, w * 0.066))) + 'px ' + FONT;
-      g.fillText(cfg.title, w * 0.075, h * 0.405);
+      drawFitted(g, cfg.title, left, h * 0.405, Math.max(18, Math.min(38, w * 0.066)), '750', w * 0.84, 9);
       if ('letterSpacing' in g) g.letterSpacing = '0.12em';
       g.fillStyle = 'rgba(255,255,255,0.6)';
-      g.font = '600 ' + Math.round(Math.max(9, Math.min(14, w * 0.022))) + 'px ' + FONT;
-      g.fillText(cfg.series, w * 0.078, h * 0.535);
+      drawFitted(g, cfg.series, w * 0.078, h * 0.535, Math.max(9, Math.min(14, w * 0.022)), '600', w * 0.84, 7);
       if ('letterSpacing' in g) g.letterSpacing = '0.08em';
       g.fillStyle = 'rgba(255,255,255,0.92)';
-      g.font = '650 ' + Math.round(Math.max(12, Math.min(22, w * 0.034))) + 'px ' + FONT;
-      g.fillText(cfg.poolLabel, w * 0.075, h * 0.645);
+      drawFitted(g, cfg.poolLabel, left, h * 0.645, Math.max(12, Math.min(22, w * 0.034)), '650', w * 0.84, 8);
       if ('letterSpacing' in g) g.letterSpacing = '0.1em';
       g.fillStyle = '#bfe6ff';
-      g.font = '700 ' + Math.round(Math.max(11, Math.min(19, w * 0.03))) + 'px ' + FONT;
-      g.fillText(cfg.rateLabel, w * 0.075, h * 0.75);
+      drawFitted(g, cfg.rateLabel, left, h * 0.75, Math.max(11, Math.min(19, w * 0.03)), '700', leftMax, 8);
       if ('letterSpacing' in g) g.letterSpacing = '0.08em';
       g.fillStyle = 'rgba(255,255,255,0.72)';
-      g.font = '600 ' + Math.round(Math.max(10, Math.min(16, w * 0.026))) + 'px ' + FONT;
-      g.fillText(cfg.cardUid, w * 0.075, h * 0.865);
+      drawFitted(g, cfg.cardUid, left, h * 0.865, Math.max(10, Math.min(16, w * 0.026)), '600', leftMax, 8);
       if ('letterSpacing' in g) g.letterSpacing = '0px';
       drawEmblem(g, w * 0.895, h * 0.195, Math.max(14, Math.min(26, w * 0.042)));
     }
 
     function actionMetrics() {
       var bh = Math.max(44, Math.min(66, box.h * 0.155));
-      var fs = Math.max(12, Math.min(18, Math.round(bh * 0.34)));
+      if (bh > box.h - 4) bh = Math.max(20, box.h - 4);
+      var baseFs = Math.max(12, Math.min(18, Math.round(bh * 0.34)));
+      var padX = Math.max(10, Math.min(18, bh * 0.28));
+      var maxW = Math.min(box.w * 0.54, Math.max(20, box.w - 16));
+      maxW = Math.max(20, maxW);
+      var minW = Math.min(maxW, 128);
+      var fs = baseFs;
+      var label = cfg.actionLabel;
       var tw = 0;
       if (ctx) {
         ctx.save();
+        if ('letterSpacing' in ctx) ctx.letterSpacing = '0.01em';
         ctx.font = '700 ' + fs + 'px ' + FONT;
-        try { tw = ctx.measureText(cfg.actionLabel).width; } catch (e) { tw = 0; }
+        tw = measureText(ctx, label);
+        while (tw + padX * 2 > maxW && fs > 10) {
+          fs--;
+          ctx.font = '700 ' + fs + 'px ' + FONT;
+          tw = measureText(ctx, label);
+        }
+        var contentMax = Math.max(12, maxW - padX * 2);
+        if (tw > contentMax) {
+          var ell = '…';
+          while (label.length > 1 && measureText(ctx, label + ell) > contentMax) label = label.slice(0, -1);
+          if (label.length < cfg.actionLabel.length) label += ell;
+          tw = measureText(ctx, label);
+        }
+        var bw = Math.min(maxW, Math.max(minW, Math.ceil(tw + padX * 2)));
         ctx.restore();
+      } else {
+        var bw2 = Math.min(maxW, Math.max(minW, 128));
+        var x2 = box.x + box.w - bw2 - box.w * 0.055;
+        var y2 = box.y + box.h - bh - box.h * 0.085;
+        return { x: x2, y: y2, w: bw2, h: bh, fs: fs, label: label };
       }
-      var bw = Math.min(box.w * 0.48, Math.max(128, Math.ceil(tw + Math.max(30, bh * 0.7))));
       var x = box.x + box.w - bw - box.w * 0.055;
       var y = box.y + box.h - bh - box.h * 0.085;
-      return { x: x, y: y, w: bw, h: bh, fs: fs };
+      return { x: x, y: y, w: bw, h: bh, fs: fs, label: label };
     }
 
     function drawActionGraphic(g, local) {
@@ -641,7 +686,7 @@
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       if ('letterSpacing' in g) g.letterSpacing = '0.01em';
-      g.fillText(cfg.actionLabel, x + r.w * 0.5, y + r.h * 0.52);
+      g.fillText(r.label, x + r.w * 0.5, y + r.h * 0.52, Math.max(8, r.w - 14));
       if ('letterSpacing' in g) g.letterSpacing = '0px';
     }
 
@@ -675,6 +720,7 @@
 
     function positionAction() {
       var r = actionMetrics();
+      actionBtn.textContent = r.label;
       actionBtn.style.left = r.x + 'px';
       actionBtn.style.top = r.y + 'px';
       actionBtn.style.width = r.w + 'px';
@@ -683,35 +729,69 @@
     }
 
     function positionTicketArea() {
-      var availH = Math.max(160, H - topGap - bottomGap);
-      var maxH = Math.max(150, availH - 24);
+      var availH = Math.max(0, H - topGap - bottomGap);
+      var maxH = Math.max(0, availH - 24);
       ticketEl.style.top = (topGap + availH / 2) + 'px';
       ticketEl.style.maxHeight = maxH + 'px';
-      ticketEl.style.width = Math.min(300, Math.max(190, W - 32)) + 'px';
+      ticketEl.style.width = Math.max(0, Math.min(300, W - 16)) + 'px';
       receiptCenter.x = W / 2;
       receiptCenter.y = topGap + availH / 2;
+    }
+
+    function setLayoutVisible(visible) {
+      var disp = visible ? '' : 'none';
+      actionBtn.style.display = disp;
+      againBtn.style.display = disp;
+      ticketEl.style.display = disp;
+      hintEl.style.display = disp;
     }
 
     function layout() {
       if (destroyed) return;
       var rect = root.getBoundingClientRect();
-      W = Math.max(240, Math.round(rect.width || el.clientWidth || 360));
-      H = Math.max(320, Math.round(rect.height || el.clientHeight || 560));
+      var rw = rect.width;
+      var rh = rect.height;
+      if (!(rw > 1.5) || !(rh > 1.5)) {
+        // 0×0 或极端小容器：空布局停绘，不撑开宿主，也不保留错位坐标。
+        W = 0; H = 0;
+        canvas.width = 0; canvas.height = 0;
+        box.w = 0; box.h = 0;
+        paintKey = '';
+        disposeLayer(face); disposeLayer(frost); disposeLayer(base); disposeLayer(snap);
+        face = frost = base = snap = null;
+        setLayoutVisible(false);
+        if (ctx) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, 0, 0); }
+        return;
+      }
+      setLayoutVisible(true);
+      W = rw;
+      H = rh;
       dpr = Math.min(2, window.devicePixelRatio || 1);
       canvas.width = Math.max(1, Math.round(W * dpr));
       canvas.height = Math.max(1, Math.round(H * dpr));
       if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      topGap = computeTopGap();
-      bottomGap = 68;
-      var availH = Math.max(180, H - topGap - bottomGap);
-      var maxW = Math.min(640, Math.max(220, W - 32));
+      var measuredTop = computeTopGap();
+      topGap = Math.min(measuredTop, Math.max(20, H * 0.38));
+      bottomGap = Math.min(68, Math.max(0, H * 0.18));
+      var availH = Math.max(0, H - topGap - bottomGap);
+      var padX = W < 60 ? 4 : (W < 200 ? 8 : 16);
+      var maxW = Math.max(0, Math.min(640, W - padX * 2));
       var w = maxW;
       var h = w / ASPECT;
       if (h > availH) { h = availH; w = h * ASPECT; }
-      if (w > W - 24) { w = Math.max(200, W - 24); h = w / ASPECT; }
-      box.w = w; box.h = h; box.r = Math.max(14, w * 0.045);
+      if (w > W) { w = W; h = w / ASPECT; }
+      if (availH < 8 || w < 8 || h < 8) {
+        W = rw; H = rh;
+        box.w = 0; box.h = 0;
+        paintKey = '';
+        disposeLayer(face); disposeLayer(frost); disposeLayer(base); disposeLayer(snap);
+        face = frost = base = snap = null;
+        if (ctx) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); }
+        return;
+      }
+      box.w = w; box.h = h; box.r = Math.max(8, Math.min(w * 0.045, h * 0.12));
       box.x = (W - w) / 2;
-      box.y = topGap + (availH - h) / 2;
+      box.y = topGap + Math.max(0, (availH - h) / 2);
       var key = Math.round(w) + 'x' + Math.round(h) + '@' + dpr + '#' + configVersion;
       if (key !== paintKey) {
         buildLayers();
@@ -1032,6 +1112,7 @@
     function finishToReceipt() {
       phase = 'receipt';
       shards = []; chips = [];
+      disposeLayer(snap); snap = null;
       hideAction();
       if (ticketEl.hidden) showReceipt();
       if (reduced()) { receiptAge = 1; receiptDelay = 0; }
@@ -1046,7 +1127,7 @@
       if (phase !== 'card') return;
       phase = 'fall';
       actionBtn.hidden = true;
-      buildShards();
+      if (!reduced()) buildShards();
       crackSound(0.28, 520);
       showReceipt();
       if (reduced()) finishToReceipt();
@@ -1084,17 +1165,21 @@
         var dy = Math.max(-1, Math.min(1, (pointer.y - receiptCenter.y) / 200));
         var yaw = reduced() ? 6.5 : 20;
         var pitch = reduced() ? 5 : 16;
-        // 窄屏或矮视口按可用留白收一点幅度，倾斜时凭证也不越出视口/压到提示。
+        // 窄屏或矮视口按可用留白收一点幅度，并预留透视膨胀余量，倾斜时也不越出视口/压到提示与重置按钮。
         var tw = ticketEl.offsetWidth || 300;
         var th = Math.min(ticketEl.offsetHeight || 400, ticketEl.clientHeight || 400);
         var restTop = receiptCenter.y - th * 0.5;
         var restBottom = receiptCenter.y + th * 0.5;
-        var topRoom = restTop - (topGap + 6);
-        var botRoom = (H - bottomGap + 6) - restBottom;
+        var topRoom = restTop - (topGap + 8);
+        var botRoom = (H - bottomGap + 8) - restBottom;
         var minV = Math.min(topRoom, botRoom);
-        if (minV < 24) pitch *= Math.max(0.35, Math.min(1, minV / 30));
+        if (minV < 40) {
+          var vScale = Math.max(0.25, Math.min(1, (minV + 2) / 42));
+          pitch *= vScale;
+          yaw *= Math.max(0.45, Math.sqrt(vScale));
+        }
         var leftRoom = (W - tw) * 0.5 - 6;
-        if (leftRoom < 26) yaw *= Math.max(0.5, Math.min(1, leftRoom / 26));
+        if (leftRoom < 26) yaw *= Math.max(0.55, Math.min(1, leftRoom / 26));
         tiltAim.ry = dx * yaw;
         tiltAim.rx = -dy * pitch;
       }
@@ -1143,6 +1228,7 @@
       var dt = Math.min(0.034, last ? (now - last) / 1000 : 0.016);
       last = now;
       if (!ctx) return;
+      if (W < 2 || H < 2) return;
       if (phase === 'card' && base) {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, W, H);
@@ -1294,7 +1380,10 @@
       applyConfig();
       paintSparkles();
       paintBarcode();
-      resetCard();
+      if (phase === 'card') setHint(cfg.hintCrack + ' ' + cfg.hintDrop);
+      else setHint(cfg.hintReceipt);
+      layout();
+      if (phase === 'fall' && base) buildShards();
       return handle;
     }
 
