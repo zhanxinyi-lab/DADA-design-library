@@ -561,8 +561,25 @@
           addTileListener(btn, 'pointerdown', function (e) {
             lastDownType = e.pointerType || '';
             gesturePointer = true;
+            if (gestureTimer) {
+              clearTimeout(gestureTimer);
+              gestureTimer = 0;
+            }
+          });
+          addTileListener(btn, 'pointerup', function () {
+            if (!gesturePointer) return;
             if (gestureTimer) clearTimeout(gestureTimer);
-            gestureTimer = setTimeout(function () { gesturePointer = false; gestureTimer = 0; }, 0);
+            gestureTimer = setTimeout(function () {
+              gesturePointer = false;
+              gestureTimer = 0;
+            }, 400);
+          });
+          addTileListener(btn, 'pointercancel', function () {
+            gesturePointer = false;
+            if (gestureTimer) {
+              clearTimeout(gestureTimer);
+              gestureTimer = 0;
+            }
           });
           addTileListener(btn, 'pointerenter', function (e) {
             if (e.pointerType !== 'mouse' || !hoverMedia.matches) return;
@@ -574,12 +591,28 @@
           });
           addTileListener(btn, 'click', function (e) {
             if (destroyed) return;
-            if (e.detail === 0) return;
+            var pointerClick = e.detail !== 0;
+            gesturePointer = false;
+            if (gestureTimer) {
+              clearTimeout(gestureTimer);
+              gestureTimer = 0;
+            }
+            if (!pointerClick) {
+              toggleTile(i);
+              return;
+            }
             if (lastDownType === 'mouse' || e.pointerType === 'mouse') return;
             toggleTile(i);
           });
           addTileListener(btn, 'focus', function () {
-            if (gesturePointer) { gesturePointer = false; return; }
+            if (gesturePointer) {
+              gesturePointer = false;
+              if (gestureTimer) {
+                clearTimeout(gestureTimer);
+                gestureTimer = 0;
+              }
+              return;
+            }
             holdTile(i);
           });
           addTileListener(btn, 'blur', function () {
