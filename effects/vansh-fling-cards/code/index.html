@@ -1,403 +1,1177 @@
 <!doctype html>
-<html lang="zh">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>甩动卡片</title>
+<title>甩动卡片 · DADA 角色卡</title>
 <style>
-html,body{margin:0;height:100%;background:#161616;overflow:hidden}
-canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
-canvas:active{cursor:grabbing}
-.hint{position:fixed;left:16px;right:16px;bottom:14px;margin:0;color:#a3a3a3;font:13px/1.4 ui-sans-serif,system-ui,"Segoe UI",sans-serif}
+  html, body { margin: 0; height: 100%; background: #161616; }
+  body { overflow: hidden; }
+  .vfc-root { box-sizing: border-box; position: relative; width: 100%; height: 100%; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+  .vfc-root.vfc-standalone { position: fixed; inset: 0; width: 100%; height: 100%; }
 </style>
 </head>
 <body>
-<canvas id="c" aria-label="可以甩动的卡片。甩得越快，卡片拱得越厉害。"></canvas>
-<p class="hint">按住一张卡片再甩出去。甩得越快，它沿甩出的方向拱得越厉害。</p>
+<div id="vfc-standalone" class="vfc-root vfc-standalone"></div>
 <script>
-/* 对照公开视频的独立实现。原帖没有源码。
-   能核对到的只有：近黑底上的浅色圆角卡片、拖拽抛掷、
-   速度越快卡片沿抛出方向拱起得越明显，停下后恢复平直。 */
-const canvas = document.getElementById("c");
-const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const gl = canvas.getContext("webgl", { alpha: false, antialias: true, premultipliedAlpha: false });
+(function () {
+  'use strict';
 
-const PHRASES = [
-  { lines: ["fling it."], big: true },
-  { lines: ["the cards bend", "based on how fast", "you throw them."], big: false }
-];
-const DESIGN = [
-  { p: 0, x: 390, y: 250, w: 250, h: 148, r: -7 },
-  { p: 1, x: 730, y: 230, w: 300, h: 156, r: 5 },
-  { p: 0, x: 250, y: 450, w: 210, h: 128, r: 4 },
-  { p: 1, x: 560, y: 470, w: 310, h: 156, r: -3 },
-  { p: 0, x: 900, y: 440, w: 220, h: 136, r: 8 },
-  { p: 1, x: 360, y: 640, w: 280, h: 146, r: -5 },
-  { p: 0, x: 730, y: 650, w: 230, h: 132, r: 3 }
-];
-const STAGE_W = 1100, STAGE_H = 780;
-const COLS = 22, ROWS = 14;
+  /* 甩动卡片 · DADA 角色卡
+     - 内容：原创中文游戏官网虚构角色卡（浅纸底、深墨字、印章/强调色），离屏 2D 绘制后作为 WebGL 纹理。
+     - 交互：主指针拖拽甩动，最近约 110ms 采样求速度；松手后指数阻尼滑行；按卡片旋转后的四边包围盒回弹。
+     - 弯曲：WebGL 顶点网格沿速度方向平滑拱起，并带透视放大与基于速度的 3 采样拖影；降到 2D 也能交互。
+     - 契约：window.mountEffect(elOrSelector, opts) -> { destroy(), update(nextConfig), getConfig() }
+       配置优先级 DEFAULTS -> window.EFFECT_CONFIG -> opts（浅合并）。仅保留 window.mountEffect 一个全局入口。 */
 
-if (!gl) {
-  const g = canvas.getContext("2d");
-  const paint = () => {
-    const w = canvas.clientWidth, h = canvas.clientHeight;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.max(1, w * dpr); canvas.height = Math.max(1, h * dpr);
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = "#161616"; g.fillRect(0, 0, w, h);
-    g.fillStyle = "#f1efe9"; g.font = "16px sans-serif"; g.fillText("这个浏览器打不开 WebGL。", 24, 40);
+  var DEFAULTS = {
+    background: '#161616',
+    hint: '按住一张角色卡再甩出去。甩得越快，它沿甩出的方向拱得越厉害。',
+    ariaLabel: '可以甩动的 DADA 角色卡。甩得越快，卡片拱得越厉害。',
+    autoDemo: true,
+    cards: [
+      { name: '熊猫战士', role: '竹林先锋', tag: '竹叶', accent: '#d9552c', mark: '战' },
+      { name: '竹节长棍', role: '近战兵器', tag: '节节高', accent: '#2f7d6b', mark: '棍' },
+      { name: '竹筏飞车', role: '水上坐骑', tag: '顺流', accent: '#c48a1f', mark: '筏' },
+      { name: '迷雾竹林', role: '探索地图', tag: '藏踪', accent: '#4a6fa5', mark: '雾' },
+      { name: '灵竹符文', role: '增益秘术', tag: '翠光', accent: '#3f8f56', mark: '符' },
+      { name: '铁甲巨猿', role: '重装守卫', tag: '撼地', accent: '#8a5a3c', mark: '猿' },
+      { name: '青岚弓手', role: '远程射手', tag: '追风', accent: '#2f7c8a', mark: '弓' },
+      { name: '竹影刺客', role: '暗影突袭', tag: '无声', accent: '#7a4f8f', mark: '影' },
+      { name: '云海机关', role: '场景奇观', tag: '云梯', accent: '#b0602a', mark: '云' }
+    ]
   };
-  paint();
-  window.addEventListener("resize", paint);
-} else {
-  const vs = gl.createShader(gl.VERTEX_SHADER);
-  gl.shaderSource(vs, `
-    attribute vec2 a_pos;
-    attribute vec2 a_uv;
-    attribute vec3 a_nrm;
-    uniform vec2 u_res;
-    varying vec2 v_uv;
-    varying vec3 v_nrm;
-    void main() {
-      vec2 clip = vec2(a_pos.x / u_res.x * 2.0 - 1.0, 1.0 - a_pos.y / u_res.y * 2.0);
-      gl_Position = vec4(clip, 0.0, 1.0);
-      v_uv = a_uv;
-      v_nrm = a_nrm;
-    }`);
-  gl.compileShader(vs);
-  const fs = gl.createShader(gl.FRAGMENT_SHADER);
-  gl.shaderSource(fs, `
-    precision mediump float;
-    varying vec2 v_uv;
-    varying vec3 v_nrm;
-    uniform sampler2D u_tex;
-    uniform vec2 u_size;
-    uniform vec3 u_light;
-    uniform float u_mode;
-    uniform float u_alpha;
-    void main() {
-      if (u_mode > 0.5) {
-        vec2 q = (v_uv - 0.5) * 2.0;
-        float e = dot(q, q);
-        if (e > 1.0) discard;
-        gl_FragColor = vec4(0.0, 0.0, 0.0, (1.0 - e) * u_alpha);
-        return;
-      }
-      vec2 p = (v_uv - 0.5) * u_size;
-      float rad = min(u_size.x, u_size.y) * 0.16;
-      vec2 box = u_size * 0.5 - rad;
-      vec2 q = abs(p) - box;
-      float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;
-      if (d > 0.4) discard;
-      vec3 n = normalize(v_nrm);
-      float ndl = clamp(dot(n, normalize(u_light)), 0.0, 1.0);
-      vec3 tex = texture2D(u_tex, v_uv).rgb;
-      float rim = smoothstep(-3.0, 0.4, d);
-      vec3 col = tex * (0.64 + 0.5 * ndl);
-      col = min(col, vec3(1.0)) * mix(1.0, 0.8, rim);
-      gl_FragColor = vec4(col, 1.0);
-    }`);
-  gl.compileShader(fs);
-  const prog = gl.createProgram();
-  gl.attachShader(prog, vs);
-  gl.attachShader(prog, fs);
-  gl.bindAttribLocation(prog, 0, "a_pos");
-  gl.bindAttribLocation(prog, 1, "a_uv");
-  gl.bindAttribLocation(prog, 2, "a_nrm");
-  gl.linkProgram(prog);
-  const ok = gl.getShaderParameter(vs, gl.COMPILE_STATUS) && gl.getShaderParameter(fs, gl.COMPILE_STATUS) && gl.getProgramParameter(prog, gl.LINK_STATUS);
-  if (!ok) {
-    const g = document.createElement("p");
-    g.textContent = "着色器没能编译。";
-    g.style.cssText = "position:fixed;left:16px;top:16px;color:#fff;font:14px sans-serif";
-    document.body.appendChild(g);
-  }
-  gl.useProgram(prog);
-  const uRes = gl.getUniformLocation(prog, "u_res");
-  const uTex = gl.getUniformLocation(prog, "u_tex");
-  const uSize = gl.getUniformLocation(prog, "u_size");
-  const uLight = gl.getUniformLocation(prog, "u_light");
-  const uMode = gl.getUniformLocation(prog, "u_mode");
-  const uAlpha = gl.getUniformLocation(prog, "u_alpha");
-  gl.uniform1i(uTex, 0);
-  gl.uniform3f(uLight, 0.28, -0.62, 0.74);
 
-  function makeTexture(phrase) {
-    const c = document.createElement("canvas");
-    c.width = 640; c.height = 360;
-    const g = c.getContext("2d");
-    g.fillStyle = "#f1efe9";
-    g.fillRect(0, 0, c.width, c.height);
-    g.fillStyle = "#1c1c1c";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    const size = phrase.big ? 92 : 48;
-    g.font = "600 " + size + "px ui-sans-serif, system-ui, Segoe UI, sans-serif";
-    const lines = phrase.lines;
-    const gap = size * 1.15;
-    const top = c.height / 2 - gap * (lines.length - 1) / 2;
-    lines.forEach((line, i) => g.fillText(line, c.width / 2, top + i * gap));
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    return tex;
-  }
-  const textures = PHRASES.map(makeTexture);
+  var PAPER_TONES = ['#f3efe4', '#efe9db', '#f6f1e6'];
+  var INK = '#1c1c1c';
+  var TEX_W = 640, TEX_H = 400;
+  var COLS = 22, ROWS = 14;
+  var MAX_CARDS = 12;
+  var instances = new WeakMap();
 
-  const cards = DESIGN.map((d, i) => ({
-    phrase: d.p, dx: d.x, dy: d.y, dw: d.w, dh: d.h,
-    x: 0, y: 0, w: d.w, h: d.h, rot: d.r * Math.PI / 180,
-    vx: 0, vy: 0, amp: 0, dirx: 1, diry: 0, z: i
-  }));
-
-  const vertCount = (COLS + 1) * (ROWS + 1);
-  const pos = new Float32Array(vertCount * 2);
-  const uv = new Float32Array(vertCount * 2);
-  const nrm = new Float32Array(vertCount * 3);
-  for (let j = 0; j <= ROWS; j++) {
-    for (let i = 0; i <= COLS; i++) {
-      const k = j * (COLS + 1) + i;
-      uv[k * 2] = i / COLS;
-      uv[k * 2 + 1] = 1 - j / ROWS;
-    }
-  }
-  const indices = [];
-  for (let j = 0; j < ROWS; j++) {
-    for (let i = 0; i < COLS; i++) {
-      const a = j * (COLS + 1) + i;
-      indices.push(a, a + 1, a + COLS + 1, a + 1, a + COLS + 2, a + COLS + 1);
-    }
-  }
-  const indexBuf = gl.createBuffer();
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuf);
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
-
-  const posBuf = gl.createBuffer();
-  const uvBuf = gl.createBuffer();
-  const nrmBuf = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
-  gl.bufferData(gl.ARRAY_BUFFER, uv, gl.STATIC_DRAW);
-
-  function resize() {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = Math.max(1, canvas.clientWidth);
-    const h = Math.max(1, canvas.clientHeight);
-    const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
-    if (canvas.width !== bw || canvas.height !== bh) {
-      canvas.width = bw; canvas.height = bh;
-    }
-    gl.viewport(0, 0, canvas.width, canvas.height);
-  }
-  function layout() {
-    const w = canvas.clientWidth, h = canvas.clientHeight;
-    const s = Math.min(w / STAGE_W, h / STAGE_H);
-    const ox = (w - STAGE_W * s) / 2, oy = (h - STAGE_H * s) / 2;
-    for (const c of cards) {
-      c.x = ox + c.dx * s;
-      c.y = oy + c.dy * s;
-      c.w = c.dw * s;
-      c.h = c.dh * s;
-      c.vx = 0; c.vy = 0; c.amp = 0;
-    }
+  function cleanText(value, maxLen) {
+    if (typeof value !== 'string') return '';
+    var s = value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (s.length > maxLen) s = s.slice(0, maxLen);
     return s;
   }
 
-  let laid = false;
-  let scale = 1;
-  function ensure() {
-    resize();
-    if (!laid && canvas.clientWidth > 2) {
-      scale = layout();
-      laid = true;
-    }
+  function isColor(value) {
+    if (typeof value !== 'string') return false;
+    var s = value.trim();
+    if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(s)) return true;
+    var m = s.match(/^rgba?\(\s*([0-9]{1,3})\s*,\s*([0-9]{1,3})\s*,\s*([0-9]{1,3})(?:\s*,\s*(?:0|1|0?\.[0-9]+))?\s*\)$/);
+    if (!m) return false;
+    return Number(m[1]) <= 255 && Number(m[2]) <= 255 && Number(m[3]) <= 255;
   }
 
-  function fillCard(card) {
-    const cos = Math.cos(card.rot), sin = Math.sin(card.rot);
-    const sp = Math.hypot(card.vx, card.vy);
-    if (sp > 40) {
-      const tx = card.vx / sp, ty = card.vy / sp;
-      card.dirx += (tx - card.dirx) * 0.35;
-      card.diry += (ty - card.diry) * 0.35;
-      const dl = Math.hypot(card.dirx, card.diry) || 1;
-      card.dirx /= dl; card.diry /= dl;
+  function parseColor(value, fallback) {
+    var s = isColor(value) ? value.trim() : fallback;
+    if (s.charAt(0) === '#') {
+      var h = s.slice(1);
+      if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+      if (h.length === 8) h = h.slice(0, 6);
+      return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
     }
-    const lvx = card.dirx * cos + card.diry * sin;
-    const lvy = -card.dirx * sin + card.diry * cos;
-    const half = Math.max(12, card.w * 0.5 * Math.abs(lvx) + card.h * 0.5 * Math.abs(lvy));
-    const focus = 820;
-    let n = 0;
-    for (let j = 0; j <= ROWS; j++) {
-      for (let i = 0; i <= COLS; i++) {
-        const lx = (i / COLS - 0.5) * card.w;
-        const ly = (j / ROWS - 0.5) * card.h;
-        const along = lx * lvx + ly * lvy;
-        const u = along / half;
-        const z = card.amp * (1 - u * u);
-        const dz = card.amp * (-2 * u) / half;
-        const dzlx = dz * lvx, dzly = dz * lvy;
-        const pk = focus / (focus - z);
-        const wx = card.x + (lx * cos - ly * sin) * pk;
-        const wy = card.y + (lx * sin + ly * cos) * pk;
-        pos[n * 2] = wx;
-        pos[n * 2 + 1] = wy;
-        nrm[n * 3] = sin * dzly - cos * dzlx;
-        nrm[n * 3 + 1] = -(cos * dzly + sin * dzlx);
-        nrm[n * 3 + 2] = 1;
-        n++;
+    var m = s.match(/^rgba?\(\s*([0-9]{1,3})\s*,\s*([0-9]{1,3})\s*,\s*([0-9]{1,3})/);
+    if (!m) return parseColor(fallback, '#161616');
+    return [Number(m[1]), Number(m[2]), Number(m[3])];
+  }
+
+  function sanitizeCards(input) {
+    var source = (Array.isArray(input) && input.length > 0) ? input.slice(0, MAX_CARDS) : DEFAULTS.cards;
+    var out = [];
+    for (var i = 0; i < source.length; i++) {
+      var d = DEFAULTS.cards[i % DEFAULTS.cards.length];
+      var raw = (source[i] && typeof source[i] === 'object') ? source[i] : {};
+      var name = cleanText(raw.name, 24);
+      var role = cleanText(raw.role, 24);
+      var tag = cleanText(raw.tag, 24);
+      if (!name || !role || !tag) {
+        out.push({ name: d.name, role: d.role, tag: d.tag, accent: d.accent, mark: d.mark });
+        continue;
+      }
+      out.push({
+        name: name,
+        role: role,
+        tag: tag,
+        accent: isColor(raw.accent) ? raw.accent.trim() : d.accent,
+        mark: cleanText(raw.mark, 24) || d.mark
+      });
+    }
+    return out;
+  }
+
+  function sanitizeConfig(raw) {
+    raw = (raw && typeof raw === 'object') ? raw : {};
+    var hint;
+    if (raw.hint === '') hint = '';
+    else {
+      hint = cleanText(raw.hint, 96);
+      if (!hint) hint = DEFAULTS.hint;
+    }
+    return {
+      background: isColor(raw.background) ? raw.background.trim() : DEFAULTS.background,
+      hint: hint,
+      ariaLabel: cleanText(raw.ariaLabel, 140) || DEFAULTS.ariaLabel,
+      autoDemo: raw.autoDemo === undefined ? DEFAULTS.autoDemo : !!raw.autoDemo,
+      cards: sanitizeCards(raw.cards)
+    };
+  }
+
+  function resolveConfig(opts) {
+    var winCfg = (typeof window !== 'undefined' && window.EFFECT_CONFIG && typeof window.EFFECT_CONFIG === 'object') ? window.EFFECT_CONFIG : null;
+    var o = (opts && typeof opts === 'object') ? opts : null;
+    var raw = {};
+    var k;
+    for (k in DEFAULTS) if (Object.prototype.hasOwnProperty.call(DEFAULTS, k)) raw[k] = DEFAULTS[k];
+    if (winCfg) for (k in winCfg) if (Object.prototype.hasOwnProperty.call(winCfg, k)) raw[k] = winCfg[k];
+    if (o) for (k in o) if (Object.prototype.hasOwnProperty.call(o, k)) raw[k] = o[k];
+    return sanitizeConfig(raw);
+  }
+
+  function cloneConfig(c) {
+    return {
+      background: c.background,
+      hint: c.hint,
+      ariaLabel: c.ariaLabel,
+      autoDemo: c.autoDemo,
+      cards: c.cards.map(function (x) {
+        return { name: x.name, role: x.role, tag: x.tag, accent: x.accent, mark: x.mark };
+      })
+    };
+  }
+
+  function roundRectPath(g, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    g.beginPath();
+    g.moveTo(x + r, y);
+    g.lineTo(x + w - r, y);
+    g.quadraticCurveTo(x + w, y, x + w, y + r);
+    g.lineTo(x + w, y + h - r);
+    g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    g.lineTo(x + r, y + h);
+    g.quadraticCurveTo(x, y + h, x, y + h - r);
+    g.lineTo(x, y + r);
+    g.quadraticCurveTo(x, y, x + r, y);
+    g.closePath();
+  }
+
+  function fitFont(g, text, weight, maxSize, minSize, maxWidth, family) {
+    var size = maxSize;
+    while (size > minSize) {
+      g.font = weight + ' ' + size + 'px ' + family;
+      if (g.measureText(text).width <= maxWidth) break;
+      size -= 2;
+    }
+    g.font = weight + ' ' + size + 'px ' + family;
+    return size;
+  }
+
+  function makeCardCanvas(card, index) {
+    var c = document.createElement('canvas');
+    c.width = TEX_W;
+    c.height = TEX_H;
+    var g = c.getContext('2d');
+    var paper = PAPER_TONES[index % PAPER_TONES.length];
+    var accent = isColor(card.accent) ? card.accent : DEFAULTS.cards[index % DEFAULTS.cards.length].accent;
+    var family = '"PingFang SC","Microsoft YaHei","Noto Sans SC",ui-sans-serif,system-ui,sans-serif';
+
+    g.fillStyle = paper;
+    g.fillRect(0, 0, TEX_W, TEX_H);
+
+    // 细点阵纸纹
+    g.fillStyle = 'rgba(28,28,28,0.055)';
+    for (var y = 22; y < TEX_H; y += 26) {
+      for (var x = 22; x < TEX_W; x += 26) {
+        g.beginPath();
+        g.arc(x, y, 1.35, 0, Math.PI * 2);
+        g.fill();
       }
     }
+
+    // 内边框
+    g.strokeStyle = 'rgba(28,28,28,0.16)';
+    g.lineWidth = 3;
+    roundRectPath(g, 16, 16, TEX_W - 32, TEX_H - 32, 28);
+    g.stroke();
+
+    // 左上角标签
+    g.font = '700 25px ' + family;
+    var tagW = Math.min(300, g.measureText(card.tag).width + 38);
+    roundRectPath(g, 42, 40, tagW, 46, 23);
+    g.fillStyle = accent;
+    g.fill();
+    fitFont(g, card.tag, '700', 25, 14, tagW - 28, family);
+    g.fillStyle = '#fbf7ee';
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.fillText(card.tag, 61, 64);
+
+    // 右上角印章
+    var sealX = TEX_W - 42 - 78, sealY = 36, sealS = 78;
+    roundRectPath(g, sealX, sealY, sealS, sealS, 18);
+    g.fillStyle = INK;
+    g.fill();
+    roundRectPath(g, sealX + 8, sealY + 8, sealS - 16, sealS - 16, 12);
+    g.strokeStyle = accent;
+    g.lineWidth = 3;
+    g.stroke();
+    g.fillStyle = paper;
+    fitFont(g, card.mark, '700', 46, 18, sealS - 22, family);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(card.mark, sealX + sealS / 2, sealY + sealS / 2 + 2);
+
+    // 左侧强调竖条
+    g.fillStyle = accent;
+    roundRectPath(g, 42, 132, 9, 150, 4);
+    g.fill();
+
+    // 角色名
+    g.fillStyle = INK;
+    g.textAlign = 'left';
+    g.textBaseline = 'alphabetic';
+    fitFont(g, card.name, '800', 82, 34, 440, family);
+    g.fillText(card.name, 68, 232);
+
+    // 职业 / 定位
+    g.fillStyle = 'rgba(28,28,28,0.7)';
+    fitFont(g, card.role, '600', 33, 18, 430, family);
+    g.fillText(card.role, 70, 288);
+
+    // 底部档案行
+    g.fillStyle = 'rgba(28,28,28,0.44)';
+    g.font = '600 20px ' + family;
+    g.textAlign = 'left';
+    g.fillText('DADA 角色档案', 70, 354);
+    g.textAlign = 'right';
+    g.fillText('NO.' + (index + 1 < 10 ? '0' : '') + (index + 1), TEX_W - 48, 354);
+    g.fillStyle = accent;
+    g.fillRect(70, 332, 46, 5);
+
+    return c;
   }
 
-  function bindMesh(positions, uvData, normals) {
-    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, positions, gl.DYNAMIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
-    if (uvData) gl.bufferData(gl.ARRAY_BUFFER, uvData, gl.DYNAMIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER, nrmBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, normals, gl.DYNAMIC_DRAW);
-    gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 0, 0);
-  }
+  var VERT_SRC = [
+    'attribute vec2 a_pos;',
+    'attribute vec2 a_uv;',
+    'attribute vec3 a_nrm;',
+    'uniform vec2 u_res;',
+    'varying vec2 v_uv;',
+    'varying vec3 v_nrm;',
+    'void main() {',
+    '  vec2 clip = vec2(a_pos.x / u_res.x * 2.0 - 1.0, 1.0 - a_pos.y / u_res.y * 2.0);',
+    '  gl_Position = vec4(clip, 0.0, 1.0);',
+    '  v_uv = a_uv;',
+    '  v_nrm = a_nrm;',
+    '}'
+  ].join('\n');
 
-  const shadowPos = new Float32Array(8);
-  const shadowUv = new Float32Array([0, 1, 1, 1, 0, 0, 1, 0]);
-  const shadowNrm = new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]);
+  var FRAG_SRC = [
+    'precision mediump float;',
+    'varying vec2 v_uv;',
+    'varying vec3 v_nrm;',
+    'uniform sampler2D u_tex;',
+    'uniform vec2 u_size;',
+    'uniform vec3 u_light;',
+    'uniform float u_mode;',
+    'uniform float u_alpha;',
+    'uniform vec2 u_blurDir;',
+    'uniform float u_blurLen;',
+    'void main() {',
+    '  if (u_mode > 0.5) {',
+    '    vec2 q = (v_uv - 0.5) * 2.0;',
+    '    float e = dot(q, q);',
+    '    if (e > 1.0) discard;',
+    '    gl_FragColor = vec4(0.0, 0.0, 0.0, (1.0 - e) * u_alpha);',
+    '    return;',
+    '  }',
+    '  vec2 p = (v_uv - 0.5) * u_size;',
+    '  float rad = min(u_size.x, u_size.y) * 0.16;',
+    '  vec2 box = u_size * 0.5 - rad;',
+    '  vec2 q = abs(p) - box;',
+    '  float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;',
+    '  if (d > 0.4) discard;',
+    '  vec3 n = normalize(v_nrm);',
+    '  float ndl = clamp(dot(n, normalize(u_light)), 0.0, 1.0);',
+    '  vec3 tex;',
+    '  if (u_blurLen > 0.05) {',
+    '    vec2 buv = vec2(u_blurDir.x, -u_blurDir.y) * (u_blurLen / u_size);',
+    '    tex = texture2D(u_tex, v_uv).rgb * 0.32;',
+    '    tex += (texture2D(u_tex, v_uv + buv * 0.5).rgb + texture2D(u_tex, v_uv - buv * 0.5).rgb) * 0.22;',
+    '    tex += (texture2D(u_tex, v_uv + buv).rgb + texture2D(u_tex, v_uv - buv).rgb) * 0.12;',
+    '  } else {',
+    '    tex = texture2D(u_tex, v_uv).rgb;',
+    '  }',
+    '  float rim = smoothstep(-3.0, 0.4, d);',
+    '  vec3 col = tex * (0.64 + 0.5 * ndl);',
+    '  col = min(col, vec3(1.0)) * mix(1.0, 0.82, rim);',
+    '  gl_FragColor = vec4(col, 1.0);',
+    '}'
+  ].join('\n');
 
-  function drawShadow(card) {
-    const padX = card.w * 0.62, padY = card.h * 0.58;
-    const x = card.x + card.w * 0.04, y = card.y + card.h * 0.08;
-    const x0 = x - padX, y0 = y - padY, x1 = x + padX, y1 = y + padY;
-    shadowPos.set([x0, y0, x1, y0, x0, y1, x1, y1]);
-    bindMesh(shadowPos, shadowUv, shadowNrm);
-    gl.uniform1f(uMode, 1);
-    gl.uniform1f(uAlpha, 0.34);
-    gl.uniform2f(uSize, card.w, card.h);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  }
+  function setupGL(canvas) {
+    var gl = null;
+    try {
+      gl = canvas.getContext('webgl', { alpha: false, antialias: true, premultipliedAlpha: false }) ||
+           canvas.getContext('experimental-webgl', { alpha: false, antialias: true, premultipliedAlpha: false });
+    } catch (e) { gl = null; }
+    if (!gl) return null;
 
-  function drawCard(card) {
-    fillCard(card);
-    bindMesh(pos, null, nrm);
+    function compile(type, src) {
+      var sh = gl.createShader(type);
+      if (!sh) return null;
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        gl.deleteShader(sh);
+        return null;
+      }
+      return sh;
+    }
+    var vs = compile(gl.VERTEX_SHADER, VERT_SRC);
+    var fs = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
+    var prog = gl.createProgram();
+    if (!vs || !fs || !prog) {
+      if (vs) gl.deleteShader(vs);
+      if (fs) gl.deleteShader(fs);
+      if (prog) gl.deleteProgram(prog);
+      return null;
+    }
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.bindAttribLocation(prog, 0, 'a_pos');
+    gl.bindAttribLocation(prog, 1, 'a_uv');
+    gl.bindAttribLocation(prog, 2, 'a_nrm');
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      gl.deleteShader(vs); gl.deleteShader(fs); gl.deleteProgram(prog);
+      return null;
+    }
+    gl.useProgram(prog);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.uniform1i(gl.getUniformLocation(prog, 'u_tex'), 0);
+    gl.uniform3f(gl.getUniformLocation(prog, 'u_light'), 0.28, -0.62, 0.74);
+
+    var posBuf = gl.createBuffer();
+    var uvBuf = gl.createBuffer();
+    var nrmBuf = gl.createBuffer();
+    var indexBuf = gl.createBuffer();
+    var shadowUvBuf = gl.createBuffer();
+    var shadowNrmBuf = gl.createBuffer();
+
+    var vertCount = (COLS + 1) * (ROWS + 1);
+    var uv = new Float32Array(vertCount * 2);
+    for (var j = 0; j <= ROWS; j++) {
+      for (var i = 0; i <= COLS; i++) {
+        var k = j * (COLS + 1) + i;
+        uv[k * 2] = i / COLS;
+        uv[k * 2 + 1] = 1 - j / ROWS;
+      }
+    }
+    var indices = [];
+    for (var jj = 0; jj < ROWS; jj++) {
+      for (var ii = 0; ii < COLS; ii++) {
+        var a = jj * (COLS + 1) + ii;
+        indices.push(a, a + 1, a + COLS + 1, a + 1, a + COLS + 2, a + COLS + 1);
+      }
+    }
     gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
     gl.bufferData(gl.ARRAY_BUFFER, uv, gl.STATIC_DRAW);
-    gl.uniform1f(uMode, 0);
-    gl.uniform1f(uAlpha, 1);
-    gl.uniform2f(uSize, card.w, card.h);
-    gl.bindTexture(gl.TEXTURE_2D, textures[card.phrase]);
-    gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuf);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, shadowUvBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 1, 1, 1, 0, 0, 1, 0]), gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, shadowNrmBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]), gl.STATIC_DRAW);
+
+    return {
+      gl: gl,
+      vs: vs,
+      fs: fs,
+      prog: prog,
+      uRes: gl.getUniformLocation(prog, 'u_res'),
+      uTex: gl.getUniformLocation(prog, 'u_tex'),
+      uSize: gl.getUniformLocation(prog, 'u_size'),
+      uMode: gl.getUniformLocation(prog, 'u_mode'),
+      uAlpha: gl.getUniformLocation(prog, 'u_alpha'),
+      uBlurDir: gl.getUniformLocation(prog, 'u_blurDir'),
+      uBlurLen: gl.getUniformLocation(prog, 'u_blurLen'),
+      posBuf: posBuf,
+      uvBuf: uvBuf,
+      nrmBuf: nrmBuf,
+      indexBuf: indexBuf,
+      shadowUvBuf: shadowUvBuf,
+      shadowNrmBuf: shadowNrmBuf,
+      vertCount: vertCount,
+      indexCount: indices.length,
+      pos: new Float32Array(vertCount * 2),
+      nrm: new Float32Array(vertCount * 3),
+      shadowPos: new Float32Array(8),
+      shadowNrm: new Float32Array(12),
+      textures: []
+    };
   }
 
-  function hit(card, x, y) {
-    const cos = Math.cos(card.rot), sin = Math.sin(card.rot);
-    const dx = x - card.x, dy = y - card.y;
-    const lx = dx * cos + dy * sin;
-    const ly = -dx * sin + dy * cos;
-    const rad = Math.min(card.w, card.h) * 0.16;
-    const ax = Math.abs(lx) - card.w / 2 + rad;
-    const ay = Math.abs(ly) - card.h / 2 + rad;
-    const ox = Math.max(ax, 0), oy = Math.max(ay, 0);
-    const d = Math.hypot(ox, oy) + Math.min(Math.max(ax, ay), 0) - rad;
-    return d <= 0;
-  }
-
-  let grab = null;
-  let user = false;
-  let demoAt = reduced ? Infinity : 2.55;
-  let clock = 0;
-  let last = performance.now();
-
-  function pointerPos(e) {
-    const r = canvas.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
-  }
-  canvas.addEventListener("pointerdown", (e) => {
-    ensure();
-    user = true;
-    canvas.setPointerCapture(e.pointerId);
-    const p = pointerPos(e);
-    const order = cards.slice().sort((a, b) => a.z - b.z);
-    let found = null;
-    for (let i = order.length - 1; i >= 0; i--) if (hit(order[i], p.x, p.y)) { found = order[i]; break; }
-    if (!found) { grab = null; return; }
-    const top = Math.max(...cards.map((c) => c.z)) + 1;
-    found.z = top;
-    grab = { card: found, ox: p.x - found.x, oy: p.y - found.y };
-    found.vx = 0; found.vy = 0;
-  });
-  canvas.addEventListener("pointermove", (e) => {
-    if (!grab) return;
-    const p = pointerPos(e);
-    const now = performance.now();
-    const dt = Math.min(0.05, Math.max(0.008, (now - (grab.t || now)) / 1000));
-    const nx = p.x - grab.ox, ny = p.y - grab.oy;
-    grab.card.vx = Math.max(-2400, Math.min(2400, (nx - grab.card.x) / dt));
-    grab.card.vy = Math.max(-2400, Math.min(2400, (ny - grab.card.y) / dt));
-    grab.card.x = nx; grab.card.y = ny;
-    grab.t = now;
-  });
-  function release() { grab = null; }
-  canvas.addEventListener("pointerup", release);
-  canvas.addEventListener("pointercancel", release);
-
-  function step(dt) {
-    clock += dt;
-    if (!user && clock >= demoAt && clock - dt < demoAt) {
-      const c = cards[0];
-      c.z = Math.max(...cards.map((k) => k.z)) + 1;
-      c.vx = 900 * scale;
-      c.vy = 160 * scale;
-    }
-    for (const c of cards) {
-      const held = grab && grab.card === c;
-      if (!held) {
-        c.x += c.vx * dt;
-        c.y += c.vy * dt;
-        const damp = Math.exp(-1.15 * dt);
-        c.vx *= damp; c.vy *= damp;
-        const m = 24;
-        const w = canvas.clientWidth, h = canvas.clientHeight;
-        if (c.x < m) { c.x = m; c.vx = Math.abs(c.vx) * 0.35; }
-        if (c.x > w - m) { c.x = w - m; c.vx = -Math.abs(c.vx) * 0.35; }
-        if (c.y < m) { c.y = m; c.vy = Math.abs(c.vy) * 0.35; }
-        if (c.y > h - m) { c.y = h - m; c.vy = -Math.abs(c.vy) * 0.35; }
-        if (Math.hypot(c.vx, c.vy) < 12) { c.vx = 0; c.vy = 0; }
+  function disposeGL(g) {
+    if (!g) return;
+    var gl = g.gl;
+    try {
+      if (g.textures) {
+        for (var i = 0; i < g.textures.length; i++) {
+          if (g.textures[i]) gl.deleteTexture(g.textures[i]);
+        }
+        g.textures.length = 0;
       }
-      const sp = Math.hypot(c.vx, c.vy);
-      const x = Math.min(1, sp / (760 * Math.max(scale, 0.45)));
-      const target = reduced ? 0 : (x * x * (3 - 2 * x)) * Math.min(c.w, c.h) * 0.72;
-      c.amp += (target - c.amp) * (1 - Math.exp(-10 * dt));
-    }
+      if (g.posBuf) gl.deleteBuffer(g.posBuf);
+      if (g.uvBuf) gl.deleteBuffer(g.uvBuf);
+      if (g.nrmBuf) gl.deleteBuffer(g.nrmBuf);
+      if (g.indexBuf) gl.deleteBuffer(g.indexBuf);
+      if (g.shadowUvBuf) gl.deleteBuffer(g.shadowUvBuf);
+      if (g.shadowNrmBuf) gl.deleteBuffer(g.shadowNrmBuf);
+      if (g.prog) gl.deleteProgram(g.prog);
+      if (g.vs) gl.deleteShader(g.vs);
+      if (g.fs) gl.deleteShader(g.fs);
+      var lose = gl.getExtension('WEBGL_lose_context');
+      if (lose) lose.loseContext();
+    } catch (e) { /* 已丢失的上下文清理失败可忽略 */ }
   }
 
-  function frame(now) {
-    const dt = Math.min(0.034, Math.max(0, (now - last) / 1000));
-    last = now;
-    ensure();
-    if (laid) step(dt);
-    gl.uniform2f(uRes, canvas.clientWidth || 1, canvas.clientHeight || 1);
-    gl.clearColor(0.086, 0.086, 0.086, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    const order = cards.slice().sort((a, b) => a.z - b.z);
-    for (const c of order) drawShadow(c);
-    for (const c of order) drawCard(c);
-    requestAnimationFrame(frame);
+  function mountEffect(elOrSelector, opts) {
+    var host;
+    if (typeof elOrSelector === 'string') {
+      try { host = document.querySelector(elOrSelector); } catch (e) { host = null; }
+      if (!host) throw new TypeError('mountEffect: 找不到容器 ' + elOrSelector);
+    } else {
+      host = elOrSelector;
+    }
+    if (!host || host.nodeType !== 1) throw new TypeError('mountEffect: 需要一个有效的容器元素');
+
+    var previous = instances.get(host);
+    if (previous) previous.destroy();
+
+    var existingRoot = host.classList && host.classList.contains('vfc-root');
+    var root = existingRoot ? host : document.createElement('div');
+    if (!existingRoot) {
+      root.className = 'vfc-root';
+      root.style.position = 'relative';
+      root.style.width = '100%';
+      root.style.height = '100%';
+      root.style.overflow = 'hidden';
+      root.style.touchAction = 'none';
+      root.style.webkitUserSelect = 'none';
+      root.style.userSelect = 'none';
+      root.style.boxSizing = 'border-box';
+      host.appendChild(root);
+    }
+
+    var canvas = document.createElement('canvas');
+    canvas.className = 'vfc-canvas';
+    canvas.style.display = 'block';
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    canvas.style.touchAction = 'none';
+    canvas.style.cursor = 'grab';
+    canvas.style.webkitUserSelect = 'none';
+    canvas.style.userSelect = 'none';
+    root.appendChild(canvas);
+
+    var hintEl = document.createElement('p');
+    hintEl.className = 'vfc-hint';
+    hintEl.style.position = 'absolute';
+    hintEl.style.left = '14px';
+    hintEl.style.right = '14px';
+    hintEl.style.bottom = '12px';
+    hintEl.style.margin = '0';
+    hintEl.style.padding = '0';
+    hintEl.style.pointerEvents = 'none';
+    hintEl.style.color = 'rgba(214,210,200,0.72)';
+    hintEl.style.font = '500 clamp(11px, 1.15vw, 13px)/1.45 "PingFang SC","Microsoft YaHei",ui-sans-serif,system-ui,sans-serif';
+    hintEl.style.textAlign = 'center';
+    hintEl.style.letterSpacing = '0.01em';
+    hintEl.style.whiteSpace = 'normal';
+    hintEl.style.overflowWrap = 'anywhere';
+    root.appendChild(hintEl);
+
+    var glState = setupGL(canvas);
+    if (!glState) {
+      // 无 WebGL 或着色器失败：换一张干净画布走 Canvas2D 降级
+      if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
+      canvas = document.createElement('canvas');
+      canvas.className = 'vfc-canvas';
+      canvas.style.display = 'block';
+      canvas.style.width = '100%';
+      canvas.style.height = '100%';
+      canvas.style.touchAction = 'none';
+      canvas.style.cursor = 'grab';
+      canvas.style.webkitUserSelect = 'none';
+      canvas.style.userSelect = 'none';
+      root.appendChild(canvas);
+    }
+    var ctx2d = glState ? null : canvas.getContext('2d');
+    var mode = glState ? 'webgl' : '2d';
+
+    var motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    var reduced = motionQuery ? !!motionQuery.matches : false;
+    var config = resolveConfig(opts);
+    var destroyed = false;
+    var raf = 0;
+    var viewW = 1, viewH = 1, dpr = 1, playH = 1, scaleFactor = 1, footer = 0;
+    var cards = [];
+    var textures = [];
+    var grab = null;
+    var userInteracted = false;
+    var clock = 0;
+    var demoAt = 2.4;
+    var last = performance.now();
+    var ro = null;
+
+    function setCanvasA11y() {
+      canvas.setAttribute('aria-label', config.ariaLabel);
+      canvas.setAttribute('role', 'img');
+    }
+
+    function applyRootStyles() {
+      root.style.background = config.background;
+      root.style.overflow = 'hidden';
+      root.style.touchAction = 'none';
+    }
+
+    function createGLTexture(cardCanvas) {
+      var gl = glState.gl;
+      var tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cardCanvas);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return tex;
+    }
+
+    function releaseCardVisuals() {
+      if (glState && glState.textures.length) {
+        var gl = glState.gl;
+        for (var i = 0; i < glState.textures.length; i++) {
+          if (glState.textures[i]) gl.deleteTexture(glState.textures[i]);
+        }
+        glState.textures.length = 0;
+      }
+      textures.length = 0;
+      cards.length = 0;
+    }
+
+    function buildCards() {
+      releaseCardVisuals();
+      var n = config.cards.length;
+      for (var i = 0; i < n; i++) {
+        var cc = makeCardCanvas(config.cards[i], i);
+        var tex = glState ? createGLTexture(cc) : null;
+        if (glState) glState.textures.push(tex);
+        cards.push({
+          data: config.cards[i],
+          canvas: cc,
+          tex: tex,
+          x: 0, y: 0, w: 0, h: 0, rot: 0,
+          vx: 0, vy: 0, amp: 0, dirx: 1, diry: 0, z: i
+        });
+        textures.push(tex);
+      }
+    }
+
+    function measureFooter() {
+      if (!config.hint) { footer = 0; return; }
+      var hh = hintEl.offsetHeight || 18;
+      footer = Math.max(38, Math.min(88, hh + 28));
+    }
+
+    function computeTargets(W, H) {
+      var n = cards.length;
+      var targets = [];
+      if (playH <= 0) playH = H;
+      var portrait = W < 640 || (W / Math.max(1, playH)) < 0.95;
+      if (portrait) {
+        var cols = W >= 520 ? 3 : 2;
+        if (n <= 4) cols = n <= 2 ? n : 2;
+        var rows = Math.ceil(n / cols);
+        var padX = Math.max(10, W * 0.035);
+        var gap = Math.max(8, W * 0.028);
+        var innerW = Math.max(40, W - padX * 2);
+        var cellW = (innerW - gap * (cols - 1)) / cols;
+        var padY = Math.max(8, playH * 0.02);
+        var innerH = Math.max(40, playH - padY * 2);
+        var cellH = (innerH - gap * (rows - 1)) / rows;
+        var cardH = Math.min(cellH, cellW / 1.6);
+        var cardW = cardH * 1.6;
+        if (cardW > cellW) { cardW = cellW; cardH = cardW / 1.6; }
+        scaleFactor = Math.max(0.35, cardW / 232);
+        for (var i = 0; i < n; i++) {
+          var row = Math.floor(i / cols);
+          var col = i % cols;
+          var rowCount = Math.min(cols, n - row * cols);
+          var rowWidth = rowCount * cardW + (rowCount - 1) * gap;
+          var startX = (W - rowWidth) / 2;
+          var cx = startX + col * (cardW + gap) + cardW / 2;
+          var cy = padY + row * (cellH + gap) + cellH / 2;
+          var rot = ((i * 37) % 5 - 2) * 0.9 * Math.PI / 180;
+          targets.push({ x: cx, y: cy, w: cardW, h: cardH, rot: rot });
+        }
+      } else if (n <= 9) {
+        var SPOTS = [
+          { x: 220, y: 128, r: -5 }, { x: 550, y: 112, r: 3 }, { x: 882, y: 132, r: 5 },
+          { x: 132, y: 352, r: 4 }, { x: 412, y: 344, r: -3 }, { x: 700, y: 348, r: 2 }, { x: 970, y: 356, r: -5 },
+          { x: 300, y: 582, r: 3 }, { x: 622, y: 578, r: -4 }
+        ];
+        scaleFactor = Math.min(W / 1100, playH / 760);
+        var bw = 232 * scaleFactor, bh = 145 * scaleFactor;
+        var ox = (W - 1100 * scaleFactor) / 2;
+        var oy = (playH - 760 * scaleFactor) / 2;
+        for (var s = 0; s < n; s++) {
+          var sp = SPOTS[s];
+          targets.push({
+            x: ox + sp.x * scaleFactor,
+            y: oy + sp.y * scaleFactor,
+            w: bw,
+            h: bh,
+            rot: sp.r * Math.PI / 180
+          });
+        }
+      } else {
+        var gcols = 4;
+        var grows = Math.ceil(n / gcols);
+        var gpadX = W * 0.05, gpadY = playH * 0.04;
+        var ggap = Math.max(10, W * 0.015);
+        var gw = (W - gpadX * 2 - ggap * (gcols - 1)) / gcols;
+        var gh = (playH - gpadY * 2 - ggap * (grows - 1)) / grows;
+        var gch = Math.min(gh, gw / 1.6), gcw = gch * 1.6;
+        if (gcw > gw) { gcw = gw; gch = gcw / 1.6; }
+        scaleFactor = Math.max(0.4, gcw / 232);
+        for (var q = 0; q < n; q++) {
+          var gr = Math.floor(q / gcols), gc = q % gcols;
+          var grc = Math.min(gcols, n - gr * gcols);
+          var grw = grc * gcw + (grc - 1) * ggap;
+          targets.push({
+            x: (W - grw) / 2 + gc * (gcw + ggap) + gcw / 2,
+            y: gpadY + gr * (gch + ggap) + gch / 2,
+            w: gcw, h: gch, rot: 0
+          });
+        }
+      }
+      return targets;
+    }
+
+    function cardExtents(card) {
+      var c = Math.abs(Math.cos(card.rot)), s = Math.abs(Math.sin(card.rot));
+      return {
+        ex: c * card.w / 2 + s * card.h / 2,
+        ey: s * card.w / 2 + c * card.h / 2
+      };
+    }
+
+    function clampCard(card, bounce, allowBounce) {
+      var e = cardExtents(card);
+      var minX = e.ex, maxX = viewW - e.ex;
+      var minY = e.ey, maxY = playH - e.ey;
+      var rest = reduced ? 0 : 0.34;
+      if (minX > maxX) { card.x = viewW / 2; card.vx = 0; }
+      else {
+        if (card.x < minX) {
+          card.x = minX;
+          if (reduced) card.vx = 0;
+          else if (allowBounce && card.vx < 0) card.vx = -card.vx * rest;
+        } else if (card.x > maxX) {
+          card.x = maxX;
+          if (reduced) card.vx = 0;
+          else if (allowBounce && card.vx > 0) card.vx = -card.vx * rest;
+        }
+      }
+      if (minY > maxY) { card.y = playH / 2; card.vy = 0; }
+      else {
+        if (card.y < minY) {
+          card.y = minY;
+          if (reduced) card.vy = 0;
+          else if (allowBounce && card.vy < 0) card.vy = -card.vy * rest;
+        } else if (card.y > maxY) {
+          card.y = maxY;
+          if (reduced) card.vy = 0;
+          else if (allowBounce && card.vy > 0) card.vy = -card.vy * rest;
+        }
+      }
+    }
+
+    function layoutCards(preserve) {
+      if (!cards.length) return;
+      measureFooter();
+      playH = Math.max(1, viewH - footer);
+      var oldW = viewW, oldH = Math.max(1, viewH - footer);
+      var targets = computeTargets(viewW, viewH);
+      for (var i = 0; i < cards.length; i++) {
+        var c = cards[i];
+        var t = targets[i];
+        if (!t) continue;
+        var oldX = c.x, oldY = c.y, oldWv = c.w;
+        c.w = t.w;
+        c.h = t.h;
+        c.rot = t.rot;
+        if (preserve && oldWv > 0 && !reduced) {
+          c.x = (oldX / oldW) * viewW;
+          c.y = (oldY / oldH) * playH;
+          clampCard(c, false, false);
+        } else {
+          c.x = t.x;
+          c.y = t.y;
+          c.vx = 0;
+          c.vy = 0;
+          c.amp = 0;
+          c.dirx = 1;
+          c.diry = 0;
+          clampCard(c, false, false);
+        }
+      }
+    }
+
+    function syncSize() {
+      if (destroyed) return;
+      var W = Math.max(1, root.clientWidth || 0);
+      var H = Math.max(1, root.clientHeight || 0);
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      var bw = Math.max(1, Math.round(W * dpr));
+      var bh = Math.max(1, Math.round(H * dpr));
+      if (canvas.width !== bw || canvas.height !== bh) {
+        canvas.width = bw;
+        canvas.height = bh;
+      }
+      viewW = W;
+      viewH = H;
+      if (glState) glState.gl.viewport(0, 0, canvas.width, canvas.height);
+      layoutCards(userInteracted);
+    }
+
+    function hitTest(card, x, y) {
+      var cos = Math.cos(card.rot), sin = Math.sin(card.rot);
+      var dx = x - card.x, dy = y - card.y;
+      var lx = dx * cos + dy * sin;
+      var ly = -dx * sin + dy * cos;
+      var rad = Math.min(card.w, card.h) * 0.16;
+      var ax = Math.abs(lx) - card.w / 2 + rad;
+      var ay = Math.abs(ly) - card.h / 2 + rad;
+      var ox = Math.max(ax, 0), oy = Math.max(ay, 0);
+      var d = Math.hypot(ox, oy) + Math.min(Math.max(ax, ay), 0) - rad;
+      return d <= 0;
+    }
+
+    function eventPos(e) {
+      var r = canvas.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    }
+
+    function pointerVelocity(g) {
+      var s = g.samples;
+      if (!s || s.length < 2) { g.card.vx = 0; g.card.vy = 0; return; }
+      var now = performance.now();
+      while (s.length > 2 && (now - s[0].t) > 110) s.shift();
+      var first = s[0], lastS = s[s.length - 1];
+      if (now - lastS.t > 120 || lastS.t <= first.t) {
+        g.card.vx = 0;
+        g.card.vy = 0;
+        return;
+      }
+      var dt = Math.max(0.008, (lastS.t - first.t) / 1000);
+      var vx = (lastS.x - first.x) / dt;
+      var vy = (lastS.y - first.y) / dt;
+      var sp = Math.hypot(vx, vy);
+      var MAXV = 2400;
+      if (sp > MAXV) { vx *= MAXV / sp; vy *= MAXV / sp; }
+      g.card.vx = vx;
+      g.card.vy = vy;
+    }
+
+    function onPointerDown(e) {
+      if (destroyed || grab) return;
+      if (e.isPrimary === false) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      var p = eventPos(e);
+      var order = cards.slice().sort(function (a, b) { return b.z - a.z; });
+      var found = null;
+      for (var i = 0; i < order.length; i++) {
+        if (hitTest(order[i], p.x, p.y)) { found = order[i]; break; }
+      }
+      if (!found) return;
+      var maxZ = 0;
+      for (var k = 0; k < cards.length; k++) if (cards[k].z > maxZ) maxZ = cards[k].z;
+      found.z = maxZ + 1;
+      found.vx = 0;
+      found.vy = 0;
+      var now = performance.now();
+      grab = {
+        card: found,
+        pointerId: e.pointerId,
+        ox: p.x - found.x,
+        oy: p.y - found.y,
+        samples: [{ t: now, x: p.x, y: p.y }]
+      };
+      userInteracted = true;
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+      if (e.cancelable) e.preventDefault();
+    }
+
+    function onPointerMove(e) {
+      if (!grab || e.pointerId !== grab.pointerId) return;
+      var p = eventPos(e);
+      var now = performance.now();
+      var c = grab.card;
+      c.x = p.x - grab.ox;
+      c.y = p.y - grab.oy;
+      clampCard(c, false, false);
+      grab.samples.push({ t: now, x: p.x, y: p.y });
+      if (grab.samples.length > 16) grab.samples.shift();
+      pointerVelocity(grab);
+      if (e.cancelable) e.preventDefault();
+    }
+
+    function endGrab(e, cancelled) {
+      if (!grab) return;
+      if (e && e.pointerId !== undefined && e.pointerId !== grab.pointerId) return;
+      var g = grab;
+      if (cancelled || reduced) {
+        g.card.vx = 0;
+        g.card.vy = 0;
+      } else {
+        pointerVelocity(g);
+      }
+      try {
+        if (canvas.hasPointerCapture && canvas.hasPointerCapture(g.pointerId)) {
+          canvas.releasePointerCapture(g.pointerId);
+        }
+      } catch (err) { /* 忽略 */ }
+      grab = null;
+    }
+
+    function onPointerUp(e) { endGrab(e, false); }
+    function onPointerCancel(e) { endGrab(e, true); }
+    function onLostCapture(e) { endGrab(e, true); }
+    function onMotionChange() {
+      if (motionQuery) reduced = !!motionQuery.matches;
+      if (reduced) {
+        for (var i = 0; i < cards.length; i++) {
+          cards[i].vx = 0; cards[i].vy = 0; cards[i].amp = 0;
+        }
+        if (grab) { grab.card.vx = 0; grab.card.vy = 0; }
+      }
+    }
+    function onResize() { syncSize(); }
+
+    canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerup', onPointerUp);
+    canvas.addEventListener('pointercancel', onPointerCancel);
+    canvas.addEventListener('lostpointercapture', onLostCapture);
+    if (motionQuery) {
+      if (typeof motionQuery.addEventListener === 'function') motionQuery.addEventListener('change', onMotionChange);
+      else if (typeof motionQuery.addListener === 'function') motionQuery.addListener(onMotionChange);
+    }
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(onResize);
+      ro.observe(root);
+    }
+    window.addEventListener('resize', onResize);
+
+    function step(dt) {
+      clock += dt;
+      if (config.autoDemo && !reduced && !userInteracted && clock >= demoAt && clock - dt < demoAt && cards.length) {
+        var c0 = cards[0];
+        var maxZ = 0;
+        for (var m = 0; m < cards.length; m++) if (cards[m].z > maxZ) maxZ = cards[m].z;
+        c0.z = maxZ + 1;
+        c0.vx = 640 * Math.max(scaleFactor, 0.55);
+        c0.vy = 110 * Math.max(scaleFactor, 0.55);
+      }
+      var dampRate = reduced ? 18 : 1.05;
+      var damp = Math.exp(-dampRate * dt);
+      for (var i = 0; i < cards.length; i++) {
+        var c = cards[i];
+        var held = grab && grab.card === c;
+        if (held) {
+          clampCard(c, false, false);
+        } else {
+          c.x += c.vx * dt;
+          c.y += c.vy * dt;
+          c.vx *= damp;
+          c.vy *= damp;
+          clampCard(c, true, true);
+          if (Math.hypot(c.vx, c.vy) < (reduced ? 5 : 7)) { c.vx = 0; c.vy = 0; }
+        }
+        var sp = Math.hypot(c.vx, c.vy);
+        if (sp > 24) {
+          var tx = c.vx / sp, ty = c.vy / sp;
+          var blend = reduced ? 1 : 1 - Math.exp(-12 * dt);
+          c.dirx += (tx - c.dirx) * blend;
+          c.diry += (ty - c.diry) * blend;
+          var dl = Math.hypot(c.dirx, c.diry) || 1;
+          c.dirx /= dl;
+          c.diry /= dl;
+        }
+        var targetAmp = 0;
+        if (!reduced) {
+          var nx = Math.min(1, sp / (820 * Math.max(scaleFactor, 0.55)));
+          var smooth = nx * nx * (3 - 2 * nx);
+          targetAmp = smooth * Math.min(c.w, c.h) * 0.62;
+        }
+        if (reduced) c.amp = 0;
+        else c.amp += (targetAmp - c.amp) * (1 - Math.exp(-9 * dt));
+      }
+    }
+
+    function bindMesh(positions, normals, uvBuffer, dynamicPos, dynamicNrm) {
+      var gl = glState.gl;
+      gl.bindBuffer(gl.ARRAY_BUFFER, glState.posBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, positions, dynamicPos ? gl.DYNAMIC_DRAW : gl.STREAM_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, uvBuffer);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glState.nrmBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, normals, dynamicNrm ? gl.DYNAMIC_DRAW : gl.STREAM_DRAW);
+      gl.enableVertexAttribArray(2);
+      gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 0, 0);
+    }
+
+    function fillCardGeometry(card) {
+      var cos = Math.cos(card.rot), sin = Math.sin(card.rot);
+      var lvx = card.dirx * cos + card.diry * sin;
+      var lvy = -card.dirx * sin + card.diry * cos;
+      var ll = Math.hypot(lvx, lvy) || 1;
+      lvx /= ll; lvy /= ll;
+      var half = Math.max(10, card.w * 0.5 * Math.abs(lvx) + card.h * 0.5 * Math.abs(lvy));
+      var focus = Math.max(320, Math.max(card.w, card.h) * 3.4);
+      var amp = card.amp;
+      var pos = glState.pos;
+      var nrm = glState.nrm;
+      var n = 0;
+      var invHalf = 1 / half;
+      for (var j = 0; j <= ROWS; j++) {
+        var ly = (j / ROWS - 0.5) * card.h;
+        for (var i = 0; i <= COLS; i++) {
+          var lx = (i / COLS - 0.5) * card.w;
+          var along = lx * lvx + ly * lvy;
+          var u = along * invHalf;
+          if (u > 1) u = 1; else if (u < -1) u = -1;
+          var ang = Math.PI * u;
+          var z = amp * (0.5 + 0.5 * Math.cos(ang));
+          var dz = amp * (-0.5 * Math.PI * Math.sin(ang)) * invHalf;
+          var dzdx = dz * lvx;
+          var dzdy = dz * lvy;
+          var pk = focus / (focus - z);
+          var rx = (lx * cos - ly * sin) * pk;
+          var ry = (lx * sin + ly * cos) * pk;
+          pos[n * 2] = card.x + rx;
+          pos[n * 2 + 1] = card.y + ry;
+          var nxL = -dzdx, nyL = -dzdy;
+          nrm[n * 3] = nxL * cos - nyL * sin;
+          nrm[n * 3 + 1] = nxL * sin + nyL * cos;
+          nrm[n * 3 + 2] = 1;
+          n++;
+        }
+      }
+    }
+
+    function renderGL() {
+      var g = glState;
+      var gl = g.gl;
+      var bg = parseColor(config.background, DEFAULTS.background);
+      gl.uniform2f(g.uRes, viewW || 1, viewH || 1);
+      gl.clearColor(bg[0] / 255, bg[1] / 255, bg[2] / 255, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      var order = cards.slice().sort(function (a, b) { return a.z - b.z; });
+      var i;
+      // 阴影
+      gl.uniform1f(g.uMode, 1);
+      gl.uniform1f(g.uAlpha, 0.34);
+      gl.uniform1f(g.uBlurLen, 0);
+      for (i = 0; i < order.length; i++) {
+        var c = order[i];
+        var padX = c.w * 0.62, padY = c.h * 0.58;
+        var sx = c.x + c.w * 0.04, sy = c.y + c.h * 0.08;
+        g.shadowPos.set([sx - padX, sy - padY, sx + padX, sy - padY, sx - padX, sy + padY, sx + padX, sy + padY]);
+        bindMesh(g.shadowPos, g.shadowNrm, g.shadowUvBuf, false, false);
+        gl.uniform2f(g.uSize, c.w, c.h);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+      // 卡片
+      gl.uniform1f(g.uMode, 0);
+      gl.uniform1f(g.uAlpha, 1);
+      gl.activeTexture(gl.TEXTURE0);
+      for (i = 0; i < order.length; i++) {
+        var card = order[i];
+        fillCardGeometry(card);
+        bindMesh(g.pos, g.nrm, g.uvBuf, true, true);
+        gl.uniform2f(g.uSize, card.w, card.h);
+        var sp = Math.hypot(card.vx, card.vy);
+        var nx = Math.min(1, sp / (820 * Math.max(scaleFactor, 0.55)));
+        var blur = reduced ? 0 : nx * nx * (3 - 2 * nx) * 6.5;
+        gl.uniform2f(g.uBlurDir, card.dirx, card.diry);
+        gl.uniform1f(g.uBlurLen, blur);
+        gl.bindTexture(gl.TEXTURE_2D, card.tex);
+        gl.drawElements(gl.TRIANGLES, g.indexCount, gl.UNSIGNED_SHORT, 0);
+      }
+    }
+
+    function render2D() {
+      var g = ctx2d;
+      if (!g) return;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.fillStyle = config.background;
+      g.fillRect(0, 0, viewW, viewH);
+      var order = cards.slice().sort(function (a, b) { return a.z - b.z; });
+      for (var i = 0; i < order.length; i++) {
+        var c = order[i];
+        g.save();
+        g.translate(c.x, c.y);
+        g.rotate(c.rot);
+        // 低位偏移暗影（无阴影模糊滤镜）
+        g.fillStyle = 'rgba(0,0,0,0.28)';
+        roundRectPath(g, -c.w / 2 + c.w * 0.03, -c.h / 2 + c.h * 0.06, c.w, c.h, Math.min(c.w, c.h) * 0.16);
+        g.fill();
+        roundRectPath(g, -c.w / 2, -c.h / 2, c.w, c.h, Math.min(c.w, c.h) * 0.16);
+        g.save();
+        g.clip();
+        g.drawImage(c.canvas, -c.w / 2, -c.h / 2, c.w, c.h);
+        g.restore();
+        g.restore();
+      }
+    }
+
+    function frame(now) {
+      if (destroyed) return;
+      var dt = (now - last) / 1000;
+      last = now;
+      if (!(dt > 0)) dt = 0.016;
+      if (dt > 0.034) dt = 0.034;
+      var W = Math.max(1, root.clientWidth || 0);
+      var H = Math.max(1, root.clientHeight || 0);
+      if (W !== viewW || H !== viewH) syncSize();
+      step(dt);
+      if (mode === 'webgl') renderGL();
+      else render2D();
+      raf = requestAnimationFrame(frame);
+    }
+
+    function applyConfig(newCfg) {
+      config = newCfg;
+      applyRootStyles();
+      canvas.setAttribute('aria-label', config.ariaLabel);
+      if (config.hint) {
+        hintEl.textContent = config.hint;
+        hintEl.style.display = 'block';
+      } else {
+        hintEl.textContent = '';
+        hintEl.style.display = 'none';
+      }
+      userInteracted = false;
+      buildCards();
+      clock = 0;
+      measureFooter();
+      syncSize();
+      if (mode === '2d') render2D();
+    }
+
+    setCanvasA11y();
+    applyRootStyles();
+    if (config.hint) {
+      hintEl.textContent = config.hint;
+      hintEl.style.display = 'block';
+    } else {
+      hintEl.textContent = '';
+      hintEl.style.display = 'none';
+    }
+    measureFooter();
+    buildCards();
+    syncSize();
+
+    var handle = {
+      destroy: function () {
+        if (destroyed) return;
+        destroyed = true;
+        grab = null;
+        if (raf) { cancelAnimationFrame(raf); raf = 0; }
+        if (ro) { try { ro.disconnect(); } catch (e) { /* 忽略 */ } ro = null; }
+        window.removeEventListener('resize', onResize);
+        canvas.removeEventListener('pointerdown', onPointerDown);
+        canvas.removeEventListener('pointermove', onPointerMove);
+        canvas.removeEventListener('pointerup', onPointerUp);
+        canvas.removeEventListener('pointercancel', onPointerCancel);
+        canvas.removeEventListener('lostpointercapture', onLostCapture);
+        if (motionQuery) {
+          if (typeof motionQuery.removeEventListener === 'function') motionQuery.removeEventListener('change', onMotionChange);
+          else if (typeof motionQuery.removeListener === 'function') motionQuery.removeListener(onMotionChange);
+        }
+        if (glState) {
+          disposeGL(glState);
+          glState = null;
+        }
+        releaseCardVisuals();
+        if (hintEl.parentNode) hintEl.parentNode.removeChild(hintEl);
+        if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
+        if (existingRoot) {
+          root.style.background = '';
+          root.style.overflow = '';
+          root.style.touchAction = '';
+        } else if (root.parentNode) {
+          root.parentNode.removeChild(root);
+        }
+        if (instances.get(host) === handle) instances.delete(host);
+      },
+      update: function (nextConfig) {
+        if (destroyed) return;
+        var patch = (nextConfig && typeof nextConfig === 'object') ? nextConfig : {};
+        var merged = {};
+        var k;
+        var current = cloneConfig(config);
+        for (k in current) if (Object.prototype.hasOwnProperty.call(current, k)) merged[k] = current[k];
+        for (k in patch) if (Object.prototype.hasOwnProperty.call(patch, k)) merged[k] = patch[k];
+        applyConfig(sanitizeConfig(merged));
+      },
+      getConfig: function () {
+        return cloneConfig(config);
+      },
+      getState: function () {
+        return {
+          mode: mode,
+          reduced: reduced,
+          running: !destroyed,
+          view: { width: viewW, height: viewH, playHeight: playH, footer: footer, scale: scaleFactor, dpr: dpr },
+          cards: cards.map(function (c) {
+            return { x: c.x, y: c.y, w: c.w, h: c.h, rot: c.rot, vx: c.vx, vy: c.vy, amp: c.amp };
+          })
+        };
+      }
+    };
+
+    instances.set(host, handle);
+    last = performance.now();
+    raf = requestAnimationFrame(frame);
+    return handle;
   }
-  window.addEventListener("resize", () => { if (!user) { laid = false; } else resize(); });
-  requestAnimationFrame(frame);
-}
+
+  window.mountEffect = mountEffect;
+
+  var standaloneHost = document.getElementById('vfc-standalone');
+  if (standaloneHost) {
+    // 等首帧合成后再创建 WebGL 上下文，避免个别无头/软件 GL 在首次绘制前丢上下文
+    var startStandalone = function () {
+      if (document.getElementById('vfc-standalone')) mountEffect(standaloneHost);
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(function () { requestAnimationFrame(startStandalone); });
+    } else {
+      setTimeout(startStandalone, 120);
+    }
+  }
+})();
 </script>
 </body>
 </html>
