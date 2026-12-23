@@ -13,7 +13,7 @@
 - 状态：video_recreated
 - 原文：https://x.com/kaolti/status/2119597119925313929
 - 素材 ID：2119597119925313929
-- 版本：1.2.0
+- 版本：2.0.0
 
 ## 复刻说明
 
@@ -28,9 +28,10 @@
 - **中央固定数字缺口**：灯珠与基座分左右两段，左段先填满、右段从面板右缘重新起涨；内凹深色面板（上紫红渐变到深黑，两侧红色侵入）；数字为 Canvas 描边路径自绘的宽体几何科技风字形（0/8 方圆角矩形环、% 两个方圆角圈+斜杠），三层描边叠出霓虹辉光，不加载任何字体文件。
 - **前缘渐隐带宽恒定约 20px**（静止与快扫实测一致：f000 全亮边界 x401/灯珠前缘 x403 后 20px 内渐暗；扫掠中 edge−bright 差恒为 11–20px）。单调渐暗、不是硬切，也没有独立的领头高亮灯珠；回退时残光带出现在前缘前方并随退缩衰减。注：实测原帖扫掠时灯珠前缘领先高光带前缘 34–42px，那是两层 reveal 缓动速度差，不是渐隐带变宽——复刻用高光带独立慢速缓动复现。
 - **拖拽跟随交互**：鼠标/触屏 pointer 在灯带上按下拖动，填充边缘以约 2 帧延迟的指数缓动追踪目标，快扫约 0.3 秒冲过、回落自然减速、无过冲；数字始终跟随实际填充值。键盘方向键步进一格、Home/End 到两端（role=slider + aria-valuenow，可聚焦）。
-- `window.EFFECT_CONFIG` / `mountEffect(container, config)` 可配：value、autoPlay（默认关）、autoPlaySeconds、ledRows、ledPitchX、ledDiameter、coolColor、warmColor、baseColor、glowColor、glowRadius、falloff（前缘渐隐带宽，默认 20）、labelText、interactive、ariaLabel。
-- `mountEffect` 返回 `{ destroy(), update(nextConfig) }`；destroy 取消 rAF、解绑全部监听（AbortController）、断开 ResizeObserver/IntersectionObserver、移除自建 DOM，同页多实例互不干扰。
-- 系统开启减少动态效果时数值瞬移到目标、不自动播放；不监听 wheel、不劫持滚动，根节点 `touch-action: pan-y`。
-- 性能：灯带静态纹理（舱体/刻度/高光带/灯珠矩阵/光晕）全部预烘焙进离屏画布，逐帧只做 clip + drawImage 切片与数字描边；无循环内 `ctx.filter`/`shadowBlur`。实测 `update()` 连续重绘平均约 0.1ms/帧。
+- **DADA 熊猫家园官网语境（2.0.0）**：独立演示页与嵌入组件统一展示「DADA 熊猫家园 · 预约达成进度 / 森林能量充能中 · 新伙伴即将登场」文案与操作提示；所有文案、色彩、灯珠数量、进度与动效参数收口到 `CONFIG`（同时暴露 `window.DEFAULT_CONFIG`），支持 `window.EFFECT_CONFIG` / `mountEffect(container, config)` 覆盖；配置合并按白名单校验，颜色/数值/长度全部清洗，文本仅用 `textContent` 写入，无 `innerHTML`，杜绝 XSS。
+- **宿主契约与隔离（2.0.0）**：仅带 `data-lpb-standalone` 的独立演示页自动挂载；嵌入页必须显式调用 `mountEffect(container, config)`，返回 `{ destroy(), update(nextConfig), getConfig() }`。同容器重复调用先彻底销毁旧实例；destroy 取消 rAF、AbortController 解绑 pointer/keyboard/matchMedia/visibility 监听、断开 ResizeObserver/IntersectionObserver、移除自建 DOM，不搬运宿主原有子节点、不修改宿主 `body`/`html` 样式。组件样式全部内联在组件根 `<style>` 中，所有 CSS 选择器（含 `@media`）严格以 `.lpb-root` 开头。
+- **交互与适配（2.0.0）**：键盘监听仅在滑块聚焦时响应（←→↑↓ 步进、Home/End 到两端），不注册任何 document/window 级键盘、滚轮或触摸滚动监听；鼠标与触摸拖拽按根容器 rect 线性映射，无偏移、无 Y 轴镜像；触摸纵向滑动让行浏览器自然滚动（`touch-action: pan-y` + 纵向手势取消拖拽），横向拖动仍准确更新进度。
+- **动效与性能（2.0.0）**：静止态不占用 rAF（按需调度，收敛即停）；`prefers-reduced-motion` 支持初始与运行时双向切换，动画中切到 reduce 立即吸附目标值并停帧。灯带静态纹理全部预烘焙进离屏画布，逐帧只做 clip + drawImage 切片与数字描边，无循环内 `ctx.filter`/`shadowBlur`；实测稳态单帧平均约 2.5ms（≤8ms）。
+- 灯带布局按容器宽度等比缩放、纵向居中（原帖 720×540 坐标），宽屏/窄屏均保持灯带比例且无横向溢出；360/390/430px 窄屏与 1280×720 桌面端文字不重叠。
 
 与原帖仍有的差异（如实记录）：蜂窝每颗灯珠的透镜分面肌理在 720px 宽度下只能近似（复刻为规则圆点阵，原帖有不规则高光斑块与透镜切面）；端帽金属拉丝质感简化为渐变+高光切线；原帖 bloom 更偏纯紫、复刻略偏品红；原帖录制中的鼠标指针不属于组件、未复刻。
