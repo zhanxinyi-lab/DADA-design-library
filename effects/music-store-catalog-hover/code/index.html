@@ -1,38 +1,74 @@
 <!doctype html>
+<!-- GAMEWEB-CONTRACT: DADA 游戏素材目录卡悬停让位
+  独立预览: 打开本 HTML 即自动挂载到 #csm-standalone，根节点 .csm-root.csm-standalone 以 100svh 铺底。
+  容器嵌入: window.mountEffect(elOrSelector, opts) 把全部 DOM 创建在传入容器内（.csm-root），
+    可重复调用 update(nextConfig) 更新，destroy() 幂等清理本实例全部监听、DOM 与实例标记；
+    同一容器重复 mount 会先销毁旧实例，多容器实例互不干扰。找不到容器抛 TypeError。
+  配置: 优先级 DEFAULTS → window.EFFECT_CONFIG → opts（浅合并）：
+    eyebrow / ariaLabel / items[{category,title,desc,paper,ink}]；items 缺省或非法时回退默认 6 项。
+  交互: 桌面悬停激活、离开收回；触摸点按切换/点外收起（不依赖 hover，不拦截纵向滚动）；
+    键盘聚焦 row 后左右方向键循环移动并同步 aria，Escape 收起；支持 prefers-reduced-motion。
+-->
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>目录悬停让位</title>
+  <meta name="color-scheme" content="dark">
+  <title>DADA 目录卡悬停让位</title>
   <style>
-    * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; }
-    body {
+    .csm-root,
+    .csm-root *,
+    .csm-root *::before,
+    .csm-root *::after { box-sizing: border-box; }
+
+    .csm-root {
+      width: 100%;
+      min-height: 100%;
       display: grid;
       place-items: center;
+      padding: clamp(16px, 4vw, 48px);
+      overflow-x: clip;
       background:
         radial-gradient(120% 80% at 50% 0%, #3c4638 0%, transparent 55%),
         #1c211c;
       color: #f4efe4;
-      font: 16px/1.4 "Segoe UI", "PingFang SC", sans-serif;
+      font: 16px/1.4 "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+      -webkit-tap-highlight-color: transparent;
     }
-    .stage {
-      width: min(1080px, calc(100% - 32px));
+
+    .csm-root.csm-standalone {
+      position: fixed;
+      inset: 0;
+      min-height: 100svh;
+      overflow-y: auto;
+      overflow-x: hidden;
     }
-    .kicker {
-      margin: 0 0 14px;
+
+    .csm-root p { margin: 0; }
+
+    .csm-stage {
+      width: min(1080px, 100%);
+      min-width: 0;
+    }
+
+    .csm-kicker {
+      margin: 0 0 clamp(10px, 2vw, 14px);
       color: #c9c2b2;
-      font-size: 13px;
+      font-size: clamp(11px, 1.6vw, 13px);
       letter-spacing: .14em;
+      overflow-wrap: anywhere;
     }
-    .row {
+
+    .csm-row {
       display: flex;
       align-items: flex-end;
-      gap: 10px;
-      height: 460px;
-      padding: 18px 8px 8px;
+      gap: clamp(4px, 1.2vw, 10px);
+      height: clamp(310px, 60svh, 460px);
+      padding: clamp(14px, 2.6vw, 18px) 6px 8px;
+      touch-action: pan-y;
     }
-    .card {
+
+    .csm-card {
       position: relative;
       flex: 0.16 1 0;
       height: 86%;
@@ -42,155 +78,420 @@
       border-radius: 6px 6px 2px 2px;
       background: var(--paper);
       color: #1b1712;
+      font: inherit;
+      text-align: left;
       cursor: pointer;
       overflow: hidden;
       transform-origin: 50% 100%;
+      touch-action: pan-y;
+      appearance: none;
+      -webkit-appearance: none;
       transition: flex-grow .42s cubic-bezier(.2,.7,.2,1), height .42s cubic-bezier(.2,.7,.2,1), transform .42s cubic-bezier(.2,.7,.2,1);
     }
-    .card.is-active {
+
+    .csm-card.is-active {
       flex-grow: 1.7;
       height: 100%;
       transform: translateY(-18px);
       z-index: 2;
     }
-    .spine {
+
+    .csm-spine {
       position: absolute;
       inset: 0;
       display: grid;
       place-items: center;
       transition: opacity .25s ease;
     }
-    .card.is-active .spine { opacity: 0; }
-    .spine b {
+
+    .csm-card.is-active .csm-spine { opacity: 0; }
+
+    .csm-spine b {
       writing-mode: vertical-rl;
-      font-size: 15px;
+      font-size: clamp(12px, 1.4vw, 15px);
       letter-spacing: .18em;
+      font-weight: 600;
     }
-    .face {
+
+    .csm-face {
       position: absolute;
       inset: 0;
       display: flex;
       flex-direction: column;
-      padding: 18px 18px 16px;
+      min-width: 0;
+      padding: clamp(10px, 1.8vw, 18px) clamp(10px, 1.8vw, 18px) clamp(10px, 1.6vw, 16px);
       opacity: 0;
       transform: translateY(12px);
       transition: opacity .28s ease .08s, transform .28s ease .08s;
     }
-    .card.is-active .face { opacity: 1; transform: none; }
-    .swatch {
-      flex: 1;
+
+    .csm-card.is-active .csm-face { opacity: 1; transform: none; }
+
+    .csm-swatch {
+      flex: 1 1 auto;
+      min-height: 0;
       border-radius: 4px;
       background:
         linear-gradient(160deg, rgba(255,255,255,.28), transparent 42%),
         var(--ink);
     }
-    .meta { margin-top: 14px; }
-    .meta small { display: block; color: #5c564c; letter-spacing: .08em; font-size: 12px; }
-    .meta strong { display: block; margin-top: 4px; font-size: 28px; line-height: 1.05; }
-    .meta span { display: block; margin-top: 6px; color: #3d3832; }
-    .card:focus-visible { outline: 3px solid #f4efe4; outline-offset: 4px; }
+
+    .csm-meta {
+      min-width: 0;
+      margin-top: clamp(8px, 1.6vw, 14px);
+    }
+
+    .csm-meta small {
+      display: block;
+      color: #5c564c;
+      letter-spacing: .08em;
+      font-size: clamp(10px, 1.1vw, 12px);
+      overflow-wrap: anywhere;
+    }
+
+    .csm-meta strong {
+      display: block;
+      margin-top: 4px;
+      font-size: clamp(18px, 2.4vw, 28px);
+      line-height: 1.05;
+      overflow-wrap: anywhere;
+    }
+
+    .csm-meta span {
+      display: block;
+      margin-top: 6px;
+      color: #3d3832;
+      font-size: clamp(11px, 1.2vw, 14px);
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+
+    .csm-card:focus-visible { outline: 3px solid #f4efe4; outline-offset: 4px; }
+    .csm-row:focus-visible { outline: 2px solid #c9c2b2; outline-offset: 4px; border-radius: 4px; }
+
     @media (max-width: 720px) {
-      .row { height: 420px; gap: 6px; }
-      .meta strong { font-size: 22px; }
+      .csm-root { padding: clamp(12px, 4vw, 20px); }
+      .csm-row { height: clamp(300px, 54svh, 420px); gap: clamp(4px, 1.4vw, 6px); padding-left: 2px; padding-right: 2px; }
+      .csm-meta strong { font-size: clamp(18px, 5vw, 22px); }
     }
+
+    @media (max-width: 430px) {
+      .csm-row { height: clamp(290px, 52svh, 380px); }
+      .csm-meta span { font-size: 12px; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
-      .card, .spine, .face { transition: none; }
+      .csm-card, .csm-spine, .csm-face { transition: none; }
     }
+
+    .csm-root.is-reduced .csm-card,
+    .csm-root.is-reduced .csm-spine,
+    .csm-root.is-reduced .csm-face { transition: none; }
   </style>
 </head>
 <body>
-  <main class="stage">
-    <p class="kicker">LISTEN · 目录随指针让位</p>
-    <div class="row" id="row" role="listbox" aria-label="本季目录" aria-activedescendant="card-0" tabindex="0">
-      <button class="card" id="card-0" role="option" type="button" style="--paper:#e7d7bf;--ink:#8c3b2a" aria-selected="false">
-        <span class="spine"><b>晨雾</b></span>
-        <span class="face">
-          <span class="swatch"></span>
-          <span class="meta"><small>01 · 室内</small><strong>晨雾</strong><span>四件套，慢板</span></span>
-        </span>
-      </button>
-      <button class="card" id="card-1" role="option" type="button" style="--paper:#d9e2d2;--ink:#2f5d45" aria-selected="false">
-        <span class="spine"><b>北窗</b></span>
-        <span class="face">
-          <span class="swatch"></span>
-          <span class="meta"><small>02 · 二重奏</small><strong>北窗</strong><span>木管与低音</span></span>
-        </span>
-      </button>
-      <button class="card" id="card-2" role="option" type="button" style="--paper:#f0e7c8;--ink:#a15c18" aria-selected="false">
-        <span class="spine"><b>午市</b></span>
-        <span class="face">
-          <span class="swatch"></span>
-          <span class="meta"><small>03 · 现场</small><strong>午市</strong><span>录于旧菜场</span></span>
-        </span>
-      </button>
-      <button class="card" id="card-3" role="option" type="button" style="--paper:#e4d4cc;--ink:#6d3148" aria-selected="false">
-        <span class="spine"><b>晚班</b></span>
-        <span class="face">
-          <span class="swatch"></span>
-          <span class="meta"><small>04 · 独奏</small><strong>晚班</strong><span>一架走调的琴</span></span>
-        </span>
-      </button>
-      <button class="card" id="card-4" role="option" type="button" style="--paper:#d5dbe6;--ink:#243e66" aria-selected="false">
-        <span class="spine"><b>潮声</b></span>
-        <span class="face">
-          <span class="swatch"></span>
-          <span class="meta"><small>05 · 录音</small><strong>潮声</strong><span>码头，夜</span></span>
-        </span>
-      </button>
-      <button class="card" id="card-5" role="option" type="button" style="--paper:#efe6da;--ink:#3e3428" aria-selected="false">
-        <span class="spine"><b>末班</b></span>
-        <span class="face">
-          <span class="swatch"></span>
-          <span class="meta"><small>06 · 合奏</small><strong>末班</strong><span>收摊之后</span></span>
-        </span>
-      </button>
-    </div>
-  </main>
+  <div id="csm-standalone" data-csm-standalone></div>
   <script>
-    const row = document.querySelector("#row");
-    const cards = [...row.querySelectorAll(".card")];
-    const fine = matchMedia("(hover: hover) and (pointer: fine)").matches;
-    let active = -1;
-    let pinned = -1;
+  (function () {
+    'use strict';
 
-    function setActive(index) {
-      active = index;
-      cards.forEach((card, i) => {
-        const on = i === index;
-        card.classList.toggle("is-active", on);
-        card.setAttribute("aria-selected", on ? "true" : "false");
+    const DEFAULT_ITEMS = [
+      { category: '01 · 角色', title: '熊猫战士', desc: '近战格斗与连招', paper: '#e7d7bf', ink: '#8c3b2a' },
+      { category: '02 · 武器', title: '竹节长棍', desc: '蓄力与破韧', paper: '#d9e2d2', ink: '#2f5d45' },
+      { category: '03 · 载具', title: '竹筏飞车', desc: '漂移与冲刺', paper: '#f0e7c8', ink: '#a15c18' },
+      { category: '04 · 场景', title: '迷雾竹林', desc: '探索与机关', paper: '#e4d4cc', ink: '#6d3148' },
+      { category: '05 · 道具', title: '灵竹符文', desc: '收集与增益', paper: '#d5dbe6', ink: '#243e66' },
+      { category: '06 · 首领', title: '铁甲巨猿', desc: '多阶段战斗', paper: '#efe6da', ink: '#3e3428' }
+    ];
+
+    const DEFAULTS = {
+      eyebrow: 'DADA · 目录随指针让位',
+      ariaLabel: 'DADA 游戏素材目录',
+      items: DEFAULT_ITEMS
+    };
+
+    let uidCounter = 0;
+
+    function cloneDefaultItems() {
+      return DEFAULT_ITEMS.map(function (item) {
+        return {
+          category: item.category,
+          title: item.title,
+          desc: item.desc,
+          paper: item.paper,
+          ink: item.ink
+        };
       });
-      if (index >= 0) row.setAttribute("aria-activedescendant", cards[index].id);
-      else row.removeAttribute("aria-activedescendant");
     }
 
-    cards.forEach((card, index) => {
-      card.addEventListener("pointerenter", (event) => {
-        if (!fine || event.pointerType !== "mouse") return;
-        pinned = -1;
-        setActive(index);
-      });
-      card.addEventListener("click", () => {
-        if (fine) return;
+    function normalizeItems(raw) {
+      if (!Array.isArray(raw) || raw.length === 0) return cloneDefaultItems();
+      const out = [];
+      for (let i = 0; i < raw.length; i++) {
+        const item = raw[i];
+        if (!item || typeof item !== 'object') return cloneDefaultItems();
+        const fields = ['category', 'title', 'desc', 'paper', 'ink'];
+        for (let j = 0; j < fields.length; j++) {
+          if (typeof item[fields[j]] !== 'string' || !item[fields[j]].trim()) return cloneDefaultItems();
+        }
+        out.push({
+          category: item.category.trim(),
+          title: item.title.trim(),
+          desc: item.desc.trim(),
+          paper: item.paper.trim(),
+          ink: item.ink.trim()
+        });
+      }
+      return out;
+    }
+
+    function resolveConfig(opts) {
+      const globalCfg = (window.EFFECT_CONFIG && typeof window.EFFECT_CONFIG === 'object') ? window.EFFECT_CONFIG : {};
+      const localCfg = (opts && typeof opts === 'object') ? opts : {};
+      const merged = Object.assign({}, DEFAULTS, globalCfg, localCfg);
+      const eyebrow = typeof merged.eyebrow === 'string' && merged.eyebrow.trim() ? merged.eyebrow : DEFAULTS.eyebrow;
+      const ariaLabel = typeof merged.ariaLabel === 'string' && merged.ariaLabel.trim() ? merged.ariaLabel : DEFAULTS.ariaLabel;
+      return {
+        eyebrow: eyebrow,
+        ariaLabel: ariaLabel,
+        items: normalizeItems(merged.items)
+      };
+    }
+
+    function resolveContainer(elOrSelector) {
+      let el = elOrSelector;
+      if (typeof elOrSelector === 'string') {
+        el = document.querySelector(elOrSelector);
+      }
+      if (!el || el.nodeType !== 1) {
+        throw new TypeError('mountEffect: 找不到可挂载的容器元素');
+      }
+      return el;
+    }
+
+    function mountEffect(elOrSelector, opts) {
+      const container = resolveContainer(elOrSelector);
+
+      if (container.__csmInstance && typeof container.__csmInstance.destroy === 'function') {
+        container.__csmInstance.destroy();
+      }
+
+      const uid = 'csm' + (++uidCounter) + '-';
+      const controller = new AbortController();
+      const signal = controller.signal;
+      const standalone = container.hasAttribute('data-csm-standalone');
+      let destroyed = false;
+      let config = resolveConfig(opts);
+      let cards = [];
+      let active = -1;
+      let pinned = -1;
+      let lastPointerType = '';
+
+      const root = document.createElement('div');
+      root.className = 'csm-root' + (standalone ? ' csm-standalone' : '');
+      root.setAttribute('data-csm-root', '');
+
+      const stage = document.createElement('main');
+      stage.className = 'csm-stage';
+
+      const kicker = document.createElement('p');
+      kicker.className = 'csm-kicker';
+
+      const row = document.createElement('div');
+      row.className = 'csm-row';
+      row.setAttribute('role', 'listbox');
+      row.setAttribute('tabindex', '0');
+
+      stage.appendChild(kicker);
+      stage.appendChild(row);
+      root.appendChild(stage);
+      container.appendChild(root);
+
+      const hoverMQ = window.matchMedia('(hover: hover) and (pointer: fine)');
+      const reduceMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+      function applyReduced() {
+        root.classList.toggle('is-reduced', reduceMQ.matches);
+      }
+
+      function setActive(index) {
+        active = index;
+        for (let i = 0; i < cards.length; i++) {
+          const on = i === index;
+          cards[i].classList.toggle('is-active', on);
+          cards[i].setAttribute('aria-selected', on ? 'true' : 'false');
+        }
+        if (index >= 0 && cards[index]) row.setAttribute('aria-activedescendant', cards[index].id);
+        else row.removeAttribute('aria-activedescendant');
+      }
+
+      function toggleCard(index) {
         pinned = pinned === index ? -1 : index;
         setActive(pinned);
-      });
-    });
+      }
 
-    row.addEventListener("pointerleave", (event) => {
-      if (!fine || event.pointerType !== "mouse") return;
-      if (pinned < 0) setActive(-1);
-    });
+      function buildCard(item, index) {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'csm-card';
+        card.id = uid + 'card-' + index;
+        card.setAttribute('role', 'option');
+        card.setAttribute('aria-selected', 'false');
+        card.style.setProperty('--paper', item.paper);
+        card.style.setProperty('--ink', item.ink);
 
-    row.addEventListener("keydown", (event) => {
-      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-      event.preventDefault();
-      const delta = event.key === "ArrowRight" ? 1 : -1;
-      const next = active < 0 ? (delta > 0 ? 0 : cards.length - 1) : (active + delta + cards.length) % cards.length;
-      pinned = next;
-      setActive(next);
-      cards[next].focus();
-    });
+        const spine = document.createElement('span');
+        spine.className = 'csm-spine';
+        const spineText = document.createElement('b');
+        spineText.textContent = item.title;
+        spine.appendChild(spineText);
+
+        const face = document.createElement('span');
+        face.className = 'csm-face';
+        const swatch = document.createElement('span');
+        swatch.className = 'csm-swatch';
+        const meta = document.createElement('span');
+        meta.className = 'csm-meta';
+        const small = document.createElement('small');
+        small.textContent = item.category;
+        const strong = document.createElement('strong');
+        strong.textContent = item.title;
+        const desc = document.createElement('span');
+        desc.textContent = item.desc;
+        meta.appendChild(small);
+        meta.appendChild(strong);
+        meta.appendChild(desc);
+        face.appendChild(swatch);
+        face.appendChild(meta);
+
+        card.appendChild(spine);
+        card.appendChild(face);
+
+        card.addEventListener('pointerenter', function (event) {
+          if (!hoverMQ.matches || event.pointerType !== 'mouse') return;
+          pinned = -1;
+          setActive(index);
+        }, { signal: signal });
+
+        card.addEventListener('click', function (event) {
+          if (destroyed) return;
+          const isMousePointer = event.pointerType === 'mouse' || (event.detail > 0 && lastPointerType === 'mouse');
+          if (isMousePointer && hoverMQ.matches) return;
+          toggleCard(index);
+        }, { signal: signal });
+
+        return card;
+      }
+
+      function renderText() {
+        kicker.textContent = config.eyebrow;
+        row.setAttribute('aria-label', config.ariaLabel);
+      }
+
+      function renderCards() {
+        row.replaceChildren();
+        cards = config.items.map(function (item, index) { return buildCard(item, index); });
+        for (let i = 0; i < cards.length; i++) row.appendChild(cards[i]);
+        active = -1;
+        pinned = -1;
+        setActive(-1);
+      }
+
+      row.addEventListener('pointerdown', function (event) {
+        lastPointerType = event.pointerType || 'mouse';
+      }, { signal: signal });
+
+      row.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
+          lastPointerType = 'keyboard';
+          return;
+        }
+        if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+          if (!cards.length) return;
+          event.preventDefault();
+          const delta = event.key === 'ArrowRight' ? 1 : -1;
+          const next = active < 0
+            ? (delta > 0 ? 0 : cards.length - 1)
+            : (active + delta + cards.length) % cards.length;
+          pinned = next;
+          setActive(next);
+          cards[next].focus();
+          return;
+        }
+        if (event.key === 'Escape') {
+          pinned = -1;
+          setActive(-1);
+        }
+      }, { signal: signal });
+
+      row.addEventListener('pointerleave', function (event) {
+        if (!hoverMQ.matches || event.pointerType !== 'mouse') return;
+        if (pinned < 0) setActive(-1);
+      }, { signal: signal });
+
+      document.addEventListener('click', function (event) {
+        if (destroyed) return;
+        if (row.contains(event.target)) return;
+        if (active >= 0 || pinned >= 0) {
+          pinned = -1;
+          setActive(-1);
+        }
+      }, { signal: signal });
+
+      if (typeof reduceMQ.addEventListener === 'function') {
+        reduceMQ.addEventListener('change', applyReduced, { signal: signal });
+      }
+
+      applyReduced();
+      renderText();
+      renderCards();
+
+      function update(nextConfig) {
+        if (destroyed) return;
+        const base = {
+          eyebrow: config.eyebrow,
+          ariaLabel: config.ariaLabel,
+          items: config.items
+        };
+        config = resolveConfig(Object.assign({}, base, nextConfig && typeof nextConfig === 'object' ? nextConfig : {}));
+        renderText();
+        renderCards();
+      }
+
+      function destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        controller.abort();
+        if (root.parentNode) root.parentNode.removeChild(root);
+        cards = [];
+        active = -1;
+        pinned = -1;
+        if (container.__csmInstance === handle) {
+          try { delete container.__csmInstance; } catch (err) { container.__csmInstance = null; }
+        }
+        if (window.__catalogHoverInstance === handle) {
+          try { delete window.__catalogHoverInstance; } catch (err2) { window.__catalogHoverInstance = null; }
+        }
+      }
+
+      const handle = {
+        destroy: destroy,
+        update: update,
+        get activeIndex() { return active; }
+      };
+      container.__csmInstance = handle;
+      window.__catalogHoverInstance = handle;
+
+      return handle;
+    }
+
+    window.mountEffect = mountEffect;
+
+    const standaloneHost = document.getElementById('csm-standalone');
+    if (standaloneHost) {
+      mountEffect(standaloneHost);
+    }
+  })();
   </script>
 </body>
 </html>
