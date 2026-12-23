@@ -3,10 +3,10 @@
 ## 2.0.0 — 2026-12-23
 
 - **DADA 熊猫家园官网语境**：新增「预约达成进度 / 森林能量充能」文案与操作提示（`brandText`/`titleText`/`captionText`/`hintText`），统一收口进 `CONFIG` 并暴露 `window.DEFAULT_CONFIG`；标题、aria-label、演示页 title 全部切换为 DADA 语境。
-- **安全与配置清洗**：移除所有 `innerHTML` 路径，文案只经 `textContent`/Canvas 渲染；配置合并仅接受白名单字段，数值 clamp、颜色正则校验、字符串限长，防原型污染与 XSS。
+- **安全与配置清洗**：移除所有 `innerHTML` 路径，文案只经 `textContent`/Canvas 渲染；配置合并仅接受白名单字段，数值 clamp、颜色正则校验、字符串限长，防原型污染与 XSS；`ledRows`/`ledPitchX`/`ledDiameter`/`coolColor`/`warmColor`/`baseColor`/`glowColor`/`glowRadius` 全部实际驱动灯珠 tile 与 bloom 烘焙、`falloff` 首帧即生效，`update()` 变更后清派生缓存重烘焙。
 - **宿主契约**：仅 `data-lpb-standalone` 独立页自动挂载；`mountEffect` 支持元素/选择器、无效容器抛 TypeError、新增 `getConfig()`；同容器重复挂载先销毁旧实例；destroy 清理 rAF/监听/观察器/DOM，不搬运宿主子节点、不改宿主 html/body。所有组件 CSS 收口到根内 `<style>` 且逐条以 `.lpb-root` 为前缀（含 `@media`）。
 - **交互修复**：pointer 拖拽按根容器 rect 映射（鼠标/触摸一致、无 Y 镜像）；触摸纵向手势让行宿主滚动，横向拖动正常；键盘仅在滑块聚焦时响应，无 document/window 级 key/wheel/scroll 监听；静止态 rAF 停止（按需调度）；`prefers-reduced-motion` 双向切换正常，动画中切 reduce 立即吸附目标停帧。
-- **多端与性能**：灯带按宽度等比铺满、纵向居中；1280×720 与 360/390/430 窄屏无横向溢出与文字重叠；稳态单帧平均约 2.5ms、最大 4.3ms（≤8ms）；断网零外链零报错；刷新 1280×720 `snapshot.webp`。
+- **多端与性能**：灯带按宽度等比铺满、纵向居中；1280×720 与 360/390/430 窄屏无横向溢出与文字重叠；稳态单帧平均约 2.4ms、最大约 5.7ms（≤8ms）；断网零外链零报错；刷新 1280×720 `snapshot.webp`。
 
 ## 1.2.0 — 2026-12-09
 
