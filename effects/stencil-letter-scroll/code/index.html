@@ -332,18 +332,20 @@
         ariaLabel: '镂空字母滚动重组',
       };
 
+      var MAX_LETTERS = 64;
+
       function mergeConfig(base, override) {
         var out = {};
         var k;
         for (k in base) {
           if (Object.prototype.hasOwnProperty.call(base, k)) {
-            out[k] = Array.isArray(base[k]) ? base[k].slice() : base[k];
+            out[k] = Array.isArray(base[k]) ? base[k].slice(0, k === 'letters' ? MAX_LETTERS : undefined) : base[k];
           }
         }
         if (override && typeof override === 'object') {
           for (k in override) {
             if (Object.prototype.hasOwnProperty.call(override, k) && override[k] !== undefined) {
-              out[k] = Array.isArray(override[k]) ? override[k].slice() : override[k];
+              out[k] = Array.isArray(override[k]) ? override[k].slice(0, k === 'letters' ? MAX_LETTERS : undefined) : override[k];
             }
           }
         }
@@ -364,12 +366,15 @@
           var custom = [];
           for (var c = 0; c < cfg.letters.length; c++) {
             var item = cfg.letters[c];
-            if (item && typeof item.d === 'string') {
-              custom.push({
-                d: item.d,
-                width: Number(item.width) > 0 ? Number(item.width) : 200,
-              });
-            }
+            var d = item && item.d;
+            if (typeof d !== 'string' || d.length > 16384 ||
+                !/^[ \t\r\n]*[Mm][MmZzLlHhVvCcSsQqTtAa0-9eE+., \t\r\n-]+$/.test(d) ||
+                !CSS.supports('clip-path', 'path("' + d.replace(/[\t\r\n]/g, ' ') + '")')) continue;
+            var width = Number(item.width);
+            custom.push({
+              d: d,
+              width: Number.isFinite(width) && width > 0 ? Math.min(width, 4096) : 200,
+            });
           }
           if (custom.length > 0) return custom;
         }
@@ -443,9 +448,13 @@
         return track;
       }
 
+      var instances = new WeakMap();
+
       function mountEffect(container, userConfig) {
         var host = container || document.body;
-        var isExistingTrack = host.classList && (host.classList.contains('sls-track') || host.classList.contains('scroll-track'));
+        var previous = instances.get(host);
+        if (previous) previous.destroy();
+        var isExistingTrack = host.getAttribute('data-standalone-stage') === 'true';
         var track = isExistingTrack ? host : buildStageDOM();
         if (!isExistingTrack) {
           host.appendChild(track);
@@ -480,16 +489,18 @@
         var vbW = 918;
         var vbH = GLYPH_H;
         var wordAspect = vbW / vbH;
-        var isStandalone = isExistingTrack && track.getAttribute('data-standalone-stage') === 'true';
 
         function renderLetters() {
           var glyphs = resolveGlyphs(config);
           var x = 0;
-          var parts = [];
+          var paths = document.createDocumentFragment();
           for (var i = 0; i < glyphs.length; i++) {
             var g = glyphs[i];
             if (g.d) {
-              parts.push('<path transform="translate(' + x + ',0)" d="' + g.d + '"/>');
+              var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+              path.setAttribute('transform', 'translate(' + x + ',0)');
+              path.setAttribute('d', g.d);
+              paths.appendChild(path);
             }
             x += g.width + (i < glyphs.length - 1 ? GLYPH_GAP : 0);
           }
@@ -497,7 +508,7 @@
           vbH = GLYPH_H;
           wordAspect = vbW / vbH;
           word.setAttribute('viewBox', '0 0 ' + vbW + ' ' + vbH);
-          lettersGroup.innerHTML = parts.join('');
+          lettersGroup.replaceChildren(paths);
           lettersGroup.setAttribute('fill', config.letterColor);
         }
 
@@ -508,7 +519,7 @@
           track.style.setProperty('--sls-letter', config.letterColor);
           track.style.setProperty('--sls-text', config.textColor);
           track.style.setProperty('--sls-hint', config.hintColor);
-          if (isStandalone) {
+          if (isExistingTrack) {
             document.documentElement.style.background = config.bg;
             document.body.style.background = config.bg;
           }
@@ -661,6 +672,7 @@
         }
 
         function onMotion() {
+          if (!motion.matches) readScroll();
           paint();
         }
 
@@ -674,7 +686,7 @@
           ro.observe(stage);
         }
 
-        if (isStandalone) {
+        if (isExistingTrack) {
           var params = new URLSearchParams(location.search);
           if (params.has('at')) {
             var n = Number(params.get('at'));
@@ -693,13 +705,13 @@
         }
 
         layout();
-        if (!(isStandalone && new URLSearchParams(location.search).has('at'))) {
+        if (!(isExistingTrack && new URLSearchParams(location.search).has('at'))) {
           readScroll();
         } else {
           paint();
         }
 
-        return {
+        var instance = {
           getConfig: function () {
             return mergeConfig(config, {});
           },
@@ -717,6 +729,7 @@
           destroy: function () {
             if (destroyed) return;
             destroyed = true;
+            if (instances.get(host) === instance) instances.delete(host);
             if (rafId) {
               cancelAnimationFrame(rafId);
               rafId = 0;
@@ -734,6 +747,8 @@
             }
           }
         };
+        instances.set(host, instance);
+        return instance;
       }
 
       window.mountEffect = mountEffect;

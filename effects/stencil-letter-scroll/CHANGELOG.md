@@ -7,6 +7,7 @@
 - 修复窄屏 360–430px 横向溢出裁切：改为宽高双约束自适应居中缩放，底部标尺与三段小注改为 HTML 弹性排布，保证移动端清晰可读。
 - 补齐 `window.mountEffect(container, config)` / `{ getConfig(), update(), setProgress(), destroy() }` 契约，完整清理 `scroll` / `resize` / `matchMedia` / `ResizeObserver` / `rAF` 监听与动态 DOM，支持干净重挂。
 - 一审返工修复：底部标尺与三段小注包裹在独立不透明 `.sls-meta` 带内并避让穿行文案，调整 `data-anchor` 避免终帧与字母底边/标尺相交；`update()` 短数组/空数组统一清空缺失项；样式规则全部限定在 `.sls-track` 与 `[data-sls-standalone]` 作用域内。
+- 校验自定义 SVG 路径并以 DOM API 创建字形，刷新 DADA 预览图。同容器重挂时销毁旧实例，普通 scroll-track 宿主不再误判为独立舞台，恢复动态效果时立即同步滚动进度。
 - 关联 Issue：#330。
 
 ## 1.0.0 — 2026-11-27
