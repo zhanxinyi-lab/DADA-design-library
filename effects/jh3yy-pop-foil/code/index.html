@@ -189,7 +189,7 @@
         hueShift: 0.0,
         saturation: 1.0,
         contrast: 1.0,
-        glow: 0.42
+        glow: 0.22
       },
       foil: {
         speed: 1.0,
@@ -204,8 +204,8 @@
         wordGap: -0.015
       },
       layout: {
-        maxWidthRatio: 0.80,
-        maxHeightRatio: 0.66,
+        maxWidthRatio: 0.92,
+        maxHeightRatio: 0.78,
         padding: 0.06,
         minSize: 16
       },
@@ -380,26 +380,25 @@
       "  float sheen = fbm3(q * 0.30 + vec2(1.7, -t * 0.018));",
       "  float band = sin(phase * 6.28318 + field * 0.9);",
       "  float light = 0.5 + 0.5 * band;",
-      "  float sheenMix = sheen * 0.42 + light * 0.58;",
-      "  float lum = 0.45 + 0.38 * smoothstep(0.14, 0.86, sheenMix);",
-      "  float sat = mix(0.58, 0.96, smoothstep(0.20, 0.80, sheen)) * uSat;",
+      "  float light2 = 0.5 + 0.5 * sin(q.x * 30.0 + q.y * 12.0 + field * 5.0 + t * 0.9);",
+      "  float sheenMix = sheen * 0.14 + light2 * 0.86;",
+      "  float lum = 0.355 + 0.645 * smoothstep(0.14, 0.82, sheenMix);",
+      "  float blueZone = smoothstep(0.55, 0.62, hue) * (1.0 - smoothstep(0.80, 0.88, hue));",
+      "  lum = min(1.0, lum * (1.0 + 0.30 * blueZone));",
+      "  float sat = mix(0.45, 0.86, smoothstep(0.20, 0.80, sheen)) * uSat;",
       "  vec3 col = hsv(hue, sat, lum);",
       "  float gloss = fbm3(q * 0.22 + vec2(4.1, -t * 0.03));",
-      "  float hotSheen = smoothstep(0.68, 0.92, sheenMix);",
-      "  float hotStreak = smoothstep(0.86, 0.97, band);",
-      "  float whiteAmt = clamp(hotSheen * 0.56 + hotStreak * 0.95 + smoothstep(0.66, 0.88, gloss) * 0.50 + hotSheen * hotStreak * 0.18, 0.0, 0.97);",
+      "  float hotSheen = smoothstep(0.82, 0.97, sheenMix);",
+      "  float hotStreak = smoothstep(0.93, 0.995, band);",
+      "  float whiteAmt = clamp(hotSheen * 0.30 + hotStreak * 0.95 + smoothstep(0.82, 0.96, gloss) * 0.25 + hotSheen * hotStreak * 0.12, 0.0, 0.97);",
       "  col = mix(col, vec3(1.0, 0.98, 0.95), whiteAmt);",
       "  col += vec3(0.05, 0.055, 0.06) * hotSheen;",
-      "  vec3 linCol = pow(max(col, vec3(0.0)), vec3(2.2));",
-      "  float Ylin = dot(linCol, vec3(0.2126, 0.7152, 0.0722));",
-      "  float lift = clamp((0.19 - Ylin) * 2.2, 0.0, 0.65);",
-      "  col = mix(col, vec3(1.0, 0.985, 0.96), lift);",
-      "  float hot = exp(-dist * dist * 90.0) * stir;",
-      "  col = mix(col, vec3(1.0, 0.99, 0.97), clamp(hot * 0.6, 0.0, 0.8));",
+      "  float hot = exp(-dist * dist * 240.0) * stir;",
+      "  col = col * (1.0 + 0.14 * hot) + vec3(0.025, 0.02, 0.0) * hot;",
       "  col = clamp((col - 0.5) * uContrast + 0.5, 0.0, 1.0);",
       "  float cover = max(popA, inkA);",
       "  vec3 inkCol = mix(uInkColor, col, popA);",
-      "  vec3 haloCol = mix(col, vec3(1.0, 0.98, 0.96), 0.18);",
+      "  vec3 haloCol = mix(col, vec3(1.0, 0.98, 0.96), 0.82);",
       "  vec3 outCol = mix(uBg, haloCol, clamp(halo * uGlowStrength, 0.0, 1.0));",
       "  outCol = mix(outCol, inkCol, cover);",
       "  gl_FragColor = vec4(clamp(outCol, 0.0, 1.0), 1.0);",
@@ -671,11 +670,18 @@
         glowCanvas.height = h;
         glowCtx.clearRect(0, 0, w, h);
         try {
-          glowCtx.filter = "blur(" + Math.max(2, Math.round(Math.min(w, h) * 0.024)) + "px)";
+          var minDim = Math.min(w, h);
+          glowCtx.globalAlpha = 1;
+          glowCtx.globalCompositeOperation = "source-over";
+          glowCtx.filter = "blur(" + Math.max(4, Math.round(minDim * 0.085)) + "px)";
           glowCtx.drawImage(popCanvas, 0, 0);
           glowCtx.filter = "none";
+          glowCtx.globalAlpha = 1;
+          glowCtx.globalCompositeOperation = "source-over";
         } catch (err) {
           glowCtx.filter = "none";
+          glowCtx.globalAlpha = 1;
+          glowCtx.globalCompositeOperation = "source-over";
           glowCtx.drawImage(popCanvas, 0, 0);
         }
       }
@@ -966,39 +972,35 @@
             var sheen = fbmCpu(qx * 0.30 + 1.7, qy * 0.30 - t * 0.018);
             var band = Math.sin(phase * 6.28318 + field * 0.9);
             var light = 0.5 + 0.5 * band;
-            var sheenMix = sheen * 0.42 + light * 0.58;
+            var sheenMix = sheen * 0.22 + light * 0.78;
             var lm = clamp((sheenMix - 0.10) / 0.74, 0, 1);
             lm = lm * lm * (3 - 2 * lm);
-            var lum = 0.45 + 0.38 * lm;
+            var lum = 0.355 + 0.645 * (lm * lm * (3 - 2 * lm));
+            var blueZone = clamp((hue - 0.55) / 0.07, 0, 1) * (1 - clamp((hue - 0.80) / 0.08, 0, 1));
+            blueZone = Math.min(1, blueZone);
+            lum = Math.min(1, lum * (1 + 0.30 * blueZone));
             var sm = clamp((sheen - 0.20) / 0.60, 0, 1);
             sm = sm * sm * (3 - 2 * sm);
-            var sat = (0.58 + 0.38 * sm) * CONFIG.palette.saturation;
+            var sat = (0.45 + 0.41 * sm) * CONFIG.palette.saturation;
             var col = hsvCpu(hue, sat, lum);
             var gloss = fbmCpu(qx * 0.22 + 4.1, qy * 0.22 - t * 0.03);
-            var hotSheen = clamp((sheenMix - 0.68) / 0.24, 0, 1);
+            var hotSheen = clamp((sheenMix - 0.82) / 0.15, 0, 1);
             hotSheen = hotSheen * hotSheen * (3 - 2 * hotSheen);
-            var hotStreak = clamp((band - 0.86) / 0.11, 0, 1);
+            var hotStreak = clamp((band - 0.93) / 0.065, 0, 1);
             hotStreak = hotStreak * hotStreak * (3 - 2 * hotStreak);
-            var gm = clamp((gloss - 0.66) / 0.22, 0, 1);
+            var gm = clamp((gloss - 0.82) / 0.14, 0, 1);
             gm = gm * gm * (3 - 2 * gm);
-            var whiteAmt = clamp(hotSheen * 0.56 + hotStreak * 0.95 + hotSheen * hotStreak * 0.18 + gm * 0.50, 0, 0.97);
+            var whiteAmt = clamp(hotSheen * 0.30 + hotStreak * 0.95 + hotSheen * hotStreak * 0.12 + gm * 0.25, 0, 0.97);
             col[0] = col[0] + (255 - col[0]) * whiteAmt;
             col[1] = col[1] + (250 - col[1]) * whiteAmt;
             col[2] = col[2] + (242 - col[2]) * whiteAmt;
             col[0] = Math.min(255, col[0] + 0.05 * hotSheen * 255);
             col[1] = Math.min(255, col[1] + 0.055 * hotSheen * 255);
             col[2] = Math.min(255, col[2] + 0.06 * hotSheen * 255);
-            var cr = Math.max(0, col[0]) / 255, cg = Math.max(0, col[1]) / 255, cb = Math.max(0, col[2]) / 255;
-            var Ylin = 0.2126 * Math.pow(cr, 2.2) + 0.7152 * Math.pow(cg, 2.2) + 0.0722 * Math.pow(cb, 2.2);
-            var lift = clamp((0.19 - Ylin) * 2.2, 0, 0.65);
-            col[0] = col[0] + (255 - col[0]) * lift;
-            col[1] = col[1] + (251 - col[1]) * lift;
-            col[2] = col[2] + (245 - col[2]) * lift;
-            var hot = Math.exp(-dist * dist * 90) * local;
-            var hotMix = clamp(hot * 0.6, 0, 0.8);
-            col[0] = col[0] + (255 - col[0]) * hotMix;
-            col[1] = col[1] + (252 - col[1]) * hotMix;
-            col[2] = col[2] + (247 - col[2]) * hotMix;
+            var hot = Math.exp(-dist * dist * 240) * local;
+            col[0] = col[0] * (1 + 0.14 * hot) + 0.025 * hot * 255;
+            col[1] = col[1] * (1 + 0.14 * hot) + 0.02 * hot * 255;
+            col[2] = col[2] * (1 + 0.14 * hot);
             var contrast = CONFIG.palette.contrast;
             col[0] = clamp(Math.round(((clamp(col[0], 0, 255) / 255 - 0.5) * contrast + 0.5) * 255), 0, 255);
             col[1] = clamp(Math.round(((clamp(col[1], 0, 255) / 255 - 0.5) * contrast + 0.5) * 255), 0, 255);
