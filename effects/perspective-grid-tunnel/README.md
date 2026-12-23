@@ -45,8 +45,8 @@
 | `footerLabel` / `iconsLabel` / `footerTitle` / `footerBadge` | 页脚、图标组、`家园档案`、`预约中` | 页脚语义与标题文案 |
 | `footerRows` | 4 行：平台/区服/类型/编号 | `[{label,value,badge}]`，最多 8 行，非法项跳过 |
 | `footerBrand` / `footerNote` / `footerLinks` | 品牌 / 版权 / 3 个导航词 | 页脚底部文案，`footerLinks` 最多 6 项 |
-| `colors` | `bg #070807`、`card #1b1b1b`、`text #f2f2ef`、`muted #a6a69f`、`mint #a8e0c5`、`orange #f7931b`、`gridStroke #c6cec4`、`gridFill #b0baae`、`glowLow #2a4a42`、`glowHigh #a8d6c4`、`heroFrame #0d6b4d`、`heroAccent #b8f2d8`、`panel #191919` 等 | 全部十六进制颜色校验；主色通过 `.pgt-root` CSS 变量与 Canvas 调色板同步 |
-| `grid` | `cols 12 / colsMedium 9 / colsNarrow 7`、`depth 12 / depthNarrow 9`、`wallRows 5 / wallRowsNarrow 4`、`zNear 0.48`、`zFar 18`、`spread 0.62`、`rise 7`、`fall 2.35`、`focal 0.64`、`vanishY 0.42`、`hotSize 0.72` 等 | 透视网格与能量扩散参数，逐项区间校验 |
+| `colors` | `bg #070807`、`card #1b1b1b`、`text #f2f2ef`、`muted #a6a69f`、`mint #a8e0c5`、`orange #f7931b`、`gridStroke #c6cec4`、`gridFill #b0baae`、`glowLow #161f1c`、`glowHigh #3f544b`、`heroFrame #0d6b4d`、`heroAccent #b8f2d8`、`panel #191919` 等 | 全部十六进制颜色校验；主色通过 `.pgt-root` CSS 变量与 Canvas 调色板同步 |
+| `grid` | `cols 14 / colsMedium 12 / colsNarrow 8`、`depth 14 / depthNarrow 11`、`wallRows 5 / wallRowsNarrow 4`、`mediumPx 900`、`narrowPx 430`、`zNear 0.48`、`zFar 18`、`spread 0.42`、`rise 8`、`fall 4`、`focal 0.64`、`vanishY 0.42`、`hotSize 0.84` 等 | 透视网格与能量扩散参数，逐项区间校验 |
 | `hero` | `cols 10`、`depth 11`、`wallRows 5`、`focal 0.72`、`vanishY 0.5`、`glowRadius 0.52`、`centerSize 0.055` 等 | 主视觉卡片内的中心光晕网格参数 |
 
 DOM 全程使用 `createElement` / `createElementNS` + `textContent` / `setAttribute` 构建，不使用 `innerHTML`、`outerHTML` 或 `insertAdjacentHTML`，配置值不会进入 HTML 解析或 URL。

@@ -555,7 +555,8 @@
     'use strict';
 
     var SVG_NS = 'http://www.w3.org/2000/svg';
-    var DANGEROUS = { __proto__: true, constructor: true, prototype: true };
+    var DANGEROUS_KEYS = ['__proto__', 'constructor', 'prototype'];
+    function isDangerous(key) { return DANGEROUS_KEYS.indexOf(key) !== -1; }
 
     var DEFAULTS = {
       pageTitle: '透视方格隧道 · DADA 熊猫家园',
@@ -761,7 +762,7 @@
     }
     function readOwn(obj, key) {
       if (!isPlainObject(obj)) return undefined;
-      return hasOwn(obj, key) && !DANGEROUS[key] ? obj[key] : undefined;
+      return hasOwn(obj, key) && !isDangerous(key) ? obj[key] : undefined;
     }
     function textVal(v, fallback, maxLen) {
       if (typeof v !== 'string') return fallback;
@@ -791,7 +792,7 @@
         var keys = Object.keys(v);
         for (var i = 0; i < keys.length; i++) {
           var k = keys[i];
-          if (DANGEROUS[k]) continue;
+          if (isDangerous(k)) continue;
           out[k] = clone(v[k]);
         }
         return out;
@@ -805,7 +806,7 @@
         var keys = Object.keys(src);
         for (var i = 0; i < keys.length; i++) {
           var k = keys[i];
-          if (DANGEROUS[k]) continue;
+          if (isDangerous(k)) continue;
           var v = src[k];
           if (isPlainObject(v) && isPlainObject(out[k])) {
             out[k] = mergeSources(out[k], v);
@@ -932,7 +933,7 @@
           if (s) out.push(s);
         }
       }
-      return out;
+      return out.length ? out : clone(fallback);
     }
 
     function normalizeConfig(raw, base) {
@@ -1486,6 +1487,19 @@
         state.cfg = newCfg;
         updatePalette();
       }
+      function reset() {
+        stop();
+        state.hot = -1;
+        state.interacted = false;
+        if (state.heroMode) {
+          draw();
+          return;
+        }
+        if (state.cells.length) {
+          state.energy = state.cells.map(function (c, i) { return i === state.demoHot ? 1 : 0; });
+        }
+        draw();
+      }
       function destroy() {
         state.destroyed = true;
         stop();
@@ -1503,6 +1517,7 @@
         pointerAt: pointerAt,
         pointerLeave: pointerLeave,
         setReduced: setReduced,
+        reset: reset,
         setConfig: function (newCfg) { setConfig(newCfg); resize(); },
         redraw: draw,
         destroy: destroy,
@@ -1949,7 +1964,8 @@
         },
         replay: function () {
           if (destroyed) return handle;
-          tunnel.setReduced(reduced);
+          if (reduced) tunnel.setReduced(true);
+          else tunnel.reset();
           startTyping();
           return handle;
         },
