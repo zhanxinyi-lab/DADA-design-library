@@ -1,227 +1,118 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-ap-standalone>
 <head>
 <!-- GAMEWEB-CONTRACT: DADA 锚点变形悬浮菜单(按原帖逐帧重做)
-  原帖: https://x.com/jh3yy/status/2118488118257172710 —— 圆形 FAB 本体弹簧 morph
+  原帖: x.com/jh3yy/status/2118488118257172710 —— 圆形 FAB 本体弹簧 morph
   成竖排命令菜单的 anchor positioning 演示。
-  挂载: 单文件直接打开时自动挂载到 .effect-stage；嵌入时用
-    const handle = window.mountEffect(container, config)
-    返回 { destroy(), update(nextConfig) } —— 句柄只有这两个键。
-    destroy() 取消 rAF、解绑全部 pointer/keyboard/matchMedia 事件与 ResizeObserver、
-    移除实例自建的全部 DOM,可重复调用,切路由零泄漏,同页双实例互不干扰。
-    update(nextConfig) 合并配置后即时生效(菜单项/颜色/弹簧/fallback 链均可热替换)。
+  挂载: 单文件直接打开时,仅当 html/body/#ap-stage 三者都带 data-ap-standalone 属性时
+    自动挂载到 #ap-stage;嵌入页(只注入本脚本)绝不自动挂载,也不改动宿主页面。
+    手动挂载: const handle = window.mountEffect(containerOrSelector, config)
+    返回 { destroy(), update(nextConfig), getConfig() } —— getConfig 返回深拷贝。
+    同一容器重复 mountEffect 会先 destroy() 旧实例;旧句柄之后 destroy() 幂等且不影响新实例。
+    destroy() 取消 rAF、clearTimeout、解绑全部 pointer/keyboard/matchMedia 监听、
+    ResizeObserver disconnect、移除旧 root 与独立页内联样式,可重复调用。
+    update(next) 走同一安全合并(忽略原型污染键、颜色/数值白名单校验),
+    菜单项/颜色/弹簧/时长/文案均可热替换。
   渲染与交互(对照原帖逐帧分析 _qa-39-frames/analysis.md):
     1) 单个可拖拽圆形 FAB(默认 47px #373737 三白点),按压横向拉宽、略变亮。
-    2) 点击后 FAB 本体弹簧 morph:圆→竖胶囊→菜单(默认 259×304),垂直中心锁定,
-       菜单内容随形体一起非等比挤压,宽度过冲回摆;打开期间原位置不再有圆钮。
+    2) 点击后 FAB 本体弹簧 morph:圆→竖胶囊→菜单(259×content;DADA 默认菜单 9 行 2 分隔线约 306px),
+       垂直中心锁定,菜单内容随形体一起非等比挤压,宽度过冲回摆;打开期间原位置不再有圆钮。
     3) 点外部(light dismiss)/Esc 逆向缩回圆钮(~230ms),焦点回到 FAB。
-    4) 拖 FAB 近容器边缘时菜单位置按 fallback 链(默认右侧→上方偏右→上方居中)
-       一帧硬切跳位、无补间;morph 本身仍是弹簧动画。
+    4) 拖 FAB 近容器边缘时菜单位置按 fallback 链(beside → top-right → top-center)
+       一帧硬切跳位、无补间;最终矩形夹紧在容器内 [2, W-w-2]×[2, H-h-2],
+       窄屏/任意容器不溢出、不裁切;菜单宽高随容器自适应。
     5) 纯黑底 + 左上淡网格(可关);菜单细分隔线分组、图标+文字列表。
-  配置: window.EFFECT_CONFIG 或 mountEffect 第二参,字段及默认值见 DEFAULTS:
-    items            菜单项 [{label, icon, action}], 字符串 "divider" 为分隔线
-    menuWidth/menuHeight/cornerRadius  菜单尺寸与圆角;menuHeight 默认 "auto" 按内容自适应,可给数字固定
-    fabSize/fabColor/menuColor/textColor/mutedColor/dividerColor/bgColor
-    springStiffness/springDamping  展开弹簧参数
-    closeDuration/closeEasePow  收回时长(ms)与幂次缓动(原帖等比收敛,非弹簧)
-    edgeFallbacks    position-try 翻转顺序(默认 ['top-right','top-center'])
-    edgeFlipOverflow top-right 档右缘允许越界量(px,默认 40),超过才翻下一档
-    draggable        FAB 是否可拖(默认 true)
-    gridBackdrop     左上淡网格(默认 true)
-    initialX/initialY  FAB 初始中心(容器比例 0-1,默认 0.45/0.53)
-    onAction(label)  菜单项点击回调
-  推荐容器尺寸: 不小于 360×360,组件充满容器、竖滑不锁(不监听 wheel,touch-action 按需)。
-  键盘与无障碍: FAB 是可聚焦 button(role/button + aria-haspopup/expanded),
-    Enter/Space 开关;菜单打开后方向键在菜单项间移动、Home/End 跳首尾、Esc 关闭;
-    aria-live 播报开合。
-  降级: prefers-reduced-motion: reduce 时弹簧改瞬时到位、不做挤压 morph,
-    只做透明度淡入淡出;不支持时也不影响布局定位。
-  零外链零 CDN 零外部字体,自适应父容器宽高与 DPR,单帧目标 ≤8ms。
+  配置: 全部默认值收口在 const CONFIG,暴露 window.DEFAULT_CONFIG(深拷贝);
+    window.EFFECT_CONFIG 作默认覆盖, mountEffect 第二参再覆盖。
+    字段见 CONFIG:items(字符串 "divider"/"-" 为分隔线)、menuWidth/menuHeight、cornerRadius、
+    fabSize、全部颜色、springStiffness/springDamping/heightSpringBoost/positionSpringBoost、closeDuration/closeEasePow/closeCenterEasePow、openMaxDuration、
+    edgeFallbacks/edgeFlipOverflow/edgeGap/edgeInset、draggable、gridBackdrop、
+    initialX/initialY、onAction(label)、ariaLabel 及状态播报文案等。
+  样式: 所有组件 CSS 在 JS 内 STYLE_CSS,每个实例创建 <style> 注入 root 内部,
+    全部选择器严格以 .ap-root 开头,不与宿主页面互相污染。HTML head 无页面级样式。
+  键盘与无障碍: 键盘监听只绑在 root,仅在事件目标/焦点位于组件内时响应;
+    FAB 是可聚焦 button(role/button + aria-haspopup/expanded),Enter/Space 打开;
+    菜单打开后方向键移动、Home/End 跳首尾、Esc 关闭;aria-live 播报开合。
+    打开期间临时给 document 加 pointerdown 捕获监听做 light dismiss(不 preventDefault),
+    关闭/销毁即移除;不监听 document 的 keydown/keyup/wheel/touch*。
+  降级: prefers-reduced-motion: reduce 时开合瞬时到位、无 rAF;运行时 reduce 双向切换,
+    切到 reduce 若正在动画立即吸附终态并停 rAF,切回后恢复动效;静止态 rAF=0。
+  零外链零 CDN 零外部字体,无 HTML 片段拼接(全部 DOM 节点 createElement/createElementNS 构建),
+  单帧目标 ≤8ms。
 -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DADA 锚点变形悬浮菜单</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; }
-    html, body { height: 100%; background: #000; }
-    .effect-stage {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      min-height: 360px;
-      overflow: hidden;
-    }
-
-    /* ---------- 实例内部样式(全部类名加 ap- 前缀,多实例互不干扰) ---------- */
-    .ap-root {
-      position: absolute;
-      inset: 0;
-      overflow: hidden;
-      background: var(--ap-bg, #000);
-      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
-      -webkit-user-select: none;
-      user-select: none;
-    }
-    /* x 向渐隐套在整个网格容器上,对横线竖线同时生效
-       (实测原帖横线也是全宽但向右衰减: x702 仅余微弱亮度)。
-       mask 沿嵌套链 alpha 相乘,不需要 mask-composite。 */
-    .ap-grid {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 20%, rgba(0,0,0,0.9) 38%, rgba(0,0,0,0.74) 55%, rgba(0,0,0,0.5) 72%, rgba(0,0,0,0.16) 88%, rgba(0,0,0,0.08) 100%);
-      mask-image: linear-gradient(90deg, #000 0%, #000 20%, rgba(0,0,0,0.9) 38%, rgba(0,0,0,0.74) 55%, rgba(0,0,0,0.5) 72%, rgba(0,0,0,0.16) 88%, rgba(0,0,0,0.08) 100%);
-    }
-    /* 原帖网格实测(f0 逐行逐列): 水平线 y>350(≈49%) 基本消失, 竖线延伸更低且双向变淡。
-       拆两层分别套各自的渐隐 mask: */
-    .ap-grid-h, .ap-grid-v {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-    }
-    .ap-grid-h {
-      background-image: linear-gradient(rgba(255,255,255,0.07) 1px, transparent 1px);
-      background-size: 54px 54px;
-      -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,0.62) 20%, rgba(0,0,0,0.26) 31%, rgba(0,0,0,0.05) 39%, transparent 46%);
-      mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,0.62) 20%, rgba(0,0,0,0.26) 31%, rgba(0,0,0,0.05) 39%, transparent 46%);
-    }
-    /* 竖线: y 向在 55% 高度前降到 0(实测原帖 y>400 基本消失);
-       x 向衰减由 .ap-grid 容器统一提供。 */
-    .ap-grid-v {
-      position: absolute;
-      inset: 0;
-    }
-    .ap-grid-v-i {
-      position: absolute;
-      inset: 0;
-      background-image: linear-gradient(90deg, rgba(255,255,255,0.07) 1px, transparent 1px);
-      background-size: 54px 54px;
-      -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,0.6) 22%, rgba(0,0,0,0.2) 30%, rgba(0,0,0,0.04) 38%, transparent 46%);
-      mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,0.6) 22%, rgba(0,0,0,0.2) 30%, rgba(0,0,0,0.04) 38%, transparent 46%);
-    }
-    .ap-morph {
-      position: absolute;
-      left: 0; top: 0;
-      overflow: hidden;
-      border-radius: 50%;
-      background: var(--ap-menu, #363636);
-      will-change: width, height, transform, border-radius;
-      z-index: 2;
-    }
-    .ap-morph.is-menu { cursor: default; }
-    .ap-shape-hit {
-      position: absolute;
-      inset: 0;
-      border: 0;
-      padding: 0;
-      background: transparent;
-      cursor: pointer;
-      border-radius: inherit;
-      touch-action: pan-y;
-      z-index: 3;
-    }
-    .ap-shape-hit:focus-visible { outline: 2px solid rgba(255,255,255,0.75); outline-offset: 3px; }
-    .ap-dots {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
-      pointer-events: none;
-      z-index: 2;
-    }
-    .ap-dots i {
-      width: 3px; height: 3px;
-      border-radius: 50%;
-      background: #f2f2f2;
-    }
-    .ap-content {
-      position: absolute;
-      left: 0; top: 0;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      padding: 8px 0;
-      transform-origin: 0 0;
-      will-change: transform, opacity;
-      pointer-events: none;
-      z-index: 1;
-    }
-    .ap-content.is-open { pointer-events: auto; }
-    .ap-item {
-      appearance: none;
-      display: flex;
-      align-items: center;
-      gap: 13px;
-      width: 100%;
-      min-height: 34px;
-      padding: 0 18px;
-      border: 0;
-      background: transparent;
-      color: var(--ap-text, #f5f5f5);
-      font: 600 16px/1.3 inherit;
-      text-align: left;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .ap-item svg {
-      width: 17px; height: 17px;
-      flex: none;
-      stroke: currentColor;
-      fill: none;
-      stroke-width: 1.5;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-    .ap-item:hover, .ap-item:focus-visible, .ap-item.is-focus {
-      background: rgba(255,255,255,0.09);
-      outline: none;
-    }
-    .ap-divider {
-      height: 2px;
-      margin: 12px 9px;
-      background: var(--ap-divider, #565656);
-      flex: none;
-    }
-    .ap-live {
-      position: absolute;
-      width: 1px; height: 1px;
-      overflow: hidden;
-      clip: rect(0 0 0 0);
-      white-space: nowrap;
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .ap-morph, .ap-content { will-change: auto; }
-    }
-  </style>
 </head>
-<body>
-  <main class="effect-stage" id="stage"></main>
+<body data-ap-standalone>
+  <main id="ap-stage" data-ap-standalone></main>
 
   <script>
   (function () {
     "use strict";
 
     var SVG_NS = "http://www.w3.org/2000/svg";
+
+    /* ---------- 结构化 SVG 图标定义(不拼 HTML 字符串) ---------- */
     var ICONS = {
-      copy: '<rect x="5" y="5" width="9" height="11" rx="1.5"/><path d="M9 3h6a1.5 1.5 0 0 1 1.5 1.5V13"/>',
-      share: '<circle cx="6" cy="8.5" r="2"/><circle cx="14.5" cy="4.5" r="2"/><circle cx="14.5" cy="12.5" r="2"/><path d="M7.8 7.3l4.9-1.9M7.8 9.7l4.9 1.9"/>',
-      bell: '<path d="M8.5 13.5a2 2 0 0 0 3.5 0M13 6.5a3 3 0 0 0-6 0c0 3-1.2 4.2-1.9 4.9-.4.4-.1 1.1.5 1.1h8.3c.6 0 .9-.7.5-1.1-.7-.7-1.9-1.9-1.9-4.9z" transform="translate(0.5 1)"/>',
-      settings: '<path d="M2.5 5h12"/><circle cx="6" cy="5" r="1.6"/><path d="M2.5 9h12"/><circle cx="11" cy="9" r="1.6"/><path d="M2.5 13h12"/><circle cx="7.5" cy="13" r="1.6"/>',
-      server: '<rect x="3" y="3.5" width="11" height="4.5" rx="1.2"/><rect x="3" y="9.5" width="11" height="4.5" rx="1.2"/><circle cx="5.4" cy="5.75" r="0.6"/><circle cx="5.4" cy="11.75" r="0.6"/>',
-      eyeoff: '<path d="M3 3l11 11"/><path d="M7 5.2A7.4 7.4 0 0 1 8.5 5c3.5 0 6 2.6 7 4.5a11.5 11.5 0 0 1-2 2.6M5.2 6.5A10.7 10.7 0 0 0 1.5 9.5c1 1.9 3.5 4.5 7 4.5 1 0 1.9-.2 2.7-.6"/>'
+      copy: [
+        { tag: "rect", attrs: { x: "5", y: "5", width: "9", height: "11", rx: "1.5" } },
+        { tag: "path", attrs: { d: "M9 3h6a1.5 1.5 0 0 1 1.5 1.5V13" } }
+      ],
+      share: [
+        { tag: "circle", attrs: { cx: "6", cy: "8.5", r: "2" } },
+        { tag: "circle", attrs: { cx: "14.5", cy: "4.5", r: "2" } },
+        { tag: "circle", attrs: { cx: "14.5", cy: "12.5", r: "2" } },
+        { tag: "path", attrs: { d: "M7.8 7.3l4.9-1.9M7.8 9.7l4.9 1.9" } }
+      ],
+      bell: [
+        { tag: "path", attrs: { d: "M8.5 13.5a2 2 0 0 0 3.5 0M13 6.5a3 3 0 0 0-6 0c0 3-1.2 4.2-1.9 4.9-.4.4-.1 1.1.5 1.1h8.3c.6 0 .9-.7.5-1.1-.7-.7-1.9-1.9-1.9-4.9z", transform: "translate(0.5 1)" } }
+      ],
+      settings: [
+        { tag: "path", attrs: { d: "M2.5 5h12" } },
+        { tag: "circle", attrs: { cx: "6", cy: "5", r: "1.6" } },
+        { tag: "path", attrs: { d: "M2.5 9h12" } },
+        { tag: "circle", attrs: { cx: "11", cy: "9", r: "1.6" } },
+        { tag: "path", attrs: { d: "M2.5 13h12" } },
+        { tag: "circle", attrs: { cx: "7.5", cy: "13", r: "1.6" } }
+      ],
+      server: [
+        { tag: "rect", attrs: { x: "3", y: "3.5", width: "11", height: "4.5", rx: "1.2" } },
+        { tag: "rect", attrs: { x: "3", y: "9.5", width: "11", height: "4.5", rx: "1.2" } },
+        { tag: "circle", attrs: { cx: "5.4", cy: "5.75", r: "0.6" } },
+        { tag: "circle", attrs: { cx: "5.4", cy: "11.75", r: "0.6" } }
+      ],
+      eyeoff: [
+        { tag: "path", attrs: { d: "M3 3l11 11" } },
+        { tag: "path", attrs: { d: "M7 5.2A7.4 7.4 0 0 1 8.5 5c3.5 0 6 2.6 7 4.5a11.5 11.5 0 0 1-2 2.6M5.2 6.5A10.7 10.7 0 0 0 1.5 9.5c1 1.9 3.5 4.5 7 4.5 1 0 1.9-.2 2.7-.6" } }
+      ],
+      gift: [
+        { tag: "rect", attrs: { x: "2.5", y: "6", width: "12", height: "8.5", rx: "1" } },
+        { tag: "rect", attrs: { x: "1.8", y: "3.5", width: "13.4", height: "2.5", rx: "0.8" } },
+        { tag: "path", attrs: { d: "M8.5 3.5v11" } },
+        { tag: "path", attrs: { d: "M8.5 3.5C7.2 0.9 3.9 1.2 4.4 3.5M8.5 3.5c1.3-2.6 4.6-2.3 4.1 0" } }
+      ],
+      paw: [
+        { tag: "path", attrs: { d: "M8.5 8.3c2.1 0 3.6 1.5 3.6 3.1 0 1.3-1.1 1.8-2.1 1.8-.7 0-1.1-.3-1.5-.3s-.8.3-1.5.3c-1 0-2.1-.5-2.1-1.8 0-1.6 1.5-3.1 3.6-3.1z" } },
+        { tag: "ellipse", attrs: { cx: "4.1", cy: "6.9", rx: "1.5", ry: "2" } },
+        { tag: "ellipse", attrs: { cx: "12.9", cy: "6.9", rx: "1.5", ry: "2" } },
+        { tag: "ellipse", attrs: { cx: "6.8", cy: "4", rx: "1.4", ry: "1.9" } },
+        { tag: "ellipse", attrs: { cx: "10.2", cy: "4", rx: "1.4", ry: "1.9" } }
+      ]
     };
 
-    var DEFAULTS = {
+    /* ---------- 全局默认配置(所有默认数值/文案/菜单项在此收口) ---------- */
+    var CONFIG = {
+      /* DADA 熊猫家园游戏官网语境:7 项 + 2 分隔线,视觉高度约 306px */
       items: [
-        { label: "复制邀请链接", icon: "copy" },
+        { label: "复制官网链接", icon: "copy" },
         { label: "分享给好友", icon: "share" },
         "divider",
-        { label: "预约提醒", icon: "bell" },
-        { label: "通知设置", icon: "settings" },
-        { label: "切换服务器", icon: "server" },
+        { label: "预约上线提醒", icon: "bell" },
+        { label: "领取新手礼包", icon: "gift" },
+        { label: "查看角色图鉴", icon: "paw" },
         "divider",
+        { label: "切换服务器", icon: "server" },
         { label: "隐藏悬浮球", icon: "eyeoff" }
       ],
       menuWidth: 259,
@@ -238,22 +129,342 @@
       springStiffness: 240,
       springDamping: 20,
       heightSpringBoost: 1.0,
-      /* 收回: 原帖 f68-f75 是等比收敛曲线(非弹簧), 用 duration+easing 驱动;
-         closeEasePow 为幂指数, p = 1-(1-t)^pow, 1=线性 */
+      /* 收回: 原帖 f68-f75 是等比收敛曲线(非弹簧), 用 duration+easing 驱动 */
       closeDuration: 230,
       closeEasePow: 1.4,
+      /* 收回时中心滞后于尺寸的缓动幂次 */
+      closeCenterEasePow: 0.65,
+      /* 展开动画最大收敛时长(ms): 超时强制吸附目标, 保证 aria/静止 rAF 及时收敛 */
+      openMaxDuration: 650,
+      /* 位置弹簧加速倍数(中心先于尺寸到位) */
+      positionSpringBoost: 2.0,
       edgeFallbacks: ["top-right", "top-center"],
-      /* top-right 档右缘允许越界量(px),超过才翻下一档;
-         按原帖 f226(右缘被裁仍保持)/f227(翻转)推断的近似阈值,视频无法逐帧还原精确值 */
       edgeFlipOverflow: 40,
+      edgeGap: 3,
+      edgeInset: 2,
       draggable: true,
       gridBackdrop: true,
       initialX: 0.451,
       initialY: 0.532,
-      edgeGap: 3,
+      /* 按压形变参数 */
+      pressStiffness: 320,
+      pressDamping: 22,
+      pressStretch: 0.19,
+      pressSquash: 0.11,
+      pressBrightness: 0.14,
+      dragThreshold: 5,
+      /* 淡入/圆角过渡参数 */
+      dotFadeEnd: 0.15,
+      contentFadeStart: 0.18,
+      contentFadeEnd: 0.75,
+      cornerFadeStart: 0.82,
+      /* 数值积分/播报参数 */
+      springRestEpsilon: 0.45,
+      maxFrameDt: 0.05,
+      announceDelay: 30,
       onAction: null,
-      ariaLabel: "快捷操作菜单"
+      ariaLabel: "快捷操作菜单",
+      announceOpen: "菜单已打开",
+      announceClose: "菜单已关闭",
+      announceSelectPrefix: "已选择 "
     };
+
+    var COLOR_KEYS = {
+      fabColor: 1, menuColor: 1, textColor: 1, dividerColor: 1,
+      bgColor: 1, dotColor: 1, hoverBg: 1
+    };
+    var BOOL_KEYS = { draggable: 1, gridBackdrop: 1 };
+    var STRING_KEYS = {
+      ariaLabel: 1, announceOpen: 1, announceClose: 1, announceSelectPrefix: 1
+    };
+    var NUM_RULES = {
+      menuWidth: [120, 800],
+      cornerRadius: [0, 200],
+      fabSize: [24, 120],
+      springStiffness: [1, 2000],
+      springDamping: [0, 200],
+      heightSpringBoost: [0.1, 5],
+      closeDuration: [1, 5000],
+      closeEasePow: [0.5, 10],
+      closeCenterEasePow: [0.1, 5],
+      openMaxDuration: [50, 5000],
+      positionSpringBoost: [0.1, 5],
+      edgeFlipOverflow: [0, 1000],
+      edgeGap: [0, 120],
+      edgeInset: [0, 50],
+      initialX: [0, 1],
+      initialY: [0, 1],
+      pressStiffness: [1, 2000],
+      pressDamping: [0, 200],
+      pressStretch: [0, 1],
+      pressSquash: [0, 1],
+      pressBrightness: [0, 1],
+      dragThreshold: [0, 100],
+      dotFadeEnd: [0.01, 1],
+      contentFadeStart: [0, 1],
+      contentFadeEnd: [0.01, 1],
+      cornerFadeStart: [0.01, 0.99],
+      springRestEpsilon: [0.001, 10],
+      maxFrameDt: [0.001, 0.2],
+      announceDelay: [0, 500]
+    };
+    var FALLBACK_MODES = ["top-right", "top-center"];
+    var BAD_KEYS = { "__proto__": 1, "constructor": 1, "prototype": 1 };
+    var hasOwn = Object.prototype.hasOwnProperty;
+
+    function isPlainObject(v) {
+      return !!(v && typeof v === "object" && !Array.isArray(v));
+    }
+
+    function deepClone(v) {
+      if (v === null || typeof v !== "object") return v;
+      if (Array.isArray(v)) {
+        var arr = [];
+        for (var i = 0; i < v.length; i++) arr.push(deepClone(v[i]));
+        return arr;
+      }
+      var out = {};
+      var keys = Object.keys(v);
+      for (var j = 0; j < keys.length; j++) {
+        var k = keys[j];
+        if (BAD_KEYS[k]) continue;
+        out[k] = deepClone(v[k]);
+      }
+      return out;
+    }
+
+    /* 严格颜色白名单: #hex 或 rgb()/rgba() */
+    function validColor(v) {
+      if (typeof v !== "string") return false;
+      var s = v.trim();
+      if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(s)) return true;
+      if (/^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/.test(s)) return true;
+      return false;
+    }
+
+    function sanitizeItems(arr) {
+      var out = [];
+      for (var i = 0; i < arr.length && out.length < 100; i++) {
+        var it = arr[i];
+        if (it === "divider" || it === "-") { out.push(it); continue; }
+        if (isPlainObject(it)) {
+          var label = "";
+          if (typeof it.label === "string") label = it.label;
+          else if (typeof it.label === "number" && isFinite(it.label)) label = String(it.label);
+          if (!label) continue;
+          var icon = it.icon;
+          if (typeof icon !== "string" || !hasOwn.call(ICONS, icon)) icon = "copy";
+          out.push({ label: label, icon: icon });
+        }
+      }
+      return out;
+    }
+
+    /* 安全合并: 只认 CONFIG 已知键, 忽略 __proto__/constructor/prototype,
+       颜色/数值/布尔/字符串/items/fallback 链逐项白名单校验,非法值回退 base。 */
+    function mergeSafe(base, patch) {
+      var out = deepClone(base);
+      if (!isPlainObject(patch)) return out;
+      var keys = Object.keys(patch);
+      for (var i = 0; i < keys.length; i++) {
+        var key = keys[i];
+        if (BAD_KEYS[key]) continue;
+        if (!hasOwn.call(CONFIG, key)) continue;
+        var val = patch[key];
+        if (key === "items") {
+          if (Array.isArray(val)) out.items = sanitizeItems(val);
+        } else if (key === "onAction") {
+          if (typeof val === "function") out.onAction = val;
+        } else if (key === "menuHeight") {
+          if (val === "auto") out.menuHeight = "auto";
+          else if (typeof val === "number" && isFinite(val)) {
+            out.menuHeight = Math.max(40, Math.min(4000, val));
+          }
+        } else if (key === "edgeFallbacks") {
+          if (Array.isArray(val)) {
+            var fb = [];
+            for (var j = 0; j < val.length && fb.length < FALLBACK_MODES.length + 2; j++) {
+              var mode = val[j];
+              if (typeof mode === "string" && FALLBACK_MODES.indexOf(mode) >= 0 && fb.indexOf(mode) < 0) fb.push(mode);
+            }
+            if (fb.length) out.edgeFallbacks = fb;
+          }
+        } else if (COLOR_KEYS[key]) {
+          if (typeof val === "string" && validColor(val)) out[key] = val.trim();
+        } else if (BOOL_KEYS[key]) {
+          if (typeof val === "boolean") out[key] = val;
+        } else if (STRING_KEYS[key]) {
+          if (typeof val === "string" && val.length <= 200) out[key] = val;
+        } else if (NUM_RULES[key]) {
+          if (typeof val === "number" && isFinite(val)) {
+            var r = NUM_RULES[key];
+            out[key] = Math.max(r[0], Math.min(r[1], val));
+          }
+        }
+      }
+      return out;
+    }
+
+    window.DEFAULT_CONFIG = deepClone(CONFIG);
+
+    /* ---------- 实例内部样式(全部选择器严格以 .ap-root 开头, 随实例注入 root 内部) ---------- */
+    var STYLE_CSS = `
+.ap-root, .ap-root *, .ap-root *::before, .ap-root *::after {
+  box-sizing: border-box;
+  margin: 0;
+}
+.ap-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--ap-bg, #000);
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.ap-root.ap-standalone {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+}
+.ap-root .ap-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 20%, rgba(0,0,0,0.9) 38%, rgba(0,0,0,0.74) 55%, rgba(0,0,0,0.5) 72%, rgba(0,0,0,0.16) 88%, rgba(0,0,0,0.08) 100%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 20%, rgba(0,0,0,0.9) 38%, rgba(0,0,0,0.74) 55%, rgba(0,0,0,0.5) 72%, rgba(0,0,0,0.16) 88%, rgba(0,0,0,0.08) 100%);
+}
+.ap-root .ap-grid-h, .ap-root .ap-grid-v {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.ap-root .ap-grid-h {
+  background-image: linear-gradient(rgba(255,255,255,0.07) 1px, transparent 1px);
+  background-size: 54px 54px;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,0.62) 20%, rgba(0,0,0,0.26) 31%, rgba(0,0,0,0.05) 39%, transparent 46%);
+  mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,0.62) 20%, rgba(0,0,0,0.26) 31%, rgba(0,0,0,0.05) 39%, transparent 46%);
+}
+.ap-root .ap-grid-v {
+  position: absolute;
+  inset: 0;
+}
+.ap-root .ap-grid-v-i {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(90deg, rgba(255,255,255,0.07) 1px, transparent 1px);
+  background-size: 54px 54px;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,0.6) 22%, rgba(0,0,0,0.2) 30%, rgba(0,0,0,0.04) 38%, transparent 46%);
+  mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,0.6) 22%, rgba(0,0,0,0.2) 30%, rgba(0,0,0,0.04) 38%, transparent 46%);
+}
+.ap-root .ap-morph {
+  position: absolute;
+  left: 0; top: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--ap-fab, #373737);
+  will-change: width, height, transform, border-radius;
+  z-index: 2;
+}
+.ap-root .ap-morph.is-menu {
+  background: var(--ap-menu, #363636);
+  cursor: default;
+}
+.ap-root .ap-shape-hit {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: inherit;
+  touch-action: pan-y;
+  z-index: 3;
+}
+.ap-root .ap-shape-hit:focus-visible {
+  outline: 2px solid rgba(255,255,255,0.75);
+  outline-offset: 3px;
+}
+.ap-root .ap-dots {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  pointer-events: none;
+  z-index: 2;
+}
+.ap-root .ap-dots i {
+  width: 3px; height: 3px;
+  border-radius: 50%;
+  background: var(--ap-dot, #f2f2f2);
+}
+.ap-root .ap-content {
+  position: absolute;
+  left: 0; top: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 8px 0;
+  transform-origin: 0 0;
+  will-change: transform, opacity;
+  pointer-events: none;
+  z-index: 1;
+}
+.ap-root .ap-content.is-open { pointer-events: auto; }
+.ap-root .ap-item {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 18px;
+  border: 0;
+  background: transparent;
+  color: var(--ap-text, #f5f5f5);
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ap-root .ap-item svg {
+  width: 17px; height: 17px;
+  flex: none;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ap-root .ap-item:hover, .ap-root .ap-item:focus-visible, .ap-root .ap-item.is-focus {
+  background: var(--ap-hover, rgba(255,255,255,0.09));
+  outline: none;
+}
+.ap-root .ap-divider {
+  height: 2px;
+  margin: 12px 9px;
+  background: var(--ap-divider, #565656);
+  flex: none;
+}
+.ap-root .ap-live {
+  position: absolute;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ap-root .ap-morph, .ap-root .ap-content { will-change: auto; }
+}
+`;
 
     /* 弹簧积分器: 半隐式欧拉, 欠阻尼自然过冲 */
     function makeSpring(value, stiffness, damping) {
@@ -264,17 +475,49 @@
       s.v += a * dt;
       s.x += s.v * dt;
     }
-    function springDone(s) {
-      return Math.abs(s.x - s.t) < 0.15 && Math.abs(s.v) < 0.15;
+    function springDone(s, eps) {
+      return Math.abs(s.x - s.t) < eps && Math.abs(s.v) < eps;
     }
 
-    window.mountEffect = function (container, userCfg) {
-      var base = Object.assign({}, DEFAULTS);
-      var ext = (typeof window.EFFECT_CONFIG === "object" && window.EFFECT_CONFIG) || {};
-      var cfg = Object.assign(base, ext, userCfg || {});
-      cfg.items = (userCfg && userCfg.items) || ext.items || DEFAULTS.items;
-      cfg.edgeFallbacks = (userCfg && userCfg.edgeFallbacks) || ext.edgeFallbacks || DEFAULTS.edgeFallbacks;
+    var instances = typeof WeakMap === "function" ? new WeakMap() : null;
 
+    function resolveContainer(target) {
+      if (typeof target === "string") {
+        var sel = target.trim();
+        if (!sel) throw new TypeError("mountEffect: 无效的容器选择器");
+        var el = null;
+        try { el = document.querySelector(sel); }
+        catch (err) { throw new TypeError("mountEffect: 无效的容器选择器"); }
+        if (!el) throw new TypeError("mountEffect: 找不到容器元素 " + sel);
+        return el;
+      }
+      if (target && typeof target === "object" && target.nodeType === 1) return target;
+      throw new TypeError("mountEffect: 需要有效的元素或 CSS 选择器作为容器");
+    }
+
+    function isStandaloneTarget(el) {
+      try {
+        return !!(document.documentElement &&
+          document.documentElement.hasAttribute("data-ap-standalone") &&
+          document.body && document.body.hasAttribute("data-ap-standalone") &&
+          el && el.hasAttribute && el.hasAttribute("data-ap-standalone"));
+      } catch (err) { return false; }
+    }
+
+    window.mountEffect = function (containerOrSelector, userCfg) {
+      var container = resolveContainer(containerOrSelector);
+
+      /* 同一容器重复挂载: 先彻底清理旧实例 */
+      if (instances) {
+        var prev = instances.get(container);
+        if (prev && typeof prev.destroy === "function") prev.destroy();
+      }
+
+      var ext = isPlainObject(window.EFFECT_CONFIG) ? window.EFFECT_CONFIG : null;
+      var cfg = mergeSafe(CONFIG, ext);
+      cfg = mergeSafe(cfg, isPlainObject(userCfg) ? userCfg : null);
+
+      var standalone = isStandaloneTarget(container);
       var destroyed = false;
       var listeners = [];
       function on(el, type, fn, opt) {
@@ -284,15 +527,23 @@
 
       /* ---------- DOM ---------- */
       var root = document.createElement("div");
-      root.className = "ap-root";
-      root.style.setProperty("--ap-bg", cfg.bgColor);
-      root.style.setProperty("--ap-menu", cfg.menuColor);
-      root.style.setProperty("--ap-text", cfg.textColor);
-      root.style.setProperty("--ap-divider", cfg.dividerColor);
+      root.className = standalone ? "ap-root ap-standalone" : "ap-root";
+
+      var styleEl = document.createElement("style");
+      styleEl.textContent = STYLE_CSS;
+      root.appendChild(styleEl);
 
       var grid = document.createElement("div");
       grid.className = "ap-grid";
-      grid.innerHTML = '<div class="ap-grid-h"></div><div class="ap-grid-v"><div class="ap-grid-v-i"></div></div>';
+      var gridH = document.createElement("div");
+      gridH.className = "ap-grid-h";
+      var gridV = document.createElement("div");
+      gridV.className = "ap-grid-v";
+      var gridVI = document.createElement("div");
+      gridVI.className = "ap-grid-v-i";
+      gridV.appendChild(gridVI);
+      grid.appendChild(gridH);
+      grid.appendChild(gridV);
       if (!cfg.gridBackdrop) grid.style.display = "none";
       root.appendChild(grid);
 
@@ -307,9 +558,11 @@
 
       var dots = document.createElement("div");
       dots.className = "ap-dots";
-      dots.innerHTML = "<i></i><i></i><i></i>";
-      for (var di = 0; di < dots.children.length; di++) {
-        dots.children[di].style.background = cfg.dotColor;
+      var dotEls = [];
+      for (var di = 0; di < 3; di++) {
+        var dot = document.createElement("i");
+        dots.appendChild(dot);
+        dotEls.push(dot);
       }
 
       var hit = document.createElement("button");
@@ -329,45 +582,104 @@
       live.setAttribute("aria-live", "polite");
       root.appendChild(live);
 
+      function applyTheme() {
+        root.style.setProperty("--ap-bg", cfg.bgColor);
+        root.style.setProperty("--ap-fab", cfg.fabColor);
+        root.style.setProperty("--ap-menu", cfg.menuColor);
+        root.style.setProperty("--ap-text", cfg.textColor);
+        root.style.setProperty("--ap-divider", cfg.dividerColor);
+        root.style.setProperty("--ap-hover", cfg.hoverBg);
+        root.style.setProperty("--ap-dot", cfg.dotColor);
+      }
+      applyTheme();
+
+      /* 独立页仅在自动挂载条件下撑满视口; 嵌入页不碰宿主 html/body */
+      var standaloneApplied = false;
+      var prevHtmlStyle = null;
+      var prevBodyStyle = null;
+      function applyStandaloneStyles() {
+        if (standaloneApplied || !standalone) return;
+        standaloneApplied = true;
+        prevHtmlStyle = document.documentElement.getAttribute("style");
+        prevBodyStyle = document.body.getAttribute("style");
+        var hs = document.documentElement.style;
+        hs.margin = "0"; hs.height = "100%"; hs.overflow = "hidden"; hs.background = "#000";
+        var bs = document.body.style;
+        bs.margin = "0"; bs.height = "100%"; bs.overflow = "hidden"; bs.background = "#000";
+      }
+      function restoreStandaloneStyles() {
+        if (!standaloneApplied) return;
+        standaloneApplied = false;
+        if (prevHtmlStyle === null) document.documentElement.removeAttribute("style");
+        else document.documentElement.setAttribute("style", prevHtmlStyle);
+        if (prevBodyStyle === null) document.body.removeAttribute("style");
+        else document.body.setAttribute("style", prevBodyStyle);
+      }
+      applyStandaloneStyles();
+
       container.appendChild(root);
 
-      /* ---------- 菜单项 ---------- */
+      /* ---------- 菜单项(全部 createElement/textContent, 不走 HTML 字符串) ---------- */
       var menuButtons = [];
+      var itemMeta = [];
       function buildItems() {
-        content.innerHTML = "";
+        while (content.firstChild) content.removeChild(content.firstChild);
         menuButtons = [];
-        cfg.items.forEach(function (it) {
+        itemMeta = [];
+        for (var i = 0; i < cfg.items.length; i++) {
+          var it = cfg.items[i];
           if (it === "divider" || it === "-") {
             var d = document.createElement("div");
             d.className = "ap-divider";
             content.appendChild(d);
-            return;
+            continue;
           }
           var b = document.createElement("button");
           b.type = "button";
           b.className = "ap-item";
           b.setAttribute("role", "menuitem");
-          var ns = document.createElementNS(SVG_NS, "svg");
-          ns.setAttribute("viewBox", "0 0 17 17");
-          ns.setAttribute("aria-hidden", "true");
-          ns.innerHTML = ICONS[it.icon] || ICONS.copy;
-          b.appendChild(ns);
+          var iconName = (typeof it.icon === "string" && hasOwn.call(ICONS, it.icon)) ? it.icon : "copy";
+          var defs = ICONS[iconName];
+          var svg = document.createElementNS(SVG_NS, "svg");
+          svg.setAttribute("viewBox", "0 0 17 17");
+          svg.setAttribute("aria-hidden", "true");
+          for (var j = 0; j < defs.length; j++) {
+            var node = document.createElementNS(SVG_NS, defs[j].tag);
+            var attrs = defs[j].attrs;
+            var attrNames = Object.keys(attrs);
+            for (var k = 0; k < attrNames.length; k++) {
+              node.setAttribute(attrNames[k], attrs[attrNames[k]]);
+            }
+            svg.appendChild(node);
+          }
+          b.appendChild(svg);
           var span = document.createElement("span");
           span.textContent = it.label;
           b.appendChild(span);
-          on(b, "click", function () {
-            if (typeof cfg.onAction === "function") cfg.onAction(it.label);
-            announce("已选择 " + it.label);
-            closeMenu(true);
-          });
           content.appendChild(b);
           menuButtons.push(b);
-        });
+          itemMeta.push(it.label);
+        }
+        focusIdx = -1;
       }
+      on(content, "click", function (e) {
+        var t = e.target;
+        while (t && t !== content && !(t.classList && t.classList.contains("ap-item"))) {
+          t = t.parentNode;
+        }
+        if (!t || t === content) return;
+        var idx = menuButtons.indexOf(t);
+        if (idx < 0) return;
+        var label = itemMeta[idx];
+        if (typeof cfg.onAction === "function") cfg.onAction(label);
+        announce(cfg.announceSelectPrefix + label);
+        closeMenu(true);
+      });
       buildItems();
 
       /* ---------- 状态 ---------- */
       var W = 0, H = 0;
+      var contentH = 0;
       var fabC = { x: 0, y: 0 };   // FAB 中心
       var state = "closed";        // closed | opening | open | closing
       var raf = 0;
@@ -376,63 +688,96 @@
       var timed = null;   // 收回用 duration+easing 驱动: {t0, dur, pow, from{w,h,cx,cy,r}}
       var pressT = 0;              // 按压形变进度 0-1
       var pressSpring = null;
+      var openingElapsed = 0;      // opening 状态累计时长(秒)
       var reduced = false;
       var focusIdx = -1;
-
-      function measure() {
-        var r = container.getBoundingClientRect();
-        W = r.width; H = r.height;
+      var timers = [];
+      function setTimeoutSafe(fn, ms) {
+        var id = setTimeout(fn, ms);
+        timers.push(id);
+        return id;
       }
-      measure();
+
+      function measureContentHeight() {
+        var h = content.offsetHeight;
+        contentH = h > 0 ? h : 304;
+        return contentH;
+      }
+      function measure(forceContent) {
+        /* 统一用 root 的内容盒坐标系(含 padding/border 的宿主容器下与 root 实际尺寸一致) */
+        var r = root.getBoundingClientRect();
+        var newW = r.width, newH = r.height;
+        var changed = (newW !== W || newH !== H);
+        W = newW; H = newH;
+        if (forceContent || changed) measureContentHeight();
+        return changed;
+      }
+      measure(true);
       if (!fabC.x && !fabC.y) {
         fabC.x = W * cfg.initialX;
         fabC.y = H * cfg.initialY;
       }
 
-      /* ---------- 布局求解: 给定 menu 尺寸求位置 (fallback 链, 瞬时硬切) ----------
-         beside 右侧对齐 / top-right 上方向右排 / top-center 上方居中 */
+      function effMenuW() {
+        return Math.min(cfg.menuWidth, Math.max(120, W - 4));
+      }
+      function effMenuH() {
+        var limit = Math.max(120, H - 4);
+        if (typeof cfg.menuHeight === "number") return Math.min(cfg.menuHeight, limit);
+        return Math.min(contentH > 0 ? contentH : 304, limit);
+      }
+
+      /* ---------- 布局求解: beside → top-right → top-center 硬切, 最终矩形夹紧容器内 ---------- */
+      function clampRect(out, w, h) {
+        var inset = cfg.edgeInset;
+        var maxL = W - w - inset;
+        var maxT = H - h - inset;
+        if (maxL < inset) out.left = Math.max(0, (W - w) / 2);
+        else out.left = Math.max(inset, Math.min(maxL, out.left));
+        if (maxT < inset) out.top = Math.max(0, (H - h) / 2);
+        else out.top = Math.max(inset, Math.min(maxT, out.top));
+        return out;
+      }
       function placeBox(cx, cy, w, h) {
         var gap = cfg.edgeGap;
-        var out = { left: 0, top: 0 };
         var half = cfg.fabSize / 2;
-        // beside-right 默认
-        var rightFits = (cx + half + gap + w) <= W - 2;
-        var aboveFits = (cy - half - gap - h) >= 2;
+        var inset = cfg.edgeInset;
+        var out = { left: 0, top: 0, mode: "clamped" };
+        var rightFits = (cx + half + gap + w) <= W - inset;
+        var aboveFits = (cy - half - gap - h) >= inset;
         if (rightFits) {
           out.left = cx + half + gap;
           out.top = cy - h / 2;
           out.mode = "beside";
-          return out;
+          return clampRect(out, w, h);
         }
         var chain = cfg.edgeFallbacks;
-        if (chain[0] === "top-right" && aboveFits) {
-          // top-right ("above, running right"): 框底贴锚点顶, 左缘对齐锚点左缘, 向右排。
-          // 右缘允许越界(原帖 f172-f226 占位框右缘被视口裁掉仍保持该档),
-          // 越界量超过 cfg.edgeFlipOverflow 才翻到下一档(原帖 f226→f227 实测推断,
-          // 见 verify.md §9;精确阈值视频无法逐帧还原,暴露为参数)。
-          var left = cx - half;
-          var overflow = (left + w) - (W - 2);
-          if (left >= 2 && overflow <= cfg.edgeFlipOverflow) {
-            out.left = left;
+        for (var ci = 0; ci < chain.length; ci++) {
+          var mode = chain[ci];
+          if (mode === "top-right") {
+            if (!aboveFits) continue;
+            var left = cx - half;
+            /* 仅在左缘≥inset 且右缘≤W-inset 时保持 top-right, 否则翻下一档 */
+            if (left >= inset && left + w <= W - inset) {
+              out.left = left;
+              out.top = cy - half - gap - h;
+              out.mode = "top-right";
+              return clampRect(out, w, h);
+            }
+          } else if (mode === "top-center") {
+            if (!aboveFits) continue;
+            out.left = cx - w / 2;
             out.top = cy - half - gap - h;
-            out.mode = "top-right";
-            return out;
+            out.mode = "top-center";
+            return clampRect(out, w, h);
           }
-          // 左缘出界或右缘越界超阈 -> top-center
         }
-        if (aboveFits) {
-          out.left = cx - w / 2;
-          out.top = cy - half - gap - h;
-          out.mode = "top-center";
-          return out;
-        }
-        // 上方放不下: 仍放右侧但贴边收敛 (简化兜底, 保持可见)
-        out.left = Math.max(2, Math.min(cx + half + gap, W - w - 2));
-        out.top = Math.max(2, Math.min(cy - h / 2, H - h - 2));
+        /* 上方放不下时的兜底: 仍贴近 FAB 右侧, 但夹紧在容器内 */
+        out.left = cx + half + gap;
+        out.top = cy - h / 2;
         out.mode = "clamped";
-        return out;
+        return clampRect(out, w, h);
       }
-
 
       /* ---------- morph 模型合成 ---------- */
       var M = {
@@ -440,36 +785,29 @@
         r: cfg.fabSize / 2, x: 0, y: 0
       };
 
-      /* 菜单实际高度: "auto" 时按内容实测(上下内边距一致、内容占满),
-         morph 目标高度跟着实际高度走;给定数字则固定 */
-      function effMenuH() {
-        if (typeof cfg.menuHeight === "number") return cfg.menuHeight;
-        var h = content.offsetHeight;
-        return h > 0 ? h : 304;
-      }
       function targetFor(targetState) {
         if (targetState === "open") {
-          return { w: cfg.menuWidth, h: effMenuH(), r: cfg.cornerRadius };
+          return { w: effMenuW(), h: effMenuH(), r: cfg.cornerRadius };
         }
         return { w: cfg.fabSize, h: cfg.fabSize, r: cfg.fabSize / 2 };
       }
 
       function makeSpringsFor(targetState) {
         var t = targetFor(targetState);
-        // 只有展开走弹簧; 收回在 closeMenu 里用 duration+easing,不会进这里
         var k = cfg.springStiffness;
         var c = cfg.springDamping;
         var box = placeBox(fabC.x, fabC.y, t.w, t.h);
-        // beside: 目标中心 x = left + w/2; above: 中心亦同 —— 统一用 box 求目标中心
         var tx = box.left + t.w / 2;
         var ty = box.top + t.h / 2;
         var boost = cfg.heightSpringBoost || 1.7;
+        var posBoost = cfg.positionSpringBoost > 0 ? cfg.positionSpringBoost : 2;
         return {
           w: Object.assign(makeSpring(M.w, k, c), { t: t.w }),
-          // 高度弹簧更快: 先拉成竖胶囊, 宽度再跟上 (原帖 morph 顺序)
+          /* 高度弹簧更快: 先拉成竖胶囊, 宽度再跟上 (原帖 morph 顺序) */
           h: Object.assign(makeSpring(M.h, k * boost, c * Math.sqrt(boost)), { t: t.h }),
-          cx: Object.assign(makeSpring(M.cx, k, c), { t: tx }),
-          cy: Object.assign(makeSpring(M.cy, k * boost, c * Math.sqrt(boost)), { t: ty }),
+          /* 中心位置用更快弹簧: 展开中段中心先靠近目标侧 */
+          cx: Object.assign(makeSpring(M.cx, k * posBoost, c * Math.sqrt(posBoost)), { t: tx }),
+          cy: Object.assign(makeSpring(M.cy, k * posBoost, c * Math.sqrt(posBoost)), { t: ty }),
           r: Object.assign(makeSpring(M.r, k, c), { t: t.r }),
           done: false
         };
@@ -485,11 +823,10 @@
         springs.w.t = t.w; springs.h.t = t.h; springs.r.t = t.r;
       }
 
-      /* 开合进度 0=圆钮 1=菜单: 以宽度为主轴。点与内容的透明度由进度推导,
-         打开时圆点在前 12% 内迅速消失(原帖), 内容在 40% 后随形体浮现;
-         收回时反向。 */
+      /* 开合进度 0=圆钮 1=菜单: 以宽度为主轴(目标宽用有效宽适配窄容器) */
       function openProgress() {
-        var span = cfg.menuWidth - cfg.fabSize;
+        var targetW = effMenuW();
+        var span = targetW - cfg.fabSize;
         if (span <= 0) return 0;
         var pr = (M.w - cfg.fabSize) / span;
         return Math.max(0, Math.min(1, pr));
@@ -500,48 +837,47 @@
         return (pr - a) / (b - a);
       }
 
+      /* render 内不读取 layout: 仅写 style, contentH/W/H 全部用缓存值 */
       function render() {
-        // 按压 squash (仅圆钮态)
         var squishX = 1, squishY = 1, bright = 0;
         if (state === "closed" && pressT > 0) {
-          squishX = 1 + 0.19 * pressT;
-          squishY = 1 - 0.11 * pressT;
-          bright = 0.14 * pressT;
+          squishX = 1 + cfg.pressStretch * pressT;
+          squishY = 1 - cfg.pressSquash * pressT;
+          bright = cfg.pressBrightness * pressT;
         }
         morph.style.width = M.w + "px";
         morph.style.height = M.h + "px";
         morph.style.transform = "translate(" + (M.cx - M.w / 2) + "px," + (M.cy - M.h / 2) + "px) scale(" + squishX + "," + squishY + ")";
-        /* 圆角: 无状态分段映射——进度 ≤82% 时半径=短边一半(圆/椭圆),
-           >82% 后线性压到菜单圆角;展开收起走同一条曲线,方向相反 */
+        /* 圆角: 无状态分段映射, 进度达到 cornerFadeStart 后线性压到菜单圆角 */
         var rr = Math.min(M.w, M.h) / 2;
         var prr = openProgress();
-        if ((state === "opening" || state === "closing" || state === "open") && prr > 0.82) {
+        var cf = cfg.cornerFadeStart;
+        if ((state === "opening" || state === "closing" || state === "open") && prr > cf) {
           var rrSpan = Math.max(1, Math.min(M.w, M.h) / 2 - cfg.cornerRadius);
-          rr = Math.max(cfg.cornerRadius, Math.min(M.w, M.h) / 2 - rrSpan * ((prr - 0.82) / 0.18));
+          rr = Math.max(cfg.cornerRadius, Math.min(M.w, M.h) / 2 - rrSpan * ((prr - cf) / (1 - cf)));
         }
         morph.style.borderRadius = Math.max(0, rr) + "px";
-        morph.style.background = cfg.menuColor;
         morph.style.filter = bright ? ("brightness(" + (1 + bright) + ")") : "";
         var pr = openProgress();
-        var dotAlpha = 1 - fadeRange(pr, 0, 0.15);
+        var dotAlpha = 1 - fadeRange(pr, 0, cfg.dotFadeEnd);
         dots.style.opacity = dotAlpha;
         dots.style.display = dotAlpha < 0.02 ? "none" : "";
-        // 内容: 非等比 scale 挤压, 随容器实时尺寸
-        var ch = effMenuH();
+        /* 内容: 非等比 scale 挤压, 随容器实时尺寸; 分母用缓存自然内容高, 短容器按比例压缩不裁切 */
+        var naturalH = contentH > 0 ? contentH : 304;
         var sx = M.w / cfg.menuWidth;
-        var sy = M.h / ch;
+        var sy = M.h / naturalH;
         content.style.width = cfg.menuWidth + "px";
         content.style.transform = "scale(" + sx + "," + sy + ")";
-        content.style.opacity = fadeRange(pr, 0.3, 0.75);
+        content.style.opacity = fadeRange(pr, cfg.contentFadeStart, cfg.contentFadeEnd);
         content.classList.toggle("is-open", state === "open" || state === "opening");
-        morph.classList.toggle("is-menu", state === "open" || state === "opening");
+        morph.classList.toggle("is-menu", state !== "closed");
         hit.style.pointerEvents = (state === "open") ? "none" : "";
       }
 
       function frame(ts) {
         if (destroyed) return;
         if (!lastT) lastT = ts;
-        var dt = Math.min(0.05, (ts - lastT) / 1000);
+        var dt = Math.min(cfg.maxFrameDt, (ts - lastT) / 1000);
         lastT = ts;
         var active = false;
 
@@ -549,11 +885,25 @@
           if (state === "opening") {
             state = "open";
             hit.setAttribute("aria-expanded", "true");
-            focusFirstItem();
+            openingElapsed = 0;
           } else if (state === "closing") {
             state = "closed";
             hit.setAttribute("aria-expanded", "false");
             morph.style.zIndex = "";
+            detachDismiss();
+          }
+        }
+
+        /* opening 最大收敛时长: 超时强制吸附到目标, 停 rAF */
+        if (state === "opening" && springs) {
+          openingElapsed += dt;
+          if (openingElapsed * 1000 >= cfg.openMaxDuration) {
+            var ot = targetFor("open");
+            var ob = placeBox(fabC.x, fabC.y, ot.w, ot.h);
+            M.w = ot.w; M.h = ot.h; M.r = ot.r;
+            M.cx = ob.left + ot.w / 2; M.cy = ob.top + ot.h / 2;
+            springs = null;
+            finishMorphAnim();
           }
         }
 
@@ -563,7 +913,7 @@
           for (var i = 0; i < keys.length; i++) {
             var s = springs[keys[i]];
             springStep(s, dt);
-            if (!springDone(s)) allDone = false;
+            if (!springDone(s, cfg.springRestEpsilon)) allDone = false;
           }
           M.w = springs.w.x; M.h = springs.h.x;
           M.cx = springs.cx.x; M.cy = springs.cy.x;
@@ -587,7 +937,6 @@
           if (timed.t0 === null) timed.t0 = ts;
           var e = (ts - timed.t0) / timed.dur;
           if (e >= 1) {
-            M.w = timed.from.w + (cfg.fabSize - timed.from.w);
             M.w = cfg.fabSize; M.h = cfg.fabSize;
             M.cx = fabC.x; M.cy = fabC.y;
             M.r = cfg.fabSize / 2;
@@ -595,10 +944,11 @@
             finishMorphAnim();
           } else {
             var p = 1 - Math.pow(1 - Math.max(0, e), timed.pow);
+            var pc = 1 - Math.pow(1 - Math.max(0, e), timed.powCenter);
             M.w = timed.from.w + (cfg.fabSize - timed.from.w) * p;
             M.h = timed.from.h + (cfg.fabSize - timed.from.h) * p;
-            M.cx = timed.from.cx + (fabC.x - timed.from.cx) * p;
-            M.cy = timed.from.cy + (fabC.y - timed.from.cy) * p;
+            M.cx = timed.from.cx + (fabC.x - timed.from.cx) * pc;
+            M.cy = timed.from.cy + (fabC.y - timed.from.cy) * pc;
             M.r = timed.from.r + (cfg.fabSize / 2 - timed.from.r) * p;
             active = true;
           }
@@ -607,7 +957,7 @@
         if (pressSpring) {
           springStep(pressSpring, dt);
           pressT = pressSpring.x;
-          if (springDone(pressSpring)) {
+          if (springDone(pressSpring, cfg.springRestEpsilon)) {
             pressT = pressSpring.t;
             pressSpring = null;
           } else {
@@ -625,125 +975,198 @@
       }
 
       function kick() {
-        if (!raf) {
-          /* 空闲后重启 rAF 时,用当前时刻作 dt 基准:
-             否则第一帧 dt = ts-0 被钳到 50ms,首帧步长随机且与触发时刻无关 */
+        if (!raf && !reduced) {
           lastT = (typeof performance !== "undefined" && performance.now) ? performance.now() : 0;
           raf = requestAnimationFrame(frame);
         }
       }
 
-      /* ---------- 开合 ---------- */
-      function openMenu() {
-        if (state !== "closed" && state !== "closing") return;
-        if (reduced) {
-          state = "open";
-          var t = targetFor("open");
-          var box = placeBox(fabC.x, fabC.y, t.w, t.h);
-          M.w = t.w; M.h = t.h; M.r = t.r;
-          M.cx = box.left + t.w / 2; M.cy = box.top + t.h / 2;
-          hit.setAttribute("aria-expanded", "true");
-          render();
-          focusFirstItem();
-          announce("菜单已打开");
-          return;
-        }
-        state = "opening";
-        morph.style.zIndex = "2";
-        springs = makeSpringsFor("open");
-        kick();
-        announce("菜单已打开");
+      function stopRaf() {
+        if (raf) cancelAnimationFrame(raf);
+        raf = 0;
+        lastT = 0;
       }
 
-      function closeMenu(restoreFocus) {
+      /* ---------- light dismiss: 仅打开期间临时挂 document pointerdown(不 preventDefault) ---------- */
+      var docDismissAttached = false;
+      function docDismiss(e) {
+        if (destroyed) return;
         if (state !== "open" && state !== "opening") return;
-        if (reduced) {
-          state = "closed";
-          var t = targetFor("closed");
-          M.w = t.w; M.h = t.h; M.r = t.r;
-          M.cx = fabC.x; M.cy = fabC.y;
-          hit.setAttribute("aria-expanded", "false");
-          clearItemFocus();
-          render();
-          if (restoreFocus) hit.focus();
-          announce("菜单已关闭");
-          return;
-        }
-        state = "closing";
-        // 收回: duration+easing 等比收敛回 FAB 原位 (原帖 f68-f75 非弹簧)
-        timed = {
-          t0: null,   // 第一帧 ts 归零起算,避免时钟源差
-          dur: Math.max(1, cfg.closeDuration),
-          pow: Math.max(0.5, cfg.closeEasePow),
-          from: { w: M.w, h: M.h, cx: M.cx, cy: M.cy, r: M.r }
-        };
-        clearItemFocus();
-        kick();
-        if (restoreFocus) hit.focus();
-        announce("菜单已关闭");
+        if (!morph.contains(e.target)) closeMenu(false);
+      }
+      function attachDismiss() {
+        if (docDismissAttached) return;
+        document.addEventListener("pointerdown", docDismiss, true);
+        docDismissAttached = true;
+      }
+      function detachDismiss() {
+        if (!docDismissAttached) return;
+        document.removeEventListener("pointerdown", docDismiss, true);
+        docDismissAttached = false;
       }
 
       function announce(msg) {
         live.textContent = "";
-        // 让屏幕阅读器感知变化
-        setTimeoutSafe(function () { if (!destroyed) live.textContent = msg; }, 30);
-      }
-      var timers = [];
-      function setTimeoutSafe(fn, ms) {
-        var id = setTimeout(fn, ms);
-        timers.push(id);
+        setTimeoutSafe(function () {
+          if (!destroyed) live.textContent = msg;
+        }, cfg.announceDelay);
       }
 
-      function focusFirstItem() {
-        if (menuButtons.length) {
-          focusIdx = 0;
-          menuButtons[0].classList.add("is-focus");
-          menuButtons[0].focus();
-        }
-      }
       function clearItemFocus() {
         if (focusIdx >= 0 && menuButtons[focusIdx]) {
           menuButtons[focusIdx].classList.remove("is-focus");
         }
         focusIdx = -1;
       }
+      function focusFirstItem(highlight) {
+        clearItemFocus();
+        if (!menuButtons.length) return;
+        if (highlight) {
+          focusIdx = 0;
+          menuButtons[0].classList.add("is-focus");
+          menuButtons[0].focus();
+        } else {
+          /* pointer/touch 打开: 不添加 .is-focus, 焦点留在 FAB, 静止态无高亮行 */
+          focusIdx = -1;
+        }
+      }
       function moveFocus(dir) {
         if (!menuButtons.length) return;
+        var cur = focusIdx;
+        if (cur < 0) cur = menuButtons.indexOf(document.activeElement);
         clearItemFocus();
-        focusIdx = (focusIdx + dir + menuButtons.length) % menuButtons.length;
+        focusIdx = (cur + dir + menuButtons.length) % menuButtons.length;
         menuButtons[focusIdx].classList.add("is-focus");
         menuButtons[focusIdx].focus();
+      }
+
+      /* ---------- 开合终态(瞬时) ---------- */
+      function snapOpen(highlightFocus) {
+        springs = null; timed = null; pressSpring = null; pressT = 0;
+        openingElapsed = 0;
+        stopRaf();
+        state = "open";
+        morph.style.zIndex = "2";
+        var t = targetFor("open");
+        var box = placeBox(fabC.x, fabC.y, t.w, t.h);
+        M.w = t.w; M.h = t.h; M.r = t.r;
+        M.cx = box.left + t.w / 2; M.cy = box.top + t.h / 2;
+        hit.setAttribute("aria-expanded", "true");
+        attachDismiss();
+        render();
+        focusFirstItem(highlightFocus);
+      }
+      function snapClosed() {
+        springs = null; timed = null; pressSpring = null; pressT = 0;
+        stopRaf();
+        state = "closed";
+        M.w = cfg.fabSize; M.h = cfg.fabSize; M.r = cfg.fabSize / 2;
+        M.cx = fabC.x; M.cy = fabC.y;
+        hit.setAttribute("aria-expanded", "false");
+        morph.style.zIndex = "";
+        detachDismiss();
+        clearItemFocus();
+        render();
+      }
+
+      /* ---------- 开合 ---------- */
+      function openMenu(highlightFocus) {
+        if (state !== "closed" && state !== "closing") return;
+        if (reduced) {
+          snapOpen(highlightFocus);
+          announce(cfg.announceOpen);
+          return;
+        }
+        if (state === "closing") {
+          timed = null;
+          springs = null;
+          pressSpring = null;
+          pressT = 0;
+          stopRaf();
+        }
+        state = "opening";
+        openingElapsed = 0;
+        morph.style.zIndex = "2";
+        hit.setAttribute("aria-expanded", "true");
+        springs = makeSpringsFor("open");
+        attachDismiss();
+        focusFirstItem(highlightFocus);
+        render();
+        kick();
+        announce(cfg.announceOpen);
+      }
+
+      function closeMenu(restoreFocus) {
+        if (state !== "open" && state !== "opening") return;
+        detachDismiss();
+        clearItemFocus();
+        hit.setAttribute("aria-expanded", "false");
+        if (reduced) {
+          snapClosed();
+          if (restoreFocus) hit.focus();
+          announce(cfg.announceClose);
+          return;
+        }
+        state = "closing";
+        openingElapsed = 0;
+        /* 动画源互斥: 清掉展开弹簧/按压弹簧, 只保留 timed 收回 */
+        springs = null;
+        pressSpring = null;
+        pressT = 0;
+        stopRaf();
+        timed = {
+          t0: null,
+          dur: Math.max(1, cfg.closeDuration),
+          pow: Math.max(0.5, cfg.closeEasePow),
+          powCenter: Math.max(0.1, cfg.closeCenterEasePow),
+          from: { w: M.w, h: M.h, cx: M.cx, cy: M.cy, r: M.r }
+        };
+        if (restoreFocus) hit.focus();
+        kick();
+        announce(cfg.announceClose);
       }
 
       /* ---------- FAB 按压/拖拽/点击 ---------- */
       var ptr = null;  // {id, startX, startY, moved, dragging}
       function setPress(target) {
+        if (reduced) { pressSpring = null; pressT = 0; return; }
         if (pressSpring && pressSpring.t === target) return;
-        pressSpring = makeSpring(pressT, 320, 22);
+        pressSpring = makeSpring(pressT, cfg.pressStiffness, cfg.pressDamping);
         pressSpring.t = target;
         kick();
       }
 
       on(hit, "pointerdown", function (e) {
         if (state !== "closed") return;
-        hit.setPointerCapture && hit.setPointerCapture(e.pointerId);
+        try { if (hit.setPointerCapture) hit.setPointerCapture(e.pointerId); } catch (err) {}
         ptr = { id: e.pointerId, startX: e.clientX, startY: e.clientY, moved: 0, dragging: false };
         setPress(1);
       });
       on(hit, "pointermove", function (e) {
         if (!ptr || e.pointerId !== ptr.id) return;
+        if (ptr.vertical) return;
         var dx = e.clientX - ptr.startX;
         var dy = e.clientY - ptr.startY;
         ptr.moved = Math.max(ptr.moved, Math.hypot(dx, dy));
-        if (!ptr.dragging && ptr.moved > 5 && cfg.draggable) {
-          ptr.dragging = true;
+        if (!ptr.dragging && ptr.moved > cfg.dragThreshold && cfg.draggable) {
+          if (e.pointerType === "touch") {
+            if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > cfg.dragThreshold) {
+              ptr.dragging = true;
+            } else if (Math.abs(dy) >= Math.abs(dx) && Math.abs(dy) > cfg.dragThreshold) {
+              ptr.vertical = true;
+              setPress(0);
+              return;
+            }
+          } else {
+            ptr.dragging = true;
+          }
         }
         if (ptr.dragging) {
           e.preventDefault();
           var rect = root.getBoundingClientRect();
           var half = cfg.fabSize / 2;
-          fabC.x = Math.max(half + 2, Math.min(rect.width - half - 2, e.clientX - rect.left));
-          fabC.y = Math.max(half + 2, Math.min(rect.height - half - 2, e.clientY - rect.top));
+          fabC.x = Math.max(half + cfg.edgeInset, Math.min(rect.width - half - cfg.edgeInset, e.clientX - rect.left));
+          fabC.y = Math.max(half + cfg.edgeInset, Math.min(rect.height - half - cfg.edgeInset, e.clientY - rect.top));
           M.cx = fabC.x;
           M.cy = fabC.y;
           render();
@@ -751,25 +1174,22 @@
       });
       function endPointer(e, cancelled) {
         if (!ptr || (e && e.pointerId !== ptr.id)) return;
-        var wasDrag = ptr.dragging;
+        var blocked = ptr.dragging || ptr.vertical;
         ptr = null;
         setPress(0);
-        if (!wasDrag && !cancelled && state === "closed") {
-          openMenu();
+        if (!blocked && !cancelled && state === "closed") {
+          openMenu(false);
         }
       }
       on(hit, "pointerup", function (e) { endPointer(e, false); });
       on(hit, "pointercancel", function (e) { endPointer(e, true); });
 
-      /* ---------- light dismiss / Esc / 键盘 ---------- */
-      on(root, "pointerdown", function (e) {
-        if (state !== "open" && state !== "opening") return;
-        if (!morph.contains(e.target)) {
-          closeMenu(false);
-        }
-      }, true);
-
-      on(container, "keydown", function (e) {
+      /* ---------- 键盘: 只绑 root, 仅当事件目标/焦点在 root 内时响应 ---------- */
+      on(root, "keydown", function (e) {
+        var active = document.activeElement;
+        var inside = !!(e.target && root.contains && root.contains(e.target)) ||
+          !!(active && root.contains && root.contains(active));
+        if (!inside) return;
         if (state === "open" || state === "opening") {
           if (e.key === "Escape") {
             e.preventDefault();
@@ -782,39 +1202,46 @@
             moveFocus(-1);
           } else if (e.key === "Home") {
             e.preventDefault();
-            clearItemFocus();
-            focusIdx = 0;
-            menuButtons[0].classList.add("is-focus");
-            menuButtons[0].focus();
+            if (menuButtons.length) {
+              clearItemFocus();
+              focusIdx = 0;
+              menuButtons[0].classList.add("is-focus");
+              menuButtons[0].focus();
+            }
           } else if (e.key === "End") {
             e.preventDefault();
-            clearItemFocus();
-            focusIdx = menuButtons.length - 1;
-            menuButtons[focusIdx].classList.add("is-focus");
-            menuButtons[focusIdx].focus();
+            if (menuButtons.length) {
+              clearItemFocus();
+              focusIdx = menuButtons.length - 1;
+              menuButtons[focusIdx].classList.add("is-focus");
+              menuButtons[focusIdx].focus();
+            }
           }
         } else if (state === "closed") {
-          if ((e.key === "Enter" || e.key === " ") && document.activeElement === hit) {
+          if ((e.key === "Enter" || e.key === " ") && active === hit) {
             e.preventDefault();
-            openMenu();
+            openMenu(true);
           }
         }
       });
 
       /* ---------- 尺寸变化: 位置/fallback 硬切 ---------- */
       function onResize() {
-        measure();
+        measure(false);
         var half = cfg.fabSize / 2;
-        fabC.x = Math.max(half + 2, Math.min(W - half - 2, fabC.x));
-        fabC.y = Math.max(half + 2, Math.min(H - half - 2, fabC.y));
+        var inset = cfg.edgeInset;
+        fabC.x = Math.max(half + inset, Math.min(W - half - inset, fabC.x));
+        fabC.y = Math.max(half + inset, Math.min(H - half - inset, fabC.y));
         if (springs) {
           syncSpringsTarget();
         } else if (state === "open") {
           var t = targetFor("open");
           var box = placeBox(fabC.x, fabC.y, t.w, t.h);
+          M.w = t.w; M.h = t.h; M.r = t.r;
           M.cx = box.left + t.w / 2;
           M.cy = box.top + t.h / 2;
         } else if (state === "closed") {
+          M.w = cfg.fabSize; M.h = cfg.fabSize; M.r = cfg.fabSize / 2;
           M.cx = fabC.x;
           M.cy = fabC.y;
         }
@@ -823,73 +1250,125 @@
       var ro = null;
       if (typeof ResizeObserver === "function") {
         ro = new ResizeObserver(function () { if (!destroyed) onResize(); });
-        ro.observe(container);
+        ro.observe(root);
       }
 
-      /* ---------- reduced motion ---------- */
+      /* ---------- reduced motion: 初始 + 运行时双向切换 ---------- */
       var reducedMql = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
       function onReducedChange() {
-        reduced = !!reducedMql.matches;
-      }
-      onReducedChange();
-      if (reducedMql.addEventListener) reducedMql.addEventListener("change", onReducedChange);
-      else if (reducedMql.addListener) reducedMql.addListener(onReducedChange);
-
-      /* ---------- update / destroy ---------- */
-      function update(next) {
-        if (destroyed || !next) return;
-        var itemsChanged = next.items && next.items !== cfg.items;
-        cfg = Object.assign(cfg, next);
-        root.style.setProperty("--ap-bg", cfg.bgColor);
-        root.style.setProperty("--ap-menu", cfg.menuColor);
-        root.style.setProperty("--ap-text", cfg.textColor);
-        root.style.setProperty("--ap-divider", cfg.dividerColor);
-        grid.style.display = cfg.gridBackdrop ? "" : "none";
-        content.style.width = cfg.menuWidth + "px";
-        for (var di = 0; di < dots.children.length; di++) {
-          dots.children[di].style.background = cfg.dotColor;
+        var nextReduced = !!(reducedMql.matches);
+        if (nextReduced === reduced) return;
+        reduced = nextReduced;
+        if (!reduced) return;
+        /* 切到 reduce: 任何进行中的动画立即吸附终态并停 rAF */
+        if (state === "opening" || state === "open") {
+          if (state === "opening" || springs || timed) snapOpen(focusIdx >= 0);
+        } else if (state === "closing") {
+          snapClosed();
+        } else {
+          pressSpring = null;
+          pressT = 0;
+          if (raf) stopRaf();
+          render();
         }
-        if (itemsChanged) buildItems();
+      }
+      reduced = !!reducedMql.matches;
+      if (reducedMql.addEventListener) on(reducedMql, "change", onReducedChange);
+      else if (reducedMql.addListener) on(reducedMql, "addListener", onReducedChange);
+
+      /* ---------- update / getConfig / destroy ---------- */
+      function applyLayoutAfterUpdate() {
+        measure(false);
+        var half = cfg.fabSize / 2;
+        var inset = cfg.edgeInset;
+        fabC.x = Math.max(half + inset, Math.min(W - half - inset, fabC.x));
+        fabC.y = Math.max(half + inset, Math.min(H - half - inset, fabC.y));
         if (springs) {
-          ["w", "h", "cx", "cy", "r"].forEach(function (key) {
-            springs[key].k = cfg.springStiffness; springs[key].c = cfg.springDamping;
-          });
+          var boost = cfg.heightSpringBoost || 1.7;
+          var posBoost = cfg.positionSpringBoost > 0 ? cfg.positionSpringBoost : 2;
+          springs.w.k = cfg.springStiffness; springs.w.c = cfg.springDamping;
+          springs.r.k = cfg.springStiffness; springs.r.c = cfg.springDamping;
+          springs.h.k = cfg.springStiffness * boost; springs.h.c = cfg.springDamping * Math.sqrt(boost);
+          springs.cx.k = cfg.springStiffness * posBoost; springs.cx.c = cfg.springDamping * Math.sqrt(posBoost);
+          springs.cy.k = cfg.springStiffness * posBoost; springs.cy.c = cfg.springDamping * Math.sqrt(posBoost);
           syncSpringsTarget();
         } else if (timed) {
           timed.dur = Math.max(1, cfg.closeDuration);
           timed.pow = Math.max(0.5, cfg.closeEasePow);
-        } else {
-          onResize();
+          timed.powCenter = Math.max(0.1, cfg.closeCenterEasePow);
+        } else if (state === "open") {
+          var t = targetFor("open");
+          var box = placeBox(fabC.x, fabC.y, t.w, t.h);
+          M.w = t.w; M.h = t.h; M.r = t.r;
+          M.cx = box.left + t.w / 2;
+          M.cy = box.top + t.h / 2;
+        } else if (state === "closed") {
+          M.w = cfg.fabSize; M.h = cfg.fabSize; M.r = cfg.fabSize / 2;
+          M.cx = fabC.x; M.cy = fabC.y;
         }
+      }
+
+      function update(next) {
+        if (destroyed || !isPlainObject(next)) return;
+        var prevWidth = cfg.menuWidth;
+        var itemsProvided = hasOwn.call(next, "items") && Array.isArray(next.items);
+        cfg = mergeSafe(cfg, next);
+        applyTheme();
+        grid.style.display = cfg.gridBackdrop ? "" : "none";
+        content.style.width = cfg.menuWidth + "px";
+        hit.setAttribute("aria-label", cfg.ariaLabel);
+        if (itemsProvided) buildItems();
+        if (itemsProvided || cfg.menuWidth !== prevWidth) measureContentHeight();
+        applyLayoutAfterUpdate();
         render();
+      }
+
+      function getConfig() {
+        return deepClone(cfg);
       }
 
       function destroy() {
         if (destroyed) return;
         destroyed = true;
-        if (raf) cancelAnimationFrame(raf);
-        raf = 0;
+        stopRaf();
         for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
         timers = [];
+        detachDismiss();
         for (var j = 0; j < listeners.length; j++) {
           var L = listeners[j];
           L.el.removeEventListener(L.type, L.fn, L.opt);
         }
         listeners = [];
         if (ro) { ro.disconnect(); ro = null; }
-        if (reducedMql.removeEventListener) reducedMql.removeEventListener("change", onReducedChange);
-        else if (reducedMql.removeListener) reducedMql.removeListener(onReducedChange);
+        restoreStandaloneStyles();
         if (root.parentNode) root.parentNode.removeChild(root);
+        if (instances && instances.get(container) === handle) instances.delete(container);
       }
+
+      var handle = { destroy: destroy, update: update, getConfig: getConfig };
+      if (instances) instances.set(container, handle);
 
       /* 初始渲染 */
       render();
+      if (reduced) { /* 初始即 reduce: 保持无 rAF 静止态 */ }
 
-      return { destroy: destroy, update: update };
+      return handle;
     };
 
-    var autoStage = document.querySelector(".effect-stage");
-    if (autoStage) window.mountEffect(autoStage);
+    /* ---------- 独立页自动挂载: 仅 html/body/#ap-stage 三者都有 data-ap-standalone 时 ---------- */
+    (function autoMount() {
+      try {
+        var html = document.documentElement;
+        var body = document.body;
+        var stage = document.querySelector("#ap-stage[data-ap-standalone]");
+        if (html && body &&
+            html.hasAttribute("data-ap-standalone") &&
+            body.hasAttribute("data-ap-standalone") &&
+            stage && stage.hasAttribute("data-ap-standalone")) {
+          window.mountEffect(stage);
+        }
+      } catch (err) { /* 嵌入环境不自动挂载 */ }
+    })();
   })();
   </script>
 </body>
