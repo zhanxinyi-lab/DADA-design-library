@@ -25,6 +25,6 @@
 
 组件样式全部在 JS 内 `STYLE_CSS`,每个实例创建 `<style>` 注入 root 内部,所有选择器严格以 `.ap-root` 前缀开头,CSS 中 hover 等颜色走变量;不使用 innerHTML/outerHTML/insertAdjacentHTML,图标用 createElementNS 结构化定义,菜单文案仅 textContent 渲染。独立页仅在 html/body/#ap-stage 三者都带 `data-ap-standalone` 时自动挂载并撑满视口;只注入脚本的嵌入页不自动挂载、不修改宿主 html/body/#app/title/attrs/styles。
 
-键盘监听只绑在 root,仅在焦点/事件位于组件内时响应(closed 下 Enter/Space 开,open 下方向键/Home/End/Esc 导航);light dismiss 仅在打开期间临时挂 document pointerdown 捕获监听(不 preventDefault),关闭/销毁移除;不监听 document 的 keydown/keyup/wheel/touch*。触屏保留 `touch-action: pan-y`,组件上纵向滑动正常滚动宿主页面。`prefers-reduced-motion` 初始与运行时双向切换:reduce 时开合瞬时到位、停 rAF,切回恢复动效;静止态 rAF 为 0;render 不读 layout,零外链。
+键盘监听只绑在 root,仅在焦点/事件位于组件内时响应(closed 下 Enter/Space 开,open 下方向键/Home/End/Esc 导航);light dismiss 仅在打开期间临时挂 document pointerdown 捕获监听(不 preventDefault),关闭/销毁移除;不监听 document 的 keydown/keyup/wheel/touch*。触屏保留 `touch-action: pan-y`,组件上纵向滑动正常滚动宿主页面。闭合 FAB 与打开菜单分别通过 `fabColor`/`menuColor` 控制(`--ap-fab`/`--ap-menu`),布局统一按 root 内容盒坐标系测量(宿主容器带 padding/border 不错位),短容器按自然内容高等比挤压不裁切,触摸纵向滑动不误拖 FAB。`prefers-reduced-motion` 初始与运行时双向切换:reduce 时开合瞬时到位、停 rAF,切回恢复动效;静止态 rAF 为 0;render 不读 layout,零外链。
 
 依据是原帖视频逐帧测量(连通域量取的菜单/FAB 几何、过冲幅度、攻击段节奏)。看不清因此没有照搬的部分:原帖菜单英文文案(按任务要求换成 DADA 熊猫家园中文语境)、图标具体形状(手绘 SVG 近似)。

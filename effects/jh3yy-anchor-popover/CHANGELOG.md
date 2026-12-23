@@ -11,6 +11,7 @@
 - 定位保留 beside → top-right → top-center 硬切链,top-right 仅在左右缘都放得下时保持,最终菜单矩形夹紧容器内;菜单宽高随容器自适应,窄屏与任意容器不溢出、不裁切。
 - 键盘监听只绑 root 且仅在组件内响应;light dismiss 仅打开期间临时挂 document pointerdown(不 preventDefault);不监听 document keydown/keyup/wheel/touch*;保留 touch-action: pan-y 纵向滚动。
 - reduced-motion 初始与运行时双向切换:切到 reduce 正在动画立即吸附终态并停 rAF,切回恢复;render 缓存内容高度不读 layout。
+- 一审修复:打开中快速关闭时清空 springs/pressSpring 使 springs/timed 互斥,消除关闭后幽灵回弹;嵌入容器测量统一改用 root 坐标系,修复 padding/border 宿主下菜单错位;短容器 render 按自然 contentH 等比挤压,底部不再裁切;fabColor 通过 `--ap-fab` 在闭合 FAB 生效(打开切换 `--ap-menu`),热更新同步;触摸纵向滑动判定 vertical 不误拖 FAB、不误触打开;展开位置弹簧加速(positionSpringBoost)、收回中心缓动(closeCenterEasePow)、内容淡入时机(contentFadeStart 0.18)更贴合原帖中段轨迹。
 
 ## 2.0.0 — 2026-12-10
 
