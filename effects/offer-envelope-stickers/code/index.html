@@ -1,63 +1,122 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="oes-standalone">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>招聘信封贴纸</title>
+  <title>预约礼信封 · DADA 熊猫家园</title>
+  <!--
+  GAMEWEB-CONTRACT: DADA 预约礼 / 福利信封（effect id 见目录名）
+    · 独立打开：页面自带 [data-dada-standalone] 标记，脚本自动挂载并同步 document.title。
+    · 宿主嵌入：调用 window.mountEffect(el, opts)，返回
+        { destroy(), update(next), replay(), getConfig(), getMetrics(), resetMetrics() }
+      只操作传入 el，不写 html/body 全局样式，不占用全局 id，不触碰宿主 #app。
+    · 配置：优先级 DEFAULT_CONFIG → window.EFFECT_CONFIG → opts，浅合并；
+      非法顶层/非 plain 对象忽略，单个字段非法回退默认值，stickers 整组校验失败回退默认组。
+    · 所有动态文本只通过 textContent / createElement / setAttribute 写入，不拼 HTML 字符串。
+    · prefers-reduced-motion: reduce 时初始直接显示贴好终态且不排 rAF；
+      运行期切 reduce 立即停动画并显示终态；destroy() 移除 matchMedia 监听。
+    · 零外链、自包含单文件；rAF 渲染循环不使用 Canvas filter / shadowBlur / SVG filter。
+    · destroy() 取消 rAF/clearTimeout、移除全部事件监听与自建 DOM，可重复调用。
+  -->
   <style>
-    * { box-sizing: border-box; }
-    html, body { height: 100%; }
-    body {
+    html.oes-standalone, html.oes-standalone body {
       margin: 0;
-      overflow: hidden;
+      min-height: 100%;
+    }
+    html.oes-standalone body {
+      min-height: 100dvh;
       display: flex;
-      flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 10px;
       padding: 8px;
       background: #f7f6f3;
       color: #1c1916;
       font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      overflow-x: hidden;
     }
-    .bar {
-      width: min(640px, 100%);
+    html.oes-standalone body > [data-dada-standalone] {
+      width: 100%;
+      max-width: 720px;
+      min-width: 0;
+    }
+
+    .oes-root,
+    .oes-root *,
+    .oes-root *::before,
+    .oes-root *::after { box-sizing: border-box; }
+
+    .oes-root {
+      --oes-ink: #1c1916;
+      --oes-muted: #5e564c;
+      --oes-paper: #f7f6f3;
+      --oes-blue: #2f6bff;
+      --oes-green: #2f9d4a;
+      width: 100%;
+      min-width: 0;
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 8px 6px 4px;
+      color: var(--oes-ink);
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      line-height: 1.4;
+      touch-action: pan-y;
+    }
+    .oes-root [hidden] { display: none !important; }
+
+    .oes-head {
       display: flex;
-      align-items: center;
+      flex-wrap: wrap;
+      align-items: flex-end;
       justify-content: space-between;
-      gap: 8px;
+      gap: 4px 12px;
+      min-width: 0;
     }
-    .hint { margin: 0; min-width: 0; font-size: 13px; color: #5e564c; }
-    .again {
-      border: 1px solid #1c1916;
-      background: #fff;
-      color: #1c1916;
-      border-radius: 999px;
-      padding: 6px 12px;
-      font: 600 13px/1 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-      cursor: pointer;
+    .oes-heading { min-width: 0; flex: 1 1 200px; }
+    .oes-brand {
+      margin: 0;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      color: #8a6a3d;
+      text-transform: uppercase;
+      overflow-wrap: anywhere;
     }
-    .again:disabled { opacity: 0.45; cursor: default; }
-    .again:focus-visible, .mailer:focus-visible {
-      outline: 2px solid #1c1916;
-      outline-offset: 3px;
+    .oes-title {
+      margin: 1px 0 0;
+      font-size: 21px;
+      line-height: 1.2;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      overflow-wrap: anywhere;
     }
-    .stage {
-      width: min(640px, 100%);
-      height: min(460px, calc(100dvh - 72px));
+    .oes-desc {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--oes-muted);
+      overflow-wrap: anywhere;
+    }
+
+    .oes-stage {
       position: relative;
+      width: 100%;
+      min-width: 0;
+      aspect-ratio: 640 / 460;
+      max-height: calc(100dvh - 176px);
+      margin: 4px auto 0;
       overflow: hidden;
+      touch-action: pan-y;
     }
-    .scene {
-      width: 640px;
-      height: 460px;
+    .oes-scene {
       position: absolute;
       left: 50%;
       top: 50%;
+      width: 640px;
+      height: 460px;
       transform: translate(-50%, -50%) scale(0.45);
       transform-origin: center center;
     }
-    .mailer {
+
+    .oes-mailer {
       position: absolute;
       left: 118px;
       top: 128px;
@@ -68,30 +127,46 @@
       background: transparent;
       transform: rotate(-2.4deg);
       cursor: pointer;
+      touch-action: pan-y;
+      -webkit-tap-highlight-color: transparent;
       filter: drop-shadow(0 18px 16px rgba(92, 58, 16, 0.18));
     }
-    .face {
+    .oes-mailer:focus-visible,
+    .oes-again:focus-visible {
+      outline: 2px solid var(--oes-ink);
+      outline-offset: 3px;
+    }
+    .oes-face {
       position: absolute;
       inset: 0;
+      display: block;
       border-radius: 8px 22px 18px 8px;
       background:
-        linear-gradient(180deg, rgba(255,255,255,.28), transparent 28%),
+        linear-gradient(180deg, rgba(255, 255, 255, .30), transparent 26%),
         linear-gradient(90deg, #e7be78 0%, #e2b15c 46%, #d7a24c 100%);
-      box-shadow: inset 0 0 0 1px rgba(120, 72, 18, 0.18);
+      box-shadow:
+        inset 0 0 0 1px rgba(120, 72, 18, 0.18),
+        inset 0 -14px 22px rgba(150, 96, 34, 0.10);
       overflow: hidden;
     }
-    .grain {
+    .oes-grain {
       position: absolute;
       inset: 0;
-      background-image: radial-gradient(rgba(255,255,255,.45) 0.6px, transparent 0.7px);
-      background-size: 5px 5px;
-      opacity: 0.35;
+      background-image:
+        radial-gradient(rgba(255, 255, 255, .48) 0.6px, transparent 0.7px),
+        radial-gradient(rgba(120, 72, 18, .22) 0.5px, transparent 0.6px);
+      background-size: 5px 5px, 7px 7px;
+      background-position: 0 0, 2px 3px;
+      opacity: 0.34;
       pointer-events: none;
     }
-    .word {
+    .oes-word {
       position: absolute;
-      left: 28px;
-      top: 26px;
+      left: 26px;
+      top: 24px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
       padding: 4px 10px 5px;
       background: #fff;
       border-radius: 10px;
@@ -100,22 +175,30 @@
       letter-spacing: 0.04em;
       transform: rotate(-6deg);
       box-shadow: 0 6px 10px rgba(80, 48, 10, 0.08);
+      max-width: 190px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
     }
-    .meta {
+    .oes-word-paw { flex: 0 0 auto; color: #2f6bff; }
+    .oes-meta {
       position: absolute;
       left: 0;
       right: 72px;
-      bottom: 16px;
+      bottom: 15px;
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 4px;
-      color: rgba(90, 52, 16, 0.72);
+      color: rgba(90, 52, 16, 0.74);
       font-size: 10px;
       letter-spacing: 0.14em;
+      overflow-wrap: anywhere;
+      text-align: center;
     }
-    .marks { display: flex; gap: 8px; }
-    .slot {
+    .oes-marks { display: inline-flex; gap: 8px; }
+    .oes-marks svg { display: block; }
+    .oes-slot {
       position: absolute;
       right: 18px;
       top: 16px;
@@ -123,8 +206,9 @@
       width: 36px;
       border-radius: 4px;
       background: linear-gradient(90deg, #8a5a28, #c48a45 40%, #6d4520);
+      box-shadow: inset 0 0 0 1px rgba(70, 40, 12, 0.14);
     }
-    .lip {
+    .oes-lip {
       position: absolute;
       right: 0;
       top: 8px;
@@ -132,288 +216,1137 @@
       width: 46px;
       border-radius: 4px 12px 12px 4px;
       background: linear-gradient(90deg, #c4893c, #f0d7a4 28%, #e4bc72 70%, #d7a45a);
-      box-shadow: inset 1px 0 0 rgba(255,255,255,.35);
+      box-shadow:
+        inset 1px 0 0 rgba(255, 255, 255, .35),
+        inset -1px 0 0 rgba(110, 66, 22, .18);
       transform-origin: left center;
     }
-    .peek {
+    .oes-peek {
       position: absolute;
       right: -8px;
-      top: 36px;
+      top: 34px;
       width: 18px;
       height: 112px;
       overflow: hidden;
       pointer-events: none;
     }
-    .peek i {
+    .oes-peek i {
       display: block;
       height: 22px;
       margin: 6px 0;
       border-radius: 6px 0 0 6px;
       background: #fff;
-      box-shadow: 0 2px 0 rgba(0,0,0,.04);
+      box-shadow: 0 2px 0 rgba(0, 0, 0, .05);
     }
-    .peek i:nth-child(2) { background: #2f6bff; margin-left: 4px; }
-    .peek i:nth-child(3) { background: #fff; height: 16px; }
-    .layer { position: absolute; inset: 0; pointer-events: none; }
-    .sticker { position: absolute; left: 0; top: 0; opacity: 0; }
-    .pad {
-      display: flex;
+    .oes-peek i:nth-child(1) { background: #2f6bff; }
+    .oes-peek i:nth-child(2) { background: #fff; margin-left: 4px; }
+    .oes-peek i:nth-child(3) { background: #67c36a; height: 16px; }
+
+    .oes-layer { position: absolute; inset: 0; pointer-events: none; }
+    .oes-sticker {
+      position: absolute;
+      left: 0;
+      top: 0;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+    .oes-sticker > svg,
+    .oes-sticker > .oes-visual {
+      filter: drop-shadow(0 6px 8px rgba(70, 46, 12, 0.14));
+    }
+    .oes-sticker.is-stuck > svg,
+    .oes-sticker.is-stuck > .oes-visual {
+      filter: drop-shadow(0 3px 4px rgba(70, 46, 12, 0.20));
+    }
+
+    .oes-pad {
+      display: inline-flex;
       align-items: center;
       gap: 6px;
+      padding: 5px 9px 5px 7px;
       background: #fff;
       border-radius: 12px;
-      padding: 6px 8px;
-      box-shadow: 0 8px 14px rgba(70, 46, 12, 0.1);
+      box-shadow: 0 6px 8px rgba(70, 46, 12, 0.12);
+      white-space: nowrap;
     }
-    .pad b { font-size: 16px; letter-spacing: 0.04em; }
-    .tile, .heart, .flag, .pin, .bubble {
-      display: grid;
-      place-items: center;
-      filter: drop-shadow(0 6px 8px rgba(70, 46, 12, 0.12));
-    }
-    .stamp {
-      width: 62px;
-      background: #2f6bff;
-      color: #fff;
-      border-radius: 8px;
-      text-align: center;
+    .oes-pad svg { display: block; flex: 0 0 auto; }
+    .oes-pad .oes-label {
+      font-size: 13px;
       font-weight: 800;
-      font-size: 16px;
-      line-height: 1.05;
-      padding: 7px 6px 8px;
-      box-shadow: 0 8px 12px rgba(30, 60, 140, 0.18);
+      letter-spacing: 0.02em;
     }
-    .person { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-    .person b { font-size: 13px; background: #fff; border-radius: 8px; padding: 2px 6px; }
-    .status {
+    .oes-pill { border-radius: 999px; }
+    .oes-tile {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      width: 64px;
+      padding: 6px 4px 7px;
+      background: linear-gradient(180deg, #3a78ff, #2f6bff);
+      color: #fff;
+      border-radius: 10px;
+      box-shadow: 0 8px 12px rgba(30, 60, 140, 0.20);
+      text-align: center;
+    }
+    .oes-tile .oes-label {
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+    .oes-heartbadge {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      padding: 5px 7px 4px;
+      background: #fff;
+      border-radius: 14px 14px 14px 6px;
+      box-shadow: 0 7px 10px rgba(70, 46, 12, 0.14);
+    }
+    .oes-heartbadge .oes-label {
+      font-size: 10.5px;
+      font-weight: 800;
+      color: #c9345f;
+      white-space: nowrap;
+    }
+    .oes-person {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .oes-person .oes-label {
+      font-size: 12px;
+      font-weight: 800;
+      background: #fff;
+      border-radius: 8px;
+      padding: 2px 7px;
+      box-shadow: 0 4px 6px rgba(70, 46, 12, 0.10);
+      white-space: nowrap;
+    }
+
+    .oes-foot {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 10px;
+      width: 100%;
+      min-width: 0;
+      margin-top: 4px;
+    }
+    .oes-hint {
+      margin: 0;
+      min-width: 0;
+      font-size: 12.5px;
+      color: var(--oes-muted);
+      overflow-wrap: anywhere;
+    }
+    .oes-again {
+      flex: 0 0 auto;
+      border: 1px solid var(--oes-ink);
+      background: #fff;
+      color: var(--oes-ink);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font: 600 12.5px/1 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      cursor: pointer;
+      touch-action: pan-y;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .oes-again:disabled { opacity: 0.45; cursor: default; }
+
+    .oes-status {
       position: absolute;
       width: 1px;
       height: 1px;
+      margin: -1px;
+      padding: 0;
       overflow: hidden;
       clip: rect(0 0 0 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (max-width: 440px) {
+      .oes-root { padding: 6px 4px 2px; }
+      .oes-title { font-size: 18px; }
+      .oes-desc { font-size: 11.5px; }
+      .oes-hint { font-size: 12px; }
+      .oes-again { padding: 6px 10px; font-size: 12px; }
     }
   </style>
 </head>
 <body>
-  <div class="bar">
-    <p class="hint" id="hint">点信封，或按 Enter</p>
-    <button type="button" class="again" id="again" disabled>再开一次</button>
-  </div>
-  <div class="stage" id="stage">
-    <div class="scene" id="scene">
-      <button type="button" class="mailer" id="open" aria-label="打开招聘信封">
-        <span class="face">
-          <span class="grain"></span>
-          <span class="word">入伙</span>
-          <span class="meta">
-            <span class="marks" aria-hidden="true">
-              <svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
-              <svg width="14" height="14" viewBox="0 0 14 14"><rect x="3" y="3" width="8" height="8" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
-              <svg width="14" height="14" viewBox="0 0 14 14"><path d="M7 2.5 11 11H3Z" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
-              <svg width="14" height="14" viewBox="0 0 14 14"><path d="M7 2.2 8.4 5.6 12 6.1 9.4 8.6 10 12.2 7 10.4 4 12.2 4.6 8.6 2 6.1 5.6 5.6Z" fill="currentColor"/></svg>
-            </span>
-            牛皮纸袋
-          </span>
-          <span class="slot"></span>
-          <span class="lip" id="lip"></span>
-          <span class="peek" id="peek" aria-hidden="true"><i></i><i></i><i></i></span>
-        </span>
-      </button>
-      <div class="layer" id="layer" aria-hidden="true"></div>
-    </div>
-  </div>
-  <p class="status" id="status" role="status"></p>
+  <div data-dada-standalone></div>
   <script>
-    const W = 640;
-    const H = 460;
-    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
-    const stage = document.querySelector("#stage");
-    const scene = document.querySelector("#scene");
-    const lip = document.querySelector("#lip");
-    const peek = document.querySelector("#peek");
-    const layer = document.querySelector("#layer");
-    const openBtn = document.querySelector("#open");
-    const again = document.querySelector("#again");
-    const hint = document.querySelector("#hint");
-    const status = document.querySelector("#status");
+    (function () {
+      "use strict";
 
-    const items = [
-      { kind: "tile", delay: 0.08, dur: 0.9, sx: 424, sy: 196, cx: 500, cy: 70, ex: 456, ey: 78, sr: 16, er: 8, spin: -5 },
-      { kind: "house", delay: 0.26, dur: 0.92, sx: 428, sy: 208, cx: 560, cy: 60, ex: 512, ey: 92, sr: -10, er: -6, spin: 4 },
-      { kind: "sprout", delay: 0.44, dur: 1.0, sx: 418, sy: 186, cx: 260, cy: 48, ex: 214, ey: 74, sr: 18, er: -8, spin: -6 },
-      { kind: "pin", delay: 0.64, dur: 0.9, sx: 430, sy: 214, cx: 580, cy: 100, ex: 548, ey: 136, sr: 12, er: -8, spin: 5 },
-      { kind: "flex", delay: 0.84, dur: 0.96, sx: 426, sy: 200, cx: 590, cy: 70, ex: 520, ey: 168, sr: -8, er: 7, spin: -4 },
-      { kind: "heart", delay: 1.06, dur: 0.9, sx: 422, sy: 220, cx: 540, cy: 130, ex: 468, ey: 176, sr: 20, er: 12, spin: 6 },
-      { kind: "meal", delay: 1.28, dur: 0.96, sx: 432, sy: 206, cx: 600, cy: 150, ex: 548, ey: 214, sr: 8, er: 4, spin: -3 },
-      { kind: "chats", delay: 1.5, dur: 0.98, sx: 420, sy: 228, cx: 580, cy: 210, ex: 500, ey: 250, sr: -12, er: -4, spin: 4 },
-      { kind: "flag", delay: 1.74, dur: 0.92, sx: 416, sy: 234, cx: 520, cy: 250, ex: 456, ey: 292, sr: 14, er: 8, spin: -5 },
-      { kind: "tea", delay: 2.02, dur: 0.95, sx: 420, sy: 210, cx: 400, cy: 150, ex: 330, ey: 258, sr: 10, er: -6, spin: 4 },
-      { kind: "bubble", delay: 2.26, dur: 0.9, sx: 428, sy: 222, cx: 470, cy: 180, ex: 386, ey: 272, sr: -8, er: 6, spin: -4 },
-      { kind: "hello", delay: 2.52, dur: 1.12, sx: 424, sy: 230, cx: 470, cy: 350, ex: 292, ey: 392, sr: 8, er: -3, spin: 5 }
-    ];
+      var W = 640;
+      var H = 460;
+      var SVGNS = "http://www.w3.org/2000/svg";
+      var MAX_STICKERS = 12;
+      var KINDS = ["tile", "heart", "ticket", "gift", "pin", "flag", "chats", "meal", "tea", "flex", "bubble", "hello"];
 
-    const markup = {
-      sprout: '<div class="pad"><svg width="28" height="28" viewBox="0 0 36 36" aria-hidden="true"><path d="M18 31V16" stroke="#2f7d3a" stroke-width="2" fill="none"/><path d="M18 18C10 18 8 10 14 8c2 8 4 10 4 10Z" fill="#3caa4e"/><path d="M18 16c8-2 10-8 4-10-2 8-4 10-4 10Z" fill="#67c36a"/></svg><b>午后</b></div>',
-      tile: '<div class="tile"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#2f6bff"/><path d="M11 20a7 7 0 0 1 12-5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M23 11v5h-5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>',
-      house: '<div class="tile"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M6 16 17 7l11 9v11H6Z" fill="#2f9d4a"/><rect x="14" y="19" width="6" height="8" fill="#f7f6f3"/></svg></div>',
-      flex: '<div class="pad"><b style="color:#2f6bff">弹性</b></div>',
-      pin: '<div class="pin"><svg width="30" height="36" viewBox="0 0 30 36" aria-hidden="true"><path d="M15 2C8 2 3 8 3 15c0 9 12 19 12 19S27 24 27 15C27 8 22 2 15 2Z" fill="#3aa0ff"/><circle cx="15" cy="15" r="4" fill="#fff"/></svg></div>',
-      meal: '<div class="pad" style="border-radius:999px"><b>团建</b></div>',
-      heart: '<div class="heart"><svg width="30" height="28" viewBox="0 0 30 28" aria-hidden="true"><path d="M15 25S2 17 2 9a7 7 0 0 1 13-3 7 7 0 0 1 13 3c0 8-13 16-13 16Z" fill="#ff4d4d"/></svg></div>',
-      chats: '<div class="pad"><svg width="64" height="32" viewBox="0 0 64 32" aria-hidden="true"><rect x="1" y="4" width="30" height="20" rx="8" fill="#e8f0ff" stroke="#2f6bff"/><circle cx="11" cy="14" r="1.4" fill="#2f6bff"/><circle cx="17" cy="14" r="1.4" fill="#2f6bff"/><rect x="28" y="8" width="34" height="20" rx="8" fill="#fff" stroke="#1c1916"/><path d="M36 16h12M36 21h8" stroke="#1c1916" stroke-width="1.4" stroke-linecap="round"/></svg></div>',
-      flag: '<div class="flag"><svg width="28" height="34" viewBox="0 0 28 34" aria-hidden="true"><path d="M6 3v28" stroke="#1c1916" stroke-width="2"/><path d="M8 5h14l-3 6 3 6H8Z" fill="#2f6bff"/></svg></div>',
-      tea: '<div class="stamp">茶歇</div>',
-      bubble: '<div class="bubble"><svg width="40" height="36" viewBox="0 0 40 36" aria-hidden="true"><path d="M8 2h20a8 8 0 0 1 8 8v8a8 8 0 0 1-8 8H16l-8 8v-8a8 8 0 0 1-8-8v-8a8 8 0 0 1 8-8Z" fill="#fff"/><path d="M20 22s-7-4-7-9a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 5-7 9-7 9Z" fill="#ff4d4d"/></svg></div>',
-      hello: '<div class="person"><svg width="72" height="64" viewBox="0 0 72 64" aria-hidden="true"><path d="M16 22h40l-4 8H20Z" fill="#2f6bff"/><circle cx="36" cy="28" r="12" fill="#f3d2b0"/><path d="M18 62c2-14 10-18 18-18s16 4 18 18" fill="#1c1916"/><circle cx="31" cy="27" r="1.4" fill="#1c1916"/><circle cx="41" cy="27" r="1.4" fill="#1c1916"/></svg><b>欢迎</b></div>'
-    };
-
-    const nodes = items.map((item) => {
-      const el = document.createElement("div");
-      el.className = "sticker";
-      el.innerHTML = markup[item.kind];
-      layer.appendChild(el);
-      return { ...item, el };
-    });
-
-    let raf = 0;
-    let arm = 0;
-    let state = "closed";
-
-    function stopRaf() {
-      if (raf) cancelAnimationFrame(raf);
-      raf = 0;
-    }
-    function clearArm() {
-      if (arm) clearTimeout(arm);
-      arm = 0;
-    }
-    function fit() {
-      const s = Math.min(stage.clientWidth / W, stage.clientHeight / H);
-      scene.style.transform = "translate(-50%, -50%) scale(" + (s || 0.45) + ")";
-    }
-    function setLip(t) {
-      const e = t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(1 - t, 3);
-      lip.style.transform = "perspective(520px) rotateY(" + (-28 * e) + "deg)";
-    }
-    function sample(t) {
-      if (t <= 0) return { p: 0, scale: 0.4, fade: 0, kick: 0 };
-      if (t >= 1) return { p: 1, scale: 1, fade: 1, kick: 0 };
-      if (t < 0.8) {
-        const u = t / 0.8;
-        const p = 1 - Math.pow(1 - u, 3);
-        return { p: p, scale: 0.4 + 0.6 * p, fade: Math.min(1, p / 0.18), kick: 0 };
-      }
-      const u = (t - 0.8) / 0.2;
-      const wave = Math.sin(u * Math.PI) * (1 - u);
-      return { p: 1 + wave * 0.05, scale: 1 + wave * 0.08, fade: 1, kick: wave };
-    }
-    function quad(a, b, c, t) {
-      const u = 1 - t;
-      return u * u * a + 2 * u * t * b + t * t * c;
-    }
-    function draw(item, local) {
-      const m = sample(local);
-      const x = quad(item.sx, item.cx, item.ex, m.p);
-      const y = quad(item.sy, item.cy, item.ey, m.p);
-      const rot = item.sr + (item.er - item.sr) * Math.min(m.p, 1) + m.kick * item.spin;
-      item.el.style.transform = "translate(" + x + "px," + y + "px) translate(-50%,-50%) rotate(" + rot + "deg) scale(" + m.scale + ")";
-      item.el.style.opacity = String(m.fade);
-    }
-    function paint(localForAll) {
-      nodes.forEach((item) => draw(item, localForAll));
-    }
-    function say(visible, spoken) {
-      hint.textContent = visible;
-      status.textContent = spoken || visible;
-    }
-    function showEnd() {
-      clearArm();
-      stopRaf();
-      peek.hidden = true;
-      setLip(1);
-      paint(1);
-      state = "open";
-      openBtn.setAttribute("aria-label", "招聘信封已贴好");
-      again.disabled = true;
-      say("已贴好", "已贴好。减少动态效果时不再播放飞出。");
-    }
-    function resetClosed() {
-      stopRaf();
-      peek.hidden = false;
-      setLip(0);
-      paint(0);
-      state = "closed";
-      openBtn.setAttribute("aria-label", "打开招聘信封");
-      again.disabled = true;
-      say("点信封，或按 Enter");
-    }
-    function play() {
-      if (reduce.matches) {
-        showEnd();
-        return;
-      }
-      clearArm();
-      stopRaf();
-      peek.hidden = true;
-      state = "playing";
-      again.disabled = true;
-      openBtn.setAttribute("aria-label", "贴纸正在飞出");
-      say("正在飞出", "袋口打开，贴纸分批飞出");
-      const t0 = performance.now();
-      const step = (now) => {
-        const t = (now - t0) / 1000;
-        setLip(Math.min(1, t / 0.42));
-        let pending = t < 0.42;
-        nodes.forEach((item) => {
-          const local = (t - item.delay) / item.dur;
-          if (local < 1) pending = true;
-          draw(item, local);
-        });
-        if (pending) {
-          raf = requestAnimationFrame(step);
-          return;
-        }
-        raf = 0;
-        state = "open";
-        openBtn.setAttribute("aria-label", "再开一次");
-        again.disabled = false;
-        say("可以再开一次", "贴纸已贴上。可以再开一次");
+      var LIMITS = {
+        pageTitle: 48,
+        brand: 24,
+        title: 40,
+        description: 90,
+        hint: 36,
+        stageLabel: 56,
+        openLabel: 32,
+        openedLabel: 32,
+        playingLabel: 32,
+        resetLabel: 16,
+        envelopeWord: 12,
+        envelopeMeta: 28,
+        hintPlaying: 16,
+        hintDone: 16,
+        hintReset: 20,
+        statusIdle: 64,
+        statusPlaying: 64,
+        statusDone: 64,
+        statusReduced: 64,
+        stickerText: 12
       };
-      raf = requestAnimationFrame(step);
-    }
-    function trigger() {
-      if (reduce.matches) {
-        showEnd();
-        return;
+
+      /* 每个 kind 对应一套默认轨迹与落点（场景坐标 640×460） */
+      var LAYOUT = {
+        tile: {
+          delay: 1.66, dur: 1.02, sx: 428, sy: 194, cx: 592, cy: 112, ex: 450, ey: 170,
+          sr: 14, er: -6, spin: 6,
+          stick: { at: 4.86, dur: 1.04, x: 270, y: 232, r: -4 }
+        },
+        heart: {
+          delay: 1.84, dur: 0.98, sx: 424, sy: 214, cx: 560, cy: 160, ex: 436, ey: 212,
+          sr: -10, er: 5, spin: -5,
+          stick: { at: 5.10, dur: 1.0, x: 374, y: 250, r: 5 }
+        },
+        ticket: {
+          delay: 0.42, dur: 0.94, sx: 430, sy: 198, cx: 500, cy: 40, ex: 390, ey: 54,
+          sr: 12, er: -8, spin: 5
+        },
+        gift: {
+          delay: 0.60, dur: 0.94, sx: 426, sy: 204, cx: 616, cy: 36, ex: 490, ey: 68,
+          sr: -8, er: 7, spin: -4
+        },
+        pin: {
+          delay: 0.84, dur: 0.92, sx: 432, sy: 206, cx: 616, cy: 100, ex: 552, ey: 106,
+          sr: 18, er: -7, spin: 4
+        },
+        flag: {
+          delay: 1.06, dur: 0.94, sx: 430, sy: 214, cx: 624, cy: 116, ex: 564, ey: 148,
+          sr: -12, er: 6, spin: -5
+        },
+        chats: {
+          delay: 1.28, dur: 0.96, sx: 428, sy: 220, cx: 604, cy: 160, ex: 516, ey: 194,
+          sr: 10, er: -4, spin: 4
+        },
+        meal: {
+          delay: 1.46, dur: 0.94, sx: 432, sy: 212, cx: 628, cy: 204, ex: 574, ey: 236,
+          sr: -6, er: 5, spin: -3
+        },
+        tea: {
+          delay: 2.04, dur: 0.94, sx: 424, sy: 226, cx: 606, cy: 272, ex: 552, ey: 278,
+          sr: 14, er: -5, spin: 4
+        },
+        flex: {
+          delay: 2.20, dur: 0.96, sx: 420, sy: 202, cx: 360, cy: 26, ex: 218, ey: 62,
+          sr: -14, er: 6, spin: -5
+        },
+        bubble: {
+          delay: 2.40, dur: 0.92, sx: 428, sy: 222, cx: 606, cy: 342, ex: 558, ey: 320,
+          sr: 8, er: -6, spin: 4
+        },
+        hello: {
+          delay: 2.58, dur: 1.12, sx: 424, sy: 232, cx: 400, cy: 390, ex: 306, ey: 398,
+          sr: 10, er: -3, spin: 5
+        }
+      };
+
+      var DEFAULT_STICKERS = [
+        { kind: "tile", text: "预约达成" },
+        { kind: "heart", text: "限定头像框" },
+        { kind: "ticket", text: "抽卡券" },
+        { kind: "gift", text: "周边礼包" },
+        { kind: "pin", text: "首发提醒" },
+        { kind: "flag", text: "里程+1" },
+        { kind: "chats", text: "群聊应援" },
+        { kind: "meal", text: "竹叶餐" },
+        { kind: "tea", text: "能量茶" },
+        { kind: "flex", text: "福利加倍" },
+        { kind: "bubble", text: "比心" },
+        { kind: "hello", text: "欢迎回家" }
+      ];
+
+      var DEFAULT_CONFIG = {
+        pageTitle: "预约礼信封 · DADA 熊猫家园",
+        brand: "DADA · 熊猫家园",
+        title: "预约礼信封",
+        description: "DADA · 熊猫家园 游戏官网预约奖励：拆开信封，收下限定头像框、抽卡券与周边好礼。",
+        hint: "点信封，或按 Enter",
+        stageLabel: "预约礼信封，点按拆开领取预约奖励",
+        openLabel: "打开预约礼信封",
+        openedLabel: "预约礼信封已贴好",
+        playingLabel: "预约奖励贴纸正在飞出",
+        resetLabel: "再开一次",
+        envelopeWord: "预约礼",
+        envelopeMeta: "DADA · 熊猫家园",
+        hintPlaying: "正在飞出",
+        hintDone: "已贴好",
+        hintReset: "可以再开一次",
+        statusIdle: "预约礼信封已合上，点按或按 Enter 拆开。",
+        statusPlaying: "信封已打开，预约奖励贴纸分批飞出。",
+        statusDone: "预约奖励已全部贴好，可以再开一次。",
+        statusReduced: "减少动态效果：直接显示预约奖励贴好的终态。",
+        stickers: DEFAULT_STICKERS
+      };
+
+      function cloneStickerDef(s) {
+        var out = {
+          kind: s.kind, text: s.text, delay: s.delay, dur: s.dur,
+          sx: s.sx, sy: s.sy, cx: s.cx, cy: s.cy, ex: s.ex, ey: s.ey,
+          sr: s.sr, er: s.er, spin: s.spin
+        };
+        if (s.stick) out.stick = { at: s.stick.at, dur: s.stick.dur, x: s.stick.x, y: s.stick.y, r: s.stick.r };
+        return out;
       }
-      if (state === "playing") return;
-      if (state === "open") resetClosed();
-      play();
-    }
 
-    fit();
-    addEventListener("resize", fit);
-    stage.addEventListener("click", trigger);
-    again.addEventListener("click", (event) => {
-      event.stopPropagation();
-      trigger();
-    });
-    addEventListener("keydown", (event) => {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      const key = event.key;
-      if (key !== "Enter" && key !== " " && key !== "r" && key !== "R") return;
-      event.preventDefault();
-      trigger();
-    });
-    reduce.addEventListener("change", () => {
-      if (reduce.matches) showEnd();
-    });
+      function buildDefaultStickers() {
+        var out = [];
+        for (var i = 0; i < DEFAULT_STICKERS.length; i++) {
+          var base = DEFAULT_STICKERS[i];
+          var geo = LAYOUT[base.kind];
+          var item = {
+            kind: base.kind, text: base.text,
+            delay: geo.delay, dur: geo.dur,
+            sx: geo.sx, sy: geo.sy, cx: geo.cx, cy: geo.cy, ex: geo.ex, ey: geo.ey,
+            sr: geo.sr, er: geo.er, spin: geo.spin
+          };
+          if (geo.stick) item.stick = { at: geo.stick.at, dur: geo.stick.dur, x: geo.stick.x, y: geo.stick.y, r: geo.stick.r };
+          out.push(item);
+        }
+        return out;
+      }
+      DEFAULT_CONFIG.stickers = buildDefaultStickers();
 
-    if (reduce.matches) showEnd();
-    else {
-      resetClosed();
-      arm = setTimeout(play, 800);
-    }
+      window.DEFAULT_CONFIG = {
+        pageTitle: DEFAULT_CONFIG.pageTitle,
+        brand: DEFAULT_CONFIG.brand,
+        title: DEFAULT_CONFIG.title,
+        description: DEFAULT_CONFIG.description,
+        hint: DEFAULT_CONFIG.hint,
+        stageLabel: DEFAULT_CONFIG.stageLabel,
+        openLabel: DEFAULT_CONFIG.openLabel,
+        openedLabel: DEFAULT_CONFIG.openedLabel,
+        playingLabel: DEFAULT_CONFIG.playingLabel,
+        resetLabel: DEFAULT_CONFIG.resetLabel,
+        envelopeWord: DEFAULT_CONFIG.envelopeWord,
+        envelopeMeta: DEFAULT_CONFIG.envelopeMeta,
+        hintPlaying: DEFAULT_CONFIG.hintPlaying,
+        hintDone: DEFAULT_CONFIG.hintDone,
+        hintReset: DEFAULT_CONFIG.hintReset,
+        statusIdle: DEFAULT_CONFIG.statusIdle,
+        statusPlaying: DEFAULT_CONFIG.statusPlaying,
+        statusDone: DEFAULT_CONFIG.statusDone,
+        statusReduced: DEFAULT_CONFIG.statusReduced,
+        stickers: DEFAULT_CONFIG.stickers.map(cloneStickerDef)
+      };
+
+      function isPlainObject(v) {
+        return !!v && typeof v === "object" && !Array.isArray(v) &&
+          (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
+      }
+      function hasOwn(obj, key) {
+        return Object.prototype.hasOwnProperty.call(obj, key);
+      }
+      function sanitizeText(value, fallback, max) {
+        if (typeof value !== "string") return fallback;
+        if (/[\u0000-\u001F\u007F<>]/.test(value)) return fallback;
+        var clean = value.replace(/\s+/g, " ").trim();
+        if (!clean) return fallback;
+        var chars = Array.from(clean);
+        if (chars.length > max) return fallback;
+        return clean;
+      }
+      function pickConfigValue(globalCfg, mountCfg, key) {
+        if (isPlainObject(mountCfg) && hasOwn(mountCfg, key) && mountCfg[key] !== undefined) return mountCfg[key];
+        if (isPlainObject(globalCfg) && hasOwn(globalCfg, key) && globalCfg[key] !== undefined) return globalCfg[key];
+        return undefined;
+      }
+      function validNum(v, min, max) {
+        return typeof v === "number" && isFinite(v) && v >= min && v <= max;
+      }
+      function validStick(raw, defaultStick) {
+        if (raw === false) return null;
+        if (raw === undefined) {
+          return defaultStick ? { at: defaultStick.at, dur: defaultStick.dur, x: defaultStick.x, y: defaultStick.y, r: defaultStick.r } : null;
+        }
+        if (!isPlainObject(raw)) return undefined;
+        var base = defaultStick || { at: 5.0, dur: 1.0, x: 300, y: 240, r: 0 };
+        var at = hasOwn(raw, "at") ? raw.at : base.at;
+        var dur = hasOwn(raw, "dur") ? raw.dur : base.dur;
+        var x = hasOwn(raw, "x") ? raw.x : base.x;
+        var y = hasOwn(raw, "y") ? raw.y : base.y;
+        var r = hasOwn(raw, "r") ? raw.r : base.r;
+        if (!validNum(at, 0, 12) || !validNum(dur, 0.3, 3) ||
+            !validNum(x, 118, 438) || !validNum(y, 128, 308) || !validNum(r, -30, 30)) return undefined;
+        return { at: at, dur: dur, x: x, y: y, r: r };
+      }
+      function normalizeStickers(input) {
+        var fallback = buildDefaultStickers();
+        if (!Array.isArray(input) || input.length === 0 || input.length > MAX_STICKERS) return fallback;
+        var out = [];
+        for (var i = 0; i < input.length; i++) {
+          var raw = input[i];
+          if (!isPlainObject(raw)) return fallback;
+          if (typeof raw.kind !== "string" || KINDS.indexOf(raw.kind) === -1) return fallback;
+          var text = sanitizeText(raw.text, null, LIMITS.stickerText);
+          if (text === null) return fallback;
+          var geo = LAYOUT[raw.kind];
+          var delay = hasOwn(raw, "delay") ? raw.delay : geo.delay;
+          var dur = hasOwn(raw, "dur") ? raw.dur : geo.dur;
+          var sx = hasOwn(raw, "sx") ? raw.sx : geo.sx;
+          var sy = hasOwn(raw, "sy") ? raw.sy : geo.sy;
+          var cx = hasOwn(raw, "cx") ? raw.cx : geo.cx;
+          var cy = hasOwn(raw, "cy") ? raw.cy : geo.cy;
+          var ex = hasOwn(raw, "ex") ? raw.ex : geo.ex;
+          var ey = hasOwn(raw, "ey") ? raw.ey : geo.ey;
+          var sr = hasOwn(raw, "sr") ? raw.sr : geo.sr;
+          var er = hasOwn(raw, "er") ? raw.er : geo.er;
+          var spin = hasOwn(raw, "spin") ? raw.spin : geo.spin;
+          if (!validNum(delay, 0, 10) || !validNum(dur, 0.3, 3) ||
+              !validNum(sx, 380, 450) || !validNum(sy, 170, 250) ||
+              !validNum(cx, 0, 640) || !validNum(cy, 0, 460) ||
+              !validNum(ex, 0, 640) || !validNum(ey, 0, 460) ||
+              !validNum(sr, -90, 90) || !validNum(er, -90, 90) || !validNum(spin, -30, 30)) return fallback;
+          var stick = validStick(hasOwn(raw, "stick") ? raw.stick : undefined, geo.stick);
+          if (stick === undefined) return fallback;
+          var item = {
+            kind: raw.kind, text: text, delay: delay, dur: dur,
+            sx: sx, sy: sy, cx: cx, cy: cy, ex: ex, ey: ey,
+            sr: sr, er: er, spin: spin
+          };
+          if (stick) item.stick = stick;
+          out.push(item);
+        }
+        return out;
+      }
+
+      var TEXT_FIELDS = [
+        "pageTitle", "brand", "title", "description", "hint", "stageLabel",
+        "openLabel", "openedLabel", "playingLabel", "resetLabel",
+        "envelopeWord", "envelopeMeta", "hintPlaying", "hintDone", "hintReset",
+        "statusIdle", "statusPlaying", "statusDone", "statusReduced"
+      ];
+
+      function resolveConfig(globalCfg, mountCfg) {
+        var g = isPlainObject(globalCfg) ? globalCfg : {};
+        var m = isPlainObject(mountCfg) ? mountCfg : {};
+        var cfg = {};
+        for (var i = 0; i < TEXT_FIELDS.length; i++) {
+          var f = TEXT_FIELDS[i];
+          cfg[f] = sanitizeText(pickConfigValue(g, m, f), DEFAULT_CONFIG[f], LIMITS[f]);
+        }
+        cfg.stickers = normalizeStickers(pickConfigValue(g, m, "stickers"));
+        return cfg;
+      }
+      function cloneConfig(cfg) {
+        var out = {};
+        for (var i = 0; i < TEXT_FIELDS.length; i++) out[TEXT_FIELDS[i]] = cfg[TEXT_FIELDS[i]];
+        out.stickers = cfg.stickers.map(cloneStickerDef);
+        return out;
+      }
+
+      /* ---------- SVG 图标（全部自绘，createElementNS，不拼 HTML 字符串） ---------- */
+      function svgEl(tag, attrs) {
+        var node = document.createElementNS(SVGNS, tag);
+        if (attrs) for (var k in attrs) if (Object.prototype.hasOwnProperty.call(attrs, k)) node.setAttribute(k, attrs[k]);
+        return node;
+      }
+      function makeIcon(w, h, viewBox, parts) {
+        var svg = svgEl("svg", { width: w, height: h, viewBox: viewBox, "aria-hidden": "true", focusable: "false" });
+        for (var i = 0; i < parts.length; i++) {
+          var p = parts[i];
+          var node = svgEl(p[0], p[1]);
+          if (p[1] && p[1]._text) node.textContent = p[1]._text;
+          svg.appendChild(node);
+        }
+        return svg;
+      }
+      function makeIconNested(w, h, viewBox, parts) {
+        var svg = makeIcon(w, h, viewBox, []);
+        for (var i = 0; i < parts.length; i++) {
+          var p = parts[i];
+          var node = svgEl(p[0], p[1]);
+          if (p[2]) {
+            for (var j = 0; j < p[2].length; j++) {
+              var c = p[2][j];
+              node.appendChild(svgEl(c[0], c[1]));
+            }
+          }
+          svg.appendChild(node);
+        }
+        return svg;
+      }
+
+      function buildVisual(kind, text) {
+        var wrap = document.createElement("div");
+        var label;
+        if (kind === "tile") {
+          wrap.className = "oes-tile oes-visual";
+          wrap.appendChild(makeIcon(34, 34, "0 0 34 34", [
+            ["rect", { x: 1, y: 1, width: 32, height: 32, rx: 9, fill: "rgba(255,255,255,0.18)" }],
+            ["circle", { cx: 17, cy: 17, r: 7.5, fill: "none", stroke: "#fff", "stroke-width": 2.4 }],
+            ["path", { d: "M17 10.5 18.8 14.4 23 15 20 17.9 20.7 22 17 20.1 13.3 22 14 17.9 11 15 15.2 14.4Z", fill: "#fff" }]
+          ]));
+          label = document.createElement("span");
+          label.className = "oes-label";
+          label.textContent = text;
+          wrap.appendChild(label);
+          return wrap;
+        }
+        if (kind === "heart") {
+          wrap.className = "oes-heartbadge oes-visual";
+          wrap.appendChild(makeIconNested(32, 30, "0 0 32 30", [
+            ["path", { d: "M16 27S3 18.6 3 10.6a6.8 6.8 0 0 1 13-3 6.8 6.8 0 0 1 13 3C29 18.6 16 27 16 27Z", fill: "#ff4d6d" }],
+            ["circle", { cx: 10.2, cy: 13.2, r: 2.2, fill: "#fff" }],
+            ["circle", { cx: 21.8, cy: 13.2, r: 2.2, fill: "#fff" }],
+            ["circle", { cx: 15.2, cy: 17.5, r: 6.4, fill: "#fff" }],
+            ["circle", { cx: 12.8, cy: 16.4, r: 1.5, fill: "#2b2320" }],
+            ["circle", { cx: 17.6, cy: 16.4, r: 1.5, fill: "#2b2320" }],
+            ["ellipse", { cx: 15.2, cy: 19.6, rx: 2.2, ry: 1.5, fill: "#2b2320" }]
+          ]));
+          label = document.createElement("span");
+          label.className = "oes-label";
+          label.textContent = text;
+          wrap.appendChild(label);
+          return wrap;
+        }
+        wrap.className = "oes-pad" + ((kind === "meal" || kind === "flex") ? " oes-pill" : "");
+        if (kind === "ticket") {
+          wrap.appendChild(makeIcon(34, 28, "0 0 34 28", [
+            ["path", { d: "M3 5h28v6a3 3 0 0 0 0 6v6H3v-6a3 3 0 0 0 0-6Z", fill: "#eef4ff", stroke: "#2f6bff", "stroke-width": 1.6 }],
+            ["path", { d: "M13 6v16", stroke: "#2f6bff", "stroke-width": 1.3, "stroke-dasharray": "2.5 2.5" }],
+            ["path", { d: "M22 9.2 23.2 12 26 12.5 24 14.5 24.5 17.2 22 15.8 19.5 17.2 20 14.5 18 12.5 20.8 12Z", fill: "#2f6bff" }]
+          ]));
+        } else if (kind === "gift") {
+          wrap.appendChild(makeIcon(32, 32, "0 0 32 32", [
+            ["rect", { x: 4, y: 13, width: 24, height: 15, rx: 3, fill: "#2f9d4a" }],
+            ["rect", { x: 2.5, y: 10, width: 27, height: 6, rx: 2, fill: "#67c36a" }],
+            ["rect", { x: 14, y: 10, width: 4, height: 18, fill: "#fff7e2" }],
+            ["path", { d: "M16 10c-2-6-10-5-8 0M16 10c2-6 10-5 8 0", fill: "none", stroke: "#fff7e2", "stroke-width": 2, "stroke-linecap": "round" }]
+          ]));
+        } else if (kind === "pin") {
+          wrap.appendChild(makeIcon(28, 34, "0 0 28 34", [
+            ["path", { d: "M14 2C7.4 2 2 7.4 2 14c0 8.8 12 18 12 18s12-9.2 12-18C26 7.4 20.6 2 14 2Z", fill: "#3aa0ff" }],
+            ["circle", { cx: 14, cy: 14, r: 4.4, fill: "#fff" }]
+          ]));
+        } else if (kind === "flag") {
+          wrap.appendChild(makeIcon(28, 34, "0 0 28 34", [
+            ["path", { d: "M6 3v28", stroke: "#1c1916", "stroke-width": 2.2, "stroke-linecap": "round" }],
+            ["path", { d: "M8 5h15l-3.4 6.4L23 18H8Z", fill: "#2f6bff" }]
+          ]));
+        } else if (kind === "chats") {
+          wrap.appendChild(makeIcon(56, 30, "0 0 56 30", [
+            ["rect", { x: 1, y: 2, width: 28, height: 19, rx: 8, fill: "#e8f0ff", stroke: "#2f6bff", "stroke-width": 1.4 }],
+            ["circle", { cx: 10, cy: 11.5, r: 1.5, fill: "#2f6bff" }],
+            ["circle", { cx: 15.5, cy: 11.5, r: 1.5, fill: "#2f6bff" }],
+            ["rect", { x: 24, y: 7, width: 31, height: 20, rx: 8, fill: "#fff", stroke: "#1c1916", "stroke-width": 1.4 }],
+            ["path", { d: "M32 15h13M32 20h9", stroke: "#1c1916", "stroke-width": 1.4, "stroke-linecap": "round" }]
+          ]));
+          label = document.createElement("span");
+          label.className = "oes-label";
+          label.textContent = text;
+          wrap.appendChild(label);
+          return wrap;
+        } else if (kind === "meal") {
+          wrap.appendChild(makeIcon(28, 28, "0 0 28 28", [
+            ["path", { d: "M14 25V12", stroke: "#2f7d3a", "stroke-width": 2, fill: "none", "stroke-linecap": "round" }],
+            ["path", { d: "M14 15C7 15 5.2 8 10 6c1.8 6.6 4 9 4 9Z", fill: "#3caa4e" }],
+            ["path", { d: "M14 13c6.6-1.6 8.2-6.6 3.4-8.4-1.8 6.6-3.4 8.4-3.4 8.4Z", fill: "#67c36a" }]
+          ]));
+        } else if (kind === "tea") {
+          wrap.appendChild(makeIcon(30, 28, "0 0 30 28", [
+            ["path", { d: "M5 10h16v6a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7Z", fill: "#fff", stroke: "#8a5a28", "stroke-width": 1.6 }],
+            ["path", { d: "M21 12h3a3 3 0 0 1 0 6h-3", fill: "none", stroke: "#8a5a28", "stroke-width": 1.6 }],
+            ["path", { d: "M10 3.5c-1.4 1.6 1.4 2.8 0 4.4M15 3.5c-1.4 1.6 1.4 2.8 0 4.4", fill: "none", stroke: "#c4893c", "stroke-width": 1.4, "stroke-linecap": "round" }]
+          ]));
+        } else if (kind === "flex") {
+          wrap.appendChild(makeIcon(28, 28, "0 0 28 28", [
+            ["circle", { cx: 14, cy: 14, r: 12, fill: "#ffd25e" }],
+            ["path", { d: "M14 4.5 16.3 9.7 22 10.4 17.8 14.3 18.9 20 14 17.2 9.1 20 10.2 14.3 6 10.4 11.7 9.7Z", fill: "#8a5a28" }]
+          ]));
+        } else if (kind === "bubble") {
+          wrap.appendChild(makeIcon(38, 34, "0 0 38 34", [
+            ["path", { d: "M8 2h22a7 7 0 0 1 7 7v8a7 7 0 0 1-7 7H16l-8 8v-8a7 7 0 0 1-7-7v-8a7 7 0 0 1 7-7Z", fill: "#fff", stroke: "#e2b15c", "stroke-width": 1.4 }],
+            ["path", { d: "M19 21s-6.4-3.7-6.4-8.2a3.7 3.7 0 0 1 6.4-2 3.7 3.7 0 0 1 6.4 2c0 4.5-6.4 8.2-6.4 8.2Z", fill: "#ff4d6d" }]
+          ]));
+        } else if (kind === "hello") {
+          wrap.className = "oes-person";
+          wrap.appendChild(makeIcon(74, 62, "0 0 74 62", [
+            ["circle", { cx: 22, cy: 22, r: 9, fill: "#2b2320" }],
+            ["circle", { cx: 52, cy: 22, r: 9, fill: "#2b2320" }],
+            ["ellipse", { cx: 37, cy: 34, rx: 23, ry: 21, fill: "#fff" }],
+            ["ellipse", { cx: 27, cy: 31, rx: 7, ry: 8, fill: "#2b2320" }],
+            ["ellipse", { cx: 47, cy: 31, rx: 7, ry: 8, fill: "#2b2320" }],
+            ["circle", { cx: 29, cy: 29, r: 2, fill: "#fff" }],
+            ["circle", { cx: 45, cy: 29, r: 2, fill: "#fff" }],
+            ["ellipse", { cx: 37, cy: 41, rx: 4, ry: 3, fill: "#2b2320" }],
+            ["path", { d: "M13 12c4-7 14-9 24-9s20 2 24 9Z", fill: "#2f6bff" }],
+            ["path", { d: "M30 58c2-7 5-10 7-10s5 3 7 10", fill: "none", stroke: "#2b2320", "stroke-width": 2, "stroke-linecap": "round" }]
+          ]));
+          label = document.createElement("span");
+          label.className = "oes-label";
+          label.textContent = text;
+          wrap.appendChild(label);
+          return wrap;
+        } else {
+          wrap.appendChild(makeIcon(28, 28, "0 0 28 28", [
+            ["circle", { cx: 14, cy: 14, r: 11, fill: "#ffe2b0" }],
+            ["path", { d: "M9 14h10M14 9v10", stroke: "#8a5a28", "stroke-width": 2, "stroke-linecap": "round" }]
+          ]));
+        }
+        label = document.createElement("span");
+        label.className = "oes-label";
+        label.textContent = text;
+        wrap.appendChild(label);
+        return wrap;
+      }
+
+      /* ---------- 数学与动画采样 ---------- */
+      function quad(a, b, c, t) {
+        var u = 1 - t;
+        return u * u * a + 2 * u * t * b + t * t * c;
+      }
+      function easeOutCubic(u) { return 1 - Math.pow(1 - u, 3); }
+      function easeInOutCubic(u) {
+        return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+      }
+      function clamp01(v) { return v <= 0 ? 0 : v >= 1 ? 1 : v; }
+
+      function sampleFlight(t) {
+        if (t <= 0) return { p: 0, scale: 0.42, fade: 0, wob: 0 };
+        if (t >= 1) return { p: 1, scale: 1, fade: 1, wob: 0 };
+        if (t < 0.74) {
+          var u = t / 0.74;
+          var p = easeOutCubic(u);
+          return { p: p, scale: 0.42 + 0.58 * p, fade: Math.min(1, p / 0.16), wob: 0 };
+        }
+        var w = (t - 0.74) / 0.26;
+        var wave = Math.sin(w * Math.PI) * (1 - w);
+        return { p: 1 + wave * 0.045, scale: 1 + wave * 0.11, fade: 1, wob: wave };
+      }
+
+      function totalDuration(stickers) {
+        var total = 0.42;
+        for (var i = 0; i < stickers.length; i++) {
+          var s = stickers[i];
+          total = Math.max(total, s.delay + s.dur);
+          if (s.stick) total = Math.max(total, s.stick.at + s.stick.dur);
+        }
+        return total;
+      }
+
+      var instanceCounter = 0;
+      var instanceMap = typeof WeakMap === "function" ? new WeakMap() : null;
+
+      function createStickerNode(item) {
+        var el = document.createElement("div");
+        el.className = "oes-sticker oes-k-" + item.kind;
+        el.appendChild(buildVisual(item.kind, item.text));
+        return el;
+      }
+
+      function mountEffect(hostInput, userCfg) {
+        var host = hostInput;
+        if (typeof host === "string") {
+          try { host = document.querySelector(host); } catch (err) { host = null; }
+        }
+        if (!host || typeof host.appendChild !== "function") {
+          throw new TypeError("mountEffect: host element not found");
+        }
+        if (instanceMap) {
+          var previous = instanceMap.get(host);
+          if (previous && typeof previous.destroy === "function") {
+            try { previous.destroy(); } catch (err) {}
+          }
+        }
+
+        var destroyed = false;
+        var config = resolveConfig(window.EFFECT_CONFIG, userCfg);
+        var userConfig = userCfg;
+        var reduced = false;
+        var raf = 0;
+        var arm = 0;
+        var state = "closed";
+        var generation = 0;
+        var cleanupFns = [];
+        var metrics = { samples: [], intervals: [] };
+        var instanceId = "oes-" + (++instanceCounter);
+        var nodes = [];
+        var lastTs = 0;
+        var duration = totalDuration(config.stickers);
+
+        var root = document.createElement("div");
+        root.className = "oes-root";
+        root.setAttribute("data-oes-instance", instanceId);
+
+        var head = document.createElement("div");
+        head.className = "oes-head";
+        var heading = document.createElement("div");
+        heading.className = "oes-heading";
+        var brandEl = document.createElement("p");
+        brandEl.className = "oes-brand";
+        var titleEl = document.createElement("h1");
+        titleEl.className = "oes-title";
+        var descEl = document.createElement("p");
+        descEl.className = "oes-desc";
+        heading.append(brandEl, titleEl, descEl);
+        head.appendChild(heading);
+
+        var stage = document.createElement("div");
+        stage.className = "oes-stage";
+
+        var scene = document.createElement("div");
+        scene.className = "oes-scene";
+
+        var mailer = document.createElement("button");
+        mailer.type = "button";
+        mailer.className = "oes-mailer";
+
+        var face = document.createElement("span");
+        face.className = "oes-face";
+        var grain = document.createElement("span");
+        grain.className = "oes-grain";
+
+        var word = document.createElement("span");
+        word.className = "oes-word";
+        var wordPaw = makeIcon(18, 18, "0 0 18 18", [
+          ["circle", { cx: 9, cy: 11.5, r: 4.6, fill: "currentColor" }],
+          ["circle", { cx: 3.4, cy: 7.2, r: 2.3, fill: "currentColor" }],
+          ["circle", { cx: 7.2, cy: 3.6, r: 2.3, fill: "currentColor" }],
+          ["circle", { cx: 10.8, cy: 3.6, r: 2.3, fill: "currentColor" }],
+          ["circle", { cx: 14.6, cy: 7.2, r: 2.3, fill: "currentColor" }]
+        ]);
+        wordPaw.setAttribute("class", "oes-word-paw");
+        var wordText = document.createElement("span");
+        word.append(wordPaw, wordText);
+
+        var meta = document.createElement("span");
+        meta.className = "oes-meta";
+        var marks = document.createElement("span");
+        marks.className = "oes-marks";
+        marks.setAttribute("aria-hidden", "true");
+        marks.appendChild(makeIcon(14, 14, "0 0 14 14", [["circle", { cx: 7, cy: 7, r: 4.5, fill: "none", stroke: "currentColor", "stroke-width": 1.4 }]]));
+        marks.appendChild(makeIcon(14, 14, "0 0 14 14", [["rect", { x: 3, y: 3, width: 8, height: 8, fill: "none", stroke: "currentColor", "stroke-width": 1.4 }]]));
+        marks.appendChild(makeIcon(14, 14, "0 0 14 14", [["path", { d: "M7 2.5 11 11H3Z", fill: "none", stroke: "currentColor", "stroke-width": 1.4 }]]));
+        marks.appendChild(makeIcon(14, 14, "0 0 14 14", [["path", { d: "M7 2.2 8.4 5.6 12 6.1 9.4 8.6 10 12.2 7 10.4 4 12.2 4.6 8.6 2 6.1 5.6 5.6Z", fill: "currentColor" }]]));
+        var metaText = document.createElement("span");
+        meta.append(marks, metaText);
+
+        var slot = document.createElement("span");
+        slot.className = "oes-slot";
+        var lip = document.createElement("span");
+        lip.className = "oes-lip";
+        var peek = document.createElement("span");
+        peek.className = "oes-peek";
+        peek.setAttribute("aria-hidden", "true");
+        peek.append(document.createElement("i"), document.createElement("i"), document.createElement("i"));
+
+        face.append(grain, word, meta, slot, lip, peek);
+        mailer.appendChild(face);
+
+        var layer = document.createElement("div");
+        layer.className = "oes-layer";
+        layer.setAttribute("aria-hidden", "true");
+
+        scene.append(mailer, layer);
+        stage.appendChild(scene);
+
+        var foot = document.createElement("div");
+        foot.className = "oes-foot";
+        var hintEl = document.createElement("p");
+        hintEl.className = "oes-hint";
+        var again = document.createElement("button");
+        again.type = "button";
+        again.className = "oes-again";
+        again.disabled = true;
+        foot.append(hintEl, again);
+
+        var status = document.createElement("p");
+        status.className = "oes-status";
+        status.setAttribute("role", "status");
+        status.setAttribute("aria-live", "polite");
+
+        root.append(head, stage, foot, status);
+        host.appendChild(root);
+
+        var reduceQuery = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+        reduced = !!(reduceQuery && reduceQuery.matches);
+        var standaloneHost = !!(host.hasAttribute && host.hasAttribute("data-dada-standalone"));
+
+        function listen(target, type, fn, opts) {
+          target.addEventListener(type, fn, opts);
+          cleanupFns.push(function () { target.removeEventListener(type, fn, opts); });
+        }
+        function stopRaf() {
+          if (raf) cancelAnimationFrame(raf);
+          raf = 0;
+          lastTs = 0;
+        }
+        function clearArm() {
+          if (arm) clearTimeout(arm);
+          arm = 0;
+        }
+        function announce(text) { status.textContent = text; }
+
+        function applyCopy() {
+          if (standaloneHost) document.title = config.pageTitle;
+          brandEl.textContent = config.brand;
+          titleEl.textContent = config.title;
+          descEl.textContent = config.description;
+          wordText.textContent = config.envelopeWord;
+          metaText.textContent = config.envelopeMeta;
+          again.textContent = config.resetLabel;
+          stage.setAttribute("aria-label", config.stageLabel);
+          mailer.setAttribute("aria-label", state === "open" ? config.openedLabel : state === "playing" ? config.playingLabel : config.openLabel);
+        }
+
+        function fit() {
+          if (destroyed) return;
+          var s = Math.min(stage.clientWidth / W, stage.clientHeight / H);
+          scene.style.transform = "translate(-50%, -50%) scale(" + (s || 0.45) + ")";
+        }
+
+        function setLip(t) {
+          var e = t <= 0 ? 0 : t >= 1 ? 1 : easeOutCubic(t);
+          lip.style.transform = "perspective(520px) rotateY(" + (-28 * e) + "deg)";
+        }
+
+        function rebuildStickers() {
+          while (layer.firstChild) layer.removeChild(layer.firstChild);
+          nodes = [];
+          for (var i = 0; i < config.stickers.length; i++) {
+            var item = config.stickers[i];
+            var node = createStickerNode(item);
+            layer.appendChild(node);
+            nodes.push({ item: item, el: node, local: 0, stuck: false });
+          }
+          duration = totalDuration(config.stickers);
+        }
+
+        function drawNode(rec, t) {
+          var item = rec.item;
+          var local = (t - item.delay) / item.dur;
+          var m = sampleFlight(local);
+          var x = quad(item.sx, item.cx, item.ex, m.p);
+          var y = quad(item.sy, item.cy, item.ey, m.p);
+          var rot = item.sr + (item.er - item.sr) * Math.min(m.p, 1) + m.wob * item.spin;
+          var scale = m.scale;
+          var fade = m.fade;
+          var stuckPhase = false;
+
+          if (item.stick && local >= 1 && t >= item.stick.at) {
+            var u = clamp01((t - item.stick.at) / item.stick.dur);
+            var travel = Math.min(1, u / 0.68);
+            var k = easeInOutCubic(travel);
+            x = item.ex + (item.stick.x - item.ex) * k;
+            y = item.ey + (item.stick.y - item.ey) * k - Math.sin(k * Math.PI) * 16;
+            rot = item.er + (item.stick.r - item.er) * k;
+            scale = 1 + Math.sin(k * Math.PI) * 0.05;
+            if (u > 0.68) {
+              var b = (u - 0.68) / 0.32;
+              var wave = Math.sin(b * Math.PI) * (1 - b);
+              x = item.stick.x;
+              y = item.stick.y - wave * 2.6;
+              rot = item.stick.r + wave * 2.4;
+              scale = 1 + wave * 0.14;
+              stuckPhase = true;
+            }
+            fade = 1;
+          }
+
+          if (stuckPhase !== rec.stuck) {
+            rec.stuck = stuckPhase;
+            if (stuckPhase) rec.el.classList.add("is-stuck");
+            else rec.el.classList.remove("is-stuck");
+          }
+          rec.el.style.opacity = String(fade);
+          rec.el.style.transform = "translate(" + x.toFixed(2) + "px," + y.toFixed(2) + "px) translate(-50%,-50%) rotate(" + rot.toFixed(2) + "deg) scale(" + scale.toFixed(3) + ")";
+        }
+
+        function paintAll(t) {
+          setLip(t / 0.42);
+          for (var i = 0; i < nodes.length; i++) drawNode(nodes[i], t);
+        }
+
+        function paintFinal() {
+          clearArm();
+          stopRaf();
+          peek.hidden = true;
+          state = "open";
+          setLip(1);
+          for (var i = 0; i < nodes.length; i++) {
+            var rec = nodes[i];
+            var item = rec.item;
+            if (item.stick) {
+              rec.el.style.opacity = "1";
+              rec.el.style.transform = "translate(" + item.stick.x.toFixed(2) + "px," + item.stick.y.toFixed(2) + "px) translate(-50%,-50%) rotate(" + item.stick.r.toFixed(2) + "deg) scale(1)";
+              if (!rec.stuck) { rec.stuck = true; rec.el.classList.add("is-stuck"); }
+            } else {
+              drawNode(rec, 1e6);
+            }
+          }
+          mailer.setAttribute("aria-label", config.openedLabel);
+          again.disabled = true;
+          hintEl.textContent = config.hintDone;
+          announce(config.statusReduced);
+        }
+
+        function resetClosed() {
+          clearArm();
+          stopRaf();
+          peek.hidden = false;
+          state = "closed";
+          setLip(0);
+          for (var i = 0; i < nodes.length; i++) {
+            var rec = nodes[i];
+            rec.stuck = false;
+            rec.el.classList.remove("is-stuck");
+            rec.el.style.opacity = "0";
+            rec.el.style.transform = "translate(" + rec.item.sx + "px," + rec.item.sy + "px) translate(-50%,-50%) scale(0.42)";
+          }
+          mailer.setAttribute("aria-label", config.openLabel);
+          again.disabled = true;
+          hintEl.textContent = config.hint;
+          announce(config.statusIdle);
+        }
+
+        function recordMetric(cost, interval) {
+          var samples = metrics.samples;
+          samples.push(cost);
+          if (samples.length > 2400) samples.shift();
+          var intervals = metrics.intervals;
+          if (interval > 0) {
+            intervals.push(interval);
+            if (intervals.length > 2400) intervals.shift();
+          }
+        }
+
+        function play() {
+          if (destroyed) return;
+          if (reduced) { paintFinal(); return; }
+          clearArm();
+          stopRaf();
+          peek.hidden = true;
+          state = "playing";
+          again.disabled = true;
+          mailer.setAttribute("aria-label", config.playingLabel);
+          hintEl.textContent = config.hintPlaying;
+          announce(config.statusPlaying);
+          var gen = ++generation;
+          var t0 = performance.now();
+          lastTs = 0;
+          var step = function (now) {
+            if (destroyed || reduced || gen !== generation) { raf = 0; return; }
+            var frameStart = performance.now();
+            var interval = lastTs ? now - lastTs : 0;
+            lastTs = now;
+            var t = (now - t0) / 1000;
+            setLip(t / 0.42);
+            for (var i = 0; i < nodes.length; i++) drawNode(nodes[i], t);
+            if (t < duration) {
+              recordMetric(performance.now() - frameStart, interval);
+              raf = requestAnimationFrame(step);
+              return;
+            }
+            raf = 0;
+            if (gen !== generation) return;
+            recordMetric(performance.now() - frameStart, interval);
+            paintFinal();
+            state = "open";
+            mailer.setAttribute("aria-label", config.openedLabel);
+            again.disabled = false;
+            hintEl.textContent = config.hintReset;
+            announce(config.statusDone);
+          };
+          raf = requestAnimationFrame(step);
+        }
+
+        function trigger() {
+          if (destroyed) return;
+          if (reduced) { paintFinal(); return; }
+          if (state === "playing") return;
+          if (state === "open") resetClosed();
+          play();
+        }
+
+        function update(nextConfig) {
+          if (destroyed) return;
+          userConfig = nextConfig;
+          config = resolveConfig(window.EFFECT_CONFIG, userConfig);
+          if (reduceQuery) reduced = !!reduceQuery.matches;
+          rebuildStickers();
+          state = "closed";
+          applyCopy();
+          resetClosed();
+          if (reduced) paintFinal();
+        }
+
+        function replay() {
+          if (destroyed) return;
+          if (reduced) { paintFinal(); return; }
+          resetClosed();
+          play();
+        }
+
+        function getMetrics() {
+          var samples = metrics.samples;
+          var count = samples.length;
+          var total = 0;
+          var max = 0;
+          var sorted = samples.slice().sort(function (a, b) { return a - b; });
+          for (var i = 0; i < count; i++) {
+            total += samples[i];
+            if (samples[i] > max) max = samples[i];
+          }
+          var intervals = metrics.intervals;
+          var iCount = intervals.length;
+          var iTotal = 0;
+          var iMax = 0;
+          for (var j = 0; j < iCount; j++) {
+            iTotal += intervals[j];
+            if (intervals[j] > iMax) iMax = intervals[j];
+          }
+          return {
+            frames: count,
+            avgMs: count ? +(total / count).toFixed(3) : 0,
+            maxMs: count ? +max.toFixed(3) : 0,
+            p95Ms: count ? +sorted[Math.min(count - 1, Math.floor(count * 0.95))].toFixed(3) : 0,
+            totalMs: +total.toFixed(3),
+            avgIntervalMs: iCount ? +(iTotal / iCount).toFixed(3) : 0,
+            maxIntervalMs: iCount ? +iMax.toFixed(3) : 0
+          };
+        }
+        function resetMetrics() {
+          metrics.samples.length = 0;
+          metrics.intervals.length = 0;
+        }
+
+        function destroy() {
+          if (destroyed) return;
+          destroyed = true;
+          generation += 1;
+          clearArm();
+          stopRaf();
+          for (var i = 0; i < cleanupFns.length; i++) {
+            try { cleanupFns[i](); } catch (err) {}
+          }
+          cleanupFns.length = 0;
+          nodes = [];
+          if (root.parentNode) root.parentNode.removeChild(root);
+          if (instanceMap && instanceMap.get(host) === api) instanceMap.delete(host);
+        }
+
+        /* pointer 事件：按下/抬起位移 < 12px 才算点按，不阻止 touchmove，纵向滚动交给浏览器 */
+        var pointerDown = null;
+        listen(stage, "pointerdown", function (event) {
+          if (event.pointerType === "mouse" && event.button !== 0) return;
+          pointerDown = { id: event.pointerId, x: event.clientX, y: event.clientY, time: performance.now() };
+        });
+        listen(stage, "pointerup", function (event) {
+          if (event.pointerType === "mouse" && event.button !== 0) return;
+          var down = pointerDown;
+          pointerDown = null;
+          if (!down || down.id !== event.pointerId) return;
+          if (Math.abs(event.clientX - down.x) > 12 || Math.abs(event.clientY - down.y) > 12) return;
+          if (performance.now() - down.time > 1200) return;
+          if (event.target && event.target.closest && event.target.closest(".oes-again")) return;
+          trigger();
+        });
+        listen(stage, "pointercancel", function () { pointerDown = null; });
+        listen(stage, "click", function (event) {
+          if (event.detail === 0) trigger();
+        });
+        listen(again, "click", function (event) {
+          event.stopPropagation();
+          trigger();
+        });
+        function onKeyDown(event) {
+          if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
+          var target = event.target;
+          if (target && target.closest && target.closest("input, textarea, select, [contenteditable='true']")) return;
+          var active = document.activeElement;
+          var inRoot = !!((target && root.contains(target)) || (active && root.contains(active)));
+          /* 嵌入宿主：目标与焦点都不在效果根节点内时完全不响应，不劫持宿主键盘 */
+          if (!standaloneHost && !inRoot) return;
+          /* 宿主交互控件（按钮/链接/summary 等）交给其原生 Enter/空格激活 */
+          if (target && target.closest && !root.contains(target) &&
+              target.closest("button, a, summary, [role='button'], [role='link']")) return;
+          var key = event.key;
+          if (key !== "Enter" && key !== " " && key !== "r" && key !== "R") return;
+          if ((key === "Enter" || key === " ") && target && target.closest &&
+              target.closest(".oes-mailer, .oes-again")) {
+            /* 按钮本身的原生键盘激活会再冒泡成 click(detail=0)，不重复触发 */
+            return;
+          }
+          event.preventDefault();
+          trigger();
+        }
+        listen(window, "keydown", onKeyDown);
+        listen(window, "resize", fit);
+        if (reduceQuery) {
+          var onReduceChange = function () {
+            if (destroyed) return;
+            reduced = !!reduceQuery.matches;
+            if (reduced) paintFinal();
+          };
+          if (typeof reduceQuery.addEventListener === "function") {
+            listen(reduceQuery, "change", onReduceChange);
+          } else if (typeof reduceQuery.addListener === "function") {
+            reduceQuery.addListener(onReduceChange);
+            cleanupFns.push(function () { reduceQuery.removeListener(onReduceChange); });
+          }
+        }
+
+        rebuildStickers();
+        state = "closed";
+        applyCopy();
+        fit();
+
+        if (reduced) {
+          state = "closed";
+          paintFinal();
+        } else {
+          resetClosed();
+          arm = setTimeout(function () { arm = 0; play(); }, 800);
+        }
+
+        var api = {
+          destroy: destroy,
+          update: update,
+          replay: replay,
+          getConfig: function () { return cloneConfig(config); },
+          getMetrics: getMetrics,
+          resetMetrics: resetMetrics
+        };
+        if (instanceMap) instanceMap.set(host, api);
+        return api;
+      }
+
+      window.mountEffect = mountEffect;
+
+      var autoHost = document.querySelector("[data-dada-standalone]");
+      if (autoHost && !window.EFFECT_DISABLE_AUTOMOUNT) {
+        window.mountEffect(autoHost, window.EFFECT_CONFIG || {});
+      }
+    })();
   </script>
 </body>
 </html>
