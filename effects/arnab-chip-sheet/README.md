@@ -46,7 +46,7 @@
 
 - `window.mountEffect(container, config)`：`container` 支持 Element 或选择器字符串，非法容器抛 `TypeError`。返回冻结句柄：`{ destroy(), update(next), getConfig(), replayIntro(), frameStats() }`；`update({ action: "replayIntro" })` 也支持。
 - 嵌入：组件根 `.cs-root` 为 `position:relative; width:100%; height:100%; min-height:0; overflow:hidden`，只追加自建 root，不搬运/移除宿主原有子节点；`destroy()` 只移除自建 root。
-- 独立演示页：仅当页面存在专属标记 `[data-cs-standalone]` 且 `body` 除该标记与 `script` 外没有其它元素时自动挂载；此时仅在组件根加 `.cs-root--standalone`（`position:fixed; inset:0; width:100vw; height:100dvh`），不修改/覆盖宿主 `html` / `body` 的任何样式、类、属性、`#app` 或 `document.title`。
+- 独立演示页：仅当页面存在专属标记 `[data-cs-standalone]` 且 `body` 除该标记与 `script` 外没有其它元素时自动挂载；此时仅在组件根加 `.cs-root--standalone`（`position:fixed; left:50%; top:0; transform:translateX(-50%); width:min(440px,100vw); height:100dvh; box-shadow:0 0 0 100vmax #e8e5e0`，即 440px 居中列 + 全视口米色底），不修改/覆盖宿主 `html` / `body` 的任何样式、类、属性、`#app` 或 `document.title`。
 - 重复对同一容器调用 `mountEffect`：用 `WeakMap` 记录实例，先彻底销毁旧实例；旧句柄之后调用 `destroy()` 不影响新实例。`destroy()` 幂等，清理 rAF、全部事件监听、`ResizeObserver`、`IntersectionObserver`、`matchMedia` 监听并移除自建 DOM。
 
 ## 键盘 / 滚动 / 触摸
