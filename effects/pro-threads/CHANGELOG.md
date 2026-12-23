@@ -6,6 +6,7 @@
 - 新增 `window.mountEffect(el, opts)` 组件契约，返回 `{ destroy, update, replay, getConfig, getMetrics, resetMetrics }`；支持 `window.EFFECT_CONFIG` 与挂载参数合并、逐字段校验与非法回退/钳制、深拷贝配置、同容器重复挂载自动清理旧实例。
 - 宿主隔离：移除全局 `html/body` 样式覆盖，全部选择器限定在 `.pt-root` 作用域；不触碰宿主 `#app` 与 `body`/`html`；挂载暂存并恢复容器原有节点；仅独立演示页专属标记自动挂载；移除全局 Space 暂停劫持，不拦截宿主键盘/滚轮/纵向触摸滚动。
 - 新增指针 / 触摸局部光丝响应：使用 Pointer Events 与画布本地左上原点坐标（与着色器同向、无 Y 轴镜像），落点周围点亮并加暖光丝；`touch-action: pan-y` 保留自然纵滚。
+- 修复 `update()` 后配色下拉与渲染/配置不同步、品牌更新后控件组 `aria-label` 未同步，以及 `defaultWord` 非法时回退上一份有效值的问题。
 - 完整资源清理：`destroy()` 取消 rAF、断开 ResizeObserver、移除全部监听、删除 WebGL buffer / texture / program / shader 并释放上下文；继续支持 WebGL 上下文丢失恢复与不可用降级。
 - 保留 `prefers-reduced-motion` 双向切换：reduce 下停止循环并静态重绘，切回 no-preference 恢复动画；窄屏 360/390/430px 控件自适应换行无溢出。
 - 同步刷新 1280×720 首帧 `snapshot.webp`、README 契约说明与 MIT 上游归属说明。

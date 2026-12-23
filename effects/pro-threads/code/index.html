@@ -162,8 +162,8 @@
     for (var n in NUM_LIMITS) {
       if (Object.prototype.hasOwnProperty.call(NUM_LIMITS, n)) out[n] = pickNumber(src, n, base[n]);
     }
-    out.defaultWord = sanitizeWord(out.defaultWord);
-    if (!out.defaultWord.trim()) out.defaultWord = CONFIG.defaultWord;
+    var word = sanitizeWord(out.defaultWord);
+    out.defaultWord = word.replace(/\s/g, '') ? word : (base.defaultWord || CONFIG.defaultWord);
     out.palettes = pickPalettes(src, base.palettes);
     out.palette = Math.min(out.palette, out.palettes.length - 1);
     return out;
@@ -551,11 +551,21 @@ const FRAG = "#version 300 es\n  precision highp float;\n  const int SHEET_TEXEL
       paletteSelect.value = String(selectedPalette);
     }
 
+    function syncPaletteSelect() {
+      var value = String(selectedPalette);
+      if (paletteSelect.value !== value) paletteSelect.value = value;
+      if (paletteSelect.value !== value && paletteSelect.options.length) {
+        paletteSelect.selectedIndex = Math.min(selectedPalette, paletteSelect.options.length - 1);
+      }
+    }
+
     function applyPaletteToState(idx) {
       selectedPalette = clamp(idx, 0, cfg.palettes.length - 1);
+      cfg.palette = selectedPalette;
       var cols = cfg.palettes[selectedPalette].colors;
       for (var i = 0; i < KEYS.length; i++) state[KEYS[i]] = cols[i];
       if (root) root.style.backgroundColor = state.background;
+      syncPaletteSelect();
     }
 
     state = {
@@ -571,6 +581,7 @@ const FRAG = "#version 300 es\n  precision highp float;\n  const int SHEET_TEXEL
     function applyConfig() {
       if (standalone && typeof document !== 'undefined' && cfg.documentTitle) document.title = cfg.documentTitle;
       if (canvas.getAttribute('aria-label') !== cfg.canvasAria) canvas.setAttribute('aria-label', cfg.canvasAria);
+      if (barEl.getAttribute('aria-label') !== cfg.brand) barEl.setAttribute('aria-label', cfg.brand);
       setText(fallbackEl, cfg.fallbackText);
       setText(brandTextEl, cfg.brand);
       setText(kickerEl, cfg.kicker);
@@ -993,8 +1004,9 @@ const FRAG = "#version 300 es\n  precision highp float;\n  const int SHEET_TEXEL
         state.text = sanitizeWord(cfg.defaultWord) || ' ';
         wordInput.value = state.text === ' ' ? '' : state.text;
       }
+      selectedPalette = Math.min(cfg.palette, cfg.palettes.length - 1);
       rebuildPaletteOptions();
-      applyPaletteToState(cfg.palette);
+      applyPaletteToState(selectedPalette);
       if (canDraw()) {
         try {
           setUniforms();
