@@ -1,32 +1,59 @@
 <!doctype html>
-<html lang="en">
+<!-- GAMEWEB-CONTRACT: DADA 游戏世界观章节溶解转场（11 种边缘溶解研究）
+  独立使用: 打开本 HTML 即自动挂载到页面 #stage（标记 data-effect-standalone），满屏 16:9 观感，实例挂到 window.__dissolveInstance / window.__fx。
+  容器嵌入: window.mountEffect(container, config) 把全部 DOM 创建在 container 内（.fx-dissolve > .story + .afterword），
+    .story 高度 = 舞台高度 × scrollLength(默认2)，.effect-stage 为 sticky；进度由文档滚动与该 story 的 rect 计算，
+    不使用全局 position:fixed，不写 document.body/documentElement 样式；同一页面可挂多个实例互不干扰。
+    嵌入容器需由宿主给出显式高度（舞台填满 container clientHeight，不写死 100vh）。
+  配置: 在挂载前设置 window.EFFECT_CONFIG 或传入 config = {
+    name: 章节主标大字(默认 'DADA'),
+    kicker: 主标副标(默认 '游戏世界观 · 章节档案'),
+    mastheadTitle / mastheadMeta: 顶栏左右文案,
+    sideNote: 侧栏提示(可含<br>),
+    nextTitle: 下一章标题(可含<br>, 默认 'PANDA<br>CHRONICLE'),
+    nextKicker: 下一章眉标, intro: 章节导语,
+    projects: [[名称, 说明]x3] 世界观条目,
+    colors: {sky,forest,fog,paper,ink,accent} 主配色,
+    variations: 可选覆盖 11 种转场模式数组[{id,key,name,title,description}],
+    scrollCue: 底部滚动提示(默认 '滚动'),
+    scrollLength: 滚动行程倍数（默认 2）
+  }
+  生命周期: mountEffect(container, config) 返回 { destroy(), update(nextConfig), replay() }。
+    destroy(): 取消 rAF、移除 window scroll/resize 与 matchMedia change 监听、disconnect ResizeObserver、移除本实例 DOM；
+      同一容器重复 mountEffect 会先 destroy 旧实例。
+    update(nextConfig): 合并新配置，更新标题/文案/配色/projects/variations/scrollCue，重建顶部编号按钮且不重复绑定，随后重绘。
+    replay(): 重置到 01 变体与初始说明并重绘；独立模式滚回 story 起点（instant，不劫持宿主页面滚动）。
+  交互: 顶部编号按钮切换 11 种溶解转场；触屏天然支持(滚动驱动，非自动播放)；prefers-reduced-motion 时在滚动中点跳转完成态。
+-->
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#222d2b">
-  <title>Seam Transitions — CANOPY</title>
+  <title>DADA 章节溶解转场</title>
   <style>
-    :root {
+    html, body { margin: 0; }
+    html { background: #f4f1e9; scroll-behavior: auto; }
+    body { font-family: Arial, Helvetica, sans-serif; overflow-x: hidden; }
+    button { font: inherit; }
+    .fx-dissolve {
       --sky: #9aa5a5;
       --forest: #26372f;
       --fog: #c7cbc5;
       --paper: #f4f1e9;
       --ink: #1d211e;
       --accent: #b68b42;
-      color-scheme: light;
-    }
-    * { box-sizing: border-box; }
-    html, body { margin: 0; min-height: 100%; }
-    html { background: var(--paper); scroll-behavior: auto; }
-    body {
+      --stage-height: 100svh;
+      --story-length: 2;
+      position: relative;
+      width: 100%;
       color: #fff;
       font-family: Arial, Helvetica, sans-serif;
-      background: var(--sky);
-      overflow-x: hidden;
+      background: var(--paper);
+      color-scheme: light;
     }
-    button { font: inherit; }
-    .masthead {
-      position: fixed;
+    .fx-dissolve .masthead {
+      position: absolute;
       z-index: 10;
       top: 0;
       left: 0;
@@ -44,10 +71,10 @@
       letter-spacing: .13em;
       text-transform: uppercase;
     }
-    .masthead strong { font-weight: 600; }
-    .masthead span:last-child { text-align: right; opacity: .75; }
-    .variation-nav {
-      position: fixed;
+    .fx-dissolve .masthead strong { font-weight: 600; }
+    .fx-dissolve .masthead span:last-child { text-align: right; opacity: .75; }
+    .fx-dissolve .variation-nav {
+      position: absolute;
       z-index: 11;
       top: 58px;
       left: 24px;
@@ -64,7 +91,7 @@
       color: #1c2421;
       scrollbar-width: thin;
     }
-    .variation-nav button {
+    .fx-dissolve .variation-nav button {
       flex: 0 0 auto;
       min-width: 31px;
       border: 0;
@@ -76,48 +103,50 @@
       font-size: 10px;
       letter-spacing: .04em;
     }
-    .variation-nav button:hover { background: rgba(38,55,47,.1); }
-    .variation-nav button[aria-pressed="true"] { background: #25312d; color: #fff; }
-    .variation-nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .story { position: relative; height: 200vh; }
-    .stage {
+    .fx-dissolve .variation-nav button:hover { background: rgba(38,55,47,.1); }
+    .fx-dissolve .variation-nav button[aria-pressed="true"] { background: #25312d; color: #fff; }
+    .fx-dissolve .variation-nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .fx-dissolve .story {
+      position: relative;
+      height: calc(var(--stage-height) * var(--story-length));
+    }
+    .fx-dissolve .effect-stage {
       position: sticky;
       top: 0;
-      height: 100vh;
-      height: 100svh;
+      height: var(--stage-height);
       overflow: hidden;
       isolation: isolate;
       background: var(--sky);
     }
-    .panel { position: absolute; inset: 0; overflow: hidden; }
-    .panel--forest {
+    .fx-dissolve .panel { position: absolute; inset: 0; overflow: hidden; }
+    .fx-dissolve .panel--forest {
       z-index: 1;
       background: linear-gradient(180deg, var(--sky) 0%, var(--fog) 55%, #63766b 100%);
     }
-    #trees { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-    body[data-variation="04"] .forest-copy { opacity: 0; }
-    .forest-copy {
+    .fx-dissolve canvas.fx-trees { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .fx-dissolve[data-variation="04"] .forest-copy { opacity: 0; }
+    .fx-dissolve .forest-copy {
       position: absolute;
       top: 34%;
       left: clamp(20px, 6vw, 92px);
       max-width: 86vw;
       text-shadow: 0 2px 28px rgba(16,28,24,.13);
     }
-    .forest-copy h1 {
+    .fx-dissolve .forest-copy h1 {
       margin: 0;
       font-size: clamp(62px, 14vw, 174px);
       font-weight: 600;
       line-height: .82;
       letter-spacing: -.075em;
     }
-    .forest-copy p {
+    .fx-dissolve .forest-copy p {
       margin: 22px 0 0 6px;
       font-size: 10px;
       line-height: 1.6;
       letter-spacing: .23em;
       text-transform: uppercase;
     }
-    .side-note {
+    .fx-dissolve .side-note {
       position: absolute;
       right: clamp(18px, 5vw, 72px);
       top: 48%;
@@ -129,13 +158,13 @@
       text-transform: uppercase;
       opacity: .76;
     }
-    .panel--paper {
+    .fx-dissolve .panel--paper {
       z-index: 2;
       background: var(--paper);
       color: var(--ink);
       clip-path: polygon(0 100%, 100% 100%, 100% 100%, 0 100%);
     }
-    .paper-layout {
+    .fx-dissolve .paper-layout {
       position: absolute;
       inset: 0;
       display: flex;
@@ -143,48 +172,48 @@
       justify-content: center;
       padding: clamp(78px, 12vh, 122px) clamp(22px, 8vw, 120px) clamp(42px, 8vh, 84px);
     }
-    .eyebrow {
+    .fx-dissolve .eyebrow {
       margin: 0 0 12px;
       font-size: 10px;
       letter-spacing: .2em;
       text-transform: uppercase;
       color: #60695f;
     }
-    .paper-layout h2 {
+    .fx-dissolve .paper-layout h2 {
       margin: 0;
       font-size: clamp(45px, 9vw, 112px);
       line-height: .9;
       letter-spacing: -.065em;
       font-weight: 600;
     }
-    .paper-intro {
+    .fx-dissolve .paper-intro {
       max-width: 470px;
       margin: 18px 0 24px;
       color: #596058;
       font-size: clamp(13px, 1.5vw, 16px);
       line-height: 1.6;
     }
-    .project-list {
+    .fx-dissolve .project-list {
       display: grid;
       grid-template-columns: repeat(3, minmax(0,1fr));
       gap: 10px;
       max-width: 840px;
     }
-    .project {
+    .fx-dissolve .project {
       min-height: 74px;
       padding: 13px 14px;
       border-top: 1px solid rgba(29,33,30,.36);
     }
-    .project strong {
+    .fx-dissolve .project strong {
       display: block;
       margin-bottom: 6px;
       font-size: 10px;
       letter-spacing: .1em;
       text-transform: uppercase;
     }
-    .project span { color: #72786f; font-size: 10px; }
-    #seam { position: absolute; z-index: 4; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-    .scroll-cue {
+    .fx-dissolve .project span { color: #72786f; font-size: 10px; }
+    .fx-dissolve canvas.fx-seam { position: absolute; z-index: 4; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .fx-dissolve .scroll-cue {
       position: absolute;
       z-index: 8;
       bottom: 20px;
@@ -200,23 +229,24 @@
       text-transform: uppercase;
       pointer-events: none;
     }
-    .scroll-cue::after { content: ""; width: 1px; height: 22px; background: currentColor; }
-    .afterword {
-      min-height: 80vh;
+    .fx-dissolve .scroll-cue::after { content: ""; width: 1px; height: 22px; background: currentColor; }
+    .fx-dissolve .afterword {
+      min-height: calc(var(--stage-height) * .9);
       padding: clamp(56px, 10vw, 120px) clamp(22px, 10vw, 160px);
       background: var(--paper);
       color: var(--ink);
+      box-sizing: border-box;
     }
-    .afterword-inner { max-width: 900px; margin: auto; }
-    .afterword h2 {
+    .fx-dissolve .afterword-inner { max-width: 900px; margin: auto; }
+    .fx-dissolve .afterword h2 {
       margin: 0;
       font-size: clamp(34px, 6vw, 72px);
       line-height: .95;
       letter-spacing: -.06em;
     }
-    .afterword p { max-width: 570px; color: #596058; font-size: 14px; line-height: 1.7; }
-    .afterword small { color: #767b72; letter-spacing: .12em; text-transform: uppercase; }
-    .sr-only {
+    .fx-dissolve .afterword p { max-width: 570px; color: #596058; font-size: 14px; line-height: 1.7; }
+    .fx-dissolve .afterword small { color: #767b72; letter-spacing: .12em; text-transform: uppercase; }
+    .fx-dissolve .sr-only {
       position: absolute;
       width: 1px;
       height: 1px;
@@ -228,21 +258,21 @@
       border: 0;
     }
     @media (max-width: 600px) {
-      .masthead { min-height: 42px; padding: 0 14px; font-size: 9px; }
-      .variation-nav { top: 51px; left: 14px; right: 14px; max-width: calc(100% - 28px); }
-      .variation-nav button { min-width: 28px; padding: 7px 6px; }
-      .forest-copy { top: 38%; }
-      .forest-copy p { max-width: 210px; margin-top: 15px; font-size: 8px; }
-      .side-note { top: auto; bottom: 19%; max-width: 90px; font-size: 8px; }
-      .paper-layout { justify-content: center; padding: 90px 22px 40px; }
-      .paper-layout h2 { font-size: clamp(44px, 14vw, 72px); }
-      .paper-intro { margin: 14px 0 18px; font-size: 12px; }
-      .project-list { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 0 8px; }
-      .project { min-height: 58px; padding: 10px 4px; }
-      .project strong, .project span { font-size: 8px; }
+      .fx-dissolve .masthead { min-height: 42px; padding: 0 14px; font-size: 9px; }
+      .fx-dissolve .variation-nav { top: 51px; left: 14px; right: 14px; max-width: calc(100% - 28px); }
+      .fx-dissolve .variation-nav button { min-width: 28px; padding: 7px 6px; }
+      .fx-dissolve .forest-copy { top: 38%; }
+      .fx-dissolve .forest-copy p { max-width: 210px; margin-top: 15px; font-size: 8px; }
+      .fx-dissolve .side-note { top: auto; bottom: 19%; max-width: 90px; font-size: 8px; }
+      .fx-dissolve .paper-layout { justify-content: center; padding: 90px 22px 40px; }
+      .fx-dissolve .paper-layout h2 { font-size: clamp(44px, 14vw, 72px); }
+      .fx-dissolve .paper-intro { margin: 14px 0 18px; font-size: 12px; }
+      .fx-dissolve .project-list { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 0 8px; }
+      .fx-dissolve .project { min-height: 58px; padding: 10px 4px; }
+      .fx-dissolve .project strong, .fx-dissolve .project span { font-size: 8px; }
     }
     @media (max-height: 500px) and (orientation: landscape) {
-      .paper-layout {
+      .fx-dissolve .paper-layout {
         display: grid;
         grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
         grid-template-rows: auto auto auto;
@@ -251,14 +281,14 @@
         gap: 8px 18px;
         padding: 108px 28px 14px;
       }
-      .paper-layout .eyebrow { grid-column: 1 / -1; margin: 0; }
-      .paper-layout h2 {
+      .fx-dissolve .paper-layout .eyebrow { grid-column: 1 / -1; margin: 0; }
+      .fx-dissolve .paper-layout h2 {
         grid-column: 1;
         grid-row: 2;
         align-self: center;
         font-size: clamp(30px, 8vh, 52px);
       }
-      .paper-intro {
+      .fx-dissolve .paper-intro {
         grid-column: 2;
         grid-row: 2;
         max-width: none;
@@ -266,147 +296,262 @@
         font-size: 11px;
         line-height: 1.4;
       }
-      .project-list { grid-column: 2; grid-row: 3; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-      .project { min-height: 40px; padding: 6px; }
-      .project strong, .project span { font-size: 8px; line-height: 1.2; }
+      .fx-dissolve .project-list { grid-column: 2; grid-row: 3; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+      .fx-dissolve .project { min-height: 40px; padding: 6px; }
+      .fx-dissolve .project strong, .fx-dissolve .project span { font-size: 8px; line-height: 1.2; }
     }
   </style>
 </head>
 <body>
-  <header class="masthead">
-    <strong>Seam Transitions</strong>
-    <span>11 scroll-driven edge studies</span>
-  </header>
-  <nav class="variation-nav" id="variations" aria-label="Transition variation"></nav>
-
-  <main>
-    <section class="story" id="story" aria-label="Scroll through the selected seam transition">
-      <div class="stage">
-        <section class="panel panel--forest" aria-labelledby="forestTitle">
-          <canvas id="trees" aria-hidden="true"></canvas>
-          <div class="forest-copy">
-            <h1 id="forestTitle">CANOPY</h1>
-            <p id="forestKicker">Native forest · since 2011</p>
-          </div>
-          <p class="side-note">Scroll to reveal<br>the next section</p>
-        </section>
-        <section class="panel panel--paper" id="paper" aria-labelledby="paperTitle">
-          <div class="paper-layout">
-            <p class="eyebrow" id="paperKicker">(02) Field notes</p>
-            <h2 id="paperTitle">GROWING<br>BACK</h2>
-            <p class="paper-intro" id="paperIntro">A scroll-led transition study: the edge between two sections becomes the animation, not a divider placed on top.</p>
-            <div class="project-list" id="projects"></div>
-          </div>
-        </section>
-        <canvas id="seam" aria-hidden="true"></canvas>
-        <div class="scroll-cue" aria-hidden="true">Scroll</div>
-      </div>
-    </section>
-    <section class="afterword">
-      <div class="afterword-inner">
-        <small id="selectedVariation">01 / Ink bleeding</small>
-        <h2 id="variationTitle">The edge is the transition.</h2>
-        <p id="variationDescription">Scroll through the pinned scene to reveal the next panel. Use the numbered controls to compare the 11 edge treatments.</p>
-      </div>
-    </section>
-  </main>
+  <div id="stage" data-effect-standalone></div>
 
   <script>
-    // Adapted as a self-contained study of the 11 edge treatments in Codrops SeamTransitions.
-    // Edit BRAND to change the sample copy; the transition remains driven by scroll progress.
-    const BRAND = {
-      name: 'CANOPY',
-      kicker: 'Native forest · since 2011',
-      nextTitle: 'GROWING<br>BACK',
-      nextKicker: '(02) Field notes',
-      intro: 'A scroll-led transition study: the edge between two sections becomes the animation, not a divider placed on top.',
-      projects: [
-        ['Birch hollow', '2012 · young woodland'],
-        ['Upper loch', '2014 · native pines'],
-        ['Rowan ridge', '2016 · hillside renewal']
-      ]
-    };
+  (function () {
+    'use strict';
 
-    const VARIATIONS = [
-      { id: '01', key: 'bleed', name: 'Ink bleeding', title: 'Ink bleeding', description: 'Pigment spreads and feathers across the meeting edge.' },
-      { id: '02', key: 'tiles', name: 'Tiles crumble', title: 'Tiles crumbling off', description: 'Small pieces break away from the edge as the next section appears.' },
-      { id: '03', key: 'fray', name: 'Blanket fray', title: 'A blanket fraying', description: 'Loose threads trail from a rough woven seam.' },
-      { id: '04', key: 'type', name: 'Photo in type', title: 'Photograph set in type', description: 'Oversized type interrupts the reveal like a photograph held in letterforms.' },
-      { id: '05', key: 'contour', name: 'Contour map', title: 'Contour map', description: 'Topographic lines follow the changing boundary.' },
-      { id: '06', key: 'marble', name: 'Marbling', title: 'Marbling', description: 'Fluid bands fold and drift along the edge.' },
-      { id: '07', key: 'mist', name: 'Mist', title: 'Mist', description: 'A soft, clouded veil dissolves between the sections.' },
-      { id: '08', key: 'kintsugi', name: 'Kintsugi', title: 'Kintsugi cracks', description: 'A fine gold fracture traces the seam.' },
-      { id: '09', key: 'roots', name: 'Roots', title: 'Roots', description: 'Roots branch down from the upper landscape.' },
-      { id: '10', key: 'sediment', name: 'Sediment', title: 'Sediment', description: 'Layered strata expose the next section in bands.' },
-      { id: '11', key: 'shavings', name: 'Wood shavings', title: 'Wood shavings', description: 'Curled ribbons peel away from the boundary.' }
+    const DEFAULT_VARIATIONS = [
+      { id: '01', key: 'bleed', name: '墨染', title: '墨染', description: '颜料沿章节交界晕散、羽化。' },
+      { id: '02', key: 'tiles', name: '碎瓦剥落', title: '碎瓦剥落', description: '碎片随下一章节的显露从边缘崩落。' },
+      { id: '03', key: 'fray', name: '织物散边', title: '织物散边', description: '松散线头从粗糙的织边垂落。' },
+      { id: '04', key: 'type', name: '字中画', title: '字中画', description: '超大字形像嵌着风景的画面一样打断揭示。' },
+      { id: '05', key: 'contour', name: '等高线', title: '等高线', description: '地形等高线跟随变化的边界。' },
+      { id: '06', key: 'marble', name: '大理石纹', title: '大理石纹', description: '流体色带沿边缘折叠漂移。' },
+      { id: '07', key: 'mist', name: '雾霭', title: '雾霭', description: '柔云雾纱在两章之间消散。' },
+      { id: '08', key: 'kintsugi', name: '金缮', title: '金缮裂纹', description: '细细的金色裂缝沿接缝蔓延。' },
+      { id: '09', key: 'roots', name: '根系', title: '根系', description: '根须从上方场景向下分枝生长。' },
+      { id: '10', key: 'sediment', name: '沉积层', title: '沉积层', description: '层叠岩理成带揭示下一章节。' },
+      { id: '11', key: 'shavings', name: '木屑卷', title: '木屑卷', description: '卷曲薄片从边界翻卷剥落。' }
     ];
 
-    (function () {
-      const story = document.getElementById('story');
-      const forestCanvas = document.getElementById('trees');
-      const seamCanvas = document.getElementById('seam');
+    const DEFAULT_CONFIG = {
+      name: 'DADA',
+      kicker: '游戏世界观 · 章节档案',
+      mastheadTitle: 'DADA 章节转场',
+      mastheadMeta: '11 种溶解转场研究',
+      sideNote: '滚动揭示<br>下一章节',
+      nextTitle: 'PANDA<br>CHRONICLE',
+      nextKicker: '(02) 世界观档案',
+      intro: '滚动驱动的章节转场：两段叙事之间的边缘本身就是动画，而不是贴在上面的分界线。',
+      projects: [
+        ['竹海深处', '第一章 · 熊猫栖息地'],
+        ['云上古寨', '第二章 · 遗落文明'],
+        ['星辉雪原', '第三章 · 远征边境']
+      ],
+      colors: { sky: '#9aa5a5', forest: '#26372f', fog: '#c7cbc5', paper: '#f4f1e9', ink: '#1d211e', accent: '#b68b42' },
+      variations: null,
+      scrollCue: '滚动',
+      scrollLength: 2
+    };
+
+    const COLOR_KEYS = ['sky', 'forest', 'fog', 'paper', 'ink', 'accent'];
+    let uidCounter = 0;
+
+    function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
+    function random(seed) {
+      const value = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+      return value - Math.floor(value);
+    }
+    function smoothNoise(value, seed) {
+      const left = Math.floor(value);
+      const t = value - left;
+      const eased = t * t * (3 - 2 * t);
+      const a = random(left + seed), b = random(left + 1 + seed);
+      return a + (b - a) * eased;
+    }
+
+    function buildVariations(overrides) {
+      const list = DEFAULT_VARIATIONS.map((v) => Object.assign({}, v));
+      if (Array.isArray(overrides)) {
+        overrides.forEach((override, index) => {
+          if (!override) return;
+          if (typeof override === 'object' && override.id) {
+            const target = list.find((v) => v.id === override.id);
+            if (target) Object.assign(target, override);
+            else if (list[index]) Object.assign(list[index], override);
+          } else if (list[index]) {
+            Object.assign(list[index], override);
+          }
+        });
+      }
+      return list;
+    }
+
+    function mergeConfig(base, next) {
+      const merged = Object.assign({}, base, next || {});
+      merged.colors = Object.assign({}, base.colors, (next && next.colors) || {});
+      if (!Array.isArray(merged.projects)) merged.projects = DEFAULT_CONFIG.projects.slice();
+      return merged;
+    }
+
+    function mountEffect(containerOrSelector, config) {
+      const container = typeof containerOrSelector === 'string'
+        ? document.querySelector(containerOrSelector)
+        : containerOrSelector;
+      if (!container || container.nodeType !== 1) throw new Error('mountEffect: container element not found');
+      if (container.__dissolveInstance) container.__dissolveInstance.destroy();
+
+      const standalone = container.hasAttribute('data-effect-standalone');
+      const uid = 'fxd' + (++uidCounter);
+      const rawConfig = config !== undefined ? config : (window.EFFECT_CONFIG || undefined);
+      const state = {
+        destroyed: false,
+        config: mergeConfig(DEFAULT_CONFIG, rawConfig),
+        variations: buildVariations((rawConfig || {}).variations),
+        active: null,
+        width: 0, height: 0, dpr: 1,
+        progress: 0,
+        pending: false, rafId: 0,
+        stageHeight: standalone ? window.innerHeight : (container.clientHeight || window.innerHeight)
+      };
+
+      const root = document.createElement('div');
+      root.className = 'fx-dissolve';
+      root.setAttribute('data-fxd', uid);
+      root.innerHTML =
+        '<section class="story" data-role="story" aria-label="滚动浏览所选溶解转场">' +
+          '<div class="effect-stage" data-role="stage">' +
+            '<header class="masthead">' +
+              '<strong data-role="masthead-title"></strong>' +
+              '<span data-role="masthead-meta"></span>' +
+            '</header>' +
+            '<nav class="variation-nav" data-role="nav" aria-label="转场变体"></nav>' +
+            '<section class="panel panel--forest" aria-labelledby="' + uid + '-forest-title">' +
+              '<canvas class="fx-trees" data-role="trees" aria-hidden="true"></canvas>' +
+              '<div class="forest-copy">' +
+                '<h1 id="' + uid + '-forest-title" data-role="forest-title"></h1>' +
+                '<p data-role="forest-kicker"></p>' +
+              '</div>' +
+              '<p class="side-note" data-role="side-note"></p>' +
+            '</section>' +
+            '<section class="panel panel--paper" data-role="paper" aria-labelledby="' + uid + '-paper-title">' +
+              '<div class="paper-layout">' +
+                '<p class="eyebrow" data-role="paper-kicker"></p>' +
+                '<h2 id="' + uid + '-paper-title" data-role="paper-title"></h2>' +
+                '<p class="paper-intro" data-role="paper-intro"></p>' +
+                '<div class="project-list" data-role="projects"></div>' +
+              '</div>' +
+            '</section>' +
+            '<canvas class="fx-seam" data-role="seam" aria-hidden="true"></canvas>' +
+            '<div class="scroll-cue" aria-hidden="true" data-role="scroll-cue"></div>' +
+          '</div>' +
+        '</section>' +
+        '<section class="afterword" data-role="afterword">' +
+          '<div class="afterword-inner">' +
+            '<small data-role="selected-variation"></small>' +
+            '<h2 data-role="variation-title">边缘即转场。</h2>' +
+            '<p data-role="variation-description"></p>' +
+          '</div>' +
+        '</section>';
+      container.appendChild(root);
+
+      const q = (role) => root.querySelector('[data-role="' + role + '"]');
+      const story = q('story');
+      const stageEl = q('stage');
+      const forestCanvas = q('trees');
+      const seamCanvas = q('seam');
       const forest = forestCanvas.getContext('2d');
       const seam = seamCanvas.getContext('2d');
-      const paper = document.getElementById('paper');
-      const nav = document.getElementById('variations');
-      const scrollCue = document.querySelector('.scroll-cue');
+      const paperEl = q('paper');
+      const nav = q('nav');
+      const scrollCue = q('scroll-cue');
       const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-      let width = 0, height = 0, dpr = 1, progress = 0, active = VARIATIONS[0], pending = false;
+      let tonedCanvas = null;
 
-      document.title = 'Seam Transitions — ' + BRAND.name;
-      document.getElementById('forestTitle').textContent = BRAND.name;
-      document.getElementById('forestKicker').textContent = BRAND.kicker;
-      document.getElementById('paperTitle').innerHTML = BRAND.nextTitle;
-      document.getElementById('paperKicker').textContent = BRAND.nextKicker;
-      document.getElementById('paperIntro').textContent = BRAND.intro;
-      document.getElementById('projects').innerHTML = BRAND.projects.map(([name, detail]) =>
-        '<article class="project"><strong>' + name + '</strong><span>' + detail + '</span></article>'
-      ).join('');
-
-      for (const variation of VARIATIONS) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = variation.id;
-        button.setAttribute('aria-label', variation.id + ' — ' + variation.name);
-        button.setAttribute('aria-pressed', variation.id === active.id ? 'true' : 'false');
-        button.addEventListener('click', () => selectVariation(variation));
-        nav.appendChild(button);
+      // 离屏预着色画布：替代逐帧滤镜
+      function buildTonedForest() {
+        if (!tonedCanvas) tonedCanvas = document.createElement('canvas');
+        tonedCanvas.width = forestCanvas.width;
+        tonedCanvas.height = forestCanvas.height;
+        if (!tonedCanvas.width || !tonedCanvas.height) return;
+        const tctx = tonedCanvas.getContext('2d');
+        tctx.setTransform(1, 0, 0, 1, 0, 0);
+        tctx.drawImage(forestCanvas, 0, 0);
+        const img = tctx.getImageData(0, 0, tonedCanvas.width, tonedCanvas.height);
+        const d = img.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          // sepia + saturate(1.8) + contrast(1.25)，逐像素一次性预计算
+          let sr = (0.393 * r + 0.769 * g + 0.189 * b);
+          let sg = (0.349 * r + 0.686 * g + 0.168 * b);
+          let sb = (0.272 * r + 0.534 * g + 0.131 * b);
+          const l = 0.2126 * sr + 0.7152 * sg + 0.0722 * sb;
+          sr = l + (sr - l) * 1.8;
+          sg = l + (sg - l) * 1.8;
+          sb = l + (sb - l) * 1.8;
+          d[i] = clamp((sr - 128) * 1.25 + 128, 0, 255);
+          d[i + 1] = clamp((sg - 128) * 1.25 + 128, 0, 255);
+          d[i + 2] = clamp((sb - 128) * 1.25 + 128, 0, 255);
+        }
+        tctx.putImageData(img, 0, 0);
       }
 
-      function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
-      function random(seed) {
-        const value = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
-        return value - Math.floor(value);
+      function applyConfig() {
+        const cfg = state.config;
+        state.variations = buildVariations(cfg.variations);
+        for (const key of COLOR_KEYS) {
+          if (cfg.colors && cfg.colors[key]) root.style.setProperty('--' + key, cfg.colors[key]);
+        }
+        q('masthead-title').textContent = cfg.mastheadTitle;
+        q('masthead-meta').textContent = cfg.mastheadMeta;
+        q('side-note').innerHTML = cfg.sideNote;
+        q('scroll-cue').textContent = cfg.scrollCue;
+        q('forest-title').textContent = cfg.name;
+        q('forest-kicker').textContent = cfg.kicker;
+        q('paper-title').innerHTML = cfg.nextTitle;
+        q('paper-kicker').textContent = cfg.nextKicker;
+        q('paper-intro').textContent = cfg.intro;
+        q('projects').innerHTML = cfg.projects.map(([name, detail]) =>
+          '<article class="project"><strong>' + name + '</strong><span>' + detail + '</span></article>'
+        ).join('');
+        if (standalone) document.title = cfg.mastheadTitle + ' — ' + cfg.name;
+        const scrollLen = Math.max(1, Number(cfg.scrollLength) || 2);
+        root.style.setProperty('--story-length', String(scrollLen));
+        buildNav();
       }
-      function smoothNoise(value, seed) {
-        const left = Math.floor(value);
-        const t = value - left;
-        const eased = t * t * (3 - 2 * t);
-        const a = random(left + seed), b = random(left + 1 + seed);
-        return a + (b - a) * eased;
+
+      function buildNav() {
+        nav.textContent = '';
+        for (const variation of state.variations) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = variation.id;
+          button.setAttribute('data-variation-id', variation.id);
+          button.setAttribute('aria-label', variation.id + ' — ' + variation.name);
+          button.setAttribute('aria-pressed', state.active && variation.id === state.active.id ? 'true' : 'false');
+          button.addEventListener('click', () => selectVariation(variation));
+          nav.appendChild(button);
+        }
       }
-      function envelope() { return Math.sin(Math.PI * progress); }
+
+      function updatePxRect() {
+        root.style.setProperty('--stage-height', Math.max(1, state.stageHeight) + 'px');
+      }
+
+      function envelope() { return Math.sin(Math.PI * state.progress); }
       function boundaryY(x) {
+        const width = state.width, height = state.height, progress = state.progress;
+        const key = state.active ? state.active.key : 'bleed';
         const base = height * (1 - progress);
         const e = envelope();
         const n = x / Math.max(1, width);
         let offset = 0;
-        switch (active.key) {
-          case 'bleed': offset = 18 * Math.sin(x * .014) + 12 * Math.sin(x * .031 + 1.4) + 16 * (smoothNoise(x * .035, 4) - .5); break;
+        switch (key) {
+          case 'bleed': offset = 18 * Math.sin(x * .014) + 12 * Math.sin(x * .031 + 1.4) + 22 * (smoothNoise(x * .035, 4) - .5) + 10 * (smoothNoise(x * .09, 11) - .5); break;
           case 'tiles': offset = (random(Math.floor(x / 24) + 17) - .5) * 38; break;
           case 'fray': offset = 11 * Math.sin(x * .12) + 20 * (smoothNoise(x * .22, 7) - .5); break;
           case 'type': offset = 10 * Math.sin(x * .019) + 7 * Math.sin(x * .047 + 2); break;
-          case 'contour': offset = 24 * Math.sin(x * .012 + 1.5 * Math.sin(x * .003)) + 8 * Math.sin(x * .038); break;
+          case 'contour': offset = 24 * Math.sin(x * .012 + 1.5 * Math.sin(x * .003)) + 8 * Math.sin(x * .038) + 12 * (smoothNoise(x * .075, 5) - .5); break;
           case 'marble': offset = 27 * Math.sin(x * .011 + 12 * Math.sin(x * .0028 + progress * 3)) + 9 * Math.sin(x * .034); break;
           case 'mist': offset = 9 * Math.sin(x * .009) + 8 * (smoothNoise(x * .025, 23) - .5); break;
           case 'kintsugi': offset = 9 * Math.sin(x * .017) + 7 * Math.sin(x * .043 + 1); break;
           case 'roots': offset = 8 * Math.sin(x * .015) + 10 * (smoothNoise(x * .04, 31) - .5); break;
-          case 'sediment': offset = Math.round((12 * Math.sin(x * .009) + 8 * Math.sin(x * .03) + 10 * (smoothNoise(x / 28, 37) - .5)) / 16) * 16; break;
+          case 'sediment': offset = 12 * Math.sin(x * .009) + 8 * Math.sin(x * .03) + 10 * (smoothNoise(x / 28, 37) - .5); break;
           case 'shavings': offset = 13 * Math.sin(x * .019 + 2 * Math.sin(x * .004)) + 7 * Math.sin(x * .051); break;
         }
         return clamp(base + offset * e + Math.sin(n * Math.PI * 2) * e * 2, 0, height);
       }
       function pathAlongEdge(ctx, offset, step, wobble) {
+        const width = state.width;
         ctx.beginPath();
         for (let x = 0; x <= width + step; x += step) {
           const y = boundaryY(x) + offset + (wobble ? (smoothNoise(x * .025, offset + 3) - .5) * wobble : 0);
@@ -415,11 +560,13 @@
       }
 
       function drawForest() {
+        const width = state.width, height = state.height;
+        const colors = state.config.colors;
         forest.clearRect(0, 0, width, height);
         const sky = forest.createLinearGradient(0, 0, 0, height);
-        sky.addColorStop(0, '#9aa5a5');
-        sky.addColorStop(.52, '#c7cbc5');
-        sky.addColorStop(1, '#26372f');
+        sky.addColorStop(0, colors.sky);
+        sky.addColorStop(.52, colors.fog);
+        sky.addColorStop(1, colors.forest);
         forest.fillStyle = sky;
         forest.fillRect(0, 0, width, height);
         for (let layer = 0; layer < 4; layer++) {
@@ -434,7 +581,7 @@
           forest.lineTo(width, height);
           forest.closePath();
           forest.globalAlpha = .12 + layer * .16;
-          forest.fillStyle = layer < 2 ? '#76877e' : '#26372f';
+          forest.fillStyle = layer < 2 ? '#76877e' : colors.forest;
           forest.fill();
         }
         forest.globalAlpha = 1;
@@ -444,7 +591,7 @@
           const base = height * (.76 + random(i + 17) * .18);
           const treeHeight = height * (.12 + random(i + 41) * .16);
           const treeWidth = 16 + random(i + 70) * 20;
-          forest.fillStyle = i % 4 === 0 ? '#34483e' : '#26372f';
+          forest.fillStyle = i % 4 === 0 ? '#34483e' : colors.forest;
           forest.beginPath();
           forest.moveTo(x, base - treeHeight);
           forest.lineTo(x + treeWidth, base);
@@ -458,63 +605,112 @@
         haze.addColorStop(1, 'rgba(244,244,235,0)');
         forest.fillStyle = haze;
         forest.fillRect(0, height * .3, width, height * .55);
+        buildTonedForest();
       }
 
       function drawInk() {
+        const width = state.width, height = state.height;
         seam.save();
-        for (let x = -12; x < width + 20; x += 18) {
+        // 纸边上方暗色墨晕
+        for (let x = -12; x < width + 20; x += 14) {
           const y = boundaryY(x);
-          const r = 8 + random(x + 50) * 18;
-          const gradient = seam.createRadialGradient(x, y, 1, x, y, r * 2.5);
-          gradient.addColorStop(0, 'rgba(37,48,42,.23)');
-          gradient.addColorStop(1, 'rgba(37,48,42,0)');
+          const r = 10 + random(x + 50) * 22;
+          const gradient = seam.createRadialGradient(x, y - r * .6, 1, x, y - r * .6, r * 2.7);
+          gradient.addColorStop(0, 'rgba(28,38,33,.34)');
+          gradient.addColorStop(.55, 'rgba(32,43,37,.14)');
+          gradient.addColorStop(1, 'rgba(32,43,37,0)');
           seam.fillStyle = gradient;
           seam.beginPath();
-          seam.ellipse(x, y + r * .45, r * 1.8, r * 1.15, random(x + 9) * .8, 0, Math.PI * 2);
+          seam.ellipse(x, y - r * .35, r * 1.9, r * 1.25, random(x + 9) * .8, 0, Math.PI * 2);
           seam.fill();
         }
-        pathAlongEdge(seam, 0, 4, 2);
-        seam.strokeStyle = 'rgba(35,46,39,.72)';
+        // 不规则撕纸边高光（纸面由 clip-path 呈现，此处只描边，不遮挡纸面内容）
+        seam.beginPath();
+        for (let x = 0; x <= width + 4; x += 4) {
+          const y = boundaryY(x) + (smoothNoise(x * .07, 61) - .5) * 7;
+          if (x === 0) seam.moveTo(x, y); else seam.lineTo(Math.min(x, width), y);
+        }
+        seam.strokeStyle = 'rgba(250,248,240,.85)';
         seam.lineWidth = 2;
         seam.stroke();
+        // 纸边暗线
+        pathAlongEdge(seam, 0, 4, 3);
+        seam.strokeStyle = 'rgba(35,46,39,.5)';
+        seam.lineWidth = 1.4;
+        seam.stroke();
         seam.restore();
+        void height;
       }
       function drawTiles() {
-        const size = Math.max(16, Math.min(26, Math.round(width / 42)));
+        const width = state.width, progress = state.progress;
+        const size = Math.max(14, Math.min(24, Math.round(width / 46)));
         seam.save();
+        // 沿边界向上剥落的白色小方块 + 少量深色菱形
         for (let x = 0, column = 0; x < width; x += size, column++) {
           const seed = random(column + 70);
-          const y = boundaryY(x + size / 2) + (seed - .5) * size;
-          const fall = clamp((progress - (.12 + seed * .32)) / .42, 0, 1);
+          const y = boundaryY(x + size / 2);
+          const fall = clamp((progress - (.08 + seed * .34)) / .46, 0, 1);
           if (fall <= 0 || fall >= 1) continue;
-          seam.save();
-          seam.translate(x + size / 2 + (seed - .5) * 12 * fall, y + fall * (18 + seed * 56));
-          seam.rotate((seed - .5) * fall * .9);
-          seam.globalAlpha = (1 - fall) * .78 * envelope();
-          seam.fillStyle = column % 3 === 0 ? '#43594e' : (column % 3 === 1 ? '#819187' : '#2c3c34');
-          seam.fillRect(-size * .46, -size * .42, size * .9, size * .82);
-          seam.restore();
+          const cx = x + size / 2 + (seed - .5) * 18 * fall;
+          const cy = y - (size * .3 + fall * (14 + seed * 58));
+          const alpha = envelope();
+          if (column % 5 === 2) {
+            // 深色菱形/方块，少量散落
+            const s = size * (.34 + seed * .22);
+            seam.save();
+            seam.translate(cx, cy + fall * 18);
+            seam.rotate(Math.PI / 4 + (seed - .5) * fall);
+            seam.globalAlpha = alpha * .82;
+            seam.fillStyle = '#3b4641';
+            seam.fillRect(-s / 2, -s / 2, s, s);
+            seam.restore();
+          } else {
+            seam.save();
+            seam.translate(cx, cy);
+            seam.rotate((seed - .5) * fall * .8);
+            seam.globalAlpha = alpha * (.88 + seed * .12);
+            seam.fillStyle = seed > .66 ? '#fbfaf4' : '#efede3';
+            seam.fillRect(-size * .44, -size * .34, size * .88, size * .68);
+            seam.globalAlpha = alpha * .35;
+            seam.strokeStyle = '#4a5750';
+            seam.lineWidth = 1;
+            seam.strokeRect(-size * .44, -size * .34, size * .88, size * .68);
+            seam.restore();
+          }
         }
         seam.restore();
       }
       function drawFray() {
+        const width = state.width;
         seam.save();
         seam.lineCap = 'round';
-        for (let x = 0; x < width; x += 3) {
+        for (let x = 0; x < width; x += 2) {
           const seed = random(x + 100);
+          const seed2 = random(x * 1.7 + 233);
           const y = boundaryY(x);
-          const length = (12 + seed * 64) * envelope();
-          const drift = (seed - .5) * 24;
+          const length = (24 + seed * 120) * envelope();
+          const drift = (seed - .5) * 30;
+          // 深色底层纤维：在浅色纸面上可见
           seam.beginPath();
-          seam.moveTo(x, y - 3);
+          seam.moveTo(x, y - 2);
           seam.bezierCurveTo(x + drift * .25, y + length * .25, x + drift * .6, y + length * .72, x + drift, y + length);
-          seam.strokeStyle = seed > .72 ? 'rgba(246,241,229,.82)' : 'rgba(44,60,52,.68)';
-          seam.lineWidth = .35 + seed * .9;
+          seam.strokeStyle = seed2 > .55 ? 'rgba(104,108,98,' + (.3 + seed * .3) + ')' : 'rgba(72,82,74,' + (.24 + seed * .26) + ')';
+          seam.lineWidth = .3 + seed * .75;
           seam.stroke();
+          // 浅色纤维：在深色森林背景上可见
+          if (seed2 > .35) {
+            seam.beginPath();
+            seam.moveTo(x + 1, y - 2);
+            seam.bezierCurveTo(x + 1 + drift * .22, y + length * .25, x + 1 + drift * .58, y + length * .72, x + 1 + drift * .96, y + length * .94);
+            seam.strokeStyle = 'rgba(244,240,228,' + (.48 + seed * .4) + ')';
+            seam.lineWidth = .35 + seed * .8;
+            seam.stroke();
+          }
         }
         seam.restore();
       }
       function drawType() {
+        const width = state.width, height = state.height;
         seam.save();
         const size = Math.max(38, Math.min(142, width * .17));
         seam.font = '700 ' + size + 'px Arial, Helvetica, sans-serif';
@@ -522,12 +718,10 @@
         seam.textBaseline = 'middle';
         seam.globalAlpha = .92 * envelope();
         seam.fillStyle = '#fff';
-        seam.fillText(BRAND.name, width * .06, clamp(boundaryY(width * .5) - size * .28, size, height - 25), width * .84);
+        seam.fillText(state.config.name, width * .06, clamp(boundaryY(width * .5) - size * .28, size, height - 25), width * .84);
         seam.globalCompositeOperation = 'source-in';
         seam.globalAlpha = .9;
-        seam.filter = 'sepia(1) saturate(1.8) contrast(1.25)';
-        seam.drawImage(forestCanvas, 0, 0, width, height);
-        seam.filter = 'none';
+        if (tonedCanvas && tonedCanvas.width) seam.drawImage(tonedCanvas, 0, 0, width, height);
         seam.globalCompositeOperation = 'source-over';
         seam.globalAlpha = .7 * envelope();
         seam.strokeStyle = 'rgba(29,33,30,.42)';
@@ -539,14 +733,15 @@
       function drawContour() {
         seam.save();
         for (let line = -5; line <= 5; line++) {
-          pathAlongEdge(seam, line * 8, 8, 5 + Math.abs(line));
-          seam.strokeStyle = 'rgba(53,75,64,' + (.16 + (5 - Math.abs(line)) * .025) + ')';
-          seam.lineWidth = line === 0 ? 1.5 : .75;
+          pathAlongEdge(seam, line * 9, 6, 8 + Math.abs(line) * 1.5);
+          seam.strokeStyle = 'rgba(45,65,55,' + (.28 + (5 - Math.abs(line)) * .035) + ')';
+          seam.lineWidth = line === 0 ? 1.6 : .85;
           seam.stroke();
         }
         seam.restore();
       }
       function drawMarble() {
+        const width = state.width, progress = state.progress;
         seam.save();
         const bands = ['#315b77', '#efe6d0', '#a76a52', '#d2b174', '#375b66', '#f4f1e9', '#576e72', '#a9785f', '#283f50', '#e7dcc3', '#ba9261', '#405e69'];
         for (let band = 0; band < bands.length; band++) {
@@ -577,21 +772,38 @@
         seam.restore();
       }
       function drawMist() {
+        const width = state.width;
         seam.save();
-        for (let x = -30; x < width + 30; x += 28) {
+        const env = envelope();
+        // 冷灰底层软影，让白雾在浅色天空和纸面上都能显形
+        for (let x = -40; x < width + 40; x += 60) {
           const y = boundaryY(x);
-          const spread = 28 + random(x + 400) * 48;
+          const spread = 80 + random(x + 380) * 50;
+          const shade = seam.createRadialGradient(x, y + 18, 4, x, y + 18, spread);
+          shade.addColorStop(0, 'rgba(150,163,160,' + (.2 * env) + ')');
+          shade.addColorStop(1, 'rgba(150,163,160,0)');
+          seam.fillStyle = shade;
+          seam.beginPath();
+          seam.ellipse(x, y + 18, spread * 1.5, spread * .62, 0, 0, Math.PI * 2);
+          seam.fill();
+        }
+        // 柔白雾团沿边界翻卷消散
+        for (let x = -30; x < width + 30; x += 20) {
+          const y = boundaryY(x) + Math.sin(x * .02) * 6;
+          const spread = 42 + random(x + 400) * 54;
           const gradient = seam.createRadialGradient(x, y, 2, x, y, spread);
-          gradient.addColorStop(0, 'rgba(241,242,233,' + (.24 * envelope()) + ')');
-          gradient.addColorStop(1, 'rgba(241,242,233,0)');
+          gradient.addColorStop(0, 'rgba(251,251,246,' + (.6 * env) + ')');
+          gradient.addColorStop(.5, 'rgba(248,248,241,' + (.3 * env) + ')');
+          gradient.addColorStop(1, 'rgba(246,246,238,0)');
           seam.fillStyle = gradient;
           seam.beginPath();
-          seam.ellipse(x, y, spread * 1.5, spread * .55, 0, 0, Math.PI * 2);
+          seam.ellipse(x, y - 4, spread * 1.55, spread * .62, 0, 0, Math.PI * 2);
           seam.fill();
         }
         seam.restore();
       }
       function drawKintsugi() {
+        const width = state.width;
         seam.save();
         seam.lineCap = 'round';
         seam.lineJoin = 'round';
@@ -627,6 +839,7 @@
         seam.restore();
       }
       function drawRoots() {
+        const width = state.width;
         seam.save();
         seam.lineCap = 'round';
         for (let x = 10; x < width; x += 26) {
@@ -657,37 +870,43 @@
         seam.restore();
       }
       function drawSediment() {
+        const width = state.width, progress = state.progress;
         seam.save();
-        const colors = ['rgba(84,99,84,.42)', 'rgba(182,139,66,.52)', 'rgba(129,142,121,.58)', 'rgba(44,60,52,.34)'];
+        const colors = ['rgba(54,66,57,.78)', 'rgba(96,84,62,.72)', 'rgba(86,99,86,.68)', 'rgba(44,60,52,.6)'];
+        // 水平成排的细碎短横线/字行，沿边界堆积（对应原片 STACKS→SOCALCO 边缘）
+        for (let row = 0; row < 9; row++) {
+          const rowSeed = row + 1;
+          const rowProgress = clamp((progress - (.04 + row * .055)) / .5, 0, 1);
+          if (rowProgress <= 0) continue;
+          const rowY = boundaryY(width * .5) + (row - 4) * 8 + Math.sin(row * 1.7) * 2;
+          const alpha = (1 - Math.abs(row - 4) / 9) * envelope() * rowProgress;
+          for (let x = 3; x < width; x += 5) {
+            const seed = random(Math.floor(x / 5) * 3.1 + rowSeed * 91);
+            if (seed < .18) continue;
+            const len = 2 + seed * 6;
+            const jitter = (smoothNoise(x * .05, rowSeed * 13) - .5) * 5;
+            seam.globalAlpha = clamp(alpha * (.5 + seed * .5), 0, 1);
+            seam.fillStyle = colors[(row + Math.floor(seed * 4)) % colors.length];
+            seam.fillRect(x + jitter, rowY + (seed - .5) * 4, len, 1.3 + seed * 1.2);
+          }
+        }
+        seam.globalAlpha = 1;
         for (let layer = -3; layer <= 3; layer++) {
           seam.beginPath();
           for (let x = 0; x <= width + 10; x += 10) {
-            const y = boundaryY(x) + layer * 7 + Math.sin(x * .008 + layer * 2) * (3 + Math.abs(layer));
+            const y = boundaryY(x) + layer * 8 + Math.sin(x * .008 + layer * 2) * (3 + Math.abs(layer));
             if (x === 0) seam.moveTo(x, y); else seam.lineTo(Math.min(x, width), y);
           }
           seam.strokeStyle = colors[(layer + 4) % colors.length];
+          seam.globalAlpha = .7;
           seam.lineWidth = layer === 0 ? 2 : 1;
           seam.stroke();
         }
-        for (let center = 24; center < width; center += 92) {
-          const mound = random(center + 110);
-          const rows = 3 + Math.floor(mound * 4);
-          const baseY = boundaryY(center) + height * (.2 + mound * .08);
-          for (let row = 0; row < rows; row++) {
-            for (let col = -5; col <= 5; col++) {
-              const grit = random(center * .7 + row * 19 + col * 7);
-              if (grit < .5) continue;
-              const x = center + col * 5 + (grit - .5) * 7;
-              const y = baseY + row * 4 + (grit - .5) * 6;
-              seam.globalAlpha = (.42 + grit * .35) * envelope();
-              seam.fillStyle = colors[Math.floor(grit * colors.length) % colors.length];
-              seam.fillRect(x, y, 2 + grit * 4, 2 + grit * 3);
-            }
-          }
-        }
+        seam.globalAlpha = 1;
         seam.restore();
       }
       function drawShavings() {
+        const width = state.width;
         seam.save();
         seam.lineCap = 'round';
         for (let x = 26; x < width; x += 92) {
@@ -708,9 +927,9 @@
       }
 
       function drawSeam() {
-        seam.clearRect(0, 0, width, height);
-        if (progress <= 0 || progress >= 1) return;
-        switch (active.key) {
+        seam.clearRect(0, 0, state.width, state.height);
+        if (state.progress <= 0 || state.progress >= 1 || !state.active) return;
+        switch (state.active.key) {
           case 'bleed': drawInk(); break;
           case 'tiles': drawTiles(); break;
           case 'fray': drawFray(); break;
@@ -725,59 +944,152 @@
         }
       }
       function render() {
-        pending = false;
+        state.pending = false;
+        state.rafId = 0;
+        if (state.destroyed) return;
         const rect = story.getBoundingClientRect();
+        const height = state.height || 1;
         const travel = Math.max(1, story.offsetHeight - height);
         const rawProgress = clamp(-rect.top / travel, 0, 1);
-        progress = reducedMotion.matches ? (rawProgress < .5 ? 0 : 1) : rawProgress;
-        scrollCue.style.opacity = String(1 - progress);
-        const samples = Math.max(32, Math.min(100, Math.ceil(width / 12)));
+        state.progress = reducedMotion.matches ? (rawProgress < .5 ? 0 : 1) : rawProgress;
+        scrollCue.style.opacity = String(1 - state.progress);
+        const samples = Math.max(32, Math.min(100, Math.ceil(state.width / 12)));
         const polygon = [];
         for (let i = 0; i <= samples; i++) {
-          const x = width * i / samples;
+          const x = state.width * i / samples;
           polygon.push((i / samples * 100).toFixed(2) + '% ' + (boundaryY(x) / height * 100).toFixed(2) + '%');
         }
         polygon.push('100% 100%', '0% 100%');
-        paper.style.clipPath = 'polygon(' + polygon.join(',') + ')';
+        paperEl.style.clipPath = 'polygon(' + polygon.join(',') + ')';
         drawSeam();
       }
       function scheduleRender() {
-        if (pending) return;
-        pending = true;
-        requestAnimationFrame(render);
+        if (state.destroyed || state.pending) return;
+        state.pending = true;
+        state.rafId = requestAnimationFrame(render);
       }
       function selectVariation(variation) {
-        active = variation;
-        document.body.dataset.variation = variation.id;
+        if (!variation) return;
+        state.active = variation;
+        root.dataset.variation = variation.id;
         const buttons = nav.querySelectorAll('button');
-        buttons.forEach((button, index) => button.setAttribute('aria-pressed', VARIATIONS[index].id === active.id ? 'true' : 'false'));
-        document.getElementById('selectedVariation').textContent = variation.id + ' / ' + variation.title;
-        document.getElementById('variationTitle').textContent = 'The edge is the transition.';
-        document.getElementById('variationDescription').textContent = variation.description + ' Scroll through the pinned scene to preview it.';
+        buttons.forEach((button) => {
+          const on = button.getAttribute('data-variation-id') === variation.id;
+          button.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        q('selected-variation').textContent = variation.id + ' / ' + variation.title;
+        q('variation-title').textContent = '边缘即转场。';
+        q('variation-description').textContent = variation.description + ' 滚动浏览钉住的场景即可预览。';
         scheduleRender();
       }
+
+      function measureStage() {
+        if (standalone) {
+          state.stageHeight = Math.max(1, window.innerHeight);
+        } else {
+          state.stageHeight = Math.max(1, container.clientHeight || window.innerHeight);
+        }
+        updatePxRect();
+      }
       function resize() {
-        dpr = Math.min(2, window.devicePixelRatio || 1);
-        width = window.innerWidth;
-        height = window.innerHeight;
+        if (state.destroyed) return;
+        measureStage();
+        state.dpr = Math.min(2, window.devicePixelRatio || 1);
+        const stageW = stageEl.clientWidth || container.clientWidth || window.innerWidth;
+        const stageH = stageEl.clientHeight || state.stageHeight;
+        state.width = Math.max(1, stageW);
+        state.height = Math.max(1, stageH);
         for (const canvas of [forestCanvas, seamCanvas]) {
-          canvas.width = Math.round(width * dpr);
-          canvas.height = Math.round(height * dpr);
-          canvas.style.width = width + 'px';
-          canvas.style.height = height + 'px';
+          canvas.width = Math.round(state.width * state.dpr);
+          canvas.height = Math.round(state.height * state.dpr);
+          canvas.style.width = state.width + 'px';
+          canvas.style.height = state.height + 'px';
           const context = canvas.getContext('2d');
-          context.setTransform(dpr, 0, 0, dpr, 0, 0);
+          context.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
         }
         drawForest();
         scheduleRender();
       }
 
-      window.addEventListener('scroll', scheduleRender, { passive: true });
-      window.addEventListener('resize', resize, { passive: true });
-      if (reducedMotion.addEventListener) reducedMotion.addEventListener('change', scheduleRender);
+      const onScroll = () => scheduleRender();
+      const onResize = () => resize();
+      const onReducedChange = () => scheduleRender();
+      window.addEventListener('scroll', onScroll, { passive: true });
+      window.addEventListener('resize', onResize, { passive: true });
+      if (reducedMotion.addEventListener) reducedMotion.addEventListener('change', onReducedChange);
+      else if (reducedMotion.addListener) reducedMotion.addListener(onReducedChange);
+      let observer = null;
+      if (!standalone && window.ResizeObserver) {
+        observer = new ResizeObserver(() => resize());
+        observer.observe(container);
+      }
+
+      applyConfig();
+      state.active = state.variations[0];
+      selectVariation(state.active);
       resize();
-      render();
-    })();
+
+      const api = {
+        element: root,
+        get variation() { return state.active; },
+        get progress() { return state.progress; },
+        destroy() {
+          if (state.destroyed) return;
+          state.destroyed = true;
+          if (state.rafId) cancelAnimationFrame(state.rafId);
+          state.rafId = 0;
+          window.removeEventListener('scroll', onScroll);
+          window.removeEventListener('resize', onResize);
+          if (reducedMotion.removeEventListener) reducedMotion.removeEventListener('change', onReducedChange);
+          else if (reducedMotion.removeListener) reducedMotion.removeListener(onReducedChange);
+          if (observer) observer.disconnect();
+          observer = null;
+          if (root.parentNode) root.parentNode.removeChild(root);
+          if (container.__dissolveInstance === api) delete container.__dissolveInstance;
+          if (window.__dissolveInstance === api) window.__dissolveInstance = null;
+          if (window.__fx === api) window.__fx = null;
+        },
+        update(nextConfig) {
+          if (state.destroyed) return;
+          const merged = mergeConfig(state.config, nextConfig);
+          if (nextConfig && Object.prototype.hasOwnProperty.call(nextConfig, 'variations')) {
+            merged.variations = nextConfig.variations;
+          }
+          state.config = merged;
+          applyConfig();
+          const keep = state.active && state.variations.find((v) => v.id === state.active.id);
+          state.active = keep || state.variations[0];
+          selectVariation(state.active);
+          resize();
+        },
+        replay() {
+          if (state.destroyed) return;
+          state.active = state.variations[0];
+          selectVariation(state.active);
+          if (standalone && typeof window.scrollTo === 'function') {
+            window.scrollTo(0, 0);
+          }
+          scheduleRender();
+        }
+      };
+
+      root.__fxState = state;
+      container.__dissolveInstance = api;
+      if (standalone) {
+        window.__dissolveInstance = api;
+        window.__fx = api;
+      }
+      return api;
+    }
+
+    window.mountEffect = mountEffect;
+
+    // 独立打开本 HTML 时自动挂载到 #stage
+    const autoStage = document.getElementById('stage');
+    if (autoStage && autoStage.hasAttribute('data-effect-standalone')) {
+      mountEffect(autoStage, window.EFFECT_CONFIG || undefined);
+    }
+  })();
   </script>
 </body>
 </html>
