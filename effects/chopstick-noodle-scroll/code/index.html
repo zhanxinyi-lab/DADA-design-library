@@ -1,182 +1,393 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="cns-standalone">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>提起、拆开、落盘</title>
-  <style>
-    :root { color-scheme: light; }
-    * { box-sizing: border-box; }
-    html, body {
+  <title>DADA 能量刃 · 滚动拆解</title>
+  <style id="cns-style">
+    html.cns-standalone,
+    body.cns-standalone-body {
       margin: 0;
       padding: 0;
-      overflow-x: hidden;
       max-width: 100%;
+      overflow-x: clip;
+      background: #c2412d;
+      color: #fbf5ec;
+      font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      -webkit-text-size-adjust: 100%;
     }
-    html { scroll-behavior: auto; }
-    body {
-      background: #c56b3e;
-      color: #f6efe4;
-      font-family: system-ui, "Segoe UI", "PingFang SC", sans-serif;
+    .cns-track,
+    .cns-track *,
+    .cns-track *::before,
+    .cns-track *::after { box-sizing: border-box; }
+    .cns-track {
+      position: relative;
+      width: 100%;
+      max-width: 100%;
+      height: var(--cns-track-h, 360vh);
+      background: var(--cns-bg-start, #c2412d);
+      color: var(--cns-ink, #fbf5ec);
+      font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      -webkit-text-size-adjust: 100%;
     }
-    @media (prefers-reduced-motion: reduce) {
-      body { background: #f3e6d2; color: #2c2118; }
-    }
-    #runway { height: 360vh; }
-    #stage {
-      position: fixed;
-      inset: 0;
+    .cns-stage {
+      position: sticky;
+      top: 0;
+      width: 100%;
+      max-width: 100%;
+      height: 100vh;
+      height: 100svh;
       overflow: hidden;
-      max-width: 100%;
+      background: var(--cns-bg-start, #c2412d);
+      color: inherit;
+      touch-action: pan-y;
     }
-    canvas {
+    .cns-stage:focus { outline: none; }
+    .cns-stage:focus-visible {
+      outline: 2px solid var(--cns-ink, #fbf5ec);
+      outline-offset: -6px;
+    }
+    .cns-canvas {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
       display: block;
+      pointer-events: none;
     }
-    header {
+    .cns-header {
       position: absolute;
       top: 0;
       left: 0;
       right: 0;
-      z-index: 2;
+      z-index: 3;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      padding: 12px;
+      gap: 10px;
+      padding: 8px 14px;
+      min-height: 56px;
       max-width: 100%;
+      pointer-events: none;
     }
-    .mark, .phase, .cta, .links {
-      white-space: nowrap;
+    .cns-mark,
+    .cns-phase,
+    .cns-cta,
+    .cns-links { white-space: nowrap; }
+    .cns-mark {
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      font-size: 16px;
+      line-height: 1;
+      flex: 0 0 auto;
     }
-    .mark {
-      font-weight: 650;
-      letter-spacing: 0.04em;
-      font-size: 15px;
-    }
-    .links {
+    .cns-links {
       display: flex;
-      gap: 12px;
+      align-items: center;
+      gap: 14px;
       font-size: 13px;
-      opacity: 0.8;
+      opacity: 0.82;
+      min-width: 0;
+      overflow: hidden;
     }
-    .phase {
+    .cns-links span { display: inline-block; }
+    .cns-phase {
       font-size: 13px;
       letter-spacing: 0.12em;
+      opacity: 0.85;
+      margin-left: auto;
+      flex: 0 0 auto;
     }
-    .cta {
+    .cns-cta {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 0 16px;
       border: 1px solid currentColor;
+      border-radius: 999px;
       background: transparent;
       color: inherit;
       font: inherit;
       font-size: 13px;
-      border-radius: 999px;
-      padding: 6px 10px;
+      line-height: 1;
       cursor: pointer;
+      pointer-events: auto;
+      -webkit-tap-highlight-color: transparent;
     }
-    .copy {
+    .cns-cta:focus { outline: none; }
+    .cns-cta:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 3px;
+    }
+    .cns-copy {
       position: absolute;
       z-index: 2;
-      left: 16px;
-      top: 64px;
-      max-width: min(20rem, calc(100% - 32px));
+      left: 18px;
+      top: 68px;
+      width: min(21rem, calc(100% - 36px));
+      max-width: calc(100% - 36px);
       pointer-events: none;
     }
-    .copy.settled {
+    .cns-copy.cns-settled {
       left: 50%;
-      top: 14%;
+      top: 13%;
       transform: translateX(-50%);
-      text-align: center;
       width: max-content;
-      max-width: calc(100% - 32px);
+      max-width: calc(100% - 40px);
+      text-align: center;
     }
-    .kicker {
+    .cns-kicker {
       margin: 0 0 6px;
       font-size: 12px;
-      letter-spacing: 0.16em;
-      opacity: 0.75;
+      line-height: 1.2;
+      letter-spacing: 0.18em;
+      opacity: 0.78;
     }
-    h1 {
+    .cns-title {
       margin: 0;
-      font-size: clamp(32px, 7vw, 68px);
-      font-weight: 640;
-      line-height: 0.95;
-      letter-spacing: -0.03em;
+      font-size: clamp(30px, 6.4vw, 64px);
+      font-weight: 680;
+      line-height: 1.02;
+      letter-spacing: -0.02em;
+      overflow-wrap: anywhere;
     }
-    .sub {
+    .cns-sub {
       margin: 10px 0 0;
       font-size: 14px;
-      line-height: 1.45;
-      max-width: 16rem;
+      line-height: 1.5;
+      max-width: 17rem;
+      overflow-wrap: anywhere;
     }
-    .copy.settled .sub { margin-left: auto; margin-right: auto; }
-    .hint {
+    .cns-copy.cns-settled .cns-sub { margin-left: auto; margin-right: auto; }
+    .cns-hint {
       position: absolute;
       z-index: 2;
-      left: 16px;
-      right: 16px;
+      left: 18px;
+      right: 18px;
       bottom: 14px;
       margin: 0;
       font-size: 12px;
+      line-height: 1.4;
       letter-spacing: 0.06em;
-      opacity: 0.75;
+      opacity: 0.78;
+      pointer-events: none;
     }
     @media (max-width: 640px) {
-      .links { display: none; }
-      .copy { top: 56px; }
-      h1 { font-size: clamp(28px, 9vw, 44px); }
+      .cns-header { padding: 6px 12px; gap: 8px; min-height: 56px; }
+      .cns-links { display: none; }
+      .cns-copy { top: 64px; left: 14px; width: min(18rem, calc(100% - 28px)); max-width: calc(100% - 28px); }
+      .cns-title { font-size: clamp(26px, 8.6vw, 40px); }
+      .cns-sub { font-size: 13px; max-width: 15rem; }
+      .cns-hint { left: 14px; right: 14px; }
+      .cns-copy.cns-settled { top: 12%; max-width: calc(100% - 32px); }
+    }
+    @media (max-width: 360px) {
+      .cns-cta { padding: 0 12px; }
+      .cns-mark { font-size: 15px; }
     }
   </style>
 </head>
-<body>
-  <div id="runway"></div>
-  <div id="stage" role="progressbar" aria-label="拌面滚动进度" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0.0000" aria-valuetext="lift" data-progress="0.0000" data-phase="lift">
-    <canvas id="board" aria-label="筷子夹起一团拌面"></canvas>
-    <header>
-      <div class="mark">热勺</div>
-      <div class="links"><span>口味</span><span>灶台</span><span>座位</span></div>
-      <div class="phase" id="phase">提起</div>
-      <button class="cta" type="button" id="cta">看落盘</button>
-    </header>
-    <div class="copy" id="copy">
-      <p class="kicker" id="kicker">01</p>
-      <h1 id="title">提起一筷</h1>
-      <p class="sub" id="sub">面还缠在筷子上</p>
-    </div>
-    <p class="hint" id="hint">滚动，或用方向键</p>
-  </div>
+<body class="cns-standalone-body" data-dada-standalone>
+  <div data-cns-mount></div>
   <script>
 (function () {
-  var motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  var reduced = motion.matches;
-  var progress = reduced ? 1 : 0;
-  var locking = false;
-  var pendingScroll = null;
-  var shown = "";
+  'use strict';
 
-  var stage = document.getElementById("stage");
-  var canvas = document.getElementById("board");
-  var ctx = canvas.getContext("2d");
-  var phaseEl = document.getElementById("phase");
-  var kickerEl = document.getElementById("kicker");
-  var titleEl = document.getElementById("title");
-  var subEl = document.getElementById("sub");
-  var hintEl = document.getElementById("hint");
-  var copyEl = document.getElementById("copy");
-  var cta = document.getElementById("cta");
-
-  var STRANDS = 14;
-  var STEPS = 22;
-  var COLORS = ["#e6b45a", "#d5923a", "#c4782c", "#efc98a", "#b86b2e", "#e0a44e", "#cc8440", "#f0c878"];
-  var COPY = {
-    lift: ["01", "提起", "提起一筷", "面还缠在筷子上", "筷子夹起一团拌面"],
-    split: ["02", "拆开", "转开拆开", "虾、青柠、花生、豆芽分开", "面条旋转拆开，食材分开并带标注"],
-    plate: ["03", "落盘", "落回盘里", "还是热的", "食材落回盘里"]
+  var DEFAULT_CONFIG = {
+    pageTitle: 'DADA 能量刃 · 滚动拆解',
+    brand: 'DADA',
+    links: ['武器', '结构', '工坊'],
+    hint: '滚动，或用方向键',
+    cta: '看归位',
+    stageAria: 'DADA 能量刃滚动拆解进度',
+    phases: {
+      lift: { kicker: '01', phase: '悬刃', title: '悬刃于掌', sub: '能量沿刃身慢慢亮起', aria: 'DADA 能量刃悬在刀架上方' },
+      split: { kicker: '02', phase: '拆解', title: '旋转拆解', sub: '刃身、护手、能量核与握柄分开并标注', aria: 'DADA 能量刃旋转拆开，六个部件分开并带标注' },
+      settle: { kicker: '03', phase: '归位', title: '合刃归位', sub: '所有部件重新落回刀架', aria: 'DADA 能量刃的部件重新组装并落回刀架' }
+    },
+    partLabels: ['刃身', '导光槽', '能量核', '护手', '握柄', '尾环'],
+    colors: {
+      bgStart: '#c2412d',
+      bgEnd: '#f2ede4',
+      inkStart: '#fbf5ec',
+      inkEnd: '#1c1a18',
+      accent: '#ffcf5c',
+      blade: '#d9e0e8',
+      dark: '#2b2d31'
+    },
+    trackHeight: '360vh'
   };
 
+  var LIMITS = {
+    pageTitle: 48, brand: 24, hint: 32, cta: 12, stageAria: 64,
+    linkItem: 12, partItem: 12,
+    kicker: 4, phase: 8, title: 20, sub: 60, aria: 64
+  };
+
+  var COLOR_KEYS = ['bgStart', 'bgEnd', 'inkStart', 'inkEnd', 'accent', 'blade', 'dark'];
+  var PHASE_KEYS = ['lift', 'split', 'settle'];
+  var PHASE_FIELDS = [
+    ['kicker', LIMITS.kicker],
+    ['phase', LIMITS.phase],
+    ['title', LIMITS.title],
+    ['sub', LIMITS.sub],
+    ['aria', LIMITS.aria]
+  ];
+
+  var PARTS = [
+    { id: 'blade', cx: 0, cy: -92, off: [-176, -78], spin: -0.22 },
+    { id: 'guide', cx: 0, cy: -92, off: [166, -128], spin: 0.18 },
+    { id: 'core', cx: 0, cy: 18, off: [196, 8], spin: 0.35 },
+    { id: 'guard', cx: 0, cy: 45, off: [-196, 22], spin: -0.15 },
+    { id: 'grip', cx: 0, cy: 110, off: [154, 128], spin: 0.2 },
+    { id: 'pommel', cx: 0, cy: 190, off: [-156, 152], spin: -0.3 }
+  ];
+  var DRAW_ORDER = [4, 5, 0, 1, 3, 2];
+
+  var instances = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+  function isPlain(v) {
+    if (!v || typeof v !== 'object') return false;
+    if (Array.isArray(v)) return false;
+    var proto = Object.getPrototypeOf(v);
+    return proto === Object.prototype || proto === null;
+  }
+  function hasOwn(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function cloneConfig(c) {
+    return {
+      pageTitle: c.pageTitle,
+      brand: c.brand,
+      links: c.links.slice(),
+      hint: c.hint,
+      cta: c.cta,
+      stageAria: c.stageAria,
+      phases: {
+        lift: { kicker: c.phases.lift.kicker, phase: c.phases.lift.phase, title: c.phases.lift.title, sub: c.phases.lift.sub, aria: c.phases.lift.aria },
+        split: { kicker: c.phases.split.kicker, phase: c.phases.split.phase, title: c.phases.split.title, sub: c.phases.split.sub, aria: c.phases.split.aria },
+        settle: { kicker: c.phases.settle.kicker, phase: c.phases.settle.phase, title: c.phases.settle.title, sub: c.phases.settle.sub, aria: c.phases.settle.aria }
+      },
+      partLabels: c.partLabels.slice(),
+      colors: {
+        bgStart: c.colors.bgStart, bgEnd: c.colors.bgEnd,
+        inkStart: c.colors.inkStart, inkEnd: c.colors.inkEnd,
+        accent: c.colors.accent, blade: c.colors.blade, dark: c.colors.dark
+      },
+      trackHeight: c.trackHeight
+    };
+  }
+  function validText(v, max) {
+    if (typeof v !== 'string') return null;
+    var t = v.trim();
+    if (!t || t.length > max) return null;
+    if (/[\u0000-\u001f\u007f]/.test(t)) return null;
+    if (t.indexOf('<') !== -1 || t.indexOf('>') !== -1) return null;
+    return t;
+  }
+  function validLinks(v) {
+    if (!Array.isArray(v) || v.length > 4) return null;
+    var out = [];
+    for (var i = 0; i < v.length; i++) {
+      var t = validText(v[i], LIMITS.linkItem);
+      if (t === null) return null;
+      out.push(t);
+    }
+    return out;
+  }
+  function validLabels(v) {
+    if (!Array.isArray(v) || v.length !== 6) return null;
+    var out = [];
+    for (var i = 0; i < 6; i++) {
+      var t = validText(v[i], LIMITS.partItem);
+      if (t === null) return null;
+      out.push(t);
+    }
+    return out;
+  }
+  function validColor(v) {
+    if (typeof v !== 'string') return null;
+    var t = v.trim();
+    return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(t) ? t : null;
+  }
+  function validTrackHeight(v) {
+    if (typeof v !== 'string') return null;
+    var t = v.trim();
+    if (!/^\d{2,4}vh$/.test(t)) return null;
+    var n = parseInt(t, 10);
+    if (n < 120 || n > 800) return null;
+    return t;
+  }
+  function mergeConfig(base, patch) {
+    var out = cloneConfig(base);
+    if (!isPlain(patch)) return out;
+    var k;
+    if (hasOwn(patch, 'pageTitle')) out.pageTitle = validText(patch.pageTitle, LIMITS.pageTitle) || DEFAULT_CONFIG.pageTitle;
+    if (hasOwn(patch, 'brand')) out.brand = validText(patch.brand, LIMITS.brand) || DEFAULT_CONFIG.brand;
+    if (hasOwn(patch, 'links')) {
+      var lk = validLinks(patch.links);
+      out.links = lk === null ? DEFAULT_CONFIG.links.slice() : lk;
+    }
+    if (hasOwn(patch, 'hint')) out.hint = validText(patch.hint, LIMITS.hint) || DEFAULT_CONFIG.hint;
+    if (hasOwn(patch, 'cta')) out.cta = validText(patch.cta, LIMITS.cta) || DEFAULT_CONFIG.cta;
+    if (hasOwn(patch, 'stageAria')) out.stageAria = validText(patch.stageAria, LIMITS.stageAria) || DEFAULT_CONFIG.stageAria;
+    if (hasOwn(patch, 'partLabels')) {
+      var pl = validLabels(patch.partLabels);
+      out.partLabels = pl === null ? DEFAULT_CONFIG.partLabels.slice() : pl;
+    }
+    if (hasOwn(patch, 'trackHeight')) {
+      out.trackHeight = validTrackHeight(patch.trackHeight) || DEFAULT_CONFIG.trackHeight;
+    }
+    if (hasOwn(patch, 'phases')) {
+      if (!isPlain(patch.phases)) {
+        out.phases = cloneConfig(DEFAULT_CONFIG).phases;
+      } else {
+        for (var pi = 0; pi < PHASE_KEYS.length; pi++) {
+          var pn = PHASE_KEYS[pi];
+          if (!hasOwn(patch.phases, pn)) continue;
+          var pv = patch.phases[pn];
+          if (!isPlain(pv)) {
+            out.phases[pn] = cloneConfig(DEFAULT_CONFIG).phases[pn];
+            continue;
+          }
+          for (var fi = 0; fi < PHASE_FIELDS.length; fi++) {
+            var fk = PHASE_FIELDS[fi][0];
+            var fm = PHASE_FIELDS[fi][1];
+            if (!hasOwn(pv, fk)) continue;
+            out.phases[pn][fk] = validText(pv[fk], fm) || DEFAULT_CONFIG.phases[pn][fk];
+          }
+        }
+      }
+    }
+    if (hasOwn(patch, 'colors')) {
+      if (!isPlain(patch.colors)) {
+        out.colors = cloneConfig(DEFAULT_CONFIG).colors;
+      } else {
+        for (k = 0; k < COLOR_KEYS.length; k++) {
+          var ck = COLOR_KEYS[k];
+          if (!hasOwn(patch.colors, ck)) continue;
+          out.colors[ck] = validColor(patch.colors[ck]) || DEFAULT_CONFIG.colors[ck];
+        }
+      }
+    }
+    return out;
+  }
+  function parseHex(hex) {
+    var h = hex.charAt(0) === '#' ? hex.slice(1) : hex;
+    if (h.length === 3) h = h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+  function mixRgb(a, b, t) {
+    return [
+      Math.round(a[0] + (b[0] - a[0]) * t),
+      Math.round(a[1] + (b[1] - a[1]) * t),
+      Math.round(a[2] + (b[2] - a[2]) * t)
+    ];
+  }
+  function rgbCss(c, a) {
+    if (a === undefined) return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
+    return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
+  }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function lerp(a, b, t) { return a + (b - a) * t; }
   function span(p, a, b) {
@@ -190,559 +401,794 @@
     return x - Math.floor(x);
   }
   function phaseOf(p) {
-    if (p < 0.34) return "lift";
-    if (p < 0.82) return "split";
-    return "plate";
-  }
-  function narrow() { return window.innerWidth < 700; }
-  function spreadX() { return narrow() ? 0.74 : 1; }
-  function spreadY() { return narrow() ? 0.9 : 1; }
-
-  function holdPoint(i, t) {
-    var side = i - (STRANDS - 1) / 2;
-    var curl = Math.sin(t * 8.5 + i * 1.15) * (5 + t * 9);
-    var x = side * 2.4 + curl + Math.sin(t * 3.2 + i) * 4;
-    var y = -78 + t * 148 + Math.cos(t * 6.5 + i * 0.7) * 4;
-    if (t > 0.62) x += Math.sin((t - 0.62) * 14 + i) * 10;
-    var c = Math.cos(0.22), s = Math.sin(0.22);
-    var dx = x - 4, dy = y + 78;
-    return [4 + dx * c - dy * s, -78 + dx * s + dy * c];
-  }
-  function openPoint(i, t) {
-    var amp = (46 + (i % 4) * 5) * spreadX();
-    var tube = (i - (STRANDS - 1) / 2) * 1.7 * spreadX();
-    var x = Math.sin(t * Math.PI * 2.15 + i * 0.38) * amp + tube;
-    var y = (-168 + t * 336) * spreadY() + Math.cos(t * Math.PI * 3 + i) * 5;
-    x += Math.sin(t * 11 + i * 1.7) * 4 * spreadX();
-    return [x, y];
-  }
-  function platePoint(i, t) {
-    var layer = i % 3;
-    var ang = t * Math.PI * 4.6 + i * 0.72;
-    var rad = 12 + t * 58 + layer * 4;
-    return [Math.cos(ang) * rad, 6 - layer * 5 + Math.sin(ang) * rad * 0.36];
-  }
-  function strandPoint(i, t, p) {
-    var a = span(p, 0.16, 0.48);
-    var b = span(p, 0.60, 0.90);
-    var h = holdPoint(i, t);
-    var o = openPoint(i, t);
-    var pl = platePoint(i, t);
-    var x = lerp(lerp(h[0], o[0], a), pl[0], b);
-    var y = lerp(lerp(h[1], o[1], a), pl[1], b);
-    var shift = (1 - a) * (narrow() ? 6 : 72);
-    x += shift * (1 - b);
-    if (b > 0 && b < 1) y += Math.sin(b * Math.PI) * 34;
-    return [x, y];
+    if (p < 0.34) return 'lift';
+    if (p < 0.82) return 'split';
+    return 'settle';
   }
 
-  var BITS = [
-    { name: "鲜虾", side: 1, ly: -22, hold: [10, -6, -0.7], open: [-8, -188, -0.35], plate: [-16, -2, -0.45], kind: "shrimp" },
-    { name: "青柠", side: 1, hold: [18, -58, 0.4], open: [124, -140, 0.2], plate: [34, -6, 0.25], kind: "lime" },
-    { name: "花生", side: 1, hold: [6, -36, 0.2], open: [148, -16, 0.1], plate: [2, -10, 0], kind: "peanut" },
-    { name: "豆芽", side: -1, hold: [-16, 18, -0.4], open: [-150, -8, -0.5], plate: [-30, 8, 0.2], kind: "sprout" },
-    { name: "小米辣", side: 1, hold: [20, 28, 1.1], open: [140, 70, 0.7], plate: [12, 12, 0.8], kind: "chili" },
-    { name: "蛋", side: -1, hold: [-2, 34, 0.2], open: [-128, 96, -0.2], plate: [-6, 10, 0.1], kind: "egg" },
-    { name: "", side: 1, hold: [14, 48, 1.4], open: [92, 132, 1.5], plate: [18, 4, 0.85], kind: "shrimp" }
-  ];
-
-  function bitLocal(bit, p) {
-    var a = span(p, 0.18, 0.48);
-    var b = span(p, 0.62, 0.90);
-    var hx = bit.hold[0] + (1 - a) * (narrow() ? 6 : 72);
-    var ox = bit.open[0] * spreadX();
-    var oy = bit.open[1] * spreadY();
-    var x = lerp(lerp(hx, ox, a), bit.plate[0], b);
-    var y = lerp(lerp(bit.hold[1], oy, a), bit.plate[1], b);
-    var r = lerp(lerp(bit.hold[2], bit.open[2], a), bit.plate[2], b);
-    if (b > 0 && b < 1) y += Math.sin(b * Math.PI) * 22;
-    return [x, y, r, a, b];
+  function roundRectPath(c, x, y, w, h, r) {
+    var rr = Math.min(r, w / 2, h / 2);
+    c.beginPath();
+    c.moveTo(x + rr, y);
+    c.lineTo(x + w - rr, y);
+    c.quadraticCurveTo(x + w, y, x + w, y + rr);
+    c.lineTo(x + w, y + h - rr);
+    c.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+    c.lineTo(x + rr, y + h);
+    c.quadraticCurveTo(x, y + h, x, y + h - rr);
+    c.lineTo(x, y + rr);
+    c.quadraticCurveTo(x, y, x + rr, y);
+    c.closePath();
   }
 
-  function layout() {
-    var w = Math.max(1, window.innerWidth);
-    var h = Math.max(1, window.innerHeight);
-    var dpr = Math.min(2, window.devicePixelRatio || 1);
-    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
+  function bladePath(c) {
+    c.beginPath();
+    c.moveTo(0, -120);
+    c.quadraticCurveTo(10, -96, 17, -62);
+    c.lineTo(22, 86);
+    c.quadraticCurveTo(22, 111, 15, 118);
+    c.lineTo(-15, 118);
+    c.quadraticCurveTo(-22, 111, -22, 86);
+    c.lineTo(-17, -62);
+    c.quadraticCurveTo(-10, -96, 0, -120);
+    c.closePath();
+  }
+
+  function drawBlade(c, pal, charge) {
+    c.save();
+    bladePath(c);
+    c.fillStyle = pal.blade;
+    c.fill();
+    c.save();
+    bladePath(c);
+    c.clip();
+    c.fillStyle = pal.bladeHi;
+    c.beginPath();
+    c.moveTo(0, -120);
+    c.lineTo(-32, -62);
+    c.lineTo(-32, 118);
+    c.lineTo(0, 118);
+    c.closePath();
+    c.fill();
+    c.fillStyle = pal.bladeLo;
+    c.beginPath();
+    c.moveTo(0, -120);
+    c.lineTo(32, -62);
+    c.lineTo(32, 118);
+    c.lineTo(0, 118);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.55)';
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(0, -112);
+    c.lineTo(0, 116);
+    c.stroke();
+    c.strokeStyle = 'rgba(43,45,49,0.18)';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(-17, -56);
+    c.lineTo(-19, 82);
+    c.moveTo(17, -56);
+    c.lineTo(19, 82);
+    c.stroke();
+    c.restore();
+    c.strokeStyle = 'rgba(43,45,49,0.5)';
+    c.lineWidth = 1.5;
+    bladePath(c);
+    c.stroke();
+    var glowA = 0.16 + 0.32 * charge;
+    c.strokeStyle = rgbCss(pal.accent, glowA);
+    c.lineWidth = 3.2;
+    bladePath(c);
+    c.stroke();
+    c.restore();
+  }
+
+  function drawGuide(c, pal, charge) {
+    c.save();
+    roundRectPath(c, -8, -98, 16, 190, 7);
+    c.fillStyle = 'rgba(43,45,49,0.62)';
+    c.fill();
+    roundRectPath(c, -4.5, -92, 9, 178, 4.5);
+    var g = c.createLinearGradient(0, -92, 0, 86);
+    g.addColorStop(0, rgbCss(pal.accent, 0.22 + 0.24 * charge));
+    g.addColorStop(0.5, rgbCss(pal.accent, 0.72 + 0.28 * charge));
+    g.addColorStop(1, rgbCss(pal.accent, 0.28 + 0.2 * charge));
+    c.fillStyle = g;
+    c.fill();
+    c.fillStyle = rgbCss(pal.dark, 0.55);
+    for (var i = 0; i < 5; i++) {
+      var y = -68 + i * 34;
+      c.fillRect(-8, y, 16, 2.2);
     }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    var a = span(progress, 0.16, 0.48);
-    var b = span(progress, 0.60, 0.90);
-    var n = narrow();
-    var lift = [n ? w * 0.56 : w * 0.67, n ? h * 0.58 : h * 0.50];
-    var split = [n ? w * 0.50 : w * 0.56, n ? h * 0.60 : h * 0.50];
-    var plate = [w * 0.5, n ? h * 0.64 : h * 0.60];
-    var scale = clamp(Math.min(w / (n ? 500 : 660), h / 740), 0.58, 1.3);
+    c.fillStyle = 'rgba(255,255,255,0.62)';
+    c.fillRect(-1.4, -88, 2.8, 170);
+    c.restore();
+  }
+
+  function drawCore(c, pal, charge) {
+    c.save();
+    var gr = c.createRadialGradient(0, 0, 2, 0, 0, 48);
+    gr.addColorStop(0, rgbCss(pal.accent, 0.42 * charge + 0.1));
+    gr.addColorStop(1, rgbCss(pal.accent, 0));
+    c.fillStyle = gr;
+    c.beginPath();
+    c.arc(0, 0, 48, 0, Math.PI * 2);
+    c.fill();
+    c.rotate(Math.PI / 4);
+    roundRectPath(c, -18, -18, 36, 36, 6);
+    c.fillStyle = pal.dark;
+    c.fill();
+    c.strokeStyle = pal.bladeHi;
+    c.lineWidth = 2;
+    c.stroke();
+    roundRectPath(c, -11, -11, 22, 22, 4);
+    c.fillStyle = rgbCss(pal.accent, 0.78 + 0.22 * charge);
+    c.fill();
+    c.fillStyle = 'rgba(255,255,255,' + (0.55 + 0.35 * charge) + ')';
+    c.beginPath();
+    c.arc(0, 0, 4.4, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+  }
+
+  function drawGuard(c, pal) {
+    c.save();
+    roundRectPath(c, -62, -10, 124, 20, 9);
+    c.fillStyle = pal.dark;
+    c.fill();
+    c.fillStyle = pal.bladeLo;
+    roundRectPath(c, -62, -10, 16, 20, 8);
+    c.fill();
+    roundRectPath(c, 46, -10, 16, 20, 8);
+    c.fill();
+    c.fillStyle = pal.bladeHi;
+    c.fillRect(-44, -8, 88, 2.2);
+    c.fillStyle = rgbCss(pal.accent, 0.95);
+    c.fillRect(-24, -2.4, 48, 4.8);
+    c.strokeStyle = 'rgba(255,255,255,0.25)';
+    c.lineWidth = 1;
+    roundRectPath(c, -62, -10, 124, 20, 9);
+    c.stroke();
+    c.restore();
+  }
+
+  function drawGrip(c, pal) {
+    c.save();
+    roundRectPath(c, -15, -58, 30, 116, 10);
+    c.fillStyle = pal.dark;
+    c.fill();
+    c.save();
+    roundRectPath(c, -15, -58, 30, 116, 10);
+    c.clip();
+    c.strokeStyle = rgbCss(pal.bladeLo, 0.55);
+    c.lineWidth = 3;
+    for (var i = -7; i < 8; i++) {
+      c.beginPath();
+      c.moveTo(-18, i * 17 - 10);
+      c.lineTo(18, i * 17 + 10);
+      c.stroke();
+    }
+    c.fillStyle = rgbCss(pal.accent, 0.9);
+    c.fillRect(-15, -52, 30, 4);
+    c.fillRect(-15, 46, 30, 4);
+    c.restore();
+    c.strokeStyle = 'rgba(255,255,255,0.2)';
+    c.lineWidth = 1;
+    roundRectPath(c, -15, -58, 30, 116, 10);
+    c.stroke();
+    c.restore();
+  }
+
+  function drawPommel(c, pal, charge) {
+    c.save();
+    c.beginPath();
+    c.arc(0, 0, 21, 0, Math.PI * 2);
+    c.arc(0, 0, 10.5, 0, Math.PI * 2, true);
+    c.fillStyle = pal.dark;
+    c.fill('evenodd');
+    c.strokeStyle = pal.bladeLo;
+    c.lineWidth = 3;
+    c.beginPath();
+    c.arc(0, 0, 21, Math.PI * 0.15, Math.PI * 0.85);
+    c.stroke();
+    c.strokeStyle = rgbCss(pal.accent, 0.6 + 0.35 * charge);
+    c.lineWidth = 2.4;
+    c.beginPath();
+    c.arc(0, 0, 15.5, Math.PI * 1.1, Math.PI * 1.9);
+    c.stroke();
+    c.restore();
+  }
+
+  var PART_DRAW = [drawBlade, drawGuide, drawCore, drawGuard, drawGrip, drawPommel];
+
+  function partTransform(view, part, e) {
+    var cs = Math.cos(view.rot);
+    var sn = Math.sin(view.rot);
+    var rx = part.cx * cs - part.cy * sn;
+    var ry = part.cx * sn + part.cy * cs;
+    var offScale = view.scale * (view.narrow ? 0.5 : 1);
     return {
-      w: w,
-      h: h,
-      x: lerp(lerp(lift[0], split[0], a), plate[0], b),
-      y: lerp(lerp(lift[1], split[1], a), plate[1], b),
-      scale: scale
+      x: view.x + rx * view.scale + part.off[0] * e * offScale,
+      y: view.y + ry * view.scale + part.off[1] * e * offScale,
+      rot: view.rot + part.spin * e
     };
   }
 
-  function screen(view, pt) {
-    return [view.x + pt[0] * view.scale, view.y + pt[1] * view.scale];
-  }
-
-  function ribbon(view, pts, width) {
-    var left = [];
-    var right = [];
-    var i, prev, next, dx, dy, len, nx, ny, p;
-    for (i = 0; i < pts.length; i++) {
-      prev = pts[Math.max(0, i - 1)];
-      next = pts[Math.min(pts.length - 1, i + 1)];
-      dx = next[0] - prev[0];
-      dy = next[1] - prev[1];
-      len = Math.hypot(dx, dy) || 1;
-      nx = -dy / len * width;
-      ny = dx / len * width;
-      p = screen(view, pts[i]);
-      left.push([p[0] + nx, p[1] + ny]);
-      right.push([p[0] - nx, p[1] - ny]);
-    }
-    ctx.beginPath();
-    ctx.moveTo(left[0][0], left[0][1]);
-    for (i = 1; i < left.length; i++) ctx.lineTo(left[i][0], left[i][1]);
-    for (i = right.length - 1; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1]);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  function drawNoodles(view, p) {
-    var i, k, pts, width;
-    for (i = 0; i < STRANDS; i++) {
-      pts = [];
-      for (k = 0; k <= STEPS; k++) pts.push(strandPoint(i, k / STEPS, p));
-      width = (2.05 + (i % 4) * 0.32) * view.scale;
-      ctx.fillStyle = i % 2 ? "#a86428" : "#9a5c24";
-      ribbon(view, pts, width + 0.65 * view.scale);
-      ctx.fillStyle = COLORS[i % COLORS.length];
-      ribbon(view, pts, width);
-    }
-  }
-
-  function drawShrimp() {
-    ctx.fillStyle = "#f3a07c";
-    ctx.beginPath();
-    ctx.moveTo(-36, 8);
-    ctx.quadraticCurveTo(-48, -6, -40, -14);
-    ctx.quadraticCurveTo(-30, -22, -22, -8);
-    ctx.quadraticCurveTo(-28, 6, -36, 8);
-    ctx.fill();
-    ctx.strokeStyle = "#ee8b66";
-    ctx.lineCap = "round";
-    ctx.lineWidth = 13;
-    ctx.beginPath();
-    ctx.moveTo(-24, 2);
-    ctx.quadraticCurveTo(-4, 16, 16, 6);
-    ctx.quadraticCurveTo(32, -2, 28, -12);
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(160,60,36,0.35)";
-    ctx.lineWidth = 1;
-    var i, x;
-    for (i = 0; i < 4; i++) {
-      x = -16 + i * 10;
-      ctx.beginPath();
-      ctx.moveTo(x, 8 - i);
-      ctx.lineTo(x + 2, -2 - i * 2);
-      ctx.stroke();
-    }
-    ctx.fillStyle = "#f29a74";
-    ctx.beginPath();
-    ctx.ellipse(30, -8, 8, 6, 0.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#2b1c14";
-    ctx.beginPath();
-    ctx.arc(33, -10, 1.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#f0c2a4";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(34, -12);
-    ctx.quadraticCurveTo(48, -18, 58, -28);
-    ctx.stroke();
-  }
-
-  function drawLime() {
-    ctx.rotate(-0.5);
-    ctx.fillStyle = "#d5e48a";
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.arc(0, 0, 26, -1.0, 0.95);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = "#6f9a3e";
-    ctx.lineWidth = 5;
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(80,110,40,0.35)";
-    ctx.lineWidth = 1;
-    var i;
-    for (i = -2; i <= 2; i++) {
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(Math.cos(i * 0.38) * 24, Math.sin(i * 0.38) * 24);
-      ctx.stroke();
-    }
-  }
-
-  function drawPeanut() {
-    var spots = [[-10, -4, 8, 5], [2, -8, 7, 5], [12, 0, 8, 5], [-2, 6, 9, 5], [8, 8, 6, 4], [-14, 6, 6, 4], [16, -8, 5, 3.5]];
-    var i;
-    for (i = 0; i < spots.length; i++) {
-      ctx.save();
-      ctx.translate(spots[i][0], spots[i][1]);
-      ctx.rotate(i * 0.4);
-      ctx.fillStyle = i % 2 ? "#d7b07a" : "#c49658";
-      ctx.beginPath();
-      ctx.ellipse(0, 0, spots[i][2], spots[i][3], 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(90,60,30,0.35)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(-spots[i][2] + 2, 0);
-      ctx.lineTo(spots[i][2] - 2, 0);
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
-
-  function drawSprout() {
-    var i, a;
-    for (i = 0; i < 7; i++) {
-      a = -0.9 + i * 0.28;
-      ctx.strokeStyle = "#f4f1e6";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, 8);
-      ctx.quadraticCurveTo(Math.cos(a) * 16, Math.sin(a) * 10, Math.cos(a) * 34, Math.sin(a) * 22 - 6);
-      ctx.stroke();
-      ctx.fillStyle = i % 2 ? "#e7d27a" : "#f7f4ea";
-      ctx.beginPath();
-      ctx.ellipse(Math.cos(a) * 34, Math.sin(a) * 22 - 6, 4.2, 2.4, a, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  function drawChili() {
-    ctx.fillStyle = "#d23b2e";
-    ctx.beginPath();
-    ctx.moveTo(-18, 0);
-    ctx.quadraticCurveTo(0, -8, 22, -2);
-    ctx.quadraticCurveTo(8, 0, 22, 3);
-    ctx.quadraticCurveTo(0, 8, -18, 0);
-    ctx.fill();
-    ctx.fillStyle = "#5f8a34";
-    ctx.fillRect(-22, -1.5, 8, 3);
-  }
-
-  function drawEgg() {
-    ctx.fillStyle = "#f0c84a";
-    ctx.beginPath();
-    ctx.moveTo(-12, -2);
-    ctx.quadraticCurveTo(-4, -12, 8, -6);
-    ctx.quadraticCurveTo(16, 2, 6, 10);
-    ctx.quadraticCurveTo(-2, 14, -12, 6);
-    ctx.quadraticCurveTo(-16, 2, -12, -2);
-    ctx.fill();
-    ctx.fillStyle = "#e2b03a";
-    ctx.beginPath();
-    ctx.ellipse(4, 2, 5, 3.5, 0.4, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  var DRAW = { shrimp: drawShrimp, lime: drawLime, peanut: drawPeanut, sprout: drawSprout, chili: drawChili, egg: drawEgg };
-
-  function drawPlate(view, alpha) {
+  function drawRack(c, view, pal, alpha) {
     if (alpha <= 0.01) return;
     var s = view.scale;
-    ctx.save();
-    ctx.translate(view.x, view.y + 28 * s);
-    ctx.scale(s, s);
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = "rgba(70,42,24,0.16)";
-    ctx.beginPath();
-    ctx.ellipse(0, 18, 196, 32, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#f7f2ea";
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 208, 62, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#e4d5c4";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(0, 3, 150, 38, 0, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(176,148,120,0.55)";
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    var i, ang;
-    for (i = 0; i < 28; i++) {
-      ang = hash(i + 4) * Math.PI * 2;
-      ctx.fillStyle = "rgba(160,130,100," + (0.12 + hash(i + 19) * 0.2) + ")";
-      ctx.beginPath();
-      ctx.arc(Math.cos(ang) * (176 + hash(i) * 20), Math.sin(ang) * (48 + hash(i + 2) * 8), 1.3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
+    c.save();
+    c.translate(view.x, view.y);
+    c.scale(s, s);
+    c.globalAlpha = alpha;
+    c.fillStyle = rgbCss(pal.dark, 0.16);
+    c.beginPath();
+    c.ellipse(0, 254, 146, 16, 0, 0, Math.PI * 2);
+    c.fill();
+    roundRectPath(c, -76, 152, 16, 84, 6);
+    c.fillStyle = pal.dark;
+    c.fill();
+    roundRectPath(c, 60, 152, 16, 84, 6);
+    c.fill();
+    c.fillStyle = rgbCss(pal.accent, 0.72);
+    c.fillRect(-61, 162, 3, 60);
+    c.fillRect(58, 162, 3, 60);
+    roundRectPath(c, -128, 226, 256, 24, 10);
+    c.fillStyle = pal.dark;
+    c.fill();
+    roundRectPath(c, -124, 228, 248, 5, 2.5);
+    c.fillStyle = pal.bladeLo;
+    c.fill();
+    c.fillStyle = rgbCss(pal.accent, 0.88);
+    c.fillRect(-54, 240, 108, 3.2);
+    c.fillStyle = 'rgba(255,255,255,0.16)';
+    c.fillRect(-112, 244, 224, 1.6);
+    c.restore();
   }
 
-  function drawSticks(view, p) {
-    var alpha = 1 - span(p, 0.28, 0.46);
+  function layoutColumn(items, top, bottom, lineH) {
+    if (!items.length) return;
+    items.sort(function (a, b) { return a.ty - b.ty; });
+    var i;
+    for (i = 0; i < items.length; i++) items[i].ly = clamp(items[i].ty, top, bottom);
+    for (i = 1; i < items.length; i++) {
+      if (items[i].ly < items[i - 1].ly + lineH) items[i].ly = items[i - 1].ly + lineH;
+    }
+    if (items[items.length - 1].ly > bottom) {
+      items[items.length - 1].ly = bottom;
+      for (i = items.length - 2; i >= 0; i--) {
+        if (items[i].ly > items[i + 1].ly - lineH) items[i].ly = items[i + 1].ly - lineH;
+      }
+    }
+    if (items[0].ly < top) {
+      items[0].ly = top;
+      for (i = 1; i < items.length; i++) {
+        if (items[i].ly < items[i - 1].ly + lineH) items[i].ly = items[i - 1].ly + lineH;
+      }
+    }
+  }
+
+  function drawLabels(inst, view, e, pal, ink) {
+    var p = inst.progress;
+    var alpha = span(p, 0.40, 0.48) * (1 - span(p, 0.62, 0.72));
     if (alpha <= 0.02) return;
-    var top = strandPoint(4, 0.1, p);
-    var pinch = screen(view, top);
-    var lift = span(p, 0.16, 0.42) * 180 * view.scale;
-    var x = pinch[0];
-    var y = pinch[1] - lift;
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.lineCap = "round";
-    ctx.strokeStyle = "#2c2118";
-    ctx.lineWidth = 7 * view.scale;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + 210 * view.scale, y - 150 * view.scale);
-    ctx.moveTo(x + 8 * view.scale, y + 6 * view.scale);
-    ctx.lineTo(x + 230 * view.scale, y - 118 * view.scale);
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(255,220,180,0.35)";
-    ctx.lineWidth = 1.5 * view.scale;
-    ctx.beginPath();
-    ctx.moveTo(x + 4 * view.scale, y - 2 * view.scale);
-    ctx.lineTo(x + 200 * view.scale, y - 142 * view.scale);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function drawBits(view, p) {
-    var i, bit, loc, pos, pop;
-    for (i = 0; i < BITS.length; i++) {
-      bit = BITS[i];
-      loc = bitLocal(bit, p);
-      pos = screen(view, loc);
-      pop = view.scale * (0.86 + 0.22 * loc[3] * (1 - loc[4]));
-      if (loc[3] > 0.05 && loc[4] < 0.95) {
-        ctx.fillStyle = "rgba(70,40,20," + (0.1 * loc[3] * (1 - loc[4])) + ")";
-        ctx.beginPath();
-        ctx.ellipse(pos[0], pos[1] + 16 * view.scale, 18 * view.scale, 5 * view.scale, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.save();
-      ctx.translate(pos[0], pos[1]);
-      ctx.rotate(loc[2]);
-      ctx.scale(pop, pop);
-      DRAW[bit.kind]();
-      ctx.restore();
+    var c = inst.ctx;
+    var fs = view.narrow ? 12 : 13;
+    var lineH = fs + 11;
+    c.save();
+    c.font = '600 ' + fs + 'px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+    c.textBaseline = 'alphabetic';
+    c.textAlign = 'left';
+    var left = [];
+    var right = [];
+    var w = view.w;
+    for (var i = 0; i < PARTS.length; i++) {
+      var t = partTransform(view, PARTS[i], e);
+      var item = { idx: i, x: t.x, y: t.y, ty: t.y, label: inst.config.partLabels[i], tw: c.measureText(inst.config.partLabels[i]).width };
+      if (PARTS[i].off[0] < 0) left.push(item);
+      else right.push(item);
     }
-  }
-
-  function drawLabels(view, p) {
-    var alpha = span(p, 0.40, 0.52) * (1 - span(p, 0.70, 0.84));
-    if (alpha <= 0.03) return;
-    var font = (narrow() ? 12 : 14) + "px system-ui, sans-serif";
-    ctx.font = font;
-    ctx.lineWidth = 1;
-    ctx.globalAlpha = alpha;
-    var placed = [];
-    var i, bit, loc, pos, text, tw, side, lx, ly, j, hit;
-    var items = BITS.filter(function (b) { return b.name; });
-    var mid = screen(view, strandPoint(2, 0.78, p));
-    items.push({ name: "面条", side: -1, at: mid });
-    for (i = 0; i < items.length; i++) {
-      bit = items[i];
-      if (bit.at) pos = bit.at;
-      else {
-        loc = bitLocal(bit, p);
-        pos = screen(view, loc);
-      }
-      text = bit.name;
-      tw = ctx.measureText(text).width;
-      side = bit.side || 1;
-      lx = pos[0] + side * (narrow() ? 36 : 48);
-      if (side < 0) lx -= tw;
-      lx = clamp(lx, 8, view.w - tw - 8);
-      ly = clamp(pos[1] + (bit.ly || 0), 72, view.h - 22);
-      for (j = 0; j < placed.length; j++) {
-        hit = placed[j];
-        if (Math.abs(hit[0] - lx) < tw + 12 && Math.abs(hit[1] - ly) < 18) ly = clamp(hit[1] + 18, 72, view.h - 22);
-      }
-      placed.push([lx, ly]);
-      ctx.strokeStyle = "rgba(60,40,28,0.55)";
-      ctx.beginPath();
-      ctx.moveTo(pos[0], pos[1]);
-      ctx.lineTo(side < 0 ? lx + tw + 3 : lx - 3, ly - 3);
-      ctx.stroke();
-      ctx.fillStyle = "#3a291c";
-      ctx.fillText(text, lx, ly);
+    var radius = 320 * view.scale * (view.narrow ? 0.92 : 1);
+    var leftEdge = Math.max(8, view.x - radius);
+    var rightStart = Math.min(w - 8, view.x + radius);
+    var bandTop = view.narrow ? Math.max(154, view.h * 0.31) : 84;
+    var bandBottom = view.h - 36;
+    if (bandBottom < bandTop + lineH) bandBottom = bandTop + lineH;
+    layoutColumn(left, bandTop, bandBottom, lineH);
+    layoutColumn(right, bandTop, bandBottom, lineH);
+    c.globalAlpha = alpha;
+    c.lineWidth = 1;
+    var j, it, lx, edgeX;
+    for (j = 0; j < left.length; j++) {
+      it = left[j];
+      lx = Math.max(8, leftEdge - it.tw);
+      edgeX = lx + it.tw + 4;
+      c.strokeStyle = rgbCss(ink, 0.48);
+      c.beginPath();
+      c.moveTo(it.x, it.y);
+      c.lineTo(edgeX, it.ly - 3);
+      c.stroke();
+      c.fillStyle = rgbCss(pal.accent, 0.95);
+      c.beginPath();
+      c.arc(it.x, it.y, 2.4, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = rgbCss(ink, 0.96);
+      c.fillText(it.label, lx, it.ly);
     }
-    ctx.globalAlpha = 1;
+    for (j = 0; j < right.length; j++) {
+      it = right[j];
+      lx = Math.min(w - it.tw - 8, rightStart);
+      lx = Math.max(8, lx);
+      edgeX = lx - 4;
+      c.strokeStyle = rgbCss(ink, 0.48);
+      c.beginPath();
+      c.moveTo(it.x, it.y);
+      c.lineTo(edgeX, it.ly - 3);
+      c.stroke();
+      c.fillStyle = rgbCss(pal.accent, 0.95);
+      c.beginPath();
+      c.arc(it.x, it.y, 2.4, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = rgbCss(ink, 0.96);
+      c.fillText(it.label, lx, it.ly);
+    }
+    c.restore();
   }
 
-  function draw() {
-    var view = layout();
-    var p = progress;
-    var bgT = span(p, 0.12, 0.40);
-    var rust = [197, 107, 62];
-    var cream = [243, 230, 210];
-    var bg = [
-      lerp(rust[0], cream[0], bgT) | 0,
-      lerp(rust[1], cream[1], bgT) | 0,
-      lerp(rust[2], cream[2], bgT) | 0
-    ];
+  function draw(inst) {
+    var c = inst.ctx;
+    if (!c) return;
+    var p = inst.progress;
+    var w = inst.w;
+    var h = inst.h;
+    if (w < 1 || h < 1) return;
+    var pal = inst.pal;
+    var narrow = w < 640;
+    var a = span(p, 0.16, 0.48);
+    var b = span(p, 0.60, 0.90);
+    var e = a * (1 - b);
+    var rot = e * (Math.PI * 150 / 180);
+    var bgT = span(p, 0.10, 0.42);
     var inkT = span(p, 0.30, 0.48);
-    var ink = [
-      lerp(246, 44, inkT) | 0,
-      lerp(239, 33, inkT) | 0,
-      lerp(228, 24, inkT) | 0
-    ];
-    var bgCss = "rgb(" + bg[0] + "," + bg[1] + "," + bg[2] + ")";
-    var inkCss = "rgb(" + ink[0] + "," + ink[1] + "," + ink[2] + ")";
-    document.body.style.background = bgCss;
-    document.body.style.color = inkCss;
-    ctx.fillStyle = bgCss;
-    ctx.fillRect(0, 0, view.w, view.h);
-    drawPlate(view, span(p, 0.58, 0.80));
-    drawNoodles(view, p);
-    drawBits(view, p);
-    drawSticks(view, p);
-    drawLabels(view, p);
-    hintEl.style.opacity = String(0.75 * (1 - span(p, 0.04, 0.2)));
-  }
-
-  function syncCopy() {
-    var name = phaseOf(progress);
-    var row = COPY[name];
-    var now = progress.toFixed(4);
-    stage.dataset.progress = now;
-    stage.dataset.phase = name;
-    stage.setAttribute("aria-valuemin", "0");
-    stage.setAttribute("aria-valuemax", "1");
-    stage.setAttribute("aria-valuenow", now);
-    stage.setAttribute("aria-valuetext", name);
-    if (name === shown) return;
-    shown = name;
-    kickerEl.textContent = row[0];
-    phaseEl.textContent = row[1];
-    titleEl.textContent = row[2];
-    subEl.textContent = row[3];
-    canvas.setAttribute("aria-label", row[4]);
-    copyEl.classList.toggle("settled", name === "plate");
-  }
-
-  function paint() {
-    draw();
-    syncCopy();
-  }
-
-  function maxScroll() {
-    return Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-  }
-
-  function currentProgress() {
-    var max = maxScroll();
-    if (max <= 0) return progress;
-    return clamp(window.scrollY / max, 0, 1);
-  }
-
-  function pinEnd() {
-    progress = 1;
-    var max = maxScroll();
-    if (max > 0 && window.scrollY !== max) {
-      pendingScroll = max;
-      window.scrollTo(0, max);
+    var bgTop = mixRgb(pal.bgStart, pal.bgEnd, bgT);
+    var bgBot = mixRgb(pal.bgStart, pal.bgEnd, clamp(bgT + 0.12, 0, 1));
+    var ink = mixRgb(pal.inkStart, pal.inkEnd, inkT);
+    var inkCss = rgbCss(ink);
+    if (inst.lastInk !== inkCss) {
+      inst.lastInk = inkCss;
+      inst.track.style.setProperty('--cns-ink', inkCss);
     }
-    paint();
-  }
+    var g = c.createLinearGradient(0, 0, w * 0.25, h);
+    g.addColorStop(0, rgbCss(bgTop));
+    g.addColorStop(1, rgbCss(bgBot));
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
 
-  function applyProgress(next) {
-    if (reduced) {
-      pinEnd();
-      return;
+    var lx = narrow ? w * 0.5 : w * 0.61;
+    var ly = narrow ? h * 0.58 : h * 0.50;
+    var sx = narrow ? w * 0.5 : w * 0.59;
+    var sy = narrow ? h * 0.54 : h * 0.49;
+    var tx = w * 0.5;
+    var ty = narrow ? h * 0.60 : h * 0.53;
+    var view = {
+      w: w,
+      h: h,
+      narrow: narrow,
+      x: lerp(lerp(lx, sx, a), tx, b),
+      y: lerp(lerp(ly, sy, a), ty, b),
+      scale: clamp(Math.min(w / (narrow ? 560 : 660), h / 660), 0.42, 1.12),
+      rot: rot
+    };
+    var charge = 0.25 + 0.75 * span(p, 0.04, 0.34);
+    var pulse = 0.88 + 0.12 * Math.sin(p * Math.PI * 8);
+    var cpal = {
+      bgStart: pal.bgStart, bgEnd: pal.bgEnd, inkStart: pal.inkStart, inkEnd: pal.inkEnd,
+      accent: pal.accent, blade: pal.blade, dark: pal.dark,
+      bladeHi: pal.bladeHi, bladeLo: pal.bladeLo
+    };
+
+    var glowR = 330 * view.scale;
+    var glow = c.createRadialGradient(view.x, view.y, 0, view.x, view.y, glowR);
+    glow.addColorStop(0, rgbCss(pal.accent, (0.10 + 0.14 * charge) * pulse));
+    glow.addColorStop(1, rgbCss(pal.accent, 0));
+    c.fillStyle = glow;
+    c.fillRect(0, 0, w, h);
+
+    var aura = c.createRadialGradient(view.x + view.scale * 0, view.y + view.scale * 18, 2, view.x, view.y + view.scale * 18, 110 * view.scale);
+    aura.addColorStop(0, rgbCss(pal.accent, 0.26 * charge * pulse));
+    aura.addColorStop(1, rgbCss(pal.accent, 0));
+    c.fillStyle = aura;
+    c.fillRect(view.x - 130 * view.scale, view.y - 110 * view.scale, 260 * view.scale, 260 * view.scale);
+
+    drawRack(c, view, cpal, span(p, 0.58, 0.80));
+
+    for (var di = 0; di < DRAW_ORDER.length; di++) {
+      var idx = DRAW_ORDER[di];
+      var part = PARTS[idx];
+      var tr = partTransform(view, part, e);
+      c.save();
+      c.translate(tr.x, tr.y);
+      c.rotate(tr.rot);
+      c.scale(view.scale, view.scale);
+      if (idx === 2 || idx === 1 || idx === 5) PART_DRAW[idx](c, cpal, charge);
+      else PART_DRAW[idx](c, cpal);
+      c.restore();
     }
-    progress = clamp(next, 0, 1);
-    var max = maxScroll();
-    locking = true;
-    if (max > 0) window.scrollTo(0, Math.round(progress * max));
-    locking = false;
-    paint();
+
+    drawLabels(inst, view, e, cpal, ink);
+
+    var hintAlpha = 0.78 * (1 - span(p, 0.04, 0.2));
+    inst.hint.style.opacity = String(hintAlpha);
   }
 
-  function onScroll() {
-    if (pendingScroll !== null) {
-      if (window.scrollY === pendingScroll) {
-        pendingScroll = null;
+  function applyPalette(inst) {
+    var cols = inst.config.colors;
+    var p = {};
+    p.bgStart = parseHex(cols.bgStart);
+    p.bgEnd = parseHex(cols.bgEnd);
+    p.inkStart = parseHex(cols.inkStart);
+    p.inkEnd = parseHex(cols.inkEnd);
+    p.accent = parseHex(cols.accent);
+    p.blade = parseHex(cols.blade);
+    p.dark = parseHex(cols.dark);
+    p.bladeHi = mixRgb(p.blade, [255, 255, 255], 0.70);
+    p.bladeLo = mixRgb(p.blade, p.dark, 0.45);
+    inst.pal = p;
+  }
+
+  function applyConfig(inst) {
+    var cfg = inst.config;
+    var root = inst.track;
+    root.style.setProperty('--cns-track-h', cfg.trackHeight);
+    root.style.setProperty('--cns-bg-start', cfg.colors.bgStart);
+    root.style.setProperty('--cns-bg-end', cfg.colors.bgEnd);
+    root.style.setProperty('--cns-accent', cfg.colors.accent);
+    root.style.setProperty('--cns-dark', cfg.colors.dark);
+    inst.mark.textContent = cfg.brand;
+    inst.phaseEl.textContent = cfg.phases.lift.phase;
+    inst.hint.textContent = cfg.hint;
+    inst.cta.textContent = cfg.cta;
+    inst.stage.setAttribute('aria-label', cfg.stageAria);
+    var linksEl = inst.links;
+    while (linksEl.firstChild) linksEl.removeChild(linksEl.firstChild);
+    for (var i = 0; i < cfg.links.length; i++) {
+      var sp = document.createElement('span');
+      sp.textContent = cfg.links[i];
+      linksEl.appendChild(sp);
+    }
+    applyPalette(inst);
+    inst.lastInk = '';
+    inst.lastPhase = '';
+  }
+
+  function syncCopy(inst) {
+    var p = inst.progress;
+    var phase = phaseOf(p);
+    var now = p.toFixed(4);
+    var st = inst.stage;
+    st.setAttribute('aria-valuemin', '0');
+    st.setAttribute('aria-valuemax', '1');
+    st.setAttribute('aria-valuenow', now);
+    st.setAttribute('aria-valuetext', phase);
+    st.setAttribute('data-progress', now);
+    st.setAttribute('data-phase', phase);
+    if (inst.lastPhase === phase) return;
+    inst.lastPhase = phase;
+    var row = inst.config.phases[phase];
+    inst.kickerEl.textContent = row.kicker;
+    inst.phaseEl.textContent = row.phase;
+    inst.titleEl.textContent = row.title;
+    inst.subEl.textContent = row.sub;
+    inst.canvas.setAttribute('aria-label', row.aria);
+    if (phase === 'settle') inst.copyEl.classList.add('cns-settled');
+    else inst.copyEl.classList.remove('cns-settled');
+  }
+
+  function paint(inst) {
+    if (inst.destroyed || !inst.ctx) return;
+    draw(inst);
+    syncCopy(inst);
+  }
+
+  function measure(inst) {
+    if (inst.destroyed || !inst.stage || !inst.canvas) return;
+    var w = inst.stage.clientWidth || window.innerWidth || 1;
+    var h = inst.stage.clientHeight || window.innerHeight || 1;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var cw = Math.max(1, Math.round(w * dpr));
+    var ch = Math.max(1, Math.round(h * dpr));
+    if (inst.canvas.width !== cw || inst.canvas.height !== ch) {
+      inst.canvas.width = cw;
+      inst.canvas.height = ch;
+    }
+    inst.w = w;
+    inst.h = h;
+    inst.dpr = dpr;
+    if (inst.ctx) inst.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function readScrollProgress(inst) {
+    var rect = inst.track.getBoundingClientRect();
+    var vh = window.innerHeight || document.documentElement.clientHeight || 1;
+    var denom = rect.height - vh;
+    if (denom <= 0) return 0;
+    return clamp(-rect.top / denom, 0, 1);
+  }
+
+  function cancelRaf(inst) {
+    if (inst.raf !== null) {
+      cancelAnimationFrame(inst.raf);
+      inst.raf = null;
+    }
+  }
+
+  function scheduleFrame(inst) {
+    if (inst.destroyed || inst.reduced) return;
+    if (inst.raf !== null) return;
+    inst.raf = requestAnimationFrame(function () {
+      inst.raf = null;
+      if (inst.destroyed || inst.reduced) return;
+      inst.progress = readScrollProgress(inst);
+      paint(inst);
+    });
+  }
+
+  function buildDom(inst) {
+    var doc = document;
+    var track = doc.createElement('div');
+    track.className = 'cns-track';
+    var stage = doc.createElement('div');
+    stage.className = 'cns-stage';
+    stage.setAttribute('role', 'progressbar');
+    stage.setAttribute('tabindex', '0');
+    stage.setAttribute('aria-valuemin', '0');
+    stage.setAttribute('aria-valuemax', '1');
+    stage.setAttribute('aria-valuenow', '0.0000');
+    stage.setAttribute('aria-valuetext', 'lift');
+    stage.setAttribute('data-progress', '0.0000');
+    stage.setAttribute('data-phase', 'lift');
+
+    var canvas = doc.createElement('canvas');
+    canvas.className = 'cns-canvas';
+    canvas.setAttribute('aria-label', DEFAULT_CONFIG.phases.lift.aria);
+
+    var header = doc.createElement('header');
+    header.className = 'cns-header';
+    var mark = doc.createElement('div');
+    mark.className = 'cns-mark';
+    var links = doc.createElement('div');
+    links.className = 'cns-links';
+    var phaseEl = doc.createElement('div');
+    phaseEl.className = 'cns-phase';
+    var cta = doc.createElement('button');
+    cta.type = 'button';
+    cta.className = 'cns-cta';
+    header.appendChild(mark);
+    header.appendChild(links);
+    header.appendChild(phaseEl);
+    header.appendChild(cta);
+
+    var copy = doc.createElement('div');
+    copy.className = 'cns-copy';
+    var kicker = doc.createElement('p');
+    kicker.className = 'cns-kicker';
+    var title = doc.createElement('h1');
+    title.className = 'cns-title';
+    var sub = doc.createElement('p');
+    sub.className = 'cns-sub';
+    copy.appendChild(kicker);
+    copy.appendChild(title);
+    copy.appendChild(sub);
+
+    var hint = doc.createElement('p');
+    hint.className = 'cns-hint';
+
+    stage.appendChild(canvas);
+    stage.appendChild(header);
+    stage.appendChild(copy);
+    stage.appendChild(hint);
+    track.appendChild(stage);
+    inst.el.appendChild(track);
+
+    inst.track = track;
+    inst.stage = stage;
+    inst.canvas = canvas;
+    inst.header = header;
+    inst.mark = mark;
+    inst.links = links;
+    inst.phaseEl = phaseEl;
+    inst.cta = cta;
+    inst.copyEl = copy;
+    inst.kickerEl = kicker;
+    inst.titleEl = title;
+    inst.subEl = sub;
+    inst.hint = hint;
+  }
+
+  function resolveElement(el) {
+    if (typeof el === 'string') el = document.querySelector(el);
+    if (!el || el.nodeType !== 1) throw new TypeError('mountEffect(el) requires an Element or valid selector');
+    return el;
+  }
+
+  function mountInternal(el, opts, standalone) {
+    el = resolveElement(el);
+    var prev = instances ? instances.get(el) : null;
+    if (prev) prev.api.destroy();
+
+    var cfg = mergeConfig(DEFAULT_CONFIG, window.EFFECT_CONFIG);
+    cfg = mergeConfig(cfg, opts);
+
+    var inst = {
+      el: el,
+      config: cfg,
+      standalone: !!standalone,
+      destroyed: false,
+      progress: 0,
+      reduced: false,
+      raf: null,
+      lastInk: '',
+      lastPhase: '',
+      ctx: null,
+      w: 1,
+      h: 1,
+      dpr: 1,
+      pal: null,
+      motion: null,
+      ro: null
+    };
+
+    buildDom(inst);
+    inst.ctx = inst.canvas.getContext('2d');
+    applyConfig(inst);
+
+    var motion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+    inst.motion = motion;
+    inst.reduced = !!motion.matches;
+    inst.progress = inst.reduced ? 1 : 0;
+
+    measure(inst);
+    if (standalone) document.title = cfg.pageTitle;
+
+    function onScroll() { scheduleFrame(inst); }
+    function onResize() {
+      if (inst.destroyed) return;
+      measure(inst);
+      if (inst.reduced) paint(inst);
+      else scheduleFrame(inst);
+    }
+    function onMotion() {
+      if (inst.destroyed) return;
+      inst.reduced = !!inst.motion.matches;
+      if (inst.reduced) {
+        cancelRaf(inst);
+        inst.progress = 1;
+        measure(inst);
+        paint(inst);
+      } else {
+        measure(inst);
+        inst.progress = readScrollProgress(inst);
+        paint(inst);
+      }
+    }
+    function onCta() {
+      if (inst.destroyed) return;
+      if (inst.reduced) {
+        inst.progress = 1;
+        paint(inst);
         return;
       }
-      pendingScroll = null;
+      var rect = inst.track.getBoundingClientRect();
+      var vh = window.innerHeight || document.documentElement.clientHeight || 1;
+      var base = window.pageYOffset || document.documentElement.scrollTop || 0;
+      var target = Math.max(0, base + rect.top + rect.height - vh);
+      window.scrollTo(0, target);
+      scheduleFrame(inst);
     }
-    if (locking) return;
-    if (reduced) {
-      pinEnd();
-      return;
+
+    inst.onScroll = onScroll;
+    inst.onResize = onResize;
+    inst.onMotion = onMotion;
+    inst.onCta = onCta;
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
+    inst.cta.addEventListener('click', onCta);
+    if (motion.addEventListener) motion.addEventListener('change', onMotion);
+    else if (motion.addListener) motion.addListener(onMotion);
+    if (typeof ResizeObserver === 'function') {
+      inst.ro = new ResizeObserver(function () {
+        if (inst.destroyed) return;
+        measure(inst);
+        if (inst.reduced) paint(inst);
+        else scheduleFrame(inst);
+      });
+      inst.ro.observe(inst.track);
     }
-    var max = maxScroll();
-    if (max <= 0) return;
-    progress = currentProgress();
-    paint();
+
+    if (inst.reduced) {
+      measure(inst);
+      paint(inst);
+    } else {
+      inst.progress = readScrollProgress(inst);
+      paint(inst);
+    }
+
+    var api = {
+      getConfig: function () { return cloneConfig(inst.config); },
+      update: function (next) {
+        if (inst.destroyed) return api;
+        inst.config = mergeConfig(inst.config, next);
+        applyConfig(inst);
+        if (inst.standalone) document.title = inst.config.pageTitle;
+        measure(inst);
+        paint(inst);
+        return api;
+      },
+      setProgress: function (p) {
+        if (inst.destroyed) return api;
+        var n = Number(p);
+        if (!isFinite(n)) n = 0;
+        inst.progress = clamp(n, 0, 1);
+        paint(inst);
+        return api;
+      },
+      destroy: function () {
+        if (inst.destroyed) return;
+        inst.destroyed = true;
+        cancelRaf(inst);
+        window.removeEventListener('scroll', inst.onScroll);
+        window.removeEventListener('resize', inst.onResize);
+        if (inst.cta) inst.cta.removeEventListener('click', inst.onCta);
+        if (inst.motion) {
+          if (inst.motion.removeEventListener) inst.motion.removeEventListener('change', inst.onMotion);
+          else if (inst.motion.removeListener) inst.motion.removeListener(inst.onMotion);
+        }
+        if (inst.ro) {
+          try { inst.ro.disconnect(); } catch (e) { /* noop */ }
+          inst.ro = null;
+        }
+        if (inst.track && inst.track.parentNode) inst.track.parentNode.removeChild(inst.track);
+        if (inst.canvas) {
+          inst.canvas.width = 0;
+          inst.canvas.height = 0;
+        }
+        inst.ctx = null;
+        inst.canvas = null;
+        inst.stage = null;
+        inst.track = null;
+        inst.el = null;
+        if (instances && instances.get(el) === inst) instances.delete(el);
+        inst.config = null;
+      }
+    };
+    inst.api = api;
+    if (instances) instances.set(el, inst);
+    return api;
   }
 
-  window.addEventListener("scroll", onScroll, { passive: true });
-  window.addEventListener("wheel", function (event) {
-    if (!reduced) return;
-    event.preventDefault();
-    pinEnd();
-  }, { passive: false });
-  window.addEventListener("touchmove", function (event) {
-    if (!reduced) return;
-    event.preventDefault();
-    pinEnd();
-  }, { passive: false });
-  window.addEventListener("resize", function () {
-    if (reduced) progress = 1;
-    paint();
-  });
-  cta.addEventListener("click", function () { applyProgress(1); });
+  window.DEFAULT_CONFIG = cloneConfig(DEFAULT_CONFIG);
+  window.mountEffect = function (el, opts) {
+    return mountInternal(el, opts, false);
+  };
 
-  window.addEventListener("keydown", function (event) {
-    if (event.altKey || event.metaKey || event.ctrlKey) return;
-    if (event.target && event.target.closest && event.target.closest("button")) {
-      if (event.key === " " || event.key === "Enter") return;
-    }
-    var delta = 0;
-    if (event.key === "ArrowDown") delta = 0.08;
-    else if (event.key === "ArrowUp") delta = -0.08;
-    else if (event.key === "PageDown" || event.key === " ") delta = 0.18;
-    else if (event.key === "PageUp") delta = -0.18;
-    else if (event.key === "Home") delta = -1;
-    else if (event.key === "End") delta = 1;
-    else return;
-    event.preventDefault();
-    if (reduced) {
-      pinEnd();
-      return;
-    }
-    if (event.key === "Home") { applyProgress(0); return; }
-    if (event.key === "End") { applyProgress(1); return; }
-    applyProgress(currentProgress() + delta);
-  });
-
-  function onMotion() {
-    reduced = motion.matches;
-    if (reduced) pinEnd();
-    else {
-      progress = currentProgress();
-      paint();
-    }
+  function autoMount() {
+    if (window.EFFECT_DISABLE_AUTOMOUNT === true) return;
+    var marker = document.querySelector('[data-dada-standalone]');
+    if (!marker) return;
+    var target = marker.matches && marker.matches('[data-cns-mount]')
+      ? marker
+      : (marker.querySelector ? marker.querySelector('[data-cns-mount]') : null);
+    if (!target) target = marker;
+    mountInternal(target, window.EFFECT_CONFIG, true);
   }
-  if (motion.addEventListener) motion.addEventListener("change", onMotion);
-  else if (motion.addListener) motion.addListener(onMotion);
-
-  if (reduced) pinEnd();
-  else paint();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', autoMount);
+  } else {
+    autoMount();
+  }
 })();
   </script>
 </body>
