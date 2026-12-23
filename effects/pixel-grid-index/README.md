@@ -89,7 +89,7 @@ const instance = window.mountEffect(el, opts);
 - `el`：接受 Element 或选择器字符串；`null`、`undefined`、非 Element、空选择器或找不到的节点均抛 `TypeError`。
 - `opts`：plain object，按字段校验后合并；非法入参忽略。
 - 独立打开：仅当页面存在 `#dada-pixel-standalone[data-dada-standalone]` 时自动挂载，读取 `window.EFFECT_CONFIG` 并同步 `document.title`，在 `html` 上加 `pg-standalone` 类；全局页面样式均限定在 `html.pg-standalone` 之下。
-- 嵌入宿主页（无该标记）：不自动挂载，不选中、不移动、不删除、不污染宿主 `#app` 或兄弟节点，不向 `html` / `body` 添加类名或修改标题，仅暴露 `window.mountEffect`。所有 DOM、CSS 变量、事件、状态都限定在实例根节点内，不占用任何全局 `id`。
+- 嵌入宿主页（无该标记）：不自动挂载，不选中、不移动、不删除、不污染宿主 `#app` 或兄弟节点，不向 `html` / `body` 添加类名或修改标题，仅暴露 `window.mountEffect`。组件样式和 CSS 变量限定在 `.pg-root` 内，实例各自维护状态，不占用任何全局 `id`。嵌入时仅响应目标位于本实例内的空格键，按钮和进度条保留原生键盘行为。
 - 同一容器重复 `mountEffect` 会先销毁旧实例；多个容器实例互不干扰。
 - `mountEffect` 自建全部实例 DOM（不假设页面已有模板），独立 autoMount 复用同一路径。
 - `update(nextOpts)`：合并校验后刷新文案、颜色、网格与节奏并重绘；非法入参忽略；返回句柄。
