@@ -1411,30 +1411,58 @@
     function focusEditor() {
       try { src.focus({ preventScroll: true }); } catch (e) { try { src.focus(); } catch (e2) {} }
     }
+    var pendingTap = null;
+    var tapTime = null;
+    function movedBeyondTap(e) {
+      return Math.hypot(e.clientX - pendingTap.x, e.clientY - pendingTap.y) > 8;
+    }
     on(editor, 'pointerdown', function (e) {
       if (destroyed) return;
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      stopDemoForUser();
-      dragging = true;
+      tapTime = null;
+      pendingTap = null;
+      if (e.isPrimary === false || e.button !== 0) return;
       var index = indexAt(e.clientX, e.clientY);
       var anchorNow = src.selectionDirection === 'backward' ? src.selectionEnd : src.selectionStart;
-      dragAnchor = e.shiftKey ? anchorNow : index;
+      var anchor = e.shiftKey ? anchorNow : index;
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+        pendingTap = { id: e.pointerId, x: e.clientX, y: e.clientY, index: index, anchor: anchor };
+        return;
+      }
+      stopDemoForUser();
+      dragging = true;
+      dragAnchor = anchor;
       focusEditor();
       setRange(dragAnchor, index);
       try { if (editor.setPointerCapture) editor.setPointerCapture(e.pointerId); } catch (err) {}
-      if (e.pointerType === 'mouse') e.preventDefault();
+      e.preventDefault();
     });
     on(editor, 'pointermove', function (e) {
-      if (!dragging || destroyed) return;
+      if (pendingTap && e.pointerId === pendingTap.id && movedBeyondTap(e)) pendingTap = null;
+      if (!dragging || destroyed || e.pointerType !== 'mouse') return;
       setRange(dragAnchor, indexAt(e.clientX, e.clientY));
     });
     function endDrag(e) {
-      if (!dragging) return;
+      if (pendingTap && e.pointerId === pendingTap.id) {
+        var tap = pendingTap;
+        var confirmed = !destroyed && e.type === 'pointerup' && !movedBeyondTap(e);
+        pendingTap = null;
+        if (confirmed) {
+          tapTime = e.timeStamp;
+          stopDemoForUser();
+          focusEditor();
+          setRange(tap.anchor, tap.index);
+        }
+      }
+      if (!dragging || e.pointerType !== 'mouse') return;
       dragging = false;
-      try { if (editor.releasePointerCapture && e && editor.hasPointerCapture && editor.hasPointerCapture(e.pointerId)) editor.releasePointerCapture(e.pointerId); } catch (err) {}
+      try { if (editor.releasePointerCapture && editor.hasPointerCapture && editor.hasPointerCapture(e.pointerId)) editor.releasePointerCapture(e.pointerId); } catch (err) {}
     }
     on(editor, 'pointerup', endDrag);
     on(editor, 'pointercancel', endDrag);
+    // A compatibility mousedown after a tap would blur the textarea before click.
+    on(editor, 'mousedown', function (e) {
+      if (tapTime !== null && e.timeStamp - tapTime < 800) e.preventDefault();
+    });
 
     /* ---------------- 真实键盘输入（仅 textarea 聚焦时触发） ---------------- */
     on(src, 'keydown', function () {
