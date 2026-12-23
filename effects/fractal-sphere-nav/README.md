@@ -39,7 +39,7 @@
 - 宿主隔离：全部 DOM、Canvas 与卡片都在传入容器内创建；挂载暂存容器原有子节点并在 `destroy()` 原样恢复。CSS 选择器逐条限定在 `.fsn-root ...` 或 `html[data-fsn-standalone] ...` 前缀内；不查询或改动宿主 `#app`，不覆盖宿主 `body` / `html` 样式。无 `document` / `window` 级键盘、滚轮或滚动监听，不劫持宿主 `Space` / `Enter` / 方向键 / 滚轮。
 - 独立演示页：仅当页面存在专属标记 `[data-fsn-standalone]` 且 `body` 除该标记与 `script` 外没有其它元素时自动挂载，给 `html` 加 `data-fsn-standalone` 并设置 `document.title`；`destroy()` 恢复标记与标题。
 - 清理：`destroy()` 幂等，取消 rAF、清理计时器、断开 `ResizeObserver` / `IntersectionObserver`、移除全部 pointer / nav / matchMedia 监听、清零 Canvas 缓冲并移除自建 DOM，恢复容器原有节点。
-- 指针与触摸：统一 Pointer Events，坐标按 `getBoundingClientRect()` 换算并支持页面滚动与容器 padding/border，无 Y 轴镜像；鼠标与触摸点按选中节点，拖动整颗球 2D 旋转并带惯性衰减；拖动阈值 `dragThreshold`，未超阈值视为点按；`pointercancel` 只复位拖拽态，不误选不跳转。根节点与 Canvas 均 `touch-action: pan-y`，竖向触摸滚动交还宿主页面/容器；不监听 wheel。键盘方向键切换并管理 `aria-pressed` / `focus-visible`。
+- 指针与触摸：透明导航按钮只覆盖节点文字区域（互不重叠，保证键盘焦点与可访问名称），点击节点圆任意位置由根节点命中测试选中；统一 Pointer Events，坐标按 `getBoundingClientRect()` 换算并支持页面滚动与容器 padding/border，无 Y 轴镜像；鼠标与触摸点按选中节点，拖动整颗球 2D 旋转并带惯性衰减；拖动阈值 `dragThreshold`，未超阈值视为点按；`pointercancel` 只复位拖拽态，不误选不跳转。根节点与 Canvas 均 `touch-action: pan-y`，竖向触摸滚动交还宿主页面/容器；不监听 wheel。键盘方向键切换并管理 `aria-pressed` / `focus-visible`。
 - 减少动态：初始与运行期响应 `prefers-reduced-motion: reduce`；开启时停止 rAF 循环、无惯性、自动循环停住并静态重绘当前节点，拖拽仍可立即改角度；切回 `no-preference` 恢复循环、自转与自动循环并重绘。
 - 性能：分形点阵预烘焙到离屏画布，旋转只做 `drawImage`；光斑低分辨率光栅化 + 一次性 3×3 盒式模糊并按内容指纹缓存；`prefers-reduced-motion` 下不跑循环。
 
