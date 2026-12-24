@@ -408,30 +408,41 @@
           var w2 = fbm(u * 2.0 + 8.3, v * 2.0 + 5.9, 3) - 0.5;
           var wx = u + 0.36 * w1;
           var wy = v + 0.34 * w2;
-          // two blended flow bands (lower single-sine dominance, softer mid-freq layers)
-          var flow1 = wx * 1.55 + wy * 1.25 + 1.9 * (fbm(wx * 1.5 + 3.3, wy * 1.8 + 9.1, 3) - 0.5);
-          var flow2 = wx * 2.35 - wy * 1.65 + 1.7 * (fbm(wx * 2.2 + 15.7, wy * 2.0 + 4.3, 3) - 0.5);
+          // low-frequency swirl twist around lower-center for curved liquid vortex flow
+          var sdx = wx - 0.50, sdy = wy - 0.58;
+          var sr = Math.sqrt(sdx * sdx + sdy * sdy) + 1e-4;
+          var sang = 1.35 * (0.52 - sr);
+          var sca = Math.cos(sang), ssa = Math.sin(sang);
+          var sx = 0.50 + sdx * sca - sdy * ssa;
+          var sy = 0.58 + sdx * ssa + sdy * sca;
+          // blended flow bands (light base influence; filaments carry the structure)
+          var flow1 = sx * 1.55 + sy * 1.25 + 1.9 * (fbm(sx * 1.5 + 3.3, sy * 1.8 + 9.1, 3) - 0.5);
+          var flow2 = sx * 2.35 - sy * 1.65 + 1.7 * (fbm(sx * 2.2 + 15.7, sy * 2.0 + 4.3, 3) - 0.5);
           var band1 = 0.5 + 0.5 * Math.sin(flow1 * Math.PI * 2);
           var band2 = 0.5 + 0.5 * Math.sin(flow2 * Math.PI * 2 + 1.4);
-          var blend = band1 * 0.62 + band2 * 0.38;
-          // soft ridged FBM filaments (lower exponent for creamy transitions)
-          var n1 = fbm(wx * 2.9 + 11.2, wy * 3.2 + 2.6, 3);
-          var ridgeFil = Math.pow(1 - Math.abs(2 * n1 - 1), 2.3);
-          var n2 = fbm(wx * 2.3 + 21.3, wy * 2.7 + 13.9, 3);
-          var valleyFil = Math.pow(1 - Math.abs(2 * n2 - 1), 2.1);
-          var ridge = smooth(0.30, 0.94, blend * 0.64 + ridgeFil * 0.44);
-          var valley = smooth(0.30, 0.94, (1 - blend) * 0.64 + valleyFil * 0.44);
+          var blend = band1 * 0.45 + band2 * 0.25;
+          // ridged FBM filaments (clearer veins, still wide smooth transitions)
+          var n1 = fbm(sx * 3.3 + 11.2, sy * 3.6 + 2.6, 3);
+          var ridgeFil = Math.pow(1 - Math.abs(2 * n1 - 1), 3.6);
+          var n1b = fbm(sx * 6.1 + 7.4, sy * 6.5 + 19.3, 2);
+          var ridgeFil2 = Math.pow(1 - Math.abs(2 * n1b - 1), 3.0);
+          var n2 = fbm(sx * 2.7 + 21.3, sy * 3.0 + 13.9, 3);
+          var valleyFil = Math.pow(1 - Math.abs(2 * n2 - 1), 3.3);
+          var n2b = fbm(sx * 5.7 + 31.8, sy * 6.0 + 6.2, 2);
+          var valleyFil2 = Math.pow(1 - Math.abs(2 * n2b - 1), 2.7);
+          var ridge = smooth(0.36, 0.90, blend * 0.24 + ridgeFil * 0.42 + ridgeFil2 * 0.34);
+          var valley = smooth(0.36, 0.90, (1 - blend) * 0.24 + valleyFil * 0.42 + valleyFil2 * 0.34);
           var streak = 0.82 + 0.18 * fbm(wx * 5.8 + 5.7, wy * 6.4 + 8.4, 2);
           var body = smooth(0.02, 0.10, u) * smooth(0.12, 0.28, v);
           var ampD = valley * body * streak;
           var ampR = ridge * body * streak;
           var idx = (py * W + px) * 4;
           // soft deep rose valleys (lower alpha ceiling for creamy marble)
-          dd[idx] = 176; dd[idx + 1] = 64; dd[idx + 2] = 168;
-          dd[idx + 3] = Math.round(170 * ampD);
+          dd[idx] = 170; dd[idx + 1] = 68; dd[idx + 2] = 162;
+          dd[idx + 3] = Math.round(202 * ampD);
           // pink-white ridges (kept translucent, avoid blown-out white)
-          rd[idx] = 255; rd[idx + 1] = 220; rd[idx + 2] = 238;
-          rd[idx + 3] = Math.round(175 * ampR);
+          rd[idx] = 255; rd[idx + 1] = 216; rd[idx + 2] = 232;
+          rd[idx + 3] = Math.round(208 * ampR);
           var ti = clamp01(u * 0.72 + v * 0.58);
           var cr, cg, cb;
           if (ti < 0.34) {
@@ -575,9 +586,9 @@
       }
       return keys[keys.length - 1][1];
     }
-    var BLUE_BREATH = [[0, 0.18], [0.3, 0.60], [0.6, 1.04], [1.0, 1.14], [1.25, 1.00], [1.55, 0.70], [2.15, 0.20], [2.6, 0.24], [LOOP, 0.18]];
-    var CYAN_BREATH = [[0, 2.05], [0.3, 1.15], [0.6, 0.45], [1.0, 0.45], [1.3, 0.6], [1.55, 0.56], [2.15, 0.60], [2.6, 1.08], [LOOP, 2.05]];
-    var VEIL_BREATH = [[0, 0.12], [0.3, 0.2], [0.6, 0.12], [1.0, 0.12], [1.3, 0.55], [1.55, 1.0], [2.15, 1.0], [2.5, 0.5], [LOOP, 0.12]];
+    var BLUE_BREATH = [[0, 0.18], [0.3, 0.60], [0.6, 1.04], [1.0, 1.14], [1.25, 1.00], [1.55, 0.66], [2.15, 0.20], [2.6, 0.24], [LOOP, 0.18]];
+    var CYAN_BREATH = [[0, 1.95], [0.3, 1.12], [0.6, 0.45], [1.0, 0.45], [1.3, 0.6], [1.55, 0.56], [2.15, 0.55], [2.6, 1.03], [LOOP, 1.95]];
+    var VEIL_BREATH = [[0, 0.18], [0.3, 0.26], [0.6, 0.18], [1.0, 0.18], [1.3, 0.5], [1.55, 0.78], [2.15, 0.24], [2.5, 0.36], [LOOP, 0.18]];
     var TOP_BREATH = [[0, 0.04], [0.15, 0.34], [0.3, 0.72], [0.6, 0.78], [1.0, 0.78], [1.3, 0.95], [1.55, 1.0], [2.6, 1.0], [LOOP, 0.04]];
     var RIDGE_BREATH = [[0, 0.42], [0.3, 0.78], [0.6, 0.88], [1.0, 0.88], [1.3, 0.96], [1.55, 1.0], [2.6, 1.0], [LOOP, 0.42]];
 
@@ -606,10 +617,10 @@
 
       // 1) pastel pink-lavender base (magenta-dominant card body)
       var base = ctx.createLinearGradient(0, 0, bw * 0.9, bh);
-      base.addColorStop(0, "#ecb0f3");
-      base.addColorStop(0.32, "#eba6f1");
-      base.addColorStop(0.64, "#eaa0f0");
-      base.addColorStop(1, "#eb9ff0");
+      base.addColorStop(0, "#eebcf4");
+      base.addColorStop(0.32, "#edb6f2");
+      base.addColorStop(0.64, "#ecb2f0");
+      base.addColorStop(1, "#edb8f3");
       ctx.fillStyle = base;
       ctx.fillRect(0, 0, bw, bh);
 
@@ -624,50 +635,50 @@
 
       // 2) full magenta/pink liquid body across center and lower area
       ell(0.63 + 0.022 * Math.sin(p + 0.5), 0.58 + 0.022 * Math.cos(p + 0.9), 0.58, 0.53, 0.10, [
-        [0, "rgba(235,112,240,0.95)"],
-        [0.48, "rgba(239,136,243,0.86)"],
-        [0.80, "rgba(245,168,246,0.48)"],
-        [1, "rgba(249,188,248,0)"]
+        [0, "rgba(235,126,240,0.94)"],
+        [0.48, "rgba(239,150,243,0.85)"],
+        [0.80, "rgba(245,180,247,0.47)"],
+        [1, "rgba(248,198,249,0)"]
       ]);
       ell(0.88 + 0.016 * Math.sin(p + 2.1), 0.82 + 0.016 * Math.cos(p + 1.5), 0.45, 0.42, 0, [
-        [0, "rgba(237,126,242,0.88)"],
-        [0.5, "rgba(242,152,245,0.58)"],
-        [1, "rgba(246,178,247,0)"]
+        [0, "rgba(237,136,242,0.88)"],
+        [0.5, "rgba(242,164,245,0.56)"],
+        [1, "rgba(246,188,248,0)"]
       ]);
       ell(0.36 + 0.022 * Math.sin(p + 1.7), 0.74 + 0.018 * Math.cos(p + 0.2), 0.42, 0.34, 0.08, [
-        [0, "rgba(239,138,243,0.86)"],
-        [0.55, "rgba(243,162,246,0.50)"],
-        [1, "rgba(247,184,248,0)"]
+        [0, "rgba(239,146,243,0.86)"],
+        [0.55, "rgba(243,172,246,0.48)"],
+        [1, "rgba(247,190,248,0)"]
       ]);
       // pink upper-center body
       ell(0.45 + 0.022 * Math.sin(p + 0.9), 0.27 + 0.016 * Math.cos(p + 1.8), 0.40, 0.22, 0, [
-        [0, "rgba(243,178,248,0.66)"],
-        [0.6, "rgba(246,196,250,0.36)"],
-        [1, "rgba(248,214,251,0)"]
+        [0, "rgba(243,186,248,0.65)"],
+        [0.6, "rgba(246,200,250,0.35)"],
+        [1, "rgba(248,218,251,0)"]
       ]);
       // pink lower edge body
       ell(0.58 + 0.02 * Math.sin(p + 2.2), 1.0, 0.54, 0.22, 0, [
-        [0, "rgba(245,174,247,0.68)"],
-        [0.55, "rgba(246,186,248,0.38)"],
-        [1, "rgba(248,198,249,0)"]
+        [0, "rgba(245,174,247,0.66)"],
+        [0.55, "rgba(246,188,249,0.37)"],
+        [1, "rgba(248,210,250,0)"]
       ]);
 
       // lower-left / bottom pastel magenta fill (keep magenta body broad)
       ell(0.28 + 0.02 * Math.sin(p + 1.1), 0.85 + 0.016 * Math.cos(p + 0.6), 0.34, 0.24, 0.05, [
-        [0, "rgba(242,172,245,0.78)"],
-        [0.55, "rgba(244,188,246,0.42)"],
-        [1, "rgba(246,202,248,0)"]
+        [0, "rgba(242,174,245,0.76)"],
+        [0.55, "rgba(244,190,247,0.42)"],
+        [1, "rgba(246,208,249,0)"]
       ]);
       ell(0.24 + 0.022 * Math.sin(p + 2.4), 0.68 + 0.018 * Math.cos(p + 1.3), 0.28, 0.26, -0.1, [
-        [0, "rgba(241,170,244,0.62)"],
-        [0.6, "rgba(243,190,246,0.3)"],
-        [1, "rgba(245,204,248,0)"]
+        [0, "rgba(241,172,244,0.62)"],
+        [0.6, "rgba(243,190,246,0.30)"],
+        [1, "rgba(245,208,249,0)"]
       ]);
       // soft pale pink milk swirl on right-lower side (drifts with loop; fuller on front frames)
       ctx.globalAlpha = veilF;
       ell(0.92 + 0.018 * Math.sin(p + 0.7), 0.74 + 0.02 * Math.cos(p + 1.9), 0.34, 0.42, 0.1, [
-        [0, "rgba(249,220,251,0.70)"],
-        [0.55, "rgba(249,226,252,0.40)"],
+        [0, "rgba(249,220,251,0.78)"],
+        [0.55, "rgba(249,226,252,0.45)"],
         [1, "rgba(250,234,252,0)"]
       ]);
       ctx.globalAlpha = 1;
@@ -698,22 +709,22 @@
 
       // 4) cobalt blue wedge on the left
       ell(0.00 + 0.012 * Math.sin(p + 0.3), 0.35 + 0.016 * Math.cos(p), 0.24 * blueF, 0.37, 0.12, [
-        [0, "rgba(48,84,240,1)"],
-        [0.5, "rgba(60,96,244,0.96)"],
-        [0.78, "rgba(88,122,248,0.42)"],
-        [1, "rgba(106,136,250,0)"]
+        [0, "rgba(74,106,240,1)"],
+        [0.5, "rgba(84,116,243,0.96)"],
+        [0.78, "rgba(108,136,247,0.42)"],
+        [1, "rgba(124,150,249,0)"]
       ]);
       ell(0.00 + 0.014 * Math.sin(p + 1.1), 0.62 + 0.02 * Math.cos(p + 0.5), 0.20 * blueF, 0.29, -0.08, [
-        [0, "rgba(54,90,242,0.96)"],
-        [0.5, "rgba(68,102,245,0.78)"],
-        [0.82, "rgba(96,124,248,0.28)"],
-        [1, "rgba(108,134,249,0)"]
+        [0, "rgba(80,112,242,0.96)"],
+        [0.5, "rgba(92,120,245,0.78)"],
+        [0.82, "rgba(114,138,247,0.28)"],
+        [1, "rgba(124,148,249,0)"]
       ]);
       ell(0.07 + 0.016 * Math.sin(p + 2.0), 0.14 + 0.014 * Math.cos(p + 0.8), 0.18 * blueF, 0.19, 0.18, [
-        [0, "rgba(96,132,248,0.88)"],
-        [0.45, "rgba(112,146,250,0.58)"],
-        [0.8, "rgba(142,166,252,0.16)"],
-        [1, "rgba(166,184,253,0)"]
+        [0, "rgba(116,148,248,0.88)"],
+        [0.45, "rgba(130,162,250,0.58)"],
+        [0.8, "rgba(156,178,252,0.16)"],
+        [1, "rgba(176,194,253,0)"]
       ]);
 
       // 5) cyan/lake-blue cluster at upper right / top-center
@@ -758,20 +769,20 @@
       ctx.save();
       ctx.translate(bw / 2, bh / 2);
       ctx.rotate(0.06 + Math.sin(p) * 0.045);
-      ctx.scale(1.13 + Math.sin(p + 0.7) * 0.02, 1.13 + Math.cos(p + 0.3) * 0.02);
+      ctx.scale(1.07 + Math.sin(p + 0.7) * 0.02, 1.07 + Math.cos(p + 0.3) * 0.02);
       ctx.translate(Math.sin(p + 0.9) * 3.0, Math.cos(p + 1.4) * 3.2);
       ctx.globalCompositeOperation = "multiply";
-      ctx.globalAlpha = 0.43;
+      ctx.globalAlpha = 0.55;
       ctx.drawImage(MARBLE.dark, -bw / 2, -bh / 2);
       ctx.restore();
 
       ctx.save();
       ctx.translate(bw / 2, bh / 2);
       ctx.rotate(-0.05 + Math.cos(p + 0.2) * 0.045);
-      ctx.scale(1.10 + Math.cos(p + 1.1) * 0.02, 1.10 + Math.sin(p + 0.5) * 0.02);
+      ctx.scale(1.05 + Math.cos(p + 1.1) * 0.02, 1.05 + Math.sin(p + 0.5) * 0.02);
       ctx.translate(Math.cos(p + 0.4) * 3.0, Math.sin(p + 1.8) * 3.0);
       ctx.globalCompositeOperation = "screen";
-      ctx.globalAlpha = 0.45 * ridgeF;
+      ctx.globalAlpha = 0.55 * ridgeF;
       ctx.drawImage(MARBLE.ridge, -bw / 2, -bh / 2);
       ctx.globalAlpha = 0.20;
       ctx.translate(2, -2);
