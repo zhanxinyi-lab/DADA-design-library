@@ -271,7 +271,7 @@
         align-self: center;
         width: min(74vw, 300px);
         perspective: 900px;
-        margin: 4px 0;
+        margin: 14px 0 8px;
       }
       .sr-root .sr-tag { font-size: 9px; padding: 2px 6px; }
       .sr-root .sr-barcode-wrap { width: 150px; margin-top: 2px; }
@@ -359,16 +359,16 @@
     }
 
     function makeMarbleLayers() {
-      var W = 150, H = 188;
-      var darkT = document.createElement("canvas");
-      darkT.width = W; darkT.height = H;
-      var ridgeT = document.createElement("canvas");
-      ridgeT.width = W; ridgeT.height = H;
-      var irisT = document.createElement("canvas");
-      irisT.width = W; irisT.height = H;
-      var dx = darkT.getContext("2d").createImageData(W, H);
-      var rx = ridgeT.getContext("2d").createImageData(W, H);
-      var ix = irisT.getContext("2d").createImageData(W, H);
+      var W = 300, H = 375;
+      function mk() {
+        var c = document.createElement("canvas");
+        c.width = W; c.height = H;
+        return c;
+      }
+      var darkC = mk(), ridgeC = mk(), irisC = mk();
+      var dx = darkC.getContext("2d").createImageData(W, H);
+      var rx = ridgeC.getContext("2d").createImageData(W, H);
+      var ix = irisC.getContext("2d").createImageData(W, H);
       var dd = dx.data, rd = rx.data, id = ix.data;
       function hash(xx, yy) {
         var n = (xx * 374761393 + yy * 668265263) ^ 0x5bf03635;
@@ -395,29 +395,40 @@
         return sum / norm;
       }
       function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+      function smooth(e0, e1, x) {
+        var t = clamp01((x - e0) / (e1 - e0));
+        return t * t * (3 - 2 * t);
+      }
       function lerp(a, b, t) { return a + (b - a) * t; }
       for (var py = 0; py < H; py++) {
         for (var px = 0; px < W; px++) {
           var u = px / W, v = py / H;
-          var wx = u + 0.17 * (fbm(u * 2.2 + 4.1, v * 2.2 + 1.7, 3) - 0.5) * 2;
-          var wy = v + 0.19 * (fbm(u * 2.2 + 8.3, v * 2.2 + 5.9, 3) - 0.5) * 2;
-          var n1 = fbm(wx * 3.0 + 2.2, wy * 3.4 + 7.4, 4);
-          var n2 = fbm(wx * 2.1 + 11.3, wy * 2.4 + 3.8, 3);
-          var field = n1 * 0.66 + n2 * 0.34;
-          var r = clamp01((field - 0.47) / 0.125);
-          r = r * r * (3 - 2 * r);
-          var d = clamp01((0.53 - field) / 0.125);
-          d = d * d * (3 - 2 * d);
-          var edge = Math.min(1, Math.min(u, 1 - u) / 0.08) * Math.min(1, Math.min(v, 1 - v) / 0.08);
-          edge = clamp01(edge);
-          edge = edge * edge * (3 - 2 * edge);
-          var streak = 0.74 + 0.26 * fbm(wx * 5.6 + 21.7, wy * 6.2 + 2.4, 2);
+          // domain warp for liquid distortion
+          var w1 = fbm(u * 2.0 + 4.1, v * 2.0 + 1.7, 3) - 0.5;
+          var w2 = fbm(u * 2.0 + 8.3, v * 2.0 + 5.9, 3) - 0.5;
+          var wx = u + 0.38 * w1;
+          var wy = v + 0.36 * w2;
+          // broad flowing bands (diagonal S swirl)
+          var flow = wx * 1.85 + wy * 1.60 + 2.5 * (fbm(wx * 1.5 + 3.3, wy * 1.8 + 9.1, 3) - 0.5);
+          var band = 0.5 + 0.5 * Math.sin(flow * Math.PI * 2);
+          // ridged FBM filaments along the bands
+          var n1 = fbm(wx * 3.2 + 11.2, wy * 3.6 + 2.6, 3);
+          var ridgeFil = Math.pow(1 - Math.abs(2 * n1 - 1), 4);
+          var n2 = fbm(wx * 2.8 + 21.3, wy * 3.2 + 13.9, 3);
+          var valleyFil = Math.pow(1 - Math.abs(2 * n2 - 1), 3);
+          var ridge = smooth(0.50, 0.90, band * 0.72 + ridgeFil * 0.55);
+          var valley = smooth(0.50, 0.90, (1 - band) * 0.72 + valleyFil * 0.50);
+          var streak = 0.78 + 0.22 * fbm(wx * 6.2 + 5.7, wy * 6.8 + 8.4, 2);
+          // concentrate marble in main lower center, keep top/left zones clean
+          var body = smooth(0.02, 0.12, u) * smooth(0.14, 0.32, v);
+          var ampD = valley * body * streak;
+          var ampR = ridge * body * streak;
           var idx = (py * W + px) * 4;
-          dd[idx] = 190; dd[idx + 1] = 58; dd[idx + 2] = 208;
-          dd[idx + 3] = Math.round(228 * d * edge * streak);
-          rd[idx] = 255; rd[idx + 1] = 226; rd[idx + 2] = 255;
-          rd[idx + 3] = Math.round(235 * r * edge * streak);
-          var ti = clamp01(u * 0.72 + v * 0.62);
+          dd[idx] = 192; dd[idx + 1] = 66; dd[idx + 2] = 210;
+          dd[idx + 3] = Math.round(240 * ampD);
+          rd[idx] = 255; rd[idx + 1] = 214; rd[idx + 2] = 250;
+          rd[idx + 3] = Math.round(245 * ampR);
+          var ti = clamp01(u * 0.72 + v * 0.58);
           var cr, cg, cb;
           if (ti < 0.34) {
             var q = ti / 0.34;
@@ -430,21 +441,13 @@
             cr = 255; cg = lerp(214, 236, q3); cb = 255;
           }
           id[idx] = Math.round(cr); id[idx + 1] = Math.round(cg); id[idx + 2] = Math.round(cb);
-          id[idx + 3] = Math.round(200 * r * edge * streak);
+          id[idx + 3] = Math.round(215 * ampR);
         }
       }
-      darkT.getContext("2d").putImageData(dx, 0, 0);
-      ridgeT.getContext("2d").putImageData(rx, 0, 0);
-      irisT.getContext("2d").putImageData(ix, 0, 0);
-      function upscale(src) {
-        var c = document.createElement("canvas");
-        c.width = 300; c.height = 375;
-        var x = c.getContext("2d");
-        x.imageSmoothingEnabled = true;
-        x.drawImage(src, 0, 0, 300, 375);
-        return c;
-      }
-      return { dark: upscale(darkT), ridge: upscale(ridgeT), iris: upscale(irisT) };
+      darkC.getContext("2d").putImageData(dx, 0, 0);
+      ridgeC.getContext("2d").putImageData(rx, 0, 0);
+      irisC.getContext("2d").putImageData(ix, 0, 0);
+      return { dark: darkC, ridge: ridgeC, iris: irisC };
     }
 
     var MARBLE = makeMarbleLayers();
@@ -481,21 +484,21 @@
       }
       for (var py = 0; py < size; py++) {
         for (var px = 0; px < size; px++) {
-          var v1 = pnoise(px / 2.0, py / 2.0, 64);
-          var v2 = pnoise(px / 5.3, py / 5.3, 24);
+          var v1 = pnoise(px / 2.7, py / 2.7, 47);
+          var v2 = pnoise(px / 6.1, py / 6.1, 21);
           var fine = rnd();
-          var soft = (v1 - 0.5) * 0.92 + (v2 - 0.5) * 0.34 + (fine - 0.5) * 0.42;
+          var soft = (v1 - 0.5) * 1.1 + (v2 - 0.5) * 0.55 + (fine - 0.5) * 0.04;
           var idx = (py * size + px) * 4;
           var fleckSeed = rnd();
-          if (fleckSeed > 0.97) {
+          if (fleckSeed > 0.996) {
             d[idx] = 255; d[idx + 1] = 255; d[idx + 2] = 255;
-            d[idx + 3] = Math.round(46 + rnd() * 36);
+            d[idx + 3] = Math.round(14 + rnd() * 10);
           } else if (soft > 0) {
             d[idx] = 255; d[idx + 1] = 255; d[idx + 2] = 255;
-            d[idx + 3] = Math.round(Math.min(122, soft * 76));
+            d[idx + 3] = Math.round(Math.min(46, soft * 27));
           } else {
-            d[idx] = 48; d[idx + 1] = 30; d[idx + 2] = 74;
-            d[idx + 3] = Math.round(Math.min(110, -soft * 66));
+            d[idx] = 58; d[idx + 1] = 40; d[idx + 2] = 88;
+            d[idx + 3] = Math.round(Math.min(42, -soft * 23));
           }
         }
       }
@@ -557,8 +560,24 @@
       return { ang: last.ang, rz: last.rz, s: last.s, angDeg: last.ang };
     }
 
+    function keyTrack(t, keys) {
+      var tt = ((t % LOOP) + LOOP) % LOOP;
+      for (var i = 0; i < keys.length - 1; i++) {
+        var a = keys[i], b = keys[i + 1];
+        if (tt >= a[0] && tt <= b[0]) {
+          var q = smooth((tt - a[0]) / (b[0] - a[0] || 1));
+          return a[1] + (b[1] - a[1]) * q;
+        }
+      }
+      return keys[keys.length - 1][1];
+    }
+    var BLUE_BREATH = [[0, 0.60], [0.3, 0.82], [0.6, 1.12], [1.0, 1.22], [1.25, 1.06], [1.55, 0.86], [2.15, 0.78], [2.6, 0.66], [LOOP, 0.60]];
+    var CYAN_BREATH = [[0, 1.55], [0.3, 1.05], [0.6, 0.45], [1.0, 0.45], [1.3, 0.6], [1.55, 0.56], [2.15, 0.60], [2.6, 0.98], [LOOP, 1.55]];
+
     function drawFluid(ctx, bw, bh, t, sweep) {
       var p = (t / LOOP) * Math.PI * 2;
+      var blueF = keyTrack(t, BLUE_BREATH);
+      var cyanF = Math.sqrt(keyTrack(t, CYAN_BREATH));
       ctx.globalCompositeOperation = "source-over";
       ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, bw, bh);
@@ -575,174 +594,169 @@
         ctx.restore();
       }
 
-      // 1) soft pale base: lavender top / pink magenta body
+      // 1) clean pastel pink-lavender base
       var base = ctx.createLinearGradient(0, 0, bw * 0.9, bh);
-      base.addColorStop(0, "#d9d5f8");
-      base.addColorStop(0.32, "#e9c8f7");
-      base.addColorStop(0.62, "#eb9ef1");
-      base.addColorStop(1, "#f0a6f3");
+      base.addColorStop(0, "#ded7fb");
+      base.addColorStop(0.32, "#efcbf9");
+      base.addColorStop(0.64, "#ee96f1");
+      base.addColorStop(1, "#f29ff4");
       ctx.fillStyle = base;
       ctx.fillRect(0, 0, bw, bh);
 
-      // milky-lavender fog near the top to keep desaturated transitions
-      ell(0.36 + 0.02 * Math.sin(p + 0.4), 0.02, 0.56, 0.27, 0, [
-        [0, "rgba(232,230,253,0.72)"],
-        [0.55, "rgba(234,232,253,0.44)"],
-        [1, "rgba(236,234,254,0)"]
+      // pale lavender-white veil across the top
+      ell(0.42 + 0.02 * Math.sin(p + 0.4), 0.0, 0.62, 0.25, 0, [
+        [0, "rgba(238,234,253,0.5)"],
+        [0.55, "rgba(240,236,253,0.26)"],
+        [1, "rgba(242,238,254,0)"]
       ]);
 
-      // 2) magenta liquid body in the center / lower area
-      ell(0.67 + 0.026 * Math.sin(p + 0.5), 0.66 + 0.026 * Math.cos(p + 0.9), 0.52, 0.49, 0.12, [
-        [0, "rgba(228,100,235,0.92)"],
-        [0.46, "rgba(234,120,240,0.82)"],
-        [0.78, "rgba(242,152,245,0.44)"],
-        [1, "rgba(247,178,248,0)"]
+      // 2) bright magenta liquid body in the center / lower area
+      ell(0.68 + 0.024 * Math.sin(p + 0.5), 0.64 + 0.024 * Math.cos(p + 0.9), 0.50, 0.47, 0.12, [
+        [0, "rgba(230,74,238,0.96)"],
+        [0.46, "rgba(236,104,241,0.88)"],
+        [0.78, "rgba(244,160,247,0.47)"],
+        [1, "rgba(249,190,249,0)"]
       ]);
-      ell(0.88 + 0.018 * Math.sin(p + 2.1), 0.78 + 0.018 * Math.cos(p + 1.5), 0.42, 0.42, 0, [
-        [0, "rgba(234,116,240,0.88)"],
-        [0.5, "rgba(239,142,243,0.58)"],
-        [1, "rgba(244,170,246,0)"]
+      ell(0.88 + 0.018 * Math.sin(p + 2.1), 0.80 + 0.018 * Math.cos(p + 1.5), 0.42, 0.42, 0, [
+        [0, "rgba(236,120,241,0.88)"],
+        [0.5, "rgba(241,148,245,0.58)"],
+        [1, "rgba(246,180,247,0)"]
       ]);
-      ell(0.44 + 0.026 * Math.sin(p + 1.7), 0.85 + 0.018 * Math.cos(p + 0.2), 0.4, 0.31, 0.08, [
-        [0, "rgba(236,128,240,0.84)"],
-        [0.55, "rgba(241,150,244,0.5)"],
-        [1, "rgba(246,176,247,0)"]
+      ell(0.47 + 0.024 * Math.sin(p + 1.7), 0.86 + 0.018 * Math.cos(p + 0.2), 0.40, 0.30, 0.08, [
+        [0, "rgba(238,132,243,0.85)"],
+        [0.55, "rgba(243,158,246,0.5)"],
+        [1, "rgba(247,184,248,0)"]
       ]);
       // pale pink upper-center haze
-      ell(0.47 + 0.026 * Math.sin(p + 0.9), 0.30 + 0.018 * Math.cos(p + 1.8), 0.35, 0.24, 0, [
-        [0, "rgba(241,190,248,0.58)"],
-        [0.6, "rgba(243,200,249,0.3)"],
-        [1, "rgba(245,210,250,0)"]
+      ell(0.46 + 0.024 * Math.sin(p + 0.9), 0.31 + 0.018 * Math.cos(p + 1.8), 0.36, 0.24, 0, [
+        [0, "rgba(244,200,250,0.54)"],
+        [0.6, "rgba(246,212,251,0.28)"],
+        [1, "rgba(248,220,252,0)"]
       ]);
-      // milky pale clouds inside the magenta body (desaturated floaters)
-      ell(0.54 + 0.03 * Math.sin(p + 1.2), 0.5 + 0.025 * Math.cos(p + 0.3), 0.27, 0.17, -0.35, [
-        [0, "rgba(247,216,250,0.58)"],
-        [0.55, "rgba(247,222,250,0.34)"],
-        [1, "rgba(248,228,251,0)"]
+      // milky pale clouds inside the magenta body (clean milky transitions)
+      ell(0.55 + 0.028 * Math.sin(p + 1.2), 0.50 + 0.024 * Math.cos(p + 0.3), 0.28, 0.17, -0.35, [
+        [0, "rgba(249,224,252,0.46)"],
+        [0.55, "rgba(250,230,252,0.26)"],
+        [1, "rgba(251,236,253,0)"]
       ]);
-      ell(0.37 + 0.026 * Math.sin(p + 2.3), 0.72 + 0.02 * Math.cos(p + 1.1), 0.24, 0.16, 0.3, [
-        [0, "rgba(248,224,251,0.52)"],
-        [0.6, "rgba(248,228,251,0.28)"],
-        [1, "rgba(248,232,252,0)"]
+      ell(0.38 + 0.026 * Math.sin(p + 2.3), 0.72 + 0.02 * Math.cos(p + 1.1), 0.25, 0.16, 0.3, [
+        [0, "rgba(250,232,252,0.42)"],
+        [0.6, "rgba(250,236,253,0.22)"],
+        [1, "rgba(250,240,253,0)"]
       ]);
-      ell(0.79 + 0.024 * Math.sin(p + 0.2), 0.44 + 0.02 * Math.cos(p + 2.0), 0.22, 0.15, 0.2, [
-        [0, "rgba(241,206,249,0.46)"],
-        [0.6, "rgba(241,212,249,0.24)"],
-        [1, "rgba(242,218,250,0)"]
+      ell(0.80 + 0.022 * Math.sin(p + 0.2), 0.44 + 0.02 * Math.cos(p + 2.0), 0.22, 0.15, 0.2, [
+        [0, "rgba(245,218,251,0.38)"],
+        [0.6, "rgba(246,222,251,0.2)"],
+        [1, "rgba(247,226,252,0)"]
+      ]);
+      ell(0.66 + 0.026 * Math.sin(p + 2.7), 0.64 + 0.02 * Math.cos(p + 0.8), 0.26, 0.14, -0.2, [
+        [0, "rgba(252,236,253,0.36)"],
+        [0.6, "rgba(252,240,253,0.18)"],
+        [1, "rgba(253,242,254,0)"]
       ]);
       // creamy pale transition above bottom edge
-      ell(0.58 + 0.02 * Math.sin(p + 2.2), 1.0, 0.5, 0.17, 0, [
-        [0, "rgba(247,226,251,0.72)"],
-        [0.55, "rgba(247,230,251,0.42)"],
-        [1, "rgba(247,234,252,0)"]
-      ]);
-
-      // soft milky veil across the upper middle (desaturates without flattening)
-      ell(0.50 + 0.022 * Math.sin(p + 0.1), 0.16 + 0.016 * Math.cos(p + 1.4), 0.44, 0.24, 0, [
-        [0, "rgba(240,236,253,0.46)"],
-        [0.55, "rgba(242,238,253,0.26)"],
-        [1, "rgba(244,240,254,0)"]
-      ]);
-      // creamy milk band through the magenta swirl
-      ell(0.62 + 0.03 * Math.sin(p + 2.0), 0.57 + 0.025 * Math.cos(p + 0.6), 0.3, 0.18, -0.3, [
-        [0, "rgba(250,230,251,0.46)"],
-        [0.55, "rgba(250,234,252,0.26)"],
-        [1, "rgba(251,238,252,0)"]
+      ell(0.58 + 0.02 * Math.sin(p + 2.2), 1.0, 0.52, 0.18, 0, [
+        [0, "rgba(248,228,252,0.48)"],
+        [0.55, "rgba(248,232,252,0.26)"],
+        [1, "rgba(249,236,253,0)"]
       ]);
 
       // 3) violet bridge between blue wedge and magenta body
-      ell(0.33 + 0.024 * Math.sin(p + 2.7), 0.53 + 0.026 * Math.cos(p + 0.7), 0.24, 0.29, 0, [
-        [0, "rgba(202,114,240,0.65)"],
-        [0.6, "rgba(218,138,244,0.34)"],
-        [1, "rgba(230,162,246,0)"]
+      ell(0.30 + 0.022 * Math.sin(p + 2.7), 0.54 + 0.024 * Math.cos(p + 0.7), 0.22, 0.28, 0, [
+        [0, "rgba(204,124,241,0.55)"],
+        [0.6, "rgba(220,146,245,0.3)"],
+        [1, "rgba(232,168,247,0)"]
       ]);
 
-      // 4) cobalt blue wedge on the left (wavy S edge via layered ellipses)
-      ell(0.00 + 0.014 * Math.sin(p + 0.3), 0.29 + 0.018 * Math.cos(p), 0.36, 0.37, 0.14, [
-        [0, "rgba(48,72,236,1)"],
-        [0.48, "rgba(58,84,242,0.97)"],
-        [0.74, "rgba(82,110,247,0.52)"],
-        [1, "rgba(102,130,250,0)"]
+      // 4) cobalt blue wedge on the left (narrower; fills more on angled/narrow frames)
+      ell(0.00 + 0.012 * Math.sin(p + 0.3), 0.35 + 0.016 * Math.cos(p), 0.29 * blueF, 0.37, 0.12, [
+        [0, "rgba(48,84,240,1)"],
+        [0.5, "rgba(60,96,244,0.96)"],
+        [0.78, "rgba(88,122,248,0.42)"],
+        [1, "rgba(106,136,250,0)"]
       ]);
-      ell(0.03 + 0.016 * Math.sin(p + 1.1), 0.58 + 0.022 * Math.cos(p + 0.5), 0.32, 0.32, -0.1, [
-        [0, "rgba(54,80,240,0.98)"],
-        [0.5, "rgba(68,94,244,0.84)"],
-        [0.82, "rgba(96,122,247,0.32)"],
+      ell(0.00 + 0.014 * Math.sin(p + 1.1), 0.62 + 0.02 * Math.cos(p + 0.5), 0.24 * blueF, 0.29, -0.08, [
+        [0, "rgba(54,90,242,0.96)"],
+        [0.5, "rgba(68,102,245,0.78)"],
+        [0.82, "rgba(96,124,248,0.28)"],
         [1, "rgba(108,134,249,0)"]
       ]);
-      ell(0.10 + 0.018 * Math.sin(p + 2.0), 0.15 + 0.014 * Math.cos(p + 0.8), 0.27, 0.2, 0.2, [
-        [0, "rgba(88,116,247,0.9)"],
-        [0.45, "rgba(104,132,249,0.62)"],
-        [0.8, "rgba(136,158,251,0.2)"],
-        [1, "rgba(162,180,253,0)"]
+      ell(0.07 + 0.016 * Math.sin(p + 2.0), 0.14 + 0.014 * Math.cos(p + 0.8), 0.22 * blueF, 0.19, 0.18, [
+        [0, "rgba(96,132,248,0.88)"],
+        [0.45, "rgba(112,146,250,0.58)"],
+        [0.8, "rgba(142,166,252,0.16)"],
+        [1, "rgba(166,184,253,0)"]
       ]);
 
-      // 5) cyan/lake-blue cluster at upper right
-      ell(0.80 + 0.016 * Math.sin(p + 2.4), 0.12 + 0.016 * Math.cos(p + 0.4), 0.41, 0.29, -0.14, [
-        [0, "rgba(142,240,242,0.99)"],
-        [0.46, "rgba(156,243,244,0.95)"],
-        [0.74, "rgba(142,239,241,0.56)"],
-        [1, "rgba(138,236,240,0)"]
+      // 5) larger cyan/lake-blue cluster at upper right / top-center
+      ell(0.79 + 0.016 * Math.sin(p + 2.4), 0.12 + 0.014 * Math.cos(p + 0.4), 0.46 * cyanF, 0.30 * cyanF, -0.12, [
+        [0, "rgba(138,240,242,0.99)"],
+        [0.5, "rgba(152,243,244,0.95)"],
+        [0.78, "rgba(138,239,241,0.55)"],
+        [1, "rgba(134,236,240,0)"]
       ]);
-      ell(0.58 + 0.018 * Math.sin(p + 1.5), 0.21 + 0.016 * Math.cos(p + 1.2), 0.29, 0.24, 0.1, [
-        [0, "rgba(152,241,243,0.82)"],
-        [0.55, "rgba(162,243,244,0.46)"],
-        [1, "rgba(166,243,245,0)"]
+      ell(0.54 + 0.018 * Math.sin(p + 1.5), 0.16 + 0.014 * Math.cos(p + 1.2), 0.35 * cyanF, 0.24 * cyanF, 0.08, [
+        [0, "rgba(148,241,243,0.88)"],
+        [0.55, "rgba(158,242,244,0.52)"],
+        [1, "rgba(162,242,244,0)"]
+      ]);
+      ell(0.86 + 0.016 * Math.sin(p + 0.8), 0.30 + 0.016 * Math.cos(p + 2.6), 0.26 * cyanF, 0.19 * cyanF, -0.1, [
+        [0, "rgba(146,239,242,0.66)"],
+        [0.6, "rgba(154,241,243,0.34)"],
+        [1, "rgba(158,241,243,0)"]
       ]);
 
       // 6) milky mint / pale lilac at lower left
-      ell(0.02 + 0.014 * Math.sin(p + 2.9), 0.93 + 0.01 * Math.cos(p + 1.6), 0.38, 0.29, 0, [
-        [0, "rgba(236,251,252,0.98)"],
-        [0.45, "rgba(228,245,251,0.86)"],
-        [0.78, "rgba(220,228,250,0.38)"],
-        [1, "rgba(220,220,250,0)"]
+      ell(0.00 + 0.012 * Math.sin(p + 2.9), 0.94 + 0.01 * Math.cos(p + 1.6), 0.37, 0.28, 0, [
+        [0, "rgba(238,252,253,0.98)"],
+        [0.45, "rgba(230,246,251,0.86)"],
+        [0.78, "rgba(222,232,251,0.4)"],
+        [1, "rgba(222,224,251,0)"]
       ]);
-      ell(0.22 + 0.018 * Math.sin(p + 0.6), 0.85 + 0.014 * Math.cos(p + 2.2), 0.27, 0.22, 0, [
-        [0, "rgba(235,240,253,0.7)"],
-        [0.6, "rgba(234,238,252,0.36)"],
+      ell(0.20 + 0.016 * Math.sin(p + 0.6), 0.85 + 0.014 * Math.cos(p + 2.2), 0.27, 0.21, 0, [
+        [0, "rgba(238,242,253,0.68)"],
+        [0.6, "rgba(236,240,253,0.35)"],
         [1, "rgba(234,238,252,0)"]
       ]);
 
       // 7) feathered milky seam between blue and pink zones
-      ell(0.28 + 0.024 * Math.sin(p + 1.3), 0.45 + 0.02 * Math.cos(p + 2.5), 0.11, 0.27, 0.2, [
-        [0, "rgba(242,238,254,0.32)"],
-        [0.55, "rgba(240,232,253,0.18)"],
-        [1, "rgba(240,228,252,0)"]
+      ell(0.26 + 0.022 * Math.sin(p + 1.3), 0.46 + 0.02 * Math.cos(p + 2.5), 0.11, 0.26, 0.2, [
+        [0, "rgba(244,240,254,0.34)"],
+        [0.55, "rgba(242,236,253,0.18)"],
+        [1, "rgba(242,232,252,0)"]
       ]);
 
-      // 8) flowing marble layers: dark magenta valleys + pale ridge highlights
+      // 8) flowing marble layers: crisp-ish ridged valleys + pale crests (near 1:1 texture scale)
       ctx.save();
-      ctx.globalCompositeOperation = "source-over";
       ctx.translate(bw / 2, bh / 2);
-      ctx.rotate(0.32 + Math.sin(p) * 0.09);
-      ctx.scale(1.6 + Math.sin(p + 0.7) * 0.04, 1.6 + Math.cos(p + 0.3) * 0.04);
-      ctx.translate(Math.sin(p + 0.9) * 4.5, Math.cos(p + 1.4) * 5.0);
+      ctx.rotate(0.06 + Math.sin(p) * 0.045);
+      ctx.scale(1.13 + Math.sin(p + 0.7) * 0.02, 1.13 + Math.cos(p + 0.3) * 0.02);
+      ctx.translate(Math.sin(p + 0.9) * 3.0, Math.cos(p + 1.4) * 3.2);
       ctx.globalCompositeOperation = "multiply";
-      ctx.globalAlpha = 0.74;
+      ctx.globalAlpha = 0.66;
       ctx.drawImage(MARBLE.dark, -bw / 2, -bh / 2);
       ctx.restore();
 
       ctx.save();
       ctx.translate(bw / 2, bh / 2);
-      ctx.rotate(-0.28 + Math.cos(p + 0.2) * 0.1);
-      ctx.scale(1.52 + Math.cos(p + 1.1) * 0.045, 1.52 + Math.sin(p + 0.5) * 0.045);
-      ctx.translate(Math.cos(p + 0.4) * 5.0, Math.sin(p + 1.8) * 4.5);
+      ctx.rotate(-0.05 + Math.cos(p + 0.2) * 0.045);
+      ctx.scale(1.10 + Math.cos(p + 1.1) * 0.02, 1.10 + Math.sin(p + 0.5) * 0.02);
+      ctx.translate(Math.cos(p + 0.4) * 3.0, Math.sin(p + 1.8) * 3.0);
       ctx.globalCompositeOperation = "screen";
-      ctx.globalAlpha = 0.5;
+      ctx.globalAlpha = 0.60;
       ctx.drawImage(MARBLE.ridge, -bw / 2, -bh / 2);
-      ctx.globalCompositeOperation = "screen";
-      ctx.globalAlpha = 0.2;
-      ctx.rotate(0.5 + Math.sin(p + 2.2) * 0.1);
-      ctx.drawImage(MARBLE.iris, -bw / 2 - 6, -bh / 2 - 8, bw + 12, bh + 16);
+      ctx.globalAlpha = 0.26;
+      ctx.translate(2, -2);
+      ctx.drawImage(MARBLE.iris, -bw / 2, -bh / 2);
       ctx.restore();
 
-      // 9) soft wide diffuse highlights (no hard bands), peak alpha <= 0.2
+      // 9) soft wide diffuse highlights (no hard bands), peak alpha <= 0.22
       ctx.save();
       ctx.globalCompositeOperation = "source-over";
       var hx = 0.26 + sweep * 0.34;
       ell(hx, 0.2 + 0.04 * Math.sin(p + 0.5), 0.52, 0.42, -0.2, [
-        [0, "rgba(255,255,255,0.15)"],
-        [0.45, "rgba(255,255,255,0.09)"],
+        [0, "rgba(255,255,255,0.18)"],
+        [0.45, "rgba(255,255,255,0.1)"],
         [1, "rgba(255,255,255,0)"]
       ]);
       // broad feathered sheen band moving with sweep
@@ -752,9 +766,9 @@
       var halfW = bw * 0.36;
       var band = ctx.createLinearGradient(cx - halfW, 0, cx + halfW, 0);
       band.addColorStop(0, "rgba(255,255,255,0)");
-      band.addColorStop(0.24, "rgba(255,255,255,0.1)");
-      band.addColorStop(0.5, "rgba(255,255,255,0.2)");
-      band.addColorStop(0.76, "rgba(255,255,255,0.1)");
+      band.addColorStop(0.24, "rgba(255,255,255,0.11)");
+      band.addColorStop(0.5, "rgba(255,255,255,0.22)");
+      band.addColorStop(0.76, "rgba(255,255,255,0.11)");
       band.addColorStop(1, "rgba(255,255,255,0)");
       ctx.fillStyle = band;
       ctx.fillRect(cx - halfW, -bh * 0.9, halfW * 2, bh * 1.8);
@@ -790,7 +804,7 @@
       ctx.lineJoin = "round";
 
       var lw = Math.max(1, cssW * 0.0042);
-      ctx.strokeStyle = "rgba(255,255,255,0.62)";
+      ctx.strokeStyle = "rgba(255,255,255,0.52)";
       ctx.lineWidth = lw;
       function box(b) {
         ctx.strokeRect(b.x0 * cssW, b.y0 * cssH, (b.x1 - b.x0) * cssW, (b.y1 - b.y0) * cssH);
@@ -798,7 +812,7 @@
       box(WIRE_BOX_A);
       box(WIRE_BOX_B);
 
-      ctx.strokeStyle = "rgba(255,255,255,0.52)";
+      ctx.strokeStyle = "rgba(255,255,255,0.44)";
       ctx.lineWidth = Math.max(0.8, cssW * 0.0032);
       ctx.beginPath();
       for (var i = 0; i < WIRE_LINE.length; i++) {
@@ -817,13 +831,13 @@
         var nx = nd[0] * cssW, ny = nd[1] * cssH;
         var nr = Math.max(1.4, cssW * 0.0095);
         var glow = ctx.createRadialGradient(nx, ny, 0, nx, ny, nr * 3.2);
-        glow.addColorStop(0, "rgba(255,255,255,0.72)");
+        glow.addColorStop(0, "rgba(255,255,255,0.62)");
         glow.addColorStop(1, "rgba(255,255,255,0)");
         ctx.fillStyle = glow;
         ctx.beginPath();
         ctx.arc(nx, ny, nr * 3.2, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = "rgba(255,255,255,0.94)";
+        ctx.fillStyle = "rgba(255,255,255,0.86)";
         ctx.beginPath();
         ctx.arc(nx, ny, nr, 0, Math.PI * 2);
         ctx.fill();
@@ -833,12 +847,12 @@
         var st = STARS[s];
         var sx = st.x * cssW, sy = st.y * cssH;
         var sr = st.r * Math.max(0.75, cssW / 420);
-        ctx.fillStyle = "rgba(255,255,255," + st.a.toFixed(2) + ")";
+        ctx.fillStyle = "rgba(255,255,255," + (st.a * 0.88).toFixed(2) + ")";
         ctx.beginPath();
         ctx.arc(sx, sy, sr, 0, Math.PI * 2);
         ctx.fill();
         if (st.spark) {
-          ctx.strokeStyle = "rgba(255,255,255," + (st.a * 0.7).toFixed(2) + ")";
+          ctx.strokeStyle = "rgba(255,255,255," + (st.a * 0.62).toFixed(2) + ")";
           ctx.lineWidth = Math.max(0.7, sr * 0.42);
           ctx.beginPath();
           ctx.moveTo(sx - sr * 3.2, sy);
@@ -852,7 +866,7 @@
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       var pat = ctx.createPattern(GRAIN, "repeat");
       if (pat) {
-        ctx.globalAlpha = 0.84;
+        ctx.globalAlpha = 0.38;
         ctx.fillStyle = pat;
         ctx.fillRect(0, 0, w, h);
         ctx.globalAlpha = 1;
