@@ -50,7 +50,7 @@ DADA 票面文案与配置：
 
 宿主契约：
 
-- 暴露 `window.mountEffect(el, opts)`，接受 Element 或可命中选择器字符串，非法容器抛 `TypeError`；返回 `{ destroy(), update(opts), seek(seconds), pause(), play(), getState() }`，`destroy` 幂等。
+- 暴露 `window.mountEffect(el, opts)`，接受 Element 或可命中选择器字符串，非法容器抛 `TypeError`；返回 `{ destroy(), update(opts), seek(seconds), pause(), play(), getConfig(), getState() }`，`destroy` 幂等。`getConfig()` 返回当前 7 字段配置（brand/eventName/dateTime/venue/ticketNo/cardLabelA/cardLabelB）的独立副本：每次调用生成新对象，外部修改返回值不污染内部配置；`update(opts)` 后返回最新配置，并与 `getState().config` 同源。
 - 每次 mount 生成独立实例，全部 DOM/CSS 作用域在唯一根 `.sr-root`（带唯一 `data-sr-instance`），不写全局 html/body 选择器，不查询、不修改、不移位宿主 `#app`，保留容器内其他兄弟节点；重复 mount 同一容器先销毁旧实例，多容器互不干扰。
 - 仅当页面存在专用挂载标记 `#dada-holo-ticket-standalone[data-dada-standalone]` 时自动 mount；无该标记的嵌入宿主只暴露 `window.mountEffect`，不自动挂载。独立页使用固定全屏样式，不依赖全局 body reset。
 - `destroy()` 取消 rAF、移除全部 pointer/resize/matchMedia change/visibilitychange/click 监听、断开 ResizeObserver、移除创建的 DOM 与实例标记，重复调用安全。
